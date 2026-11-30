@@ -2422,7 +2422,6 @@ internal fun NativeLibraryBrowserScreen(
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
                     localBooksLoader = localBooksLoader,
-                    seriesCatalogLoader = seriesCatalogLoader,
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
                         detailReturnDestination = BrowserDestination.HOME
@@ -7895,7 +7894,6 @@ private fun RefreshableHomeFeed(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     localBooksLoader: suspend () -> List<BookSummary>,
-    seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: (String) -> Unit,
@@ -7931,7 +7929,6 @@ private fun RefreshableHomeFeed(
             downloadedLocalBooks = downloadedLocalBooks,
             modifier = Modifier.fillMaxSize(),
             coverLoader = coverLoader,
-            seriesCatalogLoader = seriesCatalogLoader,
             onBookSelected = onBookSelected,
             onSeriesSelected = onSeriesSelected,
             onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
@@ -7956,7 +7953,6 @@ private fun HomeFeed(
     downloadedLocalBooks: List<BookSummary>? = null,
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
-    seriesCatalogLoader: (suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage)? = null,
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: (String) -> Unit,
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit,
@@ -8031,34 +8027,7 @@ private fun HomeFeed(
                 .thenByDescending { it.addedAtMillis ?: 0L }
         )
     }
-    val preferBookOrbitImportSequence = !serverShelves.isServerProvided
-    val fallbackRecentSeries = remember(libraryScopedBooks, preferBookOrbitImportSequence) {
-        homeSeriesSummaries(
-            books = libraryScopedBooks,
-            useUpdatedAt = false,
-            preferBookOrbitImportSequence = preferBookOrbitImportSequence
-        )
-    }
-    val authoritativeRecentSeries by produceState<List<SeriesSummary>?>(
-        initialValue = null,
-        libraryScopedBooks,
-        seriesCatalogLoader,
-        serverShelves.isServerProvided
-    ) {
-        value = if (serverShelves.isServerProvided) null else seriesCatalogLoader?.let { loader ->
-            runCatching {
-                loadCompleteSeriesCatalog { page ->
-                    loader(
-                        SeriesCatalogFilter(
-                            sort = SeriesSortOption.LAST_ADDED,
-                            direction = SortDirection.DESCENDING
-                        ),
-                        page
-                    )
-                }.items
-            }.getOrNull()
-        }
-    }
+
     val recentlyReleasedBooksAll = if (serverShelves.isServerProvided) {
         serverShelves.booksBySection[HomeSection.RECENTLY_RELEASED_BOOKS].orEmpty()
     } else emptyList()
@@ -8066,16 +8035,7 @@ private fun HomeFeed(
         val seriesBooks = serverShelves.seriesBySection[section].orEmpty()
         return seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
     }
-    val recentSeriesAll = if (serverShelves.isServerProvided) {
-        providerSeriesShelf(HomeSection.RECENTLY_ADDED_SERIES)
-    } else {
-        homeSeriesShelfItems(
-            series = authoritativeRecentSeries ?: fallbackRecentSeries,
-            books = libraryScopedBooks,
-            limit = Int.MAX_VALUE,
-            preferBookOrbitImportSequence = true
-        )
-    }
+
     val updatedSeriesAll = if (serverShelves.isServerProvided) {
         providerSeriesShelf(HomeSection.RECENTLY_UPDATED_SERIES)
     } else recentSeries(libraryScopedBooks, useUpdatedAt = true, limit = null)
@@ -8084,7 +8044,6 @@ private fun HomeFeed(
     } else recentlyReadBooks(libraryScopedBooks, limit = null)
     val recentlyAddedBooks = recentlyAddedBooksAll.take(HOME_PREVIEW_LIMIT)
     val recentlyReleasedBooks = recentlyReleasedBooksAll.take(HOME_PREVIEW_LIMIT)
-    val recentSeries = recentSeriesAll.take(HOME_PREVIEW_LIMIT)
     val updatedSeries = updatedSeriesAll.take(HOME_PREVIEW_LIMIT)
     val recentlyRead = recentlyReadAll.take(HOME_PREVIEW_LIMIT)
     val localBooks = remember(libraryScopedBooks, downloadedLocalBooks, localBooksLibraryId) {
@@ -8157,7 +8116,6 @@ private fun HomeFeed(
         if (HomeSection.RECENTLY_RELEASED_BOOKS !in hiddenSections && recentlyReleasedBooks.isNotEmpty()) item {
             BookShelf(stringResource(R.string.browse_recently_released_books), recentlyReleasedBooks, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_RELEASED_BOOKS) })
         }
-        if (recentSeries.isNotEmpty()) item { SeriesShelf(stringResource(R.string.browse_recently_added_series), recentSeries, coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_ADDED_SERIES) }) }
         if (updatedSeries.isNotEmpty()) item { SeriesShelf(stringResource(R.string.browse_recently_updated_series), updatedSeries, coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_UPDATED_SERIES) }) }
         if (HomeSection.RECENTLY_READ !in hiddenSections && recentlyRead.isNotEmpty()) item {
             BookShelf(stringResource(R.string.browse_recently_read_books), recentlyRead, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_READ) })
