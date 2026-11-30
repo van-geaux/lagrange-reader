@@ -13,6 +13,14 @@ class LibraryTabAvailabilityTest {
     }
 
     @Test
+    fun availableRecommendationsPreserveBrowseTab() {
+        assertEquals(
+            LibraryTab.BROWSE,
+            libraryTabForAvailability(LibraryTab.BROWSE, recommendationsAvailable = true)
+        )
+    }
+
+    @Test
     fun availableRecommendationsPreserveTheSelectedLibraryTab() {
         assertEquals(
             LibraryTab.RECOMMENDED,

@@ -73,10 +73,12 @@ Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/
 
 ### Generic OPDS Browse
 
-1. Configure a generic OPDS 1 Atom feed and open Libraries → Browse. Confirm the catalog content is shown directly without Recommended/Browse tabs.
-2. When the feed provides navigation links, confirm they appear as a compact horizontal row of flat choices, not a directory tree. Open a link and verify the breadcrumb shows `Root / <feed path>` above the results; the root label stays `Root` regardless of the server's feed title.
-3. On a nested feed, verify the visible Back button returns to the parent. Tap an earlier breadcrumb segment and confirm it opens that ancestor directly; tap `Root` and confirm the root feed returns. Verify each feed's horizontal navigation choices open children, books/paging still work, and the old expandable catalog-directory panel/title is gone.
-4. Repeat with a provider that supplies Recommended results and confirm its existing Recommended/Browse tabs remain visible.
+1. Configure a generic OPDS 1 Atom feed and open Libraries → Browse. Confirm the catalog content opens directly, the Recommended/Browse tab row is absent, and Browse is selected even if the previously selected library tab was Recommended.
+2. When the feed provides navigation links, confirm they appear under the `Directories` heading in a collapsible tree. The tree starts at `Root`, shows sibling feeds and only the active feed's descendants, and remains bounded to at most half of its host height. Expand/collapse the tree and verify the book grid is unaffected.
+3. On a nested feed, verify the visible Back button returns to its parent and selecting `Root` returns to the configured root feed. With many navigation links, scroll the tree internally and confirm the book grid does not move; verify normal book paging and opening still work.
+4. Repeat with a provider that supplies Recommended results and confirm its existing Recommended/Browse tabs and selected-tab behavior remain unchanged.
+
+Automated coverage: `CatalogDirectoryTreeTest` (tree projection and cycle guard), `CatalogDirectoryTreeInstrumentedTest` (collapse, root/nested navigation, Back, height bound, and internal scrolling), `LibraryTabAvailabilityTest`, and `ProviderModuleContractTest#genericOpdsDoesNotAdvertiseRecommendedButLegacyCwaDoes` (provider tab availability/default selection).
 
 ### Settings and reader options
 

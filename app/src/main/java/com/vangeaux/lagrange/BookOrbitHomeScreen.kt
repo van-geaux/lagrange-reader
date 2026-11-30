@@ -9718,11 +9718,6 @@ private fun LibraryBrowseScreen(
         val hasCatalogNavigation = state.catalogNavigationStack.isNotEmpty() ||
             state.catalogNavigationEntries.isNotEmpty() ||
             state.catalogNavigationEntriesByTargetId.values.any { it.isNotEmpty() }
-        val activeCatalogEntries = if (state.catalogNavigationStack.isEmpty()) {
-            state.catalogNavigationEntries
-        } else {
-            state.catalogNavigationEntriesByTargetId[state.activeCatalogTargetId].orEmpty()
-        }
 
         LibraryBooks(
             state = state.copy(
@@ -9753,15 +9748,16 @@ private fun LibraryBrowseScreen(
             onFilterClick = { showFilter = true },
             headerContent = {
                 if (libraryId != null && hasCatalogNavigation) {
-                    CatalogPathBreadcrumb(
+                    CatalogDirectoryTree(
+                        root = CatalogNavigationTarget(
+                            targetId = libraryId,
+                            title = stringResource(R.string.browse_catalog_root)
+                        ),
+                        rootEntries = state.catalogNavigationEntries,
+                        entriesByTargetId = state.catalogNavigationEntriesByTargetId,
                         activePath = state.catalogNavigationStack,
                         onNavigate = onNavigateCatalogFeed,
                         onNavigateBack = onNavigateCatalogBack
-                    )
-                    CatalogNavigationLinks(
-                        entries = activeCatalogEntries,
-                        activePath = state.catalogNavigationStack,
-                        onNavigate = onNavigateCatalogFeed
                     )
                 }
                 headerContent?.invoke()
