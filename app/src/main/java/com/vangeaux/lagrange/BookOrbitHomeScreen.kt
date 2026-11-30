@@ -2130,6 +2130,7 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsStatus = onMarkAsStatus
                 )
                 activeSeriesGenre != null -> SeriesCatalogScreen(
+                    catalogScope = state.serverUrl to state.profileId,
                     query = "",
                     initialFilter = SeriesCatalogFilter(genre = activeSeriesGenre),
                     persistenceKey = "series-genre:all:$activeSeriesGenre",
@@ -2250,6 +2251,7 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsStatus = onMarkAsStatus
                 )
                 destination == BrowserDestination.SERIES -> SeriesCatalogScreen(
+                    catalogScope = state.serverUrl to state.profileId,
                     query = "",
                     initialFilter = SeriesCatalogFilter(),
                     persistenceKey = "series:all",
@@ -2364,6 +2366,7 @@ internal fun NativeLibraryBrowserScreen(
                     HomeSection.RECENTLY_UPDATED_SERIES
                 ) -> if (state.homeShelves.isServerProvided) {
                     SeriesCatalogScreen(
+                        catalogScope = state.serverUrl to state.profileId,
                         query = "",
                         initialFilter = SeriesCatalogFilter(
                             libraryId = state.selectedLibraryId.takeUnless {
@@ -2441,7 +2444,6 @@ internal fun NativeLibraryBrowserScreen(
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
                     localBooksLoader = localBooksLoader,
-                    seriesCatalogLoader = seriesCatalogLoader,
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
                         detailReturnDestination = BrowserDestination.HOME
@@ -2930,6 +2932,7 @@ private fun LibraryPickerScreen(
 
 @Composable
 private fun SeriesCatalogScreen(
+    catalogScope: Pair<String, String?>,
     query: String,
     initialFilter: SeriesCatalogFilter,
     persistenceKey: String,
@@ -2944,7 +2947,7 @@ private fun SeriesCatalogScreen(
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
     onSeriesSelected: (SeriesSummary) -> Unit
-) {
+): Unit = key(catalogScope, persistenceKey) {
     val lockedFilter = appPreferences.lockedSeriesFilters[persistenceKey]
         ?.let(::seriesCatalogFilterFromStorage)
     var items by remember(query, initialFilter) { mutableStateOf<List<SeriesSummary>>(emptyList()) }
@@ -3117,8 +3120,12 @@ private fun SeriesCatalogScreen(
             if (reduceMotion) gridState.scrollToItem(index) else gridState.animateScrollToItem(index)
         }
     }
-    val displayItems = remember(items, books) {
-        enrichSeriesCoverAspects(enrichSeriesAvailableFormats(items, books), books)
+    val sourceItems = items
+    val hasLocalBooks = books.isNotEmpty()
+    var projection by remember(query, initialFilter, filter) { mutableStateOf<SeriesCatalogProjection?>(null) }
+    LaunchedEffect(query, initialFilter, filter, sourceItems, books) {
+        projection = if (sourceItems.isEmpty() || !hasLocalBooks) null
+        else projectSeriesCatalog(sourceItems, books)
     }
     val jumpTargets = remember(jumpIndexItems, filter.sort, filter.direction, isLoading) {
         if (!isLoading && filter.sort == SeriesSortOption.NAME) {
@@ -3128,7 +3135,7 @@ private fun SeriesCatalogScreen(
         }
     }
 
-    val hasJumpRail = showJumpRail && !isLoading && (jumpTargets.isNotEmpty() || (!loadAllPages && displayItems.isNotEmpty()))
+    val hasJumpRail = showJumpRail && !isLoading && (jumpTargets.isNotEmpty() || (!loadAllPages && sourceItems.isNotEmpty()))
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -3198,7 +3205,9 @@ private fun SeriesCatalogScreen(
                 )
             }
         }
-        gridItems(displayItems, key = { "catalog-series-${it.id}" }) { series ->
+        items(sourceItems.size, key = { "catalog-series-${sourceItems[it].id}" }) { index ->
+            val source = sourceItems[index]
+            val series = if (hasLocalBooks) projection?.displayItem(index, source) ?: source else source
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -7911,7 +7920,6 @@ private fun RefreshableHomeFeed(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     localBooksLoader: suspend () -> List<BookSummary>,
-    seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: (String) -> Unit,
@@ -7947,7 +7955,6 @@ private fun RefreshableHomeFeed(
             downloadedLocalBooks = downloadedLocalBooks,
             modifier = Modifier.fillMaxSize(),
             coverLoader = coverLoader,
-            seriesCatalogLoader = seriesCatalogLoader,
             onBookSelected = onBookSelected,
             onSeriesSelected = onSeriesSelected,
             onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
@@ -7972,7 +7979,6 @@ private fun HomeFeed(
     downloadedLocalBooks: List<BookSummary>? = null,
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
-    seriesCatalogLoader: (suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage)? = null,
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: (String) -> Unit,
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit,
@@ -8039,42 +8045,15 @@ private fun HomeFeed(
         seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
     } else emptyList()
     val wantToRead = wantToReadAll.take(HOME_PREVIEW_LIMIT)
-    val recentlyAddedBooksAll = if (serverShelves.isServerProvided) {
-        serverShelves.booksBySection[HomeSection.RECENTLY_ADDED_BOOKS].orEmpty()
-    } else {
-        libraryScopedBooks.sortedWith(
-            compareByDescending<BookSummary> { it.addedAtMillis != null }
-                .thenByDescending { it.addedAtMillis ?: 0L }
-        )
-    }
-    val preferBookOrbitImportSequence = !serverShelves.isServerProvided
-    val fallbackRecentSeries = remember(libraryScopedBooks, preferBookOrbitImportSequence) {
-        homeSeriesSummaries(
-            books = libraryScopedBooks,
-            useUpdatedAt = false,
-            preferBookOrbitImportSequence = preferBookOrbitImportSequence
-        )
-    }
-    val authoritativeRecentSeries by produceState<List<SeriesSummary>?>(
-        initialValue = null,
-        libraryScopedBooks,
-        seriesCatalogLoader,
-        serverShelves.isServerProvided
-    ) {
-        value = if (serverShelves.isServerProvided) null else seriesCatalogLoader?.let { loader ->
-            runCatching {
-                loadCompleteSeriesCatalog { page ->
-                    loader(
-                        SeriesCatalogFilter(
-                            sort = SeriesSortOption.LAST_ADDED,
-                            direction = SortDirection.DESCENDING
-                        ),
-                        page
-                    )
-                }.items
-            }.getOrNull()
+    val localRecency = if (serverShelves.isServerProvided || libraryScopedBooks.isEmpty()) {
+        null
+    } else key(state.serverUrl, state.profileId, localBooksLibraryId) {
+        val preview by produceState<HomeRecencyPreview?>(null, libraryScopedBooks) {
+            value = projectHomeRecencyPreview(libraryScopedBooks, HOME_PREVIEW_LIMIT)
         }
+        preview
     }
+
     val recentlyReleasedBooksAll = if (serverShelves.isServerProvided) {
         serverShelves.booksBySection[HomeSection.RECENTLY_RELEASED_BOOKS].orEmpty()
     } else emptyList()
@@ -8082,26 +8061,17 @@ private fun HomeFeed(
         val seriesBooks = serverShelves.seriesBySection[section].orEmpty()
         return seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
     }
-    val recentSeriesAll = if (serverShelves.isServerProvided) {
-        providerSeriesShelf(HomeSection.RECENTLY_ADDED_SERIES)
-    } else {
-        homeSeriesShelfItems(
-            series = authoritativeRecentSeries ?: fallbackRecentSeries,
-            books = libraryScopedBooks,
-            limit = Int.MAX_VALUE,
-            preferBookOrbitImportSequence = true
-        )
-    }
-    val updatedSeriesAll = if (serverShelves.isServerProvided) {
-        providerSeriesShelf(HomeSection.RECENTLY_UPDATED_SERIES)
-    } else recentSeries(libraryScopedBooks, useUpdatedAt = true, limit = null)
+
     val recentlyReadAll = if (serverShelves.isServerProvided) {
         serverShelves.booksBySection[HomeSection.RECENTLY_READ].orEmpty()
     } else recentlyReadBooks(libraryScopedBooks, limit = null)
-    val recentlyAddedBooks = recentlyAddedBooksAll.take(HOME_PREVIEW_LIMIT)
+    val recentlyAddedBooks = if (serverShelves.isServerProvided) {
+        serverShelves.booksBySection[HomeSection.RECENTLY_ADDED_BOOKS].orEmpty().take(HOME_PREVIEW_LIMIT)
+    } else localRecency?.addedBooks.orEmpty()
     val recentlyReleasedBooks = recentlyReleasedBooksAll.take(HOME_PREVIEW_LIMIT)
-    val recentSeries = recentSeriesAll.take(HOME_PREVIEW_LIMIT)
-    val updatedSeries = updatedSeriesAll.take(HOME_PREVIEW_LIMIT)
+    val updatedSeries = if (serverShelves.isServerProvided) {
+        providerSeriesShelf(HomeSection.RECENTLY_UPDATED_SERIES).take(HOME_PREVIEW_LIMIT)
+    } else localRecency?.updatedSeries.orEmpty()
     val recentlyRead = recentlyReadAll.take(HOME_PREVIEW_LIMIT)
     val localBooksCatalogBooks = state.books + libraryScopedBooks
     val localBooks = remember(localBooksCatalogBooks, downloadedLocalBooks, localBooksLibraryId) {
@@ -8174,7 +8144,6 @@ private fun HomeFeed(
         if (HomeSection.RECENTLY_RELEASED_BOOKS !in hiddenSections && recentlyReleasedBooks.isNotEmpty()) item {
             BookShelf(stringResource(R.string.browse_recently_released_books), recentlyReleasedBooks, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_RELEASED_BOOKS) })
         }
-        if (recentSeries.isNotEmpty()) item { SeriesShelf(stringResource(R.string.browse_recently_added_series), recentSeries, coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_ADDED_SERIES) }) }
         if (updatedSeries.isNotEmpty()) item { SeriesShelf(stringResource(R.string.browse_recently_updated_series), updatedSeries, coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_UPDATED_SERIES) }) }
         if (HomeSection.RECENTLY_READ !in hiddenSections && recentlyRead.isNotEmpty()) item {
             BookShelf(stringResource(R.string.browse_recently_read_books), recentlyRead, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_READ) })
@@ -8907,6 +8876,7 @@ private fun LibraryContentScreen(
                 )
                 LibraryTab.BROWSE -> if (!libraryBookCatalogAvailable) {
                     SeriesCatalogScreen(
+                        catalogScope = state.serverUrl to state.profileId,
                         query = "",
                         initialFilter = SeriesCatalogFilter(libraryId = state.selectedLibraryId),
                         persistenceKey = "library-series-${state.selectedLibraryId}",

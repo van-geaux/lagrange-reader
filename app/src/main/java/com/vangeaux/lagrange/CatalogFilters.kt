@@ -282,28 +282,58 @@ internal fun filterBooksForSeriesCatalog(books: List<BookSummary>, libraryId: St
 internal fun enrichSeriesAvailableFormats(
     series: List<SeriesSummary>,
     books: List<BookSummary>
-): List<SeriesSummary> = series.map { item ->
-    val matchingBooks = books.filter { book ->
-        book.seriesId == item.id || book.seriesName?.equals(item.name, ignoreCase = true) == true
+): List<SeriesSummary> {
+    if (series.isEmpty() || books.isEmpty()) return series
+
+    val byId = mutableMapOf<String, MutableList<IndexedValue<BookSummary>>>()
+    val byName = sortedMapOf<String, MutableList<IndexedValue<BookSummary>>>(String.CASE_INSENSITIVE_ORDER)
+    for ((position, book) in books.withIndex()) {
+        val entry = IndexedValue(position, book)
+        book.seriesId?.let { byId.getOrPut(it) { mutableListOf() }.add(entry) }
+        book.seriesName?.let { byName.getOrPut(it) { mutableListOf() }.add(entry) }
     }
-    if (matchingBooks.isEmpty()) item else item.copy(
-        availableFormats = normalizedAvailableFormats(
-            item.availableFormats.map { it to MediaKind.UNKNOWN } + matchingBooks.flatMap { book ->
-                book.availableFormats.map { it to MediaKind.UNKNOWN }
-                    .ifEmpty { listOf(book.format to book.mediaKind) }
+
+    return series.map { item ->
+        val idMatches = byId[item.id].orEmpty()
+        val nameMatches = byName[item.name].orEmpty()
+        // Merge the ordered index hits so a book matched by both keys is used only once.
+        val matchingBooks = buildList {
+            var i = 0
+            var j = 0
+            while (i < idMatches.size || j < nameMatches.size) {
+                val id = idMatches.getOrNull(i)
+                val name = nameMatches.getOrNull(j)
+                if (id != null && (name == null || id.index <= name.index)) {
+                    add(id.value)
+                    i++
+                    if (id.index == name?.index) j++
+                } else if (name != null) {
+                    add(name.value)
+                    j++
+                }
             }
-        ),
-        downloadedFormats = normalizedAvailableFormats(
-            item.downloadedFormats.map { it to MediaKind.UNKNOWN } +
-                matchingBooks.flatMap { book -> downloadedFormatLabels(book).map { it to MediaKind.UNKNOWN } }
+        }
+        if (matchingBooks.isEmpty()) item else item.copy(
+            availableFormats = normalizedAvailableFormats(
+                item.availableFormats.map { it to MediaKind.UNKNOWN } + matchingBooks.flatMap { book ->
+                    book.availableFormats.map { it to MediaKind.UNKNOWN }
+                        .ifEmpty { listOf(book.format to book.mediaKind) }
+                }
+            ),
+            downloadedFormats = normalizedAvailableFormats(
+                item.downloadedFormats.map { it to MediaKind.UNKNOWN } +
+                    matchingBooks.flatMap { book -> downloadedFormatLabels(book).map { it to MediaKind.UNKNOWN } }
+            )
         )
-    )
+    }
 }
 
 internal fun enrichSeriesCoverAspects(
     series: List<SeriesSummary>,
     books: List<BookSummary>
 ): List<SeriesSummary> {
+    if (series.isEmpty()) return series
+
     val booksById = books.groupBy { it.id }
     val booksBySeriesId = books.filter { !it.seriesId.isNullOrBlank() }.groupBy { it.seriesId }
     val booksBySeriesName = books.filter { !it.seriesName.isNullOrBlank() }
