@@ -52,6 +52,19 @@ android {
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
         }
+        create("perfControl") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            ndk { abiFilters += "arm64-v8a" }
+        }
+        create("perfR8") {
+            initWith(getByName("perfControl"))
+            matchingFallbacks += listOf("release")
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
     }
 
     val releaseAbiSplits = providers.gradleProperty("releaseAbiSplits").isPresent
