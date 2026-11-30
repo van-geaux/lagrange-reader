@@ -2108,6 +2108,7 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsStatus = onMarkAsStatus
                 )
                 activeSeriesGenre != null -> SeriesCatalogScreen(
+                    catalogScope = state.serverUrl to state.profileId,
                     query = "",
                     initialFilter = SeriesCatalogFilter(genre = activeSeriesGenre),
                     persistenceKey = "series-genre:all:$activeSeriesGenre",
@@ -2228,6 +2229,7 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsStatus = onMarkAsStatus
                 )
                 destination == BrowserDestination.SERIES -> SeriesCatalogScreen(
+                    catalogScope = state.serverUrl to state.profileId,
                     query = "",
                     initialFilter = SeriesCatalogFilter(),
                     persistenceKey = "series:all",
@@ -2342,6 +2344,7 @@ internal fun NativeLibraryBrowserScreen(
                     HomeSection.RECENTLY_UPDATED_SERIES
                 ) -> if (state.homeShelves.isServerProvided) {
                     SeriesCatalogScreen(
+                        catalogScope = state.serverUrl to state.profileId,
                         query = "",
                         initialFilter = SeriesCatalogFilter(
                             libraryId = state.selectedLibraryId.takeUnless {
@@ -2904,6 +2907,7 @@ private fun LibraryPickerScreen(
 
 @Composable
 private fun SeriesCatalogScreen(
+    catalogScope: Pair<String, String?>,
     query: String,
     initialFilter: SeriesCatalogFilter,
     persistenceKey: String,
@@ -2918,7 +2922,7 @@ private fun SeriesCatalogScreen(
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
     onSeriesSelected: (SeriesSummary) -> Unit
-) {
+): Unit = key(catalogScope, persistenceKey) {
     val lockedFilter = appPreferences.lockedSeriesFilters[persistenceKey]
         ?.let(::seriesCatalogFilterFromStorage)
     var items by remember(query, initialFilter) { mutableStateOf<List<SeriesSummary>>(emptyList()) }
@@ -3091,8 +3095,12 @@ private fun SeriesCatalogScreen(
             if (reduceMotion) gridState.scrollToItem(index) else gridState.animateScrollToItem(index)
         }
     }
-    val displayItems = remember(items, books) {
-        enrichSeriesCoverAspects(enrichSeriesAvailableFormats(items, books), books)
+    val sourceItems = items
+    val hasLocalBooks = books.isNotEmpty()
+    var projection by remember(query, initialFilter, filter) { mutableStateOf<SeriesCatalogProjection?>(null) }
+    LaunchedEffect(query, initialFilter, filter, sourceItems, books) {
+        projection = if (sourceItems.isEmpty() || !hasLocalBooks) null
+        else projectSeriesCatalog(sourceItems, books)
     }
     val jumpTargets = remember(jumpIndexItems, filter.sort, filter.direction, isLoading) {
         if (!isLoading && filter.sort == SeriesSortOption.NAME) {
@@ -3102,7 +3110,7 @@ private fun SeriesCatalogScreen(
         }
     }
 
-    val hasJumpRail = showJumpRail && !isLoading && (jumpTargets.isNotEmpty() || (!loadAllPages && displayItems.isNotEmpty()))
+    val hasJumpRail = showJumpRail && !isLoading && (jumpTargets.isNotEmpty() || (!loadAllPages && sourceItems.isNotEmpty()))
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -3172,7 +3180,9 @@ private fun SeriesCatalogScreen(
                 )
             }
         }
-        gridItems(displayItems, key = { "catalog-series-${it.id}" }) { series ->
+        items(sourceItems.size, key = { "catalog-series-${sourceItems[it].id}" }) { index ->
+            val source = sourceItems[index]
+            val series = if (hasLocalBooks) projection?.displayItem(index, source) ?: source else source
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -8874,6 +8884,7 @@ private fun LibraryContentScreen(
                 )
                 LibraryTab.BROWSE -> if (!libraryBookCatalogAvailable) {
                     SeriesCatalogScreen(
+                        catalogScope = state.serverUrl to state.profileId,
                         query = "",
                         initialFilter = SeriesCatalogFilter(libraryId = state.selectedLibraryId),
                         persistenceKey = "library-series-${state.selectedLibraryId}",
