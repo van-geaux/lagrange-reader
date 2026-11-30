@@ -189,7 +189,7 @@ For two named profiles using the same provider and normalized server URL, confir
 
 ## R8 performance comparison
 
-Build the matched ARM64 test APKs with `./gradlew :app:assemblePerfControl :app:assemblePerfR8`. Both are non-debuggable, use the debug signing key, and share the app's package ID. Use only a test device with a compatible debug-signed install; preserve app data and restore the original APK after the comparison. `perfR8` enables code optimization without resource shrinking. Production release settings are unchanged.
+Build the matched ARM64 test APKs with `./gradlew :app:assemblePerfControl :app:assemblePerfR8`. Both are non-debuggable, use the debug signing key, and share the app's package ID. Use only a test device with a compatible debug-signed install; preserve app data and restore the original APK after the comparison. `perfControl` is unminified. `perfR8` and `release` enable R8 code optimization without resource shrinking. Retain the exact `app/build/outputs/mapping/release/mapping.txt` for each distributed release so crash traces can be decoded.
 
 At 60 Hz, repeat the same scroll gestures with the same catalog and warmed covers. Compare jank, p99 frame time, and missed vsync. Smoke-test reader, playback, and download paths separately before considering a production rollout.
 
