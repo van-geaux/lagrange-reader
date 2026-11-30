@@ -12,6 +12,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
+internal fun opdsDownloadFilesFor(book: BookSummary, legacyCwa: Boolean): List<BookSummary> = when {
+    book.mediaKind != MediaKind.AUDIO -> listOf(book)
+    legacyCwa -> throw UserFacingException(
+        "Calibre-Web Automated audiobook downloads are not supported.",
+        UserFacingReason.CAPABILITY_UNAVAILABLE
+    )
+    else -> listOf(book)
+}
+
 /** Generic OPDS 1 provider. The configured URL is the feed itself, not a guessed server root. */
 internal class OpdsRepository private constructor(
     private val context: Context,
@@ -42,14 +51,8 @@ internal class OpdsRepository private constructor(
         override val handlesDownloadsDirectly: Boolean = false
         override suspend fun downloadBook(book: BookSummary, storageScopeId: String?, onProgress: (Float?) -> Unit) =
             downloadOpdsBook(book, storageScopeId, onProgress)
-        override suspend fun loadAudiobookDownloadFiles(book: BookSummary) = when {
-            book.mediaKind != MediaKind.AUDIO -> emptyList()
-            legacyCwa -> throw UserFacingException(
-                "Calibre-Web Automated audiobook downloads are not supported.",
-                UserFacingReason.CAPABILITY_UNAVAILABLE
-            )
-            else -> listOf(book)
-        }
+        override suspend fun loadAudiobookDownloadFiles(book: BookSummary) =
+            opdsDownloadFilesFor(book, legacyCwa)
         override suspend fun deleteLocalCopy(book: BookSummary) {
             deleteOpdsLocalCopy(book)
         }

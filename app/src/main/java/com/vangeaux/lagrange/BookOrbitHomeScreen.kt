@@ -9679,7 +9679,7 @@ internal suspend fun loadCompleteRecentBooks(
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun LibraryBrowseScreen(
+internal fun LibraryBrowseScreen(
     state: BrowserState,
     modifier: Modifier,
     onLoadMoreLibraryBooks: () -> Unit = {},
@@ -9711,15 +9711,6 @@ private fun LibraryBrowseScreen(
     val seriesTotal = state.booksSeriesTotal.takeUnless { filter.isActive }
 
     Column(modifier = modifier.fillMaxSize()) {
-        if (!state.isCatalogComplete && !state.isCatalogSyncing) {
-            Text(
-                text = stringResource(R.string.browse_incremental_catalog_available),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
         LibraryBooks(
             state = state.copy(
                 books = books,
