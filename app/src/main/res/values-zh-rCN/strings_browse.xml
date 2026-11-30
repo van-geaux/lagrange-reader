@@ -114,9 +114,7 @@
     <string name="browse_download_library">下载书库</string>
     <string name="browse_recommended">推荐</string>
     <string name="browse_browse">浏览</string>
-    <string name="browse_opds_catalog_directory">目录</string>
-    <string name="browse_opds_collapse_catalog_directory">收起目录</string>
-    <string name="browse_opds_expand_catalog_directory">展开目录</string>
+    <string name="browse_catalog_root">根目录</string>
     <string name="browse_delete_local_books">删除本地图书</string>
     <string name="browse_select_library_for_genre">请先选择书库，再按类型筛选图书。</string>
     <string name="browse_genre_load_failed">无法加载此类型的图书。</string>

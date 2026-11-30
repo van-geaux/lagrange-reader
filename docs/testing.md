@@ -74,8 +74,8 @@ Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/
 ### Generic OPDS Browse
 
 1. Configure a generic OPDS 1 Atom feed and open Libraries → Browse. Confirm the catalog content is shown directly without Recommended/Browse tabs.
-2. When the feed provides navigation links, confirm the directory tree appears above the results and initially exposes the current path. Collapse and expand it; verify the results remain available and the directory section does not exceed half of its available screen height.
-3. With enough navigation entries to exceed the available section height, scroll within the directory list and verify the book results do not move with that list. Select a different feed and confirm its entries/books load while the root directory choices remain available for switching feeds. Verify returning to the root through the directory tree.
+2. When the feed provides navigation links, confirm they appear as a compact horizontal row of flat choices, not a directory tree. Open a link and verify the breadcrumb shows `Root / <feed path>` above the results; the root label stays `Root` regardless of the server's feed title.
+3. On a nested feed, verify the visible Back button returns to the parent. Tap an earlier breadcrumb segment and confirm it opens that ancestor directly; tap `Root` and confirm the root feed returns. Verify each feed's horizontal navigation choices open children, books/paging still work, and the old expandable catalog-directory panel/title is gone.
 4. Repeat with a provider that supplies Recommended results and confirm its existing Recommended/Browse tabs remain visible.
 
 ### Settings and reader options

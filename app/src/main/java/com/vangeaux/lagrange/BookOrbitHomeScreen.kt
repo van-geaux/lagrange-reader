@@ -2522,6 +2522,7 @@ internal fun NativeLibraryBrowserScreen(
                     onRefresh = onRefresh,
                     onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
                     onNavigateCatalogFeed = onNavigateCatalogFeed,
+                    onNavigateCatalogBack = onNavigateCatalogBack,
                     libraryBookCatalogAvailable = libraryBookCatalogAvailable,
                     libraryRecommendationsAvailable = libraryRecommendationsAvailable,
                     seriesCatalogLoader = seriesCatalogLoader,
@@ -8692,6 +8693,7 @@ private fun LibraryContentScreen(
     onRefresh: () -> Unit,
     onLoadMoreLibraryBooks: () -> Unit,
     onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit,
+    onNavigateCatalogBack: () -> Unit,
     libraryBookCatalogAvailable: Boolean,
     libraryRecommendationsAvailable: Boolean,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
@@ -8914,6 +8916,7 @@ private fun LibraryContentScreen(
                     modifier = Modifier.weight(1f),
                     onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
                     onNavigateCatalogFeed = onNavigateCatalogFeed,
+                    onNavigateCatalogBack = onNavigateCatalogBack,
                     coverLoader = coverLoader,
                     onBookSelected = onBookSelected,
                     onSeriesSelected = onSeriesSelected,
@@ -9677,6 +9680,7 @@ private fun LibraryBrowseScreen(
     modifier: Modifier,
     onLoadMoreLibraryBooks: () -> Unit = {},
     onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit,
+    onNavigateCatalogBack: () -> Unit,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: (String) -> Unit,
@@ -9711,20 +9715,13 @@ private fun LibraryBrowseScreen(
             )
         }
 
-        val hasDirectoryEntries = state.catalogNavigationStack.isNotEmpty() ||
+        val hasCatalogNavigation = state.catalogNavigationStack.isNotEmpty() ||
             state.catalogNavigationEntries.isNotEmpty() ||
             state.catalogNavigationEntriesByTargetId.values.any { it.isNotEmpty() }
-        if (libraryId != null && hasDirectoryEntries) {
-            val rootTitle = state.libraries.firstOrNull { it.id == libraryId }?.name
-                ?.takeIf(String::isNotBlank)
-                ?: stringResource(R.string.browse_opds_catalog_directory)
-            CatalogDirectoryTree(
-                root = CatalogNavigationTarget(libraryId, rootTitle),
-                rootEntries = state.catalogNavigationEntries,
-                entriesByTargetId = state.catalogNavigationEntriesByTargetId,
-                activePath = state.catalogNavigationStack,
-                onNavigate = onNavigateCatalogFeed
-            )
+        val activeCatalogEntries = if (state.catalogNavigationStack.isEmpty()) {
+            state.catalogNavigationEntries
+        } else {
+            state.catalogNavigationEntriesByTargetId[state.activeCatalogTargetId].orEmpty()
         }
 
         LibraryBooks(
@@ -9754,7 +9751,21 @@ private fun LibraryBrowseScreen(
             onLoadMore = onLoadMoreLibraryBooks.takeIf { !state.isCatalogComplete },
             serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
             onFilterClick = { showFilter = true },
-            headerContent = { headerContent?.invoke() }
+            headerContent = {
+                if (libraryId != null && hasCatalogNavigation) {
+                    CatalogPathBreadcrumb(
+                        activePath = state.catalogNavigationStack,
+                        onNavigate = onNavigateCatalogFeed,
+                        onNavigateBack = onNavigateCatalogBack
+                    )
+                    CatalogNavigationLinks(
+                        entries = activeCatalogEntries,
+                        activePath = state.catalogNavigationStack,
+                        onNavigate = onNavigateCatalogFeed
+                    )
+                }
+                headerContent?.invoke()
+            }
         )
     }
     if (showFilter) {
