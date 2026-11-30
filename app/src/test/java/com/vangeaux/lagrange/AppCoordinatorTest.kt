@@ -4611,11 +4611,22 @@ class AppCoordinatorTest {
         val root = "https://books.example.test/proxy/opds/root"
         val section = "https://books.example.test/proxy/opds/fiction"
         val rootTarget = CatalogNavigationEntry(id = "fiction", title = "Fiction", targetId = section)
-        val rootPage = LibraryBooksPage(page = 0, isComplete = true, navigationEntries = listOf(rootTarget))
-        val emptyNestedPage = LibraryBooksPage(page = 0, isComplete = false, title = "Fiction")
+        val recentTarget = CatalogNavigationEntry(id = "recent", title = "Recent Books", targetId = "https://books.example.test/proxy/opds/recent")
+        val rootPage = LibraryBooksPage(page = 0, isComplete = true, navigationEntries = listOf(rootTarget, recentTarget))
+        val recentPage = LibraryBooksPage(page = 0, isComplete = true, title = "Recent Books")
+        val firstNestedTarget = CatalogNavigationEntry(id = "2024", title = "2024", targetId = "$section/2024")
+        val laterNestedTarget = CatalogNavigationEntry(id = "recent", title = "Recent", targetId = "$section/recent")
+        val emptyNestedPage = LibraryBooksPage(
+            page = 0, isComplete = false, title = "Fiction", navigationEntries = listOf(firstNestedTarget)
+        )
         val laterBook = BookSummary(root, "book-2", "book-2:file", "Later book")
-        val laterPage = LibraryBooksPage(items = listOf(laterBook), page = 1, isComplete = true, title = "Fiction")
-        val module = NavigationCatalogModule(mapOf(root to listOf(rootPage), section to listOf(emptyNestedPage, laterPage)))
+        val laterPage = LibraryBooksPage(
+            items = listOf(laterBook), page = 1, isComplete = true, title = "Fiction",
+            navigationEntries = listOf(laterNestedTarget)
+        )
+        val module = NavigationCatalogModule(
+            mapOf(root to listOf(rootPage), section to listOf(emptyNestedPage, laterPage), recentTarget.targetId to listOf(recentPage))
+        )
         val repository = FakeBookOrbitDataSource(
             serverUrl = root,
             loadLibrariesResult = listOf(LibrarySummary(id = root, name = "Library"))
@@ -4628,26 +4639,39 @@ class AppCoordinatorTest {
 
         coordinator.loadBrowser()
         advanceUntilIdle()
-        assertEquals(listOf(rootTarget), (coordinator.screen.value as AppScreen.Browser).browserState.catalogNavigationEntries)
+        assertEquals(listOf(rootTarget, recentTarget), (coordinator.screen.value as AppScreen.Browser).browserState.catalogNavigationEntries)
 
         coordinator.openCatalogFeed(rootTarget.targetId, rootTarget.title)
         advanceUntilIdle()
         var state = (coordinator.screen.value as AppScreen.Browser).browserState
         assertTrue(state.books.isEmpty())
+        assertEquals(listOf(rootTarget, recentTarget), state.catalogNavigationEntries)
         assertFalse(state.isCatalogComplete)
         assertEquals(section, state.activeCatalogTargetId)
+        assertEquals(listOf(firstNestedTarget), state.catalogNavigationEntriesByTargetId[section])
 
         coordinator.loadMoreLibraryBooks()
         advanceUntilIdle()
         state = (coordinator.screen.value as AppScreen.Browser).browserState
         assertEquals(listOf("book-2"), state.books.map { it.id })
         assertEquals(section to 1, module.requests.last())
+        assertEquals(
+            listOf(firstNestedTarget, laterNestedTarget),
+            state.catalogNavigationEntriesByTargetId[section]
+        )
+
+        coordinator.openCatalogFeedPath(listOf(CatalogNavigationTarget(recentTarget.targetId, recentTarget.title)))
+        advanceUntilIdle()
+        state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(listOf(CatalogNavigationTarget(recentTarget.targetId, recentTarget.title)), state.catalogNavigationStack)
+        assertEquals(recentTarget.targetId, state.activeCatalogTargetId)
+        assertEquals(recentTarget.targetId to 0, module.requests.last())
 
         coordinator.navigateBackCatalogFeed()
         advanceUntilIdle()
         state = (coordinator.screen.value as AppScreen.Browser).browserState
         assertNull(state.activeCatalogTargetId)
-        assertEquals(listOf(rootTarget), state.catalogNavigationEntries)
+        assertEquals(listOf(rootTarget, recentTarget), state.catalogNavigationEntries)
         assertEquals(root to 0, module.requests.last())
     }
 

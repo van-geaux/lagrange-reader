@@ -184,6 +184,7 @@ interface BackgroundCacheModule {
 data class ProviderFeatureAvailability(
     val serverHostedSignIn: Boolean = false,
     val libraryBookCatalog: Boolean = true,
+    val libraryRecommendations: Boolean = true,
     val seriesCatalog: Boolean = true,
     val achievements: Boolean = true,
     val statistics: Boolean = true,

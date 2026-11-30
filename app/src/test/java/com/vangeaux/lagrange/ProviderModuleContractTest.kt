@@ -3,6 +3,7 @@ package com.vangeaux.lagrange
 import com.vangeaux.lagrange.core.ProviderModules
 import com.vangeaux.lagrange.core.ProviderFeatureAvailability
 import com.vangeaux.lagrange.provider.kavita.kavitaFeatureAvailability
+import com.vangeaux.lagrange.provider.opds.opdsFeatureAvailability
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,6 +26,12 @@ class ProviderModuleContractTest {
     fun libraryBookCatalogAvailabilityIsIndependentFromHomeCatalogLoading() {
         assertTrue(ProviderFeatureAvailability().libraryBookCatalog)
         assertFalse(ProviderFeatureAvailability(libraryBookCatalog = false).libraryBookCatalog)
+    }
+
+    @Test
+    fun genericOpdsDoesNotAdvertiseRecommendedButLegacyCwaDoes() {
+        assertFalse(opdsFeatureAvailability(legacyCwa = false).libraryRecommendations)
+        assertTrue(opdsFeatureAvailability(legacyCwa = true).libraryRecommendations)
     }
 
     @Test

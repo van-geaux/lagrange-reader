@@ -283,7 +283,12 @@ internal fun HomeSection.recentBooksFilter(): BookBrowseFilter = when (this) {
     )
     else -> BookBrowseFilter()
 }
-private enum class LibraryTab { RECOMMENDED, BROWSE }
+internal enum class LibraryTab { RECOMMENDED, BROWSE }
+
+internal fun libraryTabForAvailability(
+    tab: LibraryTab,
+    recommendationsAvailable: Boolean
+): LibraryTab = if (recommendationsAvailable) tab else LibraryTab.BROWSE
 
 private const val HOME_PREVIEW_LIMIT = 8
 private const val COLLECTION_CATALOG_CACHE_TTL_MILLIS = 5 * 60 * 1000L
@@ -1152,7 +1157,7 @@ internal fun NativeLibraryBrowserScreen(
     state: BrowserState,
     onRefresh: () -> Unit,
     onLoadMoreLibraryBooks: () -> Unit = {},
-    onNavigateCatalogFeed: (String, String) -> Unit = { _, _ -> },
+    onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit = {},
     onNavigateCatalogBack: () -> Unit = {},
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
@@ -1184,6 +1189,7 @@ internal fun NativeLibraryBrowserScreen(
     seriesDetailLoader: suspend (String) -> SeriesDetailInfo?,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     libraryBookCatalogAvailable: Boolean = true,
+    libraryRecommendationsAvailable: Boolean = true,
     seriesCatalogAvailable: Boolean = true,
     smartScopesLoader: suspend () -> List<SmartScope> = { emptyList() },
     smartScopesAvailable: Boolean = true,
@@ -2509,15 +2515,15 @@ internal fun NativeLibraryBrowserScreen(
                     )
                 destination == BrowserDestination.LIBRARY -> LibraryContentScreen(
                     state = state,
-                    tab = libraryTab,
+                    tab = libraryTabForAvailability(libraryTab, libraryRecommendationsAvailable),
                     onTabChange = { libraryTab = it },
                     modifier = Modifier.padding(padding),
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
                     onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
                     onNavigateCatalogFeed = onNavigateCatalogFeed,
-                    onNavigateCatalogBack = onNavigateCatalogBack,
                     libraryBookCatalogAvailable = libraryBookCatalogAvailable,
+                    libraryRecommendationsAvailable = libraryRecommendationsAvailable,
                     seriesCatalogLoader = seriesCatalogLoader,
                     catalogImageLoader = catalogImageLoader,
                     localBooksLoader = localBooksLoader,
@@ -8685,9 +8691,9 @@ private fun LibraryContentScreen(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onLoadMoreLibraryBooks: () -> Unit,
-    onNavigateCatalogFeed: (String, String) -> Unit,
-    onNavigateCatalogBack: () -> Unit,
+    onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit,
     libraryBookCatalogAvailable: Boolean,
+    libraryRecommendationsAvailable: Boolean,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     catalogImageLoader: suspend (String) -> ByteArray?,
     localBooksLoader: suspend () -> List<BookSummary>,
@@ -8849,17 +8855,19 @@ private fun LibraryContentScreen(
         modifier = modifier.fillMaxSize()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            TabRow(selectedTabIndex = tab.ordinal) {
-                Tab(
-                    selected = tab == LibraryTab.RECOMMENDED,
-                    onClick = { onTabChange(LibraryTab.RECOMMENDED) },
-                    text = { Text(stringResource(R.string.browse_recommended)) }
-                )
-                Tab(
-                    selected = tab == LibraryTab.BROWSE,
-                    onClick = { onTabChange(LibraryTab.BROWSE) },
-                    text = { Text(stringResource(R.string.browse_browse)) }
-                )
+            if (libraryRecommendationsAvailable) {
+                TabRow(selectedTabIndex = tab.ordinal) {
+                    Tab(
+                        selected = tab == LibraryTab.RECOMMENDED,
+                        onClick = { onTabChange(LibraryTab.RECOMMENDED) },
+                        text = { Text(stringResource(R.string.browse_recommended)) }
+                    )
+                    Tab(
+                        selected = tab == LibraryTab.BROWSE,
+                        onClick = { onTabChange(LibraryTab.BROWSE) },
+                        text = { Text(stringResource(R.string.browse_browse)) }
+                    )
+                }
             }
             when (tab) {
                 LibraryTab.RECOMMENDED -> HomeFeed(
@@ -8906,7 +8914,6 @@ private fun LibraryContentScreen(
                     modifier = Modifier.weight(1f),
                     onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
                     onNavigateCatalogFeed = onNavigateCatalogFeed,
-                    onNavigateCatalogBack = onNavigateCatalogBack,
                     coverLoader = coverLoader,
                     onBookSelected = onBookSelected,
                     onSeriesSelected = onSeriesSelected,
@@ -9669,8 +9676,7 @@ private fun LibraryBrowseScreen(
     state: BrowserState,
     modifier: Modifier,
     onLoadMoreLibraryBooks: () -> Unit = {},
-    onNavigateCatalogFeed: (String, String) -> Unit,
-    onNavigateCatalogBack: () -> Unit,
+    onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: (String) -> Unit,
@@ -9695,67 +9701,62 @@ private fun LibraryBrowseScreen(
     val total = if (filter.isActive) books.size else state.booksTotal ?: books.size
     val seriesTotal = state.booksSeriesTotal.takeUnless { filter.isActive }
 
-    if (!state.isCatalogComplete && !state.isCatalogSyncing) {
-        Text(
-            text = stringResource(R.string.browse_incremental_catalog_available),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
+    Column(modifier = modifier.fillMaxSize()) {
+        if (!state.isCatalogComplete && !state.isCatalogSyncing) {
+            Text(
+                text = stringResource(R.string.browse_incremental_catalog_available),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        val hasDirectoryEntries = state.catalogNavigationStack.isNotEmpty() ||
+            state.catalogNavigationEntries.isNotEmpty() ||
+            state.catalogNavigationEntriesByTargetId.values.any { it.isNotEmpty() }
+        if (libraryId != null && hasDirectoryEntries) {
+            val rootTitle = state.libraries.firstOrNull { it.id == libraryId }?.name
+                ?.takeIf(String::isNotBlank)
+                ?: stringResource(R.string.browse_opds_catalog_directory)
+            CatalogDirectoryTree(
+                root = CatalogNavigationTarget(libraryId, rootTitle),
+                rootEntries = state.catalogNavigationEntries,
+                entriesByTargetId = state.catalogNavigationEntriesByTargetId,
+                activePath = state.catalogNavigationStack,
+                onNavigate = onNavigateCatalogFeed
+            )
+        }
+
+        LibraryBooks(
+            state = state.copy(
+                books = books,
+                booksTotal = total,
+                booksSeriesTotal = seriesTotal,
+                isLoadingBooks = state.isLoadingBooks && books.isEmpty()
+            ),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            coverLoader = coverLoader,
+            onBookSelected = onBookSelected,
+            onSeriesSelected = onSeriesSelected,
+            titleOverride = state.catalogFeedTitle?.takeIf(String::isNotBlank),
+            onDownload = onDownload,
+            onCancelDownload = onCancelDownload,
+            onClearFailedDownload = onClearFailedDownload,
+            onDeleteLocalCopy = onDeleteLocalCopy,
+            onMarkAsRead = onMarkAsRead,
+            onMarkAsUnread = onMarkAsUnread,
+            totalBooks = total,
+            totalSeries = seriesTotal,
+            filter = filter,
+            browseOptionsExpanded = browseOptionsExpanded,
+            onBrowseOptionsExpandedChange = onBrowseOptionsExpandedChange,
+            jumpRailEnabled = state.isCatalogComplete,
+            onLoadMore = onLoadMoreLibraryBooks.takeIf { !state.isCatalogComplete },
+            serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
+            onFilterClick = { showFilter = true },
+            headerContent = { headerContent?.invoke() }
         )
     }
-
-    LibraryBooks(
-        state = state.copy(
-            books = books,
-            booksTotal = total,
-            booksSeriesTotal = seriesTotal,
-            isLoadingBooks = state.isLoadingBooks && books.isEmpty()
-        ),
-        modifier = modifier,
-        coverLoader = coverLoader,
-        onBookSelected = onBookSelected,
-        onSeriesSelected = onSeriesSelected,
-        titleOverride = state.catalogFeedTitle?.takeIf(String::isNotBlank),
-        onDownload = onDownload,
-        onCancelDownload = onCancelDownload,
-        onClearFailedDownload = onClearFailedDownload,
-        onDeleteLocalCopy = onDeleteLocalCopy,
-        onMarkAsRead = onMarkAsRead,
-        onMarkAsUnread = onMarkAsUnread,
-        totalBooks = total,
-        totalSeries = seriesTotal,
-        filter = filter,
-        browseOptionsExpanded = browseOptionsExpanded,
-        onBrowseOptionsExpandedChange = onBrowseOptionsExpandedChange,
-        jumpRailEnabled = state.isCatalogComplete,
-        onLoadMore = onLoadMoreLibraryBooks.takeIf { !state.isCatalogComplete },
-        serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
-        onFilterClick = { showFilter = true },
-        headerContent = {
-            if (state.catalogNavigationStack.isNotEmpty() || state.catalogNavigationEntries.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (state.catalogNavigationStack.isNotEmpty()) {
-                        TextButton(onClick = onNavigateCatalogBack) {
-                            Text(stringResource(R.string.browse_back))
-                        }
-                    }
-                    state.catalogNavigationEntries.forEach { entry ->
-                        TextButton(
-                            onClick = { onNavigateCatalogFeed(entry.targetId, entry.title) },
-                            modifier = Modifier.testTag("catalog-navigation-${entry.id}")
-                        ) {
-                            Text(entry.title)
-                        }
-                    }
-                }
-            }
-            headerContent?.invoke()
-        }
-    )
     if (showFilter) {
         BookFilterSheet(
             initial = filter,

@@ -469,17 +469,6 @@ internal class OpdsRepository private constructor(
         DownloadStore(context).delete(root, fileId)
     }
 
-    internal val featureAvailability = ProviderFeatureAvailability(
-        serverHostedSignIn = false,
-        libraryBookCatalog = true,
-        seriesCatalog = false,
-        achievements = false,
-        statistics = false,
-        smartScopes = false,
-        collections = false,
-        authors = false,
-        userRating = false,
-        extendedReadingStatuses = false,
-        readingStatusOptions = emptyList()
-    )
+    internal val featureAvailability = opdsFeatureAvailability(legacyCwa)
+
 }

@@ -845,6 +845,7 @@ data class BrowserState(
     val activeCatalogTargetId: String? = null,
     val catalogNavigationStack: List<CatalogNavigationTarget> = emptyList(),
     val catalogNavigationEntries: List<CatalogNavigationEntry> = emptyList(),
+    val catalogNavigationEntriesByTargetId: Map<String, List<CatalogNavigationEntry>> = emptyMap(),
     val catalogFeedTitle: String? = null,
     val isRefreshing: Boolean = false,
     val isLoadingLibraries: Boolean = false,

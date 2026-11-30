@@ -71,6 +71,13 @@ On a connected device, switch between configured BookOrbit, Komga, Kavita, and G
 
 Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/provider-checklists/kavita.md`](provider-checklists/kavita.md), and [`docs/provider-checklists/grimmory.md`](provider-checklists/grimmory.md) for provider-specific catalog, format, progress, download, authentication, and offline-reader validation. Use [`docs/provider-checklists/module-function-matrix.md`](provider-checklists/module-function-matrix.md) to confirm provider-exclusive actions remain unavailable when the selected provider lacks the capability.
 
+### Generic OPDS Browse
+
+1. Configure a generic OPDS 1 Atom feed and open Libraries → Browse. Confirm the catalog content is shown directly without Recommended/Browse tabs.
+2. When the feed provides navigation links, confirm the directory tree appears above the results and initially exposes the current path. Collapse and expand it; verify the results remain available and the directory section does not exceed half of its available screen height.
+3. With enough navigation entries to exceed the available section height, scroll within the directory list and verify the book results do not move with that list. Select a different feed and confirm its entries/books load while the root directory choices remain available for switching feeds. Verify returning to the root through the directory tree.
+4. Repeat with a provider that supplies Recommended results and confirm its existing Recommended/Browse tabs remain visible.
+
 ### Settings and reader options
 
 Verify Settings contains Appearance, General, Library, Downloads & Offline, and Network & Sync without duplicate About or Account & Server entries. Change a library reader preference and confirm it remains scoped to that library after reopening.

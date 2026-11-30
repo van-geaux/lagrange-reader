@@ -115,6 +115,9 @@
     <string name="browse_download_library">Download library</string>
     <string name="browse_recommended">Recommended</string>
     <string name="browse_browse">Browse</string>
+    <string name="browse_opds_catalog_directory">Catalog directory</string>
+    <string name="browse_opds_collapse_catalog_directory">Collapse catalog directory</string>
+    <string name="browse_opds_expand_catalog_directory">Expand catalog directory</string>
     <string name="browse_delete_local_books">Delete local books</string>
     <string name="browse_select_library_for_genre">Select a library before filtering books by genre.</string>
     <string name="browse_genre_load_failed">Unable to load books in this genre.</string>

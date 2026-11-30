@@ -179,6 +179,7 @@ class AppCoordinator internal constructor(
     private fun featureAvailability(): ProviderFeatureAvailability =
         featureAvailabilityResolver?.invoke(repository) ?: ProviderFeatureAvailability()
     fun libraryBookCatalogAvailable(): Boolean = featureAvailability().libraryBookCatalog
+    fun libraryRecommendationsAvailable(): Boolean = featureAvailability().libraryRecommendations
     fun seriesCatalogAvailable(): Boolean = featureAvailability().seriesCatalog
     private fun providerSessionModule(): ProviderSessionModule? = providerSessionModuleResolver?.invoke(repository)
     private fun bookOrbitOidcModule(): BookOrbitOidcModule? = bookOrbitOidcModuleResolver?.invoke(repository)
@@ -270,10 +271,24 @@ class AppCoordinator internal constructor(
         bookCatalogModule()?.loadBooksPage(libraryId, page, filter) ?: repository.loadBooksPage(libraryId, page, filter)
     }
 
+    fun openCatalogFeedPath(path: List<CatalogNavigationTarget>) {
+        val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
+        val libraryId = current.selectedLibraryId ?: return
+        val target = path.lastOrNull()
+        val targetId = target?.targetId ?: libraryId
+        val title = target?.title ?: current.libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()
+        loadCatalogFeed(current, targetId, title, path)
+    }
+
     fun openCatalogFeed(targetId: String, title: String) {
         val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
-        val stack = current.catalogNavigationStack + CatalogNavigationTarget(targetId, title)
-        loadCatalogFeed(current, targetId, title, stack)
+        val target = CatalogNavigationTarget(targetId, title)
+        val path = if (current.catalogNavigationEntries.any { it.targetId == targetId }) {
+            listOf(target)
+        } else {
+            current.catalogNavigationStack + target
+        }
+        openCatalogFeedPath(path)
     }
 
     fun navigateBackCatalogFeed() {
@@ -315,7 +330,12 @@ class AppCoordinator internal constructor(
                             libraryJumpBuckets = page.jumpBuckets,
                             activeCatalogTargetId = targetId.takeUnless { stack.isEmpty() },
                             catalogNavigationStack = stack,
-                            catalogNavigationEntries = page.navigationEntries,
+                            catalogNavigationEntries = if (stack.isEmpty()) page.navigationEntries else current.catalogNavigationEntries,
+                            catalogNavigationEntriesByTargetId = if (stack.isEmpty()) {
+                                emptyMap()
+                            } else {
+                                current.catalogNavigationEntriesByTargetId + (targetId to page.navigationEntries)
+                            },
                             catalogFeedTitle = page.title ?: title,
                             isRefreshing = false,
                             isLoadingBooks = false,
@@ -341,6 +361,12 @@ class AppCoordinator internal constructor(
                 val nextPage = if (current.hasLoadedCatalogPage) current.booksPage + 1 else 0
                 val page = loadLibraryBooksPage(catalogTargetId, nextPage)
                 val merged = (current.books + page.items).distinctBy { it.id }
+                val currentFeedEntries = if (current.catalogNavigationStack.isEmpty()) {
+                    current.catalogNavigationEntries
+                } else {
+                    current.catalogNavigationEntriesByTargetId[catalogTargetId].orEmpty()
+                }
+                val mergedNavigationEntries = (currentFeedEntries + page.navigationEntries).distinctBy { it.targetId }
                 showBrowser(
                     current.copy(
                         books = merged,
@@ -350,7 +376,16 @@ class AppCoordinator internal constructor(
                         booksPageSize = page.size,
                         isCatalogComplete = page.isComplete,
                         hasLoadedCatalogPage = true,
-                        catalogNavigationEntries = (current.catalogNavigationEntries + page.navigationEntries).distinctBy { it.targetId },
+                        catalogNavigationEntries = if (current.catalogNavigationStack.isEmpty()) {
+                            mergedNavigationEntries
+                        } else {
+                            current.catalogNavigationEntries
+                        },
+                        catalogNavigationEntriesByTargetId = if (current.catalogNavigationStack.isEmpty()) {
+                            emptyMap()
+                        } else {
+                            current.catalogNavigationEntriesByTargetId + (catalogTargetId to mergedNavigationEntries)
+                        },
                         catalogFeedTitle = page.title ?: current.catalogFeedTitle,
                         isCatalogSyncing = false,
                         isRefreshing = false,
@@ -3298,6 +3333,7 @@ class AppCoordinator internal constructor(
             catalogRefreshedAtMillis = page.refreshedAtMillis,
             libraryJumpBuckets = page.jumpBuckets,
             catalogNavigationEntries = page.navigationEntries,
+            catalogNavigationEntriesByTargetId = emptyMap(),
             catalogFeedTitle = page.title,
             activeCatalogTargetId = null,
             catalogNavigationStack = emptyList(),
