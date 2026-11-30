@@ -16,5 +16,6 @@ internal fun opdsFeatureAvailability(legacyCwa: Boolean): ProviderFeatureAvailab
         userRating = false,
         extendedReadingStatuses = false,
         readingStatusOptions = emptyList(),
-        libraryRecommendations = legacyCwa
+        libraryRecommendations = legacyCwa,
+        libraryCatalogNavigation = !legacyCwa
     )

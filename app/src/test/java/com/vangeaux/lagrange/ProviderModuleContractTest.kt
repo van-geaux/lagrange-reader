@@ -29,6 +29,12 @@ class ProviderModuleContractTest {
     }
 
     @Test
+    fun genericOpdsAdvertisesCatalogNavigationButLegacyCwaDoesNot() {
+        assertTrue(opdsFeatureAvailability(legacyCwa = false).libraryCatalogNavigation)
+        assertFalse(opdsFeatureAvailability(legacyCwa = true).libraryCatalogNavigation)
+    }
+
+    @Test
     fun genericOpdsDoesNotAdvertiseRecommendedButLegacyCwaDoes() {
         assertFalse(opdsFeatureAvailability(legacyCwa = false).libraryRecommendations)
         assertTrue(opdsFeatureAvailability(legacyCwa = true).libraryRecommendations)

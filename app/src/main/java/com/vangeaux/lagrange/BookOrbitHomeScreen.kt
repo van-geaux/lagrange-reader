@@ -1190,6 +1190,7 @@ internal fun NativeLibraryBrowserScreen(
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     libraryBookCatalogAvailable: Boolean = true,
     libraryRecommendationsAvailable: Boolean = true,
+    libraryCatalogNavigationAvailable: Boolean = false,
     seriesCatalogAvailable: Boolean = true,
     smartScopesLoader: suspend () -> List<SmartScope> = { emptyList() },
     smartScopesAvailable: Boolean = true,
@@ -2525,6 +2526,7 @@ internal fun NativeLibraryBrowserScreen(
                     onNavigateCatalogBack = onNavigateCatalogBack,
                     libraryBookCatalogAvailable = libraryBookCatalogAvailable,
                     libraryRecommendationsAvailable = libraryRecommendationsAvailable,
+                    libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
                     seriesCatalogLoader = seriesCatalogLoader,
                     catalogImageLoader = catalogImageLoader,
                     localBooksLoader = localBooksLoader,
@@ -8696,6 +8698,7 @@ private fun LibraryContentScreen(
     onNavigateCatalogBack: () -> Unit,
     libraryBookCatalogAvailable: Boolean,
     libraryRecommendationsAvailable: Boolean,
+    libraryCatalogNavigationAvailable: Boolean,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     catalogImageLoader: suspend (String) -> ByteArray?,
     localBooksLoader: suspend () -> List<BookSummary>,
@@ -8917,6 +8920,7 @@ private fun LibraryContentScreen(
                     onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
                     onNavigateCatalogFeed = onNavigateCatalogFeed,
                     onNavigateCatalogBack = onNavigateCatalogBack,
+                    libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
                     coverLoader = coverLoader,
                     onBookSelected = onBookSelected,
                     onSeriesSelected = onSeriesSelected,
@@ -9681,6 +9685,7 @@ private fun LibraryBrowseScreen(
     onLoadMoreLibraryBooks: () -> Unit = {},
     onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit,
     onNavigateCatalogBack: () -> Unit,
+    libraryCatalogNavigationAvailable: Boolean,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: (String) -> Unit,
@@ -9715,10 +9720,6 @@ private fun LibraryBrowseScreen(
             )
         }
 
-        val hasCatalogNavigation = state.catalogNavigationStack.isNotEmpty() ||
-            state.catalogNavigationEntries.isNotEmpty() ||
-            state.catalogNavigationEntriesByTargetId.values.any { it.isNotEmpty() }
-
         LibraryBooks(
             state = state.copy(
                 books = books,
@@ -9747,7 +9748,7 @@ private fun LibraryBrowseScreen(
             serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
             onFilterClick = { showFilter = true },
             headerContent = {
-                if (libraryId != null && hasCatalogNavigation) {
+                if (libraryId != null) {
                     CatalogDirectoryTree(
                         root = CatalogNavigationTarget(
                             targetId = libraryId,
@@ -9757,7 +9758,8 @@ private fun LibraryBrowseScreen(
                         entriesByTargetId = state.catalogNavigationEntriesByTargetId,
                         activePath = state.catalogNavigationStack,
                         onNavigate = onNavigateCatalogFeed,
-                        onNavigateBack = onNavigateCatalogBack
+                        onNavigateBack = onNavigateCatalogBack,
+                        catalogNavigationAvailable = libraryCatalogNavigationAvailable
                     )
                 }
                 headerContent?.invoke()

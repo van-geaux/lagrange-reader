@@ -180,6 +180,7 @@ class AppCoordinator internal constructor(
         featureAvailabilityResolver?.invoke(repository) ?: ProviderFeatureAvailability()
     fun libraryBookCatalogAvailable(): Boolean = featureAvailability().libraryBookCatalog
     fun libraryRecommendationsAvailable(): Boolean = featureAvailability().libraryRecommendations
+    fun libraryCatalogNavigationAvailable(): Boolean = featureAvailability().libraryCatalogNavigation
     fun seriesCatalogAvailable(): Boolean = featureAvailability().seriesCatalog
     private fun providerSessionModule(): ProviderSessionModule? = providerSessionModuleResolver?.invoke(repository)
     private fun bookOrbitOidcModule(): BookOrbitOidcModule? = bookOrbitOidcModuleResolver?.invoke(repository)

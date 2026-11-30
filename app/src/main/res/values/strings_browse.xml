@@ -116,9 +116,10 @@
     <string name="browse_recommended">Recommended</string>
     <string name="browse_browse">Browse</string>
     <string name="browse_catalog_root">Root</string>
-    <string name="browse_catalog_directories">Directories</string>
-    <string name="browse_expand_catalog_directories">Expand directories</string>
-    <string name="browse_collapse_catalog_directories">Collapse directories</string>
+    <string name="browse_catalog_no_folders">No folders in this feed.</string>
+    <string name="browse_catalog_directories">OPDS folders</string>
+    <string name="browse_expand_catalog_directories">Expand OPDS folders</string>
+    <string name="browse_collapse_catalog_directories">Collapse OPDS folders</string>
     <string name="browse_delete_local_books">Delete local books</string>
     <string name="browse_select_library_for_genre">Select a library before filtering books by genre.</string>
     <string name="browse_genre_load_failed">Unable to load books in this genre.</string>

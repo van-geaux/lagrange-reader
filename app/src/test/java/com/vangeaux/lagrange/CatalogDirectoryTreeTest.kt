@@ -7,7 +7,7 @@ import org.junit.Test
 
 class CatalogDirectoryTreeTest {
     @Test
-    fun `directory rows show root siblings and expand only the active branch`() {
+    fun `directory rows show only the active feed folders`() {
         val root = CatalogNavigationTarget("root", "Root")
         val libraries = CatalogNavigationEntry("libraries", "Libraries", "libraries-target")
         val recent = CatalogNavigationEntry("recent", "Recent", "recent-target")
@@ -21,27 +21,25 @@ class CatalogDirectoryTreeTest {
             activePath = activePath
         )
 
-        assertEquals(listOf("Root", "Libraries", "Light Novel", "Recent"), rows.map { it.title })
-        assertEquals(activePath, rows[1].path)
-        assertEquals(activePath + CatalogNavigationTarget(lightNovel.targetId, lightNovel.title), rows[2].path)
-        assertEquals(2, rows[2].depth)
-        assertTrue(rows[1].isCurrent)
-        assertFalse(rows[3].isCurrent)
-        assertTrue(rows[0].isRoot)
+        assertEquals(listOf("Light Novel"), rows.map { it.title })
+        assertEquals(activePath + CatalogNavigationTarget(lightNovel.targetId, lightNovel.title), rows.single().path)
+        assertFalse(rows.single().isRoot)
     }
 
     @Test
-    fun `directory rows stop when a target cycles to an ancestor`() {
+    fun `root feed folders do not repeat the breadcrumb root as a list row`() {
         val root = CatalogNavigationTarget("root", "Root")
-        val loop = CatalogNavigationEntry("loop", "Loop", root.targetId)
+        val libraries = CatalogNavigationEntry("libraries", "Libraries", "libraries-target")
+        val recent = CatalogNavigationEntry("recent", "Recent", "recent-target")
 
         val rows = buildCatalogDirectoryRows(
             root = root,
-            rootEntries = listOf(loop),
-            entriesByTargetId = mapOf(root.targetId to listOf(loop)),
-            activePath = listOf(CatalogNavigationTarget(loop.targetId, loop.title))
+            rootEntries = listOf(libraries, recent),
+            entriesByTargetId = emptyMap(),
+            activePath = emptyList()
         )
 
-        assertEquals(listOf("Root", "Loop"), rows.map { it.title })
+        assertEquals(listOf("Libraries", "Recent"), rows.map { it.title })
+        assertEquals(listOf(CatalogNavigationTarget(libraries.targetId, libraries.title)), rows.first().path)
     }
 }

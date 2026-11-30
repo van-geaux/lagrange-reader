@@ -193,7 +193,8 @@ data class ProviderFeatureAvailability(
     val authors: Boolean = true,
     val userRating: Boolean = true,
     val extendedReadingStatuses: Boolean = true,
-    val readingStatusOptions: List<BookReadStatus> = BOOK_READ_STATUS_OPTIONS
+    val readingStatusOptions: List<BookReadStatus> = BOOK_READ_STATUS_OPTIONS,
+    val libraryCatalogNavigation: Boolean = false
 )
 
 data class ProviderModules(

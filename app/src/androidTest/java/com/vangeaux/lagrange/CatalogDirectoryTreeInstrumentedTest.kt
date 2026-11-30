@@ -24,7 +24,7 @@ class CatalogDirectoryTreeInstrumentedTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun directoryCollapsesAndNavigatesRootAndNestedFeedsWithBack() {
+    fun directoryShowsBreadcrumbScopedFoldersAndBackRow() {
         val root = CatalogNavigationTarget("root", "Root")
         val libraries = CatalogNavigationEntry("libraries", "Libraries", "libraries-target")
         val recent = CatalogNavigationEntry("recent", "Recent", "recent-target")
@@ -46,32 +46,58 @@ class CatalogDirectoryTreeInstrumentedTest {
             }
         }
 
+        composeRule.onNodeWithTag("opds-catalog-breadcrumb-root").assertIsDisplayed()
         composeRule.onNodeWithText("Root").assertIsDisplayed()
-        composeRule.onNodeWithTag("opds-catalog-directory-title").assertIsDisplayed()
         composeRule.onNodeWithTag("catalog-feed-back").assertDoesNotExist()
-        composeRule.onNodeWithText("Light Novel").assertDoesNotExist()
 
         composeRule.onNodeWithTag("opds-catalog-node-libraries").performClick()
         composeRule.runOnIdle {
             assertEquals(listOf(CatalogNavigationTarget(libraries.targetId, libraries.title)), path.value)
         }
-        composeRule.onNodeWithText("Light Novel").assertIsDisplayed()
+        composeRule.onNodeWithText("Libraries").assertIsDisplayed()
+        composeRule.onNodeWithTag("opds-catalog-node-light-novel").assertIsDisplayed()
+        composeRule.onNodeWithText("Recent").assertDoesNotExist()
         composeRule.onNodeWithTag("catalog-feed-back").assertIsDisplayed()
-        composeRule.onNodeWithTag("opds-catalog-node-light-novel").performClick()
-        composeRule.runOnIdle { assertEquals(2, path.value.size) }
+        val backTop = composeRule.onNodeWithTag("catalog-feed-back").fetchSemanticsNode().boundsInRoot.top
+        val firstFolderTop = composeRule.onNodeWithTag("opds-catalog-node-light-novel")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Back row must precede the first folder", backTop < firstFolderTop)
 
+        composeRule.onNodeWithTag("opds-catalog-breadcrumb-root").performClick()
+        composeRule.runOnIdle { assertTrue(path.value.isEmpty()) }
+        composeRule.onNodeWithTag("opds-catalog-node-recent").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("opds-catalog-node-libraries").performClick()
         composeRule.onNodeWithTag("catalog-feed-back").performClick()
         composeRule.runOnIdle {
-            assertEquals(listOf(CatalogNavigationTarget(libraries.targetId, libraries.title)), path.value)
+            assertEquals(emptyList<CatalogNavigationTarget>(), path.value)
         }
-        composeRule.onNodeWithTag("opds-catalog-node-root").performClick()
-        composeRule.runOnIdle { assertTrue(path.value.isEmpty()) }
 
         composeRule.onNodeWithTag("opds-catalog-directory-toggle").performClick()
-        composeRule.onNodeWithText("Libraries").assertDoesNotExist()
-        composeRule.onNodeWithTag("opds-catalog-directory-toggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("opds-catalog-node-libraries").assertDoesNotExist()
+        composeRule.onNodeWithTag("opds-catalog-breadcrumb-root").assertIsDisplayed()
         composeRule.onNodeWithTag("opds-catalog-directory-toggle").performClick()
-        composeRule.onNodeWithText("Libraries").assertIsDisplayed()
+        composeRule.onNodeWithTag("opds-catalog-node-libraries").assertIsDisplayed()
+    }
+
+    @Test
+    fun directoryShowsRootBreadcrumbAndEmptyStateWhenFeedHasNoFolders() {
+        composeRule.setContent {
+            BookOrbitTheme {
+                CatalogDirectoryTree(
+                    root = CatalogNavigationTarget("root", "Root"),
+                    rootEntries = emptyList(),
+                    entriesByTargetId = emptyMap(),
+                    activePath = emptyList(),
+                    onNavigate = {},
+                    onNavigateBack = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("opds-catalog-breadcrumb-root").assertIsDisplayed()
+        composeRule.onNodeWithTag("opds-catalog-empty").assertIsDisplayed()
     }
 
     @Test
