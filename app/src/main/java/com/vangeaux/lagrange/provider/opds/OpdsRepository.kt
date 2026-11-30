@@ -21,6 +21,24 @@ internal fun opdsDownloadFilesFor(book: BookSummary, legacyCwa: Boolean): List<B
     else -> listOf(book)
 }
 
+internal fun opdsAcquisitionUrlFor(book: BookSummary, legacyCwa: Boolean): String? {
+    (book.downloadUrl ?: book.streamUrl)?.takeIf(String::isNotBlank)?.let { return it }
+    val fileId = book.fileId?.takeIf(String::isNotBlank) ?: return null
+    val identityPrefix = "${book.id}:"
+    val candidate = if (legacyCwa && fileId.startsWith(identityPrefix)) {
+        fileId.removePrefix(identityPrefix)
+    } else {
+        fileId
+    }
+    return candidate.takeIf(::isAbsoluteOpdsHttpUrl)
+}
+
+private fun isAbsoluteOpdsHttpUrl(value: String): Boolean = runCatching {
+    val uri = java.net.URI(value.trim())
+    (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)) &&
+        !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null
+}.getOrDefault(false)
+
 /** Generic OPDS 1 provider. The configured URL is the feed itself, not a guessed server root. */
 internal class OpdsRepository private constructor(
     private val context: Context,
@@ -369,7 +387,7 @@ internal class OpdsRepository private constructor(
         val feedUrl = requestFeedUrl() ?: throw IllegalStateException("No OPDS feed URL is configured.")
         val fileId = book.fileId?.takeIf(String::isNotBlank)
             ?: throw UserFacingException("This OPDS publication has no acquisition identity.")
-        val acquisition = (book.downloadUrl ?: book.streamUrl)?.takeIf(String::isNotBlank)
+        val acquisition = opdsAcquisitionUrlFor(book, legacyCwa)
             ?: throw UserFacingException("This OPDS publication has no acquisition link.")
         val acquisitionUrl = client.resolveLink(feedUrl, acquisition, feedUrl)
             ?: throw UserFacingException("The OPDS acquisition link is outside the configured server origin.")

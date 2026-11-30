@@ -13,8 +13,8 @@ Scope: Generic OPDS 1 Atom provider. OPDS 2 JSON is not supported or claimed.
 - Device/emulator: Not supplied
 - Date: 2026-11-30
 - Account/library fixture: Not supplied
-- Result key: [x] Pass for the directory-navigation behavior below; all other items remain not tested
-- Evidence links/screenshots/logs: User confirmation in Discord thread `1574693660115603526`, message `1576852508641591448`
+- Result key: [x] Pass for directory navigation; [!] Fail for the reported download attempt below; all other items remain not tested
+- Evidence links/screenshots/logs: Navigation confirmation in Discord thread `1574693660115603526`, message `1576852508641591448`; download failure report in message `1576866883200884798`
 
 Use these result markers for every item:
 
@@ -241,7 +241,7 @@ Test each filter independently, then test meaningful combinations. Confirm reset
 
 ## 8. Downloads and Local books
 
-- [ ] Download a single supported book/file.
+- [!] Download a single supported book/file. On 2026-11-30, Van Geaux reported the message “This OPDS publication has no acquisition link.” Expected: the acquisition URL represented by the OPDS publication is fetched and the download begins. Source trace found the durable WorkManager path reconstructs `BookSummary` without `downloadUrl`/`streamUrl` while retaining the OPDS acquisition URL in `fileId`; the adapter now recovers that URL and keeps same-origin validation. Focused JVM regression tests pass, but manual retest is pending. Exact server, publication, installed build, device, and provider response were not supplied; this is an OPDS adapter/worker-boundary failure, not a confirmed server response.
 - [ ] Download a multipart or multi-file book where supported.
 - [ ] Download progress is accurate and tied to the correct book/file.
 - [ ] Queueing multiple downloads preserves order and identity.

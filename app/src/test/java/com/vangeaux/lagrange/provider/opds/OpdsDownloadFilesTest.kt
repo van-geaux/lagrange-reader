@@ -35,6 +35,69 @@ class OpdsDownloadFilesTest {
     }
 
     @Test
+    fun workerRestoredGenericOpdsBookRecoversAcquisitionFromFileIdentity() {
+        val feedUrl = "https://books.example/opds"
+        val acquisitionUrl = "https://books.example/acquire/book.epub?key=opaque"
+        val workerRestoredBook = BookSummary(
+            libraryId = "opds-root",
+            id = "book-1",
+            fileId = acquisitionUrl,
+            title = "Example book",
+            mediaKind = MediaKind.EPUB
+        )
+
+        val acquisition = opdsAcquisitionUrlFor(workerRestoredBook, legacyCwa = false)
+
+        assertEquals(acquisitionUrl, acquisition)
+        assertEquals(acquisitionUrl, OpdsAtomParser.resolveTrustedUrl(feedUrl, acquisition.orEmpty(), feedUrl))
+    }
+
+    @Test
+    fun workerRestoredLegacyCwaBookRecoversAcquisitionSuffixFromCompositeIdentity() {
+        val acquisitionUrl = "https://books.example/get/42.epub?key=opaque"
+        val workerRestoredBook = BookSummary(
+            libraryId = "library",
+            id = "book-42",
+            fileId = "book-42:$acquisitionUrl",
+            title = "Example book",
+            mediaKind = MediaKind.EPUB
+        )
+
+        assertEquals(acquisitionUrl, opdsAcquisitionUrlFor(workerRestoredBook, legacyCwa = true))
+    }
+
+    @Test
+    fun recoveredCrossOriginAcquisitionStillFailsOriginValidation() {
+        val feedUrl = "https://books.example/opds"
+        val outsideOrigin = "https://other.example/book.epub"
+        val workerRestoredBook = BookSummary(
+            libraryId = "opds-root",
+            id = "book-1",
+            fileId = outsideOrigin,
+            title = "Example book",
+            mediaKind = MediaKind.EPUB
+        )
+
+        val acquisition = opdsAcquisitionUrlFor(workerRestoredBook, legacyCwa = false)
+
+        assertEquals(outsideOrigin, acquisition)
+        assertEquals(null, OpdsAtomParser.resolveTrustedUrl(feedUrl, acquisition.orEmpty(), feedUrl))
+    }
+
+    @Test
+    fun malformedWorkerRestoredIdentityIsNotTreatedAsAcquisitionUrl() {
+        val workerRestoredBook = BookSummary(
+            libraryId = "opds-root",
+            id = "book-1",
+            fileId = "book-1",
+            title = "Example book",
+            mediaKind = MediaKind.EPUB
+        )
+
+        assertEquals(null, opdsAcquisitionUrlFor(workerRestoredBook, legacyCwa = false))
+    }
+
+    @Test
     fun legacyCwaAudiobookDownloadRemainsExplicitlyUnsupported() {
         val book = BookSummary(
             libraryId = "library",
