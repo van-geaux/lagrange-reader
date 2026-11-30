@@ -73,6 +73,8 @@ Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/
 
 ### Generic OPDS Browse
 
+Use [`docs/provider-checklists/opds.md`](provider-checklists/opds.md) for the recorded navigation confirmation and remaining OPDS validation scope.
+
 1. Configure a generic OPDS 1 Atom feed and open Libraries → Browse. Confirm the catalog content opens directly, the Recommended/Browse tab row is absent, and Browse is selected even if the previously selected library tab was Recommended. On an incomplete catalog, confirm the standalone `More books are available` notice is absent while `Load more` remains available and requests another page.
 2. When the feed provides navigation links, confirm the directory panel shows a breadcrumb beginning `Root /` above the OPDS folders. Select `Libraries`; verify the breadcrumb becomes `Root / Libraries /`, only that feed's folders remain visible, and unrelated root folders disappear. The panel must remain collapsible and bounded to at most half its host height.
 3. On a nested feed, verify the Back row appears before the first folder and returns to the parent. Select the `Root` breadcrumb segment to return to the configured feed. With many navigation links, scroll the panel internally and confirm the book grid does not move; verify normal book paging and opening still work.
