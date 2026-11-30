@@ -332,6 +332,8 @@ internal fun enrichSeriesCoverAspects(
     series: List<SeriesSummary>,
     books: List<BookSummary>
 ): List<SeriesSummary> {
+    if (series.isEmpty()) return series
+
     val booksById = books.groupBy { it.id }
     val booksBySeriesId = books.filter { !it.seriesId.isNullOrBlank() }.groupBy { it.seriesId }
     val booksBySeriesName = books.filter { !it.seriesName.isNullOrBlank() }

@@ -7,6 +7,16 @@ import org.junit.Test
 
 class CatalogFiltersTest {
     @Test
+    fun `empty series cover projection does not read book catalog`() {
+        val books = object : AbstractList<BookSummary>() {
+            override val size = 1
+            override fun get(index: Int): BookSummary =
+                throw AssertionError("No book should be read for an empty series list")
+        }
+        assertTrue(enrichSeriesCoverAspects(emptyList(), books).isEmpty())
+    }
+
+    @Test
     fun `series format enrichment reads catalog input only once`() {
         val catalog = List(500) { i ->
             BookSummary("lib", "book-$i", null, "Book $i", seriesId = "series-${i % 50}", format = "epub")
