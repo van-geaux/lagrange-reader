@@ -1141,6 +1141,34 @@ class HomeShelfTest {
     }
 
     @Test
+    fun `home local shelf enriches downloaded entries from active catalog books`() {
+        val coverUrl = "https://catalog.example/covers/book-1.jpg"
+        val catalogBook = BookSummary(
+            libraryId = "opds-root",
+            id = "book-1",
+            fileId = "acquisition-1",
+            title = "Catalog title",
+            coverUrl = coverUrl
+        )
+        val localBook = BookSummary(
+            libraryId = "",
+            id = "book-1",
+            fileId = "acquisition-1",
+            title = "Local title",
+            localPath = "/downloads/book-1.epub"
+        )
+
+        val result = homeLocalBooksPreview(
+            catalogHomeBooks = listOf(catalogBook),
+            downloadedBooks = listOf(localBook)
+        ).single()
+
+        assertEquals(coverUrl, result.coverUrl)
+        assertEquals("Catalog title", result.title)
+        assertEquals("/downloads/book-1.epub", result.localPath)
+    }
+
+    @Test
     fun `library download candidates are scoped to the selected library and skip missing file ids`() {
         val withFile = seriesBook("alpha", index = 1.0)
         val withoutFile = seriesBook("beta", index = 2.0).copy(fileId = null)

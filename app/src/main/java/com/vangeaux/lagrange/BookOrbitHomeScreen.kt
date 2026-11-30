@@ -936,15 +936,23 @@ internal fun homeLocalBooksPreview(
     limit: Int = 12
 ): List<BookSummary> {
     val scopedCatalog = catalogHomeBooks.filter { libraryId == null || it.libraryId == libraryId }
-    val sourceBooks = if (downloadedBooks == null || libraryId == null) {
-        downloadedBooks ?: scopedCatalog
-    } else {
-        downloadedBooks.mapNotNull { localBook ->
-            val catalogBook = scopedCatalog.firstOrNull { catalog ->
-                catalog.id == localBook.id ||
-                    (catalog.fileId != null && catalog.fileId == localBook.fileId)
-            }
+    fun catalogBookFor(localBook: BookSummary): BookSummary? =
+        scopedCatalog.firstOrNull { catalog ->
+            catalog.fileId != null && catalog.fileId == localBook.fileId
+        } ?: scopedCatalog.firstOrNull { catalog -> catalog.id == localBook.id }
+
+    val sourceBooks = when {
+        downloadedBooks == null -> scopedCatalog
+        libraryId == null -> downloadedBooks.map { localBook ->
+            val catalogBook = catalogBookFor(localBook)
             catalogBook?.copy(
+                localPath = localBook.localPath,
+                updatedAtMillis = localBook.updatedAtMillis ?: catalogBook.updatedAtMillis
+            ) ?: localBook
+        }
+        else -> downloadedBooks.mapNotNull { localBook ->
+            val catalogBook = catalogBookFor(localBook) ?: return@mapNotNull null
+            catalogBook.copy(
                 localPath = localBook.localPath,
                 updatedAtMillis = localBook.updatedAtMillis ?: catalogBook.updatedAtMillis
             )
@@ -8095,9 +8103,10 @@ private fun HomeFeed(
     val recentSeries = recentSeriesAll.take(HOME_PREVIEW_LIMIT)
     val updatedSeries = updatedSeriesAll.take(HOME_PREVIEW_LIMIT)
     val recentlyRead = recentlyReadAll.take(HOME_PREVIEW_LIMIT)
-    val localBooks = remember(libraryScopedBooks, downloadedLocalBooks, localBooksLibraryId) {
+    val localBooksCatalogBooks = state.books + libraryScopedBooks
+    val localBooks = remember(localBooksCatalogBooks, downloadedLocalBooks, localBooksLibraryId) {
         homeLocalBooksPreview(
-            catalogHomeBooks = libraryScopedBooks,
+            catalogHomeBooks = localBooksCatalogBooks,
             downloadedBooks = downloadedLocalBooks,
             libraryId = localBooksLibraryId
         )
