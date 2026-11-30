@@ -115,8 +115,7 @@
     <string name="browse_recommended">推荐</string>
     <string name="browse_browse">浏览</string>
     <string name="browse_catalog_root">根目录</string>
-    <string name="browse_catalog_no_folders">此目录中没有文件夹。</string>
-    <string name="browse_catalog_directories">OPDS 文件夹</string>
+    <string name="browse_catalog_folders">文件夹</string>
     <string name="browse_expand_catalog_directories">展开 OPDS 文件夹</string>
     <string name="browse_collapse_catalog_directories">折叠 OPDS 文件夹</string>
     <string name="browse_delete_local_books">删除本地图书</string>

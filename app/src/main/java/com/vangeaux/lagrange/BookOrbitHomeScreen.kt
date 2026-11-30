@@ -9709,6 +9709,31 @@ internal fun LibraryBrowseScreen(
     val books = remember(state.books, filter) { filterAndSortLocalBooks(state.books, filter) }
     val total = if (filter.isActive) books.size else state.booksTotal ?: books.size
     val seriesTotal = state.booksSeriesTotal.takeUnless { filter.isActive }
+    val catalogRoot = if (libraryId != null) {
+        CatalogNavigationTarget(libraryId, stringResource(R.string.browse_catalog_root))
+    } else {
+        null
+    }
+    val directoryRows = remember(
+        catalogRoot,
+        state.catalogNavigationEntries,
+        state.catalogNavigationEntriesByTargetId,
+        state.catalogNavigationStack
+    ) {
+        catalogRoot?.let { root ->
+            buildCatalogDirectoryRows(
+                root = root,
+                rootEntries = state.catalogNavigationEntries,
+                entriesByTargetId = state.catalogNavigationEntriesByTargetId,
+                activePath = state.catalogNavigationStack
+            )
+        }.orEmpty()
+    }
+    val directoryPresentation = catalogDirectoryPresentation(
+        hasBooks = state.books.isNotEmpty(),
+        hasFolders = directoryRows.isNotEmpty(),
+        available = catalogRoot != null && libraryCatalogNavigationAvailable
+    )
 
     Column(modifier = modifier.fillMaxSize()) {
         LibraryBooks(
@@ -9739,21 +9764,37 @@ internal fun LibraryBrowseScreen(
             serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
             onFilterClick = { showFilter = true },
             headerContent = {
-                if (libraryId != null) {
-                    CatalogDirectoryTree(
-                        root = CatalogNavigationTarget(
-                            targetId = libraryId,
-                            title = stringResource(R.string.browse_catalog_root)
-                        ),
-                        rootEntries = state.catalogNavigationEntries,
-                        entriesByTargetId = state.catalogNavigationEntriesByTargetId,
+                if (catalogRoot != null && libraryCatalogNavigationAvailable) {
+                    CatalogDirectoryBreadcrumb(
+                        root = catalogRoot,
+                        activePath = state.catalogNavigationStack,
+                        onNavigate = onNavigateCatalogFeed
+                    )
+                    if (directoryPresentation == CatalogDirectoryPresentation.COLLAPSIBLE_SECTION) {
+                        CatalogDirectorySection(
+                            root = catalogRoot,
+                            rows = directoryRows,
+                            activePath = state.catalogNavigationStack,
+                            onNavigate = onNavigateCatalogFeed,
+                            onNavigateBack = onNavigateCatalogBack
+                        )
+                    }
+                }
+                headerContent?.invoke()
+            },
+            emptyContent = if (directoryPresentation == CatalogDirectoryPresentation.MAIN_CONTENT) {
+                {
+                    CatalogDirectoryList(
+                        rows = directoryRows,
                         activePath = state.catalogNavigationStack,
                         onNavigate = onNavigateCatalogFeed,
                         onNavigateBack = onNavigateCatalogBack,
-                        catalogNavigationAvailable = libraryCatalogNavigationAvailable
+                        isCatalogSyncing = state.isCatalogSyncing,
+                        isCatalogComplete = state.isCatalogComplete
                     )
                 }
-                headerContent?.invoke()
+            } else {
+                null
             }
         )
     }
@@ -9869,7 +9910,8 @@ private fun LibraryBooks(
     onLoadMore: (() -> Unit)? = null,
     confirmDeleteLocalCopy: Boolean = true,
     onDeleteLocalCopies: ((List<BookSummary>) -> Unit)? = null,
-    headerContent: (@Composable () -> Unit)? = null
+    headerContent: (@Composable () -> Unit)? = null,
+    emptyContent: (@Composable () -> Unit)? = null
 ) {
     val title = titleOverride
         ?: state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.name
@@ -9987,97 +10029,107 @@ private fun LibraryBooks(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Adaptive(minSize = LocalLibraryCardSize.current.gridMinSize),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("library_books_grid"),
-            contentPadding = PaddingValues(
-                start = CATALOG_GRID_PADDING,
-                top = CATALOG_GRID_PADDING,
-                end = catalogGridEndPadding(hasJumpRail),
-                bottom = CATALOG_GRID_PADDING
-            ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-        if (state.isLoadingBooks) {
-            item(span = { GridItemSpan(maxLineSpan) }) { LoadingFeedRow(stringResource(R.string.browse_loading_books)) }
-        }
-        if (state.isCatalogSyncing) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                LoadingFeedRow(
-                    if (state.isCatalogComplete) {
-                        stringResource(R.string.browse_updating_cached_catalog)
-                    } else {
-                        stringResource(R.string.browse_loading_books)
-                    }
-                )
-            }
-        }
-        if (!state.isLoadingBooks && state.books.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(resolvedEmptyMessage, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        gridItems(displayedBooks, key = { (book, seriesKey) -> localBookItemKey(book, seriesKey) }) { (book, seriesKey) ->
-            val unavailableOffline = state.isOfflineSnapshot && !book.isDownloaded
-            BookPosterCard(
-                book = book,
-                coverLoader = coverLoader,
-                enabled = !unavailableOffline,
-                displayTitle = if (seriesKey != null) {
-                    book.seriesName ?: stringResource(R.string.browse_series)
-                } else {
-                    book.title
-                },
-                supportingText = seriesKey?.let { key ->
-                    seriesBookCountLabel(seriesBookCounts[key] ?: 1)
-                },
-                onMarkAsRead = if (seriesKey == null && !state.isOfflineSnapshot) {
-                    onMarkAsRead?.let { mark -> { mark(book) } }
-                } else null,
-                onMarkAsUnread = if (seriesKey == null && !state.isOfflineSnapshot) {
-                    onMarkAsUnread?.let { mark -> { mark(book) } }
-                } else null,
-                onMarkAsStatus = if (seriesKey == null && !state.isOfflineSnapshot) {
-                    onMarkAsStatus?.let { mark -> { statusBook, status -> mark(statusBook, status) } }
-                } else null,
-                downloadState = state,
-                onDownload = onDownload?.let { download -> { download(book) } },
-                onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
-                onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
-                onDeleteLocalCopy = onDeleteLocalCopy?.let { delete -> { delete(book) } },
-                isSelected = book.id in selectedBookIds,
-                selectionMode = selectedBookIds.isNotEmpty(),
-                onToggleSelection = if (seriesKey == null && !state.isOfflineSnapshot) {
-                    { selectedBookIds = if (book.id in selectedBookIds) selectedBookIds - book.id else selectedBookIds + book.id }
-                } else null,
-                onClick = {
-                    if (seriesKey != null) onSeriesSelected(seriesKey) else onBookSelected(book)
-                }
-            )
-        }
-        }
-        if (hasJumpRail) {
-            LibraryJumpRail(
-                targets = jumpTargets,
-                direction = filter?.direction ?: SortDirection.ASCENDING,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 4.dp, bottom = 12.dp),
-                onJump = { index ->
-                    scope.launch {
-                        if (reduceMotion) {
-                            gridState.scrollToItem(index)
-                        } else {
-                            gridState.animateScrollToItem(index)
+            if (emptyContent != null && !state.isLoadingBooks && state.books.isEmpty()) {
+                emptyContent()
+            } else {
+                LazyVerticalGrid(
+                    state = gridState,
+                    columns = GridCells.Adaptive(minSize = LocalLibraryCardSize.current.gridMinSize),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("library_books_grid"),
+                    contentPadding = PaddingValues(
+                        start = CATALOG_GRID_PADDING,
+                        top = CATALOG_GRID_PADDING,
+                        end = catalogGridEndPadding(hasJumpRail),
+                        bottom = CATALOG_GRID_PADDING
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    if (state.isLoadingBooks) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            LoadingFeedRow(stringResource(R.string.browse_loading_books))
                         }
                     }
+                    if (state.isCatalogSyncing) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            LoadingFeedRow(
+                                if (state.isCatalogComplete) {
+                                    stringResource(R.string.browse_updating_cached_catalog)
+                                } else {
+                                    stringResource(R.string.browse_loading_books)
+                                }
+                            )
+                        }
+                    }
+                    if (!state.isLoadingBooks && state.books.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = resolvedEmptyMessage,
+                                modifier = Modifier.testTag("library-browse-empty"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    gridItems(displayedBooks, key = { (book, seriesKey) -> localBookItemKey(book, seriesKey) }) { (book, seriesKey) ->
+                        val unavailableOffline = state.isOfflineSnapshot && !book.isDownloaded
+                        BookPosterCard(
+                            book = book,
+                            coverLoader = coverLoader,
+                            enabled = !unavailableOffline,
+                            displayTitle = if (seriesKey != null) {
+                                book.seriesName ?: stringResource(R.string.browse_series)
+                            } else {
+                                book.title
+                            },
+                            supportingText = seriesKey?.let { key ->
+                                seriesBookCountLabel(seriesBookCounts[key] ?: 1)
+                            },
+                            onMarkAsRead = if (seriesKey == null && !state.isOfflineSnapshot) {
+                                onMarkAsRead?.let { mark -> { mark(book) } }
+                            } else null,
+                            onMarkAsUnread = if (seriesKey == null && !state.isOfflineSnapshot) {
+                                onMarkAsUnread?.let { mark -> { mark(book) } }
+                            } else null,
+                            onMarkAsStatus = if (seriesKey == null && !state.isOfflineSnapshot) {
+                                onMarkAsStatus?.let { mark -> { statusBook, status -> mark(statusBook, status) } }
+                            } else null,
+                            downloadState = state,
+                            onDownload = onDownload?.let { download -> { download(book) } },
+                            onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
+                            onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
+                            onDeleteLocalCopy = onDeleteLocalCopy?.let { delete -> { delete(book) } },
+                            isSelected = book.id in selectedBookIds,
+                            selectionMode = selectedBookIds.isNotEmpty(),
+                            onToggleSelection = if (seriesKey == null && !state.isOfflineSnapshot) {
+                                { selectedBookIds = if (book.id in selectedBookIds) selectedBookIds - book.id else selectedBookIds + book.id }
+                            } else null,
+                            onClick = {
+                                if (seriesKey != null) onSeriesSelected(seriesKey) else onBookSelected(book)
+                            }
+                        )
+                    }
                 }
-            )
-        }
+                if (hasJumpRail) {
+                    LibraryJumpRail(
+                        targets = jumpTargets,
+                        direction = filter?.direction ?: SortDirection.ASCENDING,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 4.dp, bottom = 12.dp),
+                        onJump = { index ->
+                            scope.launch {
+                                if (reduceMotion) {
+                                    gridState.scrollToItem(index)
+                                } else {
+                                    gridState.animateScrollToItem(index)
+                                }
+                            }
+                        }
+                    )
+                }
+            }
         }
     }
     onLoadMore?.let { loadMore ->
@@ -14229,7 +14281,7 @@ private fun formatDetailDuration(seconds: Long): String {
 }
 
 @Composable
-private fun LoadingFeedRow(text: String) {
+internal fun LoadingFeedRow(text: String) {
     Row(
         modifier = Modifier.padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -42,4 +42,28 @@ class CatalogDirectoryTreeTest {
         assertEquals(listOf("Libraries", "Recent"), rows.map { it.title })
         assertEquals(listOf(CatalogNavigationTarget(libraries.targetId, libraries.title)), rows.first().path)
     }
+
+    @Test
+    fun `directory content placement follows book and folder availability`() {
+        assertEquals(
+            CatalogDirectoryPresentation.MAIN_CONTENT,
+            catalogDirectoryPresentation(hasBooks = false, hasFolders = true)
+        )
+        assertEquals(
+            CatalogDirectoryPresentation.COLLAPSIBLE_SECTION,
+            catalogDirectoryPresentation(hasBooks = true, hasFolders = true)
+        )
+        assertEquals(
+            CatalogDirectoryPresentation.NONE,
+            catalogDirectoryPresentation(hasBooks = false, hasFolders = false)
+        )
+    }
+
+    @Test
+    fun `directory navigation is hidden when provider does not advertise it`() {
+        assertEquals(
+            CatalogDirectoryPresentation.NONE,
+            catalogDirectoryPresentation(hasBooks = false, hasFolders = true, available = false)
+        )
+    }
 }
