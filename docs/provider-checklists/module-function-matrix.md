@@ -190,7 +190,7 @@ Grimmory is wired as a distinct native `/api/v1` provider. `V` means implemented
 
 ## OPDS implementation checkpoint
 
-Generic OPDS 1 support is implemented in the issue #406 worktree. `V` means source and focused automated coverage exist. A narrow user confirmation is recorded for directory-navigation UI; live feed, authentication, acquisition, and broader device validation remain pending. The generic adapter supports anonymous Atom feeds and optional HTTP Basic authentication with OPDS-account credentials; no OPDS 2 or unverified server-specific extension is claimed. The same provider-neutral Atom transport also hosts a separate legacy CWA mode, which retains its provider ID and established profile/auth/download/local-progress identities.
+Generic OPDS 1 support is implemented in the issue #406 worktree. `V` means source and focused automated coverage exist. Users have confirmed the directory-navigation UI and one supported acquisition download; exact server/device/build details were not supplied, and live feed/authentication plus broader download/device validation remain pending. The generic adapter supports anonymous Atom feeds and optional HTTP Basic authentication with OPDS-account credentials; no OPDS 2 or unverified server-specific extension is claimed. The same provider-neutral Atom transport also hosts a separate legacy CWA mode, which retains its provider ID and established profile/auth/download/local-progress identities.
 
 | Function | OPDS status | Evidence / limitation |
 |---|---:|---|
@@ -201,12 +201,12 @@ Generic OPDS 1 support is implemented in the issue #406 worktree. `V` means sour
 | Atom navigation and linked pagination | V | Atom parser/catalog tests cover nested navigation and server-provided `rel="next"` links. User confirmed the OPDS directory-navigation UI (root breadcrumb, scoped folders, nested path, and Back row); exact server/device/installed build was not supplied. Linked pagination still needs manual validation. See [`opds.md`](opds.md). |
 | Publication metadata, covers, acquisitions | V | Projection and MockWebServer tests cover common metadata, cover links, multiple acquisition formats, and bounded origin checks. |
 | Feed transport, Basic authentication, and redirects | V | MockWebServer tests cover feed/image/acquisition auth headers, 401/403 distinction, cross-origin redirect rejection, and unauthorized-feed handling. |
-| Acquisition download and local reader | V | Streaming transport is tested; live download, file integrity across formats, offline reopen, and device reader behavior remain pending. |
+| Acquisition download and local reader | V | User confirmed one OPDS acquisition download works; exact server/build/device/format not supplied. Cross-format file integrity, offline reopen, and device reader behavior remain pending. |
 | Generic OPDS feed authentication | V | Optional profile-scoped HTTP Basic credentials are implemented; live BookOrbit login and other authenticated-server validation remain pending. |
 | Search, series, authors, status/progress sync, server-side rating | N | Not implemented by the generic adapter; server-specific extensions are outside scope. |
 | OPDS 2 | N | Not implemented or claimed. |
 
-Manual validation remains pending for OPDS live-feed, authentication, acquisition, and broader Android-device behavior. The narrow directory-navigation confirmation is recorded in [`opds.md`](opds.md); the combined navigation/pagination function remains `V` because linked pagination has not been manually confirmed.
+Manual validation remains pending for OPDS live-feed, authentication, and broader Android-device behavior; one supported acquisition download was user-confirmed and is recorded in [`opds.md`](opds.md). The combined navigation/pagination function remains `V` because linked pagination has not been manually confirmed.
 
 ## Blank target-server column template
 
