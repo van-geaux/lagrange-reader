@@ -8019,13 +8019,13 @@ private fun HomeFeed(
         seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
     } else emptyList()
     val wantToRead = wantToReadAll.take(HOME_PREVIEW_LIMIT)
-    val recentlyAddedBooksAll = if (serverShelves.isServerProvided) {
-        serverShelves.booksBySection[HomeSection.RECENTLY_ADDED_BOOKS].orEmpty()
-    } else {
-        libraryScopedBooks.sortedWith(
-            compareByDescending<BookSummary> { it.addedAtMillis != null }
-                .thenByDescending { it.addedAtMillis ?: 0L }
-        )
+    val localRecency = if (serverShelves.isServerProvided || libraryScopedBooks.isEmpty()) {
+        null
+    } else key(state.serverUrl, state.profileId, localBooksLibraryId) {
+        val preview by produceState<HomeRecencyPreview?>(null, libraryScopedBooks) {
+            value = projectHomeRecencyPreview(libraryScopedBooks, HOME_PREVIEW_LIMIT)
+        }
+        preview
     }
 
     val recentlyReleasedBooksAll = if (serverShelves.isServerProvided) {
@@ -8036,15 +8036,16 @@ private fun HomeFeed(
         return seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
     }
 
-    val updatedSeriesAll = if (serverShelves.isServerProvided) {
-        providerSeriesShelf(HomeSection.RECENTLY_UPDATED_SERIES)
-    } else recentSeries(libraryScopedBooks, useUpdatedAt = true, limit = null)
     val recentlyReadAll = if (serverShelves.isServerProvided) {
         serverShelves.booksBySection[HomeSection.RECENTLY_READ].orEmpty()
     } else recentlyReadBooks(libraryScopedBooks, limit = null)
-    val recentlyAddedBooks = recentlyAddedBooksAll.take(HOME_PREVIEW_LIMIT)
+    val recentlyAddedBooks = if (serverShelves.isServerProvided) {
+        serverShelves.booksBySection[HomeSection.RECENTLY_ADDED_BOOKS].orEmpty().take(HOME_PREVIEW_LIMIT)
+    } else localRecency?.addedBooks.orEmpty()
     val recentlyReleasedBooks = recentlyReleasedBooksAll.take(HOME_PREVIEW_LIMIT)
-    val updatedSeries = updatedSeriesAll.take(HOME_PREVIEW_LIMIT)
+    val updatedSeries = if (serverShelves.isServerProvided) {
+        providerSeriesShelf(HomeSection.RECENTLY_UPDATED_SERIES).take(HOME_PREVIEW_LIMIT)
+    } else localRecency?.updatedSeries.orEmpty()
     val recentlyRead = recentlyReadAll.take(HOME_PREVIEW_LIMIT)
     val localBooks = remember(libraryScopedBooks, downloadedLocalBooks, localBooksLibraryId) {
         homeLocalBooksPreview(
