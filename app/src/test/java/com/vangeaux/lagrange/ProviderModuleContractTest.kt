@@ -2,8 +2,11 @@ package com.vangeaux.lagrange
 
 import com.vangeaux.lagrange.core.ProviderModules
 import com.vangeaux.lagrange.core.ProviderFeatureAvailability
+import com.vangeaux.lagrange.core.HomeShelfModule
 import com.vangeaux.lagrange.provider.kavita.kavitaFeatureAvailability
 import com.vangeaux.lagrange.provider.opds.opdsFeatureAvailability
+import com.vangeaux.lagrange.provider.opds.opdsUsesLocalBooksAsHome
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +41,40 @@ class ProviderModuleContractTest {
     fun genericOpdsDoesNotAdvertiseRecommendedButLegacyCwaDoes() {
         assertFalse(opdsFeatureAvailability(legacyCwa = false).libraryRecommendations)
         assertTrue(opdsFeatureAvailability(legacyCwa = true).libraryRecommendations)
+    }
+
+    @Test
+    fun homeShelfModulesDefaultToTheirExistingHomeShelves() {
+        val module = object : HomeShelfModule {
+            override suspend fun loadCachedHomeBooks() = emptyList<BookSummary>()
+        }
+
+        assertFalse(module.usesLocalBooksAsHome)
+    }
+
+    @Test
+    fun genericOpdsUsesLocalBooksAsHomeButLegacyCwaKeepsItsHomeShelves() {
+        assertTrue(opdsUsesLocalBooksAsHome(legacyCwa = false))
+        assertFalse(opdsUsesLocalBooksAsHome(legacyCwa = true))
+    }
+
+    @Test
+    fun genericOpdsHomeUsesLocalBooksScreenButOtherProviderHomeDoesNot() {
+        assertTrue(usesLocalBooksScreen(BrowserDestination.HOME, homeUsesLocalBooks = true))
+        assertFalse(usesLocalBooksScreen(BrowserDestination.HOME, homeUsesLocalBooks = false))
+        assertTrue(usesLocalBooksScreen(BrowserDestination.LOCAL_BOOKS, homeUsesLocalBooks = false))
+    }
+
+    @Test
+    fun opdsHomeNormalizesSavedLocalBooksStartToHomeLabel() {
+        assertEquals(
+            BrowserDestination.HOME,
+            initialBrowserDestination(DefaultOpeningScreen.LOCAL_BOOKS, homeUsesLocalBooks = true)
+        )
+        assertEquals(
+            BrowserDestination.LOCAL_BOOKS,
+            initialBrowserDestination(DefaultOpeningScreen.LOCAL_BOOKS, homeUsesLocalBooks = false)
+        )
     }
 
     @Test

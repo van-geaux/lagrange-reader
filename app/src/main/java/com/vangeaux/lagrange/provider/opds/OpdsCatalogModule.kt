@@ -13,11 +13,18 @@ import com.vangeaux.lagrange.core.BookCatalogModule
 import com.vangeaux.lagrange.core.BookCoverModule
 import com.vangeaux.lagrange.core.BookDetailModule
 import com.vangeaux.lagrange.core.LibraryModule
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import java.net.URI
 import java.time.Instant
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 internal const val OPDS_ROOT_LIBRARY_ID = "opds-root"
 
@@ -33,6 +40,8 @@ internal class OpdsCatalogModule(
     private val pagesByTarget = mutableMapOf<String, MutableList<CachedPage>>()
     private val publicationsByBook = mutableMapOf<Pair<String, String>, OpdsEntry.Publication>()
     private val feedTitles = mutableMapOf<String, String>()
+    private val acquisitionSizesByUrl = ConcurrentHashMap<String, Long>()
+    private val sizeLookupSemaphore = Semaphore(4)
 
     override suspend fun loadLibraries(): List<LibrarySummary> {
         val root = configuredFeedUrl()
@@ -105,18 +114,28 @@ internal class OpdsCatalogModule(
         return client.fetchImage(safeUrl, root)
     }
 
-    override suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? {
+    override suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? =
+        loadBookDetail(book, probeMissingSizes = true)
+
+    override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? =
+        loadBookDetail(book, probeMissingSizes = false)
+
+    private suspend fun loadBookDetail(book: BookSummary, probeMissingSizes: Boolean): BookDetailInfo? {
         val root = configuredFeedUrl()
         val publication = mutex.withLock { publicationsByBook[root to book.id] } ?: return BookDetailInfo(book)
-        val options = publication.acquisitions.mapIndexedNotNull { index, acquisition ->
-            val detailBook = publication.toBook(acquisition, legacyCwa, book.libraryId)
-            if (legacyCwa && detailBook.mediaKind == MediaKind.AUDIO) return@mapIndexedNotNull null
-            BookFileOption(
-                book = detailBook,
-                filename = detailBook.filename,
-                sizeBytes = acquisition.lengthBytes,
-                role = if (index == 0) "primary" else "alternate"
-            )
+        val options = coroutineScope {
+            publication.acquisitions.mapIndexed { index, acquisition ->
+                async {
+                    val detailBook = publication.toBook(acquisition, legacyCwa, book.libraryId)
+                    if (legacyCwa && detailBook.mediaKind == MediaKind.AUDIO) return@async null
+                    BookFileOption(
+                        book = detailBook,
+                        filename = detailBook.filename,
+                        sizeBytes = acquisitionSizeBytes(acquisition, root, probeMissingSizes),
+                        role = if (index == 0) "primary" else "alternate"
+                    )
+                }
+            }.awaitAll().filterNotNull()
         }
         val selected = options.firstOrNull { it.book.fileId == book.fileId }?.book
             ?: options.firstOrNull()?.book
@@ -134,8 +153,6 @@ internal class OpdsCatalogModule(
             totalSizeBytes = options.mapNotNull { it.sizeBytes }.takeIf { it.isNotEmpty() }?.sum()
         )
     }
-
-    override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = loadBookDetail(book)
 
     override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
         throw UnsupportedOperationException("OPDS feeds do not define user-rating mutations.")
@@ -179,6 +196,26 @@ internal class OpdsCatalogModule(
 
     private suspend fun configuredFeedUrl(): String = feedUrl()?.trim()?.takeIf(String::isNotEmpty)
         ?: throw IllegalStateException("No OPDS feed URL is configured.")
+
+    private suspend fun acquisitionSizeBytes(
+        acquisition: OpdsAcquisition,
+        root: String,
+        probeMissingSizes: Boolean
+    ): Long? {
+        acquisition.lengthBytes?.takeIf { it >= 0L }?.let { return it }
+        val url = client.resolveLink(root, acquisition.href, root) ?: return null
+        acquisitionSizesByUrl[url]?.let { return it }
+        if (!probeMissingSizes) return null
+        return sizeLookupSemaphore.withPermit {
+            acquisitionSizesByUrl[url] ?: try {
+                client.fetchContentLength(url, root)?.also { acquisitionSizesByUrl.putIfAbsent(url, it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
 
     private fun OpdsEntry.Publication.toBook(
         acquisition: OpdsAcquisition,

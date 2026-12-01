@@ -39,6 +39,46 @@ internal class OpdsFeedClient(
         getBytes(resolved, feedUrl, MAX_IMAGE_BYTES, authorizationHeader).second
     }
 
+    /** Returns a declared HTTP size without reading an acquisition response body. */
+    suspend fun fetchContentLength(
+        url: String,
+        feedUrl: String,
+        authorizationHeader: String? = authorization()
+    ): Long? = withContext(Dispatchers.IO) {
+        var requestUrl = trusted(url, feedUrl)
+        var contentLength: Long? = null
+        var completed = false
+        repeat(MAX_REDIRECTS + 1) { redirectCount ->
+            if (!completed) {
+                val request = Request.Builder().url(requestUrl).head().apply {
+                    authorizationHeader?.let { header("Authorization", it) }
+                }.build()
+                client.newCall(request).execute().use { response ->
+                    if (response.code in 300..399) {
+                        if (redirectCount == MAX_REDIRECTS) {
+                            throw IOException("The OPDS server redirected too many times.")
+                        }
+                        val location = response.header("Location")
+                            ?: throw IOException("The OPDS server returned an invalid redirect.")
+                        requestUrl = OpdsAtomParser.resolveTrustedUrl(requestUrl, location, feedUrl)
+                            ?: throw IOException("The OPDS server redirected outside the configured origin.")
+                    } else {
+                        if (!sameOrigin(response.request.url.toString(), feedUrl)) {
+                            throw IOException("The OPDS size request escaped the configured origin.")
+                        }
+                        if (response.isSuccessful) {
+                            contentLength = response.header("Content-Length")
+                                ?.toLongOrNull()
+                                ?.takeIf { it >= 0L }
+                        }
+                        completed = true
+                    }
+                }
+            }
+        }
+        contentLength
+    }
+
     suspend fun stream(
         url: String,
         feedUrl: String,

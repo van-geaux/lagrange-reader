@@ -182,6 +182,7 @@ class AppCoordinator internal constructor(
     fun libraryRecommendationsAvailable(): Boolean = featureAvailability().libraryRecommendations
     fun libraryCatalogNavigationAvailable(): Boolean = featureAvailability().libraryCatalogNavigation
     fun seriesCatalogAvailable(): Boolean = featureAvailability().seriesCatalog
+    fun homeUsesLocalBooksAsHome(): Boolean = homeShelfModule()?.usesLocalBooksAsHome == true
     private fun providerSessionModule(): ProviderSessionModule? = providerSessionModuleResolver?.invoke(repository)
     private fun bookOrbitOidcModule(): BookOrbitOidcModule? = bookOrbitOidcModuleResolver?.invoke(repository)
     fun achievementsAvailable(): Boolean = featureAvailability().achievements

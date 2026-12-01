@@ -316,6 +316,12 @@ private fun BrowserDestination.toHomeSection(): HomeSection? = when (this) {
     else -> null
 }
 
+internal fun usesLocalBooksScreen(
+    destination: BrowserDestination,
+    homeUsesLocalBooks: Boolean
+): Boolean = destination == BrowserDestination.LOCAL_BOOKS ||
+    (destination == BrowserDestination.HOME && homeUsesLocalBooks)
+
 internal fun browserRootBackDestination(destination: BrowserDestination): BrowserDestination? = when (destination) {
     BrowserDestination.HOME,
     BrowserDestination.CURRENTLY_READING,
@@ -435,6 +441,17 @@ internal val LocalLibraryCardSize = staticCompositionLocalOf { LibraryCardSize.S
 
 internal fun moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx: Int): Int =
     hostNavigationBarInsetPx.coerceAtLeast(0)
+
+internal fun initialBrowserDestination(
+    defaultOpeningScreen: DefaultOpeningScreen,
+    homeUsesLocalBooks: Boolean
+): BrowserDestination = defaultOpeningScreen.toBrowserDestination().let { destination ->
+    if (homeUsesLocalBooks && destination == BrowserDestination.LOCAL_BOOKS) {
+        BrowserDestination.HOME
+    } else {
+        destination
+    }
+}
 
 private fun DefaultOpeningScreen.toBrowserDestination(): BrowserDestination = when (this) {
     DefaultOpeningScreen.HOME -> BrowserDestination.HOME
@@ -1200,6 +1217,7 @@ internal fun NativeLibraryBrowserScreen(
     libraryRecommendationsAvailable: Boolean = true,
     libraryCatalogNavigationAvailable: Boolean = false,
     seriesCatalogAvailable: Boolean = true,
+    homeUsesLocalBooksAsHome: Boolean = false,
     smartScopesLoader: suspend () -> List<SmartScope> = { emptyList() },
     smartScopesAvailable: Boolean = true,
     collectionsLoader: suspend () -> List<BookCollection> = { emptyList() },
@@ -1266,7 +1284,12 @@ internal fun NativeLibraryBrowserScreen(
             ?.bottom ?: 0
     }
     var destination by rememberSaveable {
-        mutableStateOf(appPreferences.defaultOpeningScreen.toBrowserDestination())
+        mutableStateOf(initialBrowserDestination(appPreferences.defaultOpeningScreen, homeUsesLocalBooksAsHome))
+    }
+    LaunchedEffect(homeUsesLocalBooksAsHome) {
+        if (homeUsesLocalBooksAsHome && destination == BrowserDestination.LOCAL_BOOKS) {
+            destination = BrowserDestination.HOME
+        }
     }
     LaunchedEffect(seriesCatalogAvailable, destination) {
         if (!seriesCatalogAvailable && destination == BrowserDestination.SERIES) {
@@ -1600,6 +1623,7 @@ internal fun NativeLibraryBrowserScreen(
             MoreMenu(
                 seriesAvailable = seriesCatalogAvailable,
                 authorsAvailable = authorsAvailable,
+                showLocalBooks = !homeUsesLocalBooksAsHome,
                 onCollections = {
                     showMoreMenu = false
                     destination = BrowserDestination.COLLECTIONS
@@ -2021,7 +2045,7 @@ internal fun NativeLibraryBrowserScreen(
                     onProfile = { showProfileMenu = true },
                     profileExpanded = showProfileMenu,
                     onDismissProfile = { showProfileMenu = false },
-                    showBrand = destination == BrowserDestination.HOME,
+                    showBrand = destination == BrowserDestination.HOME && !homeUsesLocalBooksAsHome,
                     navigationIcon = if (destination == BrowserDestination.COLLECTIONS && selectedCollection != null) {
                         {
                             TextButton(onClick = {
@@ -2289,14 +2313,14 @@ internal fun NativeLibraryBrowserScreen(
                     onPurgeAnnotation = onPurgeAnnotation,
                     modifier = Modifier.padding(padding)
                 )
-                destination == BrowserDestination.LOCAL_BOOKS -> LocalBooksScreen(
+                usesLocalBooksScreen(destination, homeUsesLocalBooksAsHome) -> LocalBooksScreen(
                     state = state,
                     modifier = Modifier.padding(padding),
                     loader = localBooksLoader,
-                    libraryId = localBooksLibraryId,
+                    libraryId = localBooksLibraryId.takeUnless { homeUsesLocalBooksAsHome },
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
-                        detailReturnDestination = BrowserDestination.LOCAL_BOOKS
+                        detailReturnDestination = destination
                         selectedBook = book
                     },
                     onDeleteLocalCopy = requestLocalDelete,
@@ -2565,7 +2589,7 @@ internal fun NativeLibraryBrowserScreen(
                     appPreferences = appPreferences,
                     onAppPreferencesChange = onAppPreferencesChange,
                     onLocalBooksSelected = {
-                        localBooksLibraryId = state.selectedLibraryId
+                        localBooksLibraryId = if (homeUsesLocalBooksAsHome) null else state.selectedLibraryId
                         destination = BrowserDestination.LOCAL_BOOKS
                     },
                     onHomeSectionSelected = { section ->
@@ -2782,6 +2806,7 @@ private fun BrowserBottomNavigation(
 private fun MoreMenu(
     seriesAvailable: Boolean = true,
     authorsAvailable: Boolean = true,
+    showLocalBooks: Boolean = true,
     onCollections: () -> Unit,
     onSeries: () -> Unit,
     onAuthors: () -> Unit,
@@ -2824,13 +2849,15 @@ private fun MoreMenu(
             leadingContent = { Icon(Icons.Default.Highlight, contentDescription = stringResource(R.string.browse_cd_annotations)) },
             modifier = Modifier.clickable(onClick = onAnnotations)
         )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.browse_local_books)) },
-            leadingContent = { Icon(Icons.Default.DownloadForOffline, contentDescription = stringResource(R.string.browse_cd_local_books)) },
-            modifier = Modifier
-                .testTag("more-menu-last-item")
-                .clickable(onClick = onLocalBooks)
-        )
+        if (showLocalBooks) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.browse_local_books)) },
+                leadingContent = { Icon(Icons.Default.DownloadForOffline, contentDescription = stringResource(R.string.browse_cd_local_books)) },
+                modifier = Modifier
+                    .testTag("more-menu-last-item")
+                    .clickable(onClick = onLocalBooks)
+            )
+        }
     }
 }
 

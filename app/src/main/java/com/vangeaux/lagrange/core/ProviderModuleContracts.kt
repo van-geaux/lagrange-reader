@@ -53,6 +53,9 @@ interface SeriesCatalogModule {
 interface HomeShelfModule {
     val deferInitialCatalogLoad: Boolean
         get() = false
+    /** True when the provider's Home destination should render local downloads instead of shelves. */
+    val usesLocalBooksAsHome: Boolean
+        get() = false
     suspend fun loadCachedHomeBooks(): List<BookSummary>
     suspend fun loadHomeShelfPreferences(): HomeShelfPreferences = HomeShelfPreferences()
     suspend fun loadHomeShelves(): HomeShelfData = HomeShelfData(

@@ -3,6 +3,8 @@ package com.vangeaux.lagrange.provider.opds
 import com.vangeaux.lagrange.*
 import com.vangeaux.lagrange.core.*
 
+internal fun opdsUsesLocalBooksAsHome(legacyCwa: Boolean): Boolean = !legacyCwa
+
 /** OPDS-only unsupported capabilities; prevents compatibility fallbacks from calling BookOrbit APIs. */
 internal class OpdsModuleSet(private val repository: OpdsRepository) {
     private fun unavailable(capability: String): Nothing = throw UserFacingException(
@@ -17,6 +19,7 @@ internal class OpdsModuleSet(private val repository: OpdsRepository) {
 
     val home = object : HomeShelfModule {
         override val deferInitialCatalogLoad: Boolean = repository.legacyCwa
+        override val usesLocalBooksAsHome: Boolean = opdsUsesLocalBooksAsHome(repository.legacyCwa)
         override suspend fun loadCachedHomeBooks() = repository.loadCachedHomeBooks()
         override suspend fun loadHomeShelves() = repository.loadHomeShelves()
     }

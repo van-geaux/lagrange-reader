@@ -38,6 +38,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.espresso.Espresso.pressBack
+import com.vangeaux.lagrange.core.HomeShelfModule
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -1327,6 +1328,88 @@ class BookOrbitAppInstrumentedTest {
 
         composeRule.runOnIdle { isRefreshing.value = false }
         composeRule.onNodeWithTag("pull_to_refresh_indicator").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun genericOpdsHomeUsesUnscopedLocalBooksAndKeepsTheHomeLabel() {
+        val downloaded = BookSummary(
+            libraryId = "",
+            id = "opds-feed-download",
+            fileId = "opds-feed-download",
+            title = "OPDS Local Download",
+            format = "epub",
+            mediaKind = MediaKind.EPUB,
+            localPath = "/downloads/opds-local.epub"
+        )
+        val dataSource = InstrumentedFakeDataSource().apply {
+            localBooksResult = listOf(downloaded)
+        }
+        val homeModule = object : HomeShelfModule {
+            override val usesLocalBooksAsHome = true
+            override suspend fun loadCachedHomeBooks() = emptyList<BookSummary>()
+        }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://opds.example.test/feed",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Library")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(
+                        dataSource,
+                        Dispatchers.Main,
+                        homeShelfModuleResolver = { homeModule }
+                    )
+                )
+            }
+        }
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("OPDS Local Download").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText("Home").assertCountEquals(2)
+        composeRule.onAllNodesWithText("No books found in this library.").assertCountEquals(0)
+
+        composeRule.onNodeWithText("More").performClick()
+        composeRule.onAllNodesWithTag("more-menu-last-item").assertCountEquals(0)
+    }
+
+    @Test
+    fun genericOpdsHomeShowsLocalBooksEmptyStateInsteadOfLibraryEmptyState() {
+        val dataSource = InstrumentedFakeDataSource()
+        val homeModule = object : HomeShelfModule {
+            override val usesLocalBooksAsHome = true
+            override suspend fun loadCachedHomeBooks() = emptyList<BookSummary>()
+        }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://opds.example.test/feed",
+                            libraries = emptyList(),
+                            selectedLibraryId = null,
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(
+                        dataSource,
+                        Dispatchers.Main,
+                        homeShelfModuleResolver = { homeModule }
+                    )
+                )
+            }
+        }
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("No local books found.").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText("No books found in this library.").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Home").assertCountEquals(2)
     }
 
     @Test

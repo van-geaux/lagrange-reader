@@ -14,6 +14,7 @@ Scope: Generic OPDS 1 Atom provider. OPDS 2 JSON is not supported or claimed.
 - Date: 2026-11-30
 - Account/library fixture: Not supplied
 - Result key: [x] Pass for directory navigation and one supported OPDS download; all other items remain not tested
+- Latest size report: “all file sizes in book details show size unavailable” (Discord message `1576927897103638601`); feed/server/build/device details were not supplied. The OPDS `HEAD` fallback is implemented in the current worktree and automated tests pass; user/device retest remains pending.
 - Evidence links/screenshots/logs: Navigation confirmation in Discord thread `1574693660115603526`, message `1576852508641591448`; download failure report in message `1576866883200884798`; user-reported successful retest in message `1576880772005232691`
 
 Use these result markers for every item:
@@ -64,7 +65,13 @@ For every failure or blocked item, record the observed behavior, expected behavi
 
 ## 2. Home screen
 
+For generic OPDS, Home uses the full Local books screen rather than server shelves. Its destination stays labeled `Home`; Local books are loaded feed-wide, and the duplicate More → `Local books` action is hidden. Other providers and legacy CWA retain their existing Home behavior.
+
 Validate each visible Home section. Confirm the section label, loading state, empty state, cards, cover/image state, metadata, ordering, and navigation.
+
+- [ ] Generic OPDS Home shows completed downloads even when a library is selected, and does not show `No books found in this library.` in place of the Local books state.
+- [ ] With no completed downloads, generic OPDS Home shows `No local books found.` and keeps the `Home` label.
+- [ ] The generic OPDS More menu does not show a duplicate `Local books` entry.
 
 - [ ] Currently reading
 - [ ] On deck
@@ -269,6 +276,8 @@ Test each filter independently, then test meaningful combinations. Confirm reset
 - [ ] Every physical file has the correct filename, identity, format, size, and availability state.
 - [ ] Selecting a file changes the intended reader/download target without losing the selection unexpectedly.
 - [ ] Book size tag is shown when known and says unavailable when genuinely missing.
+- [ ] For generic OPDS, Book Detail displays Atom acquisition `length` when present; if absent, it uses a valid `Content-Length` from an authenticated same-origin `HEAD` response without fetching the body. Verify same-origin redirects preserve authentication, cross-origin redirects are rejected, and unsupported/missing/malformed size responses remain unavailable.
+- [ ] Cached/offline OPDS Book Detail does not issue a new size request; previously resolved sizes may be reused.
 - [ ] File type/format tag is normalized and correct.
 - [ ] Download status tag is correct for not downloaded, queued, downloading, completed, failed, and local-only states.
 - [ ] The Mark as button opens the correct menu.

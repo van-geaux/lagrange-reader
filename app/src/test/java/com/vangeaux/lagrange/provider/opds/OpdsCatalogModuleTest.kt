@@ -46,8 +46,13 @@ class OpdsCatalogModuleTest {
             assertEquals("Second", second.items.single().title)
             assertTrue(second.isComplete)
             assertEquals(2, detail?.availableFiles?.size)
+            assertEquals(1234L, detail?.availableFiles?.first()?.sizeBytes)
+            assertEquals(1234L, detail?.totalSizeBytes)
             assertEquals("A summary.", detail?.synopsis)
             assertEquals("Test Press", detail?.publisher)
+            val missingSizeProbe = server.takeRequest()
+            assertEquals("HEAD", missingSizeProbe.method)
+            assertEquals("/acquire/one.pdf", missingSizeProbe.path)
         }
     }
 
@@ -206,6 +211,156 @@ class OpdsCatalogModuleTest {
 
             assertEquals("book bytes", received.toString(Charsets.UTF_8.name()))
             assertEquals("/proxy/acquire/book.epub", server.takeRequest().path)
+        }
+    }
+
+    @Test
+    fun bookDetailLoadsMissingAcquisitionSizesWithAuthenticatedHeadAndCachesTheResult() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:one</id><title>First</title>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/acquire/one.epub"/>
+                </entry>
+            """))
+            server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Length", "8192"))
+            val feedUrl = server.url("/proxy/catalog").toString()
+            val authorization = opdsBasicAuthorization("reader", "test-password")
+            val module = OpdsCatalogModule(
+                feedUrl = { feedUrl },
+                client = OpdsFeedClient(authorization = { authorization })
+            )
+
+            val library = module.loadLibraries().single()
+            val book = module.loadBooksPage(library.id, 0).items.single()
+            val detail = module.loadBookDetail(book)
+
+            assertEquals(8192L, detail?.availableFiles?.single()?.sizeBytes)
+            assertEquals(8192L, detail?.totalSizeBytes)
+            assertEquals("GET", server.takeRequest().method)
+            val head = server.takeRequest()
+            assertEquals("HEAD", head.method)
+            assertEquals("/acquire/one.epub", head.path)
+            assertEquals(authorization, head.getHeader("Authorization"))
+
+            val cachedDetail = module.loadBookDetail(book)
+            assertEquals(8192L, cachedDetail?.availableFiles?.single()?.sizeBytes)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun cachedBookDetailDoesNotProbeMissingSizesOverTheNetwork() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:one</id><title>First</title>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/acquire/one.epub"/>
+                </entry>
+            """))
+            val feedUrl = server.url("/proxy/catalog").toString()
+            val module = OpdsCatalogModule({ feedUrl })
+
+            val library = module.loadLibraries().single()
+            val book = module.loadBooksPage(library.id, 0).items.single()
+            val detail = module.loadCachedBookDetail(book)
+
+            assertEquals(1, server.requestCount)
+            assertEquals("GET", server.takeRequest().method)
+            assertEquals("First", detail?.book?.title)
+            assertEquals(null, detail?.availableFiles?.single()?.sizeBytes)
+        }
+    }
+
+    @Test
+    fun unsupportedOrMalformedHeadLengthsLeaveDetailAvailableWithoutInventingSizes() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:one</id><title>First</title>
+                  <link rel="http://opds-spec.org/acquisition" href="/acquire/one.epub"/>
+                </entry>
+                <entry><id>urn:book:two</id><title>Second</title>
+                  <link rel="http://opds-spec.org/acquisition" href="/acquire/two.epub"/>
+                </entry>
+            """))
+            server.enqueue(MockResponse().setResponseCode(405))
+            server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Length", "not-a-size"))
+            val feedUrl = server.url("/catalog").toString()
+            val module = OpdsCatalogModule({ feedUrl })
+
+            val library = module.loadLibraries().single()
+            val books = module.loadBooksPage(library.id, 0).items
+            val unavailable = module.loadBookDetail(books[0])
+            val malformed = module.loadBookDetail(books[1])
+
+            assertEquals("First", unavailable?.book?.title)
+            assertEquals(null, unavailable?.availableFiles?.single()?.sizeBytes)
+            assertEquals(null, unavailable?.totalSizeBytes)
+            assertEquals("Second", malformed?.book?.title)
+            assertEquals(null, malformed?.availableFiles?.single()?.sizeBytes)
+            assertEquals(null, malformed?.totalSizeBytes)
+            assertEquals(3, server.requestCount)
+            assertEquals("GET", server.takeRequest().method)
+            assertEquals("HEAD", server.takeRequest().method)
+            assertEquals("HEAD", server.takeRequest().method)
+        }
+    }
+
+    @Test
+    fun rejectsCrossOriginSizeRedirectWithoutContactingTheRedirectTarget() = runBlocking {
+        MockWebServer().use { catalog ->
+            MockWebServer().use { target ->
+                catalog.enqueue(atomFeed("""
+                    <entry><id>urn:book:one</id><title>First</title>
+                      <link rel="http://opds-spec.org/acquisition" href="/acquire/one.epub"/>
+                    </entry>
+                """))
+                catalog.enqueue(MockResponse().setResponseCode(302).addHeader("Location", target.url("/file.epub")))
+                val feedUrl = catalog.url("/catalog").toString()
+                val module = OpdsCatalogModule({ feedUrl })
+
+                val library = module.loadLibraries().single()
+                val book = module.loadBooksPage(library.id, 0).items.single()
+                val detail = module.loadBookDetail(book)
+
+                assertEquals(null, detail?.availableFiles?.single()?.sizeBytes)
+                assertEquals(2, catalog.requestCount)
+                assertEquals(0, target.requestCount)
+                assertEquals("GET", catalog.takeRequest().method)
+                assertEquals("HEAD", catalog.takeRequest().method)
+            }
+        }
+    }
+
+    @Test
+    fun followsSameOriginSizeRedirectAndRetainsConfiguredAuthorization() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:one</id><title>First</title>
+                  <link rel="http://opds-spec.org/acquisition" href="/proxy/acquire/one.epub"/>
+                </entry>
+            """))
+            server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", "/proxy/files/one.epub"))
+            server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Length", "4096"))
+            val feedUrl = server.url("/proxy/catalog").toString()
+            val authorization = opdsBasicAuthorization("reader", "test-password")
+            val module = OpdsCatalogModule(
+                feedUrl = { feedUrl },
+                client = OpdsFeedClient(authorization = { authorization })
+            )
+
+            val library = module.loadLibraries().single()
+            val book = module.loadBooksPage(library.id, 0).items.single()
+            val detail = module.loadBookDetail(book)
+
+            assertEquals(4096L, detail?.availableFiles?.single()?.sizeBytes)
+            assertEquals("GET", server.takeRequest().method)
+            val initialHead = server.takeRequest()
+            assertEquals("HEAD", initialHead.method)
+            assertEquals("/proxy/acquire/one.epub", initialHead.path)
+            assertEquals(authorization, initialHead.getHeader("Authorization"))
+            val redirectedHead = server.takeRequest()
+            assertEquals("HEAD", redirectedHead.method)
+            assertEquals("/proxy/files/one.epub", redirectedHead.path)
+            assertEquals(authorization, redirectedHead.getHeader("Authorization"))
         }
     }
 
