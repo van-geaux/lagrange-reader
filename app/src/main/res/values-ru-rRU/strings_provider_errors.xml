@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Provider and repository layer: user-facing errors surfaced through
+         AppCoordinator.userMessage() for UserFacingException. Keep the English values
+         byte-for-byte identical to the original literals (tests may rely on them). -->
+    <!-- BookOrbit repository -->
+    <string name="perror_bookorbit_library_changed_refresh">Библиотека изменилась во время обновления. Потяните вниз, чтобы обновить её снова.</string>
+    <string name="perror_bookorbit_annotation_syncing">Аннотация ещё синхронизируется. Повторите попытку после синхронизации.</string>
+    <string name="perror_bookorbit_rating_rejected">BookOrbit не принял оценку. Возможно, оценку нельзя изменить в метаданных.</string>
+    <string name="perror_bookorbit_reset_progress_no_file">Не удалось сбросить прогресс: у файла книги нет действительного идентификатора.</string>
+    <string name="perror_bookorbit_missing_download_file">У этой книги нет файла для загрузки.</string>
+    <string name="perror_bookorbit_download_storage_prepare">Не удалось подготовить локальное хранилище для загрузки.</string>
+    <string name="perror_download_stage_replace">Не удалось заменить временный файл прерванной загрузки.</string>
+    <string name="perror_bookorbit_empty_download">Сервер вернул пустой файл.</string>
+    <string name="perror_bookorbit_local_storage_save">Не удалось сохранить загрузку на устройстве. Проверьте свободное место и доступ к файлам, затем повторите попытку.</string>
+    <string name="perror_download_integrity">Скачанный файл не прошёл проверку целостности.</string>
+    <string name="perror_download_integrity_kept">Скачанный файл не прошёл проверку целостности. Предыдущая копия сохранена.</string>
+    <string name="perror_bookorbit_remove_missing_file">У этой книги нет локального файла, который можно удалить.</string>
+    <string name="perror_bookorbit_remove_failed">Не удалось удалить локальную копию этой книги.</string>
+    <string name="perror_bookorbit_reader_integrity">Файл для чтения не прошёл проверку целостности.</string>
+    <string name="perror_bookorbit_local_reader_integrity">Локальный файл для чтения не прошёл проверку целостности.</string>
+    <string name="perror_bookorbit_empty_reader_file">Сервер вернул пустой файл для чтения.</string>
+    <string name="perror_bookorbit_no_server">Сервер BookOrbit не настроен.</string>
+    <!-- Komga -->
+    <string name="perror_komga_server_url">Введите действительный URL сервера Komga.</string>
+    <string name="perror_komga_server_url_first">Сначала введите URL сервера Komga.</string>
+    <string name="perror_komga_not_downloaded">Эта книга Komga не скачана для чтения офлайн.</string>
+    <string name="perror_komga_credentials">Komga не принял имя пользователя или пароль.</string>
+    <string name="perror_komga_credential_persistence">Вход в Komga выполнен, но сохранить данные для входа на устройстве не удалось.</string>
+    <string name="perror_komga_signin_http">Не удалось войти в Komga: HTTP %1$d.</string>
+    <string name="perror_komga_libraries_http">Не удалось загрузить библиотеки Komga (HTTP %1$d).</string>
+    <string name="perror_komga_books_http">Не удалось загрузить книги Komga (HTTP %1$d).</string>
+    <string name="perror_komga_series_http">Не удалось загрузить серии из Komga (HTTP %1$d).</string>
+    <string name="perror_komga_home_http">Не удалось загрузить полку на главной странице Komga (HTTP %1$d).</string>
+    <string name="perror_komga_progress_url_unavailable">URL сервера Komga недоступен. Синхронизировать прогресс невозможно.</string>
+    <string name="perror_komga_progress_http">Не удалось синхронизировать прогресс чтения с Komga (HTTP %1$d).</string>
+    <string name="perror_komga_status_unsupported">Komga поддерживает только статусы книги «Прочитано» и «Не прочитано».</string>
+    <string name="perror_komga_status_url_unavailable">URL сервера Komga недоступен. Синхронизировать статус чтения невозможно.</string>
+    <string name="perror_komga_status_http">Не удалось синхронизировать статус чтения с Komga (HTTP %1$d).</string>
+    <string name="perror_komga_details_http">Не удалось загрузить сведения о книге из Komga (HTTP %1$d).</string>
+    <string name="perror_komga_empty_file">Komga вернул пустой файл книги.</string>
+    <string name="perror_komga_download_integrity">Скачанный файл Komga не прошёл проверку целостности.</string>
+    <string name="perror_komga_download_integrity_kept">Скачанный файл Komga не прошёл проверку целостности. Предыдущая копия сохранена.</string>
+    <!-- Kavita -->
+    <string name="perror_kavita_server_url">Введите действительный URL сервера Kavita.</string>
+    <string name="perror_kavita_username_required">Введите имя пользователя Kavita.</string>
+    <string name="perror_kavita_password_required">Введите пароль Kavita.</string>
+    <string name="perror_kavita_credentials">Kavita не приняла имя пользователя или пароль.</string>
+    <string name="perror_kavita_auth_http">Не удалось войти в Kavita: HTTP %1$d.</string>
+    <string name="perror_kavita_no_token">Kavita не вернула токен аутентификации.</string>
+    <string name="perror_kavita_no_identity">Kavita не вернула постоянный идентификатор аккаунта.</string>
+    <string name="perror_kavita_series_http">Не удалось загрузить серии из Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_series_details_http">Не удалось загрузить сведения о серии из Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_chapter_details_http">Не удалось загрузить сведения о главе из Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_invalid_chapter">Kavita вернула некорректные данные о главе.</string>
+    <string name="perror_kavita_ratings_unimplemented">Оценки книг Kavita пока не поддерживаются.</string>
+    <string name="perror_kavita_empty_chapter">Kavita вернула пустой файл главы.</string>
+    <string name="perror_kavita_download_integrity">Скачанный файл Kavita не прошёл проверку целостности.</string>
+    <string name="perror_kavita_download_integrity_kept">Скачанный файл Kavita не прошёл проверку целостности. Предыдущая копия сохранена.</string>
+    <string name="perror_kavita_chapter_identity">Идентификатор главы Kavita недоступен.</string>
+    <string name="perror_kavita_libraries_http">Не удалось загрузить библиотеки Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_progress_http">Не удалось загрузить прогресс чтения из Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_hierarchy_http">Не удалось определить, к какой серии и тому относится глава Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_hierarchy_incomplete">Kavita вернула неполные сведения о серии и томе главы.</string>
+    <string name="perror_kavita_progress_sync_http">Не удалось синхронизировать прогресс чтения с Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_status_unsupported">Kavita поддерживает только статусы главы «Прочитано» и «Не прочитано».</string>
+    <string name="perror_kavita_unread_scope">В Kavita можно отметить как непрочитанную всю серию, но не отдельную главу.</string>
+    <string name="perror_kavita_status_sync_http">Не удалось синхронизировать статус чтения с Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_bookmarks_http">Не удалось получить доступ к закладкам EPUB в Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_bookmark_edit_unsupported">В закладках PToC в Kavita нельзя менять название или заметку.</string>
+    <string name="perror_kavita_bookmark_location_unavailable">Не удалось сопоставить это место в EPUB с позицией чтения в Kavita.</string>
+    <string name="perror_kavita_reader_info_http">Не удалось загрузить данные для чтения из Kavita (HTTP %1$d).</string>
+    <string name="perror_kavita_not_implemented">Каталог и чтение с сервера Kavita пока не поддерживаются.</string>
+    <!-- local reader availability -->
+    <string name="perror_local_reader_audio_missing">Для этой аудиокниги нет ни файла на устройстве, ни доступного потока.</string>
+    <string name="perror_local_reader_pdf_unprepared">Не удалось подготовить этот PDF к чтению. Сначала скачайте его или снова подключитесь к серверу.</string>
+    <string name="perror_local_reader_epub_unprepared">Не удалось подготовить этот EPUB к чтению. Сначала скачайте его или снова подключитесь к серверу.</string>
+    <string name="perror_local_reader_comic_unprepared">Не удалось подготовить комикс к чтению. Сначала скачайте его или снова подключитесь к серверу.</string>
+    <string name="perror_local_reader_unknown_format">Нет доступного локального файла или потока для этой книги.</string>
+    <!-- provider capabilities -->
+    <string name="perror_komga_ratings_unavailable">Оценки книг недоступны для Komga.</string>
+    <string name="perror_komga_reading_sessions_unavailable">Синхронизация сеансов чтения недоступна для Komga.</string>
+    <string name="perror_komga_annotations_unavailable">Аннотации недоступны для Komga.</string>
+    <string name="perror_komga_bookmarks_unavailable">Закладки EPUB недоступны для Komga.</string>
+    <string name="perror_komga_smart_scopes_unavailable">Умные подборки недоступны для Komga.</string>
+    <string name="perror_komga_authors_unavailable">Список авторов недоступен для Komga.</string>
+    <string name="perror_kavita_reader_unavailable">Чтение глав в формате %1$s недоступно для Kavita.</string>
+    <!-- malformed data / bounded responses -->
+    <string name="perror_malformed_data">Сервер вернул данные в неверном формате.</string>
+    <string name="perror_audiobook_asset_identity_missing">BookOrbit не вернул идентификатор файла аудиокниги.</string>
+    <string name="perror_catalog_image_too_large">Сервер вернул слишком большое изображение.</string>
+    <!-- comic archive extraction -->
+    <string name="perror_comic_encrypted">Архив комикса защищён паролем. BookOrbit пока не открывает зашифрованные архивы комиксов.</string>
+    <string name="perror_comic_unsupported_format">В архиве комикса используется формат сжатия, который пока не поддерживается.</string>
+    <string name="perror_comic_invalid_archive">Не удалось прочитать архив комикса. Возможно, он повреждён.</string>
+    <string name="perror_comic_no_supported_images">В архиве нет изображений страниц в поддерживаемых форматах.</string>
+    <string name="perror_comic_too_many_entries">В архиве комикса слишком много элементов для безопасной распаковки.</string>
+    <string name="perror_comic_entry_too_large">В архиве комикса есть изображение, слишком большое для безопасной распаковки.</string>
+    <string name="perror_comic_too_large">Архив комикса слишком большой для безопасной распаковки.</string>
+    <string name="perror_comic_unreadable">Не удалось прочитать архив комикса из локального хранилища.</string>
+    <string name="perror_comic_unsupported_file">Файл не является поддерживаемым архивом комикса CBR или CB7.</string>
+    <string name="perror_smart_scopes_malformed">При загрузке умных подборок сервер вернул данные в неверном формате.</string>
+</resources>
