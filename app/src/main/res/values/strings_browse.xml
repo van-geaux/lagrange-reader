@@ -98,6 +98,9 @@
     <string name="browse_selected">Selected</string>
     <string name="browse_mark_as_read">Mark as read</string>
     <string name="browse_mark_as_unread">Mark as unread</string>
+    <string name="browse_start_reading">Start reading</string>
+    <string name="browse_resume_reading">Resume reading</string>
+    <string name="browse_resume_listening">Resume listening</string>
     <string name="browse_clear">Clear</string>
     <string name="browse_download_local">Download local</string>
     <string name="browse_your_library">Your library</string>

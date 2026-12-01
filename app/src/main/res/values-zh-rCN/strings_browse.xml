@@ -101,6 +101,9 @@
     <string name="browse_download_local">下载到本地</string>
     <string name="browse_your_library">你的书库</string>
     <string name="browse_continue_reading">继续阅读</string>
+    <string name="browse_start_reading">开始阅读</string>
+    <string name="browse_resume_reading">继续阅读</string>
+    <string name="browse_resume_listening">继续收听</string>
     <string name="browse_no_books_in_library">此书库中没有图书。</string>
     <string name="browse_see_all">查看全部</string>
     <string name="browse_remove_from_currently_reading">从“正在阅读”中移除</string>

@@ -104,6 +104,9 @@
     <string name="browse_download_local">Скачать копию</string>
     <string name="browse_your_library">Ваша библиотека</string>
     <string name="browse_continue_reading">Продолжить чтение</string>
+    <string name="browse_start_reading">Начать чтение</string>
+    <string name="browse_resume_reading">Возобновить чтение</string>
+    <string name="browse_resume_listening">Возобновить прослушивание</string>
     <string name="browse_no_books_in_library">В этой библиотеке нет книг.</string>
     <string name="browse_see_all">Смотреть все</string>
     <string name="browse_remove_from_currently_reading">Убрать с полки «Сейчас читаю»</string>
