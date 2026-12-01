@@ -51,6 +51,88 @@ class AndroidAutoMediaLibraryTest {
     )
 
     @Test
+    fun readingActivityCatalogReusesSnapshotForSameProfile() = kotlinx.coroutines.test.runTest {
+        val cached = listOf(audioBook(id = "cached", title = "Cached"))
+        var loads = 0
+
+        val result = resolveReadingActivityCatalogBooks(
+            cachedProfileId = "profile-a",
+            activeProfileId = "profile-a",
+            cachedServerUrl = "https://server.example",
+            activeServerUrl = "https://server.example",
+            cachedCatalogBooks = cached
+        ) {
+            loads += 1
+            listOf(audioBook(id = "fresh", title = "Fresh"))
+        }
+
+        assertEquals(cached, result)
+        assertEquals(0, loads)
+    }
+
+    @Test
+    fun readingActivityCatalogLoadsFreshSnapshotForDifferentProfile() = kotlinx.coroutines.test.runTest {
+        val cached = listOf(audioBook(id = "account-a", title = "Account A"))
+        val fresh = listOf(audioBook(id = "account-b", title = "Account B"))
+        var loads = 0
+
+        val result = resolveReadingActivityCatalogBooks(
+            cachedProfileId = "profile-a",
+            activeProfileId = "profile-b",
+            cachedServerUrl = "https://server.example",
+            activeServerUrl = "https://server.example",
+            cachedCatalogBooks = cached
+        ) {
+            loads += 1
+            fresh
+        }
+
+        assertEquals(fresh, result)
+        assertEquals(1, loads)
+    }
+
+    @Test
+    fun readingActivityCatalogLoadsFreshSnapshotForDifferentServer() = kotlinx.coroutines.test.runTest {
+        val cached = listOf(audioBook(id = "server-a", title = "Server A"))
+        val fresh = listOf(audioBook(id = "server-b", title = "Server B"))
+        var loads = 0
+
+        val result = resolveReadingActivityCatalogBooks(
+            cachedProfileId = "profile-a",
+            activeProfileId = "profile-a",
+            cachedServerUrl = "https://server-a.example",
+            activeServerUrl = "https://server-b.example",
+            cachedCatalogBooks = cached
+        ) {
+            loads += 1
+            fresh
+        }
+
+        assertEquals(fresh, result)
+        assertEquals(1, loads)
+    }
+
+    @Test
+    fun readingActivityCatalogLoadsBaselineWhenSnapshotIsMissing() = kotlinx.coroutines.test.runTest {
+        val fresh = listOf(audioBook(id = "fresh", title = "Fresh"))
+        var loads = 0
+
+        val result = resolveReadingActivityCatalogBooks(
+            cachedProfileId = null,
+            activeProfileId = "profile-a",
+            cachedServerUrl = null,
+            activeServerUrl = "https://server.example",
+            cachedCatalogBooks = null
+        ) {
+            loads += 1
+            fresh
+        }
+
+        assertEquals(fresh, result)
+        assertEquals(1, loads)
+    }
+
+    @Test
     fun mediaIdCodecRoundTripsAllBrowseAndPlaybackTargets() {
         val ids = listOf(
             AndroidAutoMediaId.Root,
