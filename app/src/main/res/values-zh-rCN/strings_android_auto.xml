@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android Auto 浏览与播放界面 -->
+    <!-- Android Auto browsing and playback surfaces -->
     <string name="auto_tab_home_title">主页</string>
     <string name="auto_tab_home_subtitle">正在播放和进行中的有声书</string>
     <string name="auto_tab_downloaded_title">已下载</string>
@@ -15,19 +15,16 @@
     <string name="auto_group_continue_listening">继续收听</string>
     <string name="auto_chapters_title">章节 · %1$s</string>
     <plurals name="auto_chapters_count">
-        <item quantity="one">%1$d 章</item>
         <item quantity="other">%1$d 章</item>
     </plurals>
     <string name="auto_chapter_fallback">第 %1$d 章</string>
     <string name="auto_chapter_starts_at">开始于 %1$s</string>
     <string name="auto_series_title">系列</string>
     <plurals name="auto_series_count">
-        <item quantity="one">%1$d 个有声书系列</item>
         <item quantity="other">%1$d 个有声书系列</item>
     </plurals>
     <string name="auto_library_fallback">书库</string>
     <plurals name="auto_audiobook_count">
-        <item quantity="one">%1$d 本有声书</item>
         <item quantity="other">%1$d 本有声书</item>
     </plurals>
     <string name="auto_subtitle_progress_listened">已听 %1$d%%</string>
