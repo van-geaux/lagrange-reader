@@ -279,6 +279,27 @@ class HomeShelfTest {
     }
 
     @Test
+    fun `local-books Home projects currently reading only when requested`() {
+        val reading = seriesBook("downloaded-reading", 1.0, status = BookReadStatus.READING)
+        val unread = seriesBook("downloaded-unread", 2.0, status = BookReadStatus.UNREAD)
+
+        assertEquals(
+            listOf(reading),
+            localBooksScreenCurrentlyReadingBooks(
+                books = listOf(reading, unread),
+                showCurrentlyReading = true
+            )
+        )
+        assertEquals(
+            emptyList<BookSummary>(),
+            localBooksScreenCurrentlyReadingBooks(
+                books = listOf(reading, unread),
+                showCurrentlyReading = false
+            )
+        )
+    }
+
+    @Test
     fun `currently reading breaks equal timestamps consistently regardless of input order`() {
         val first = seriesBook("book-a", 1.0, status = BookReadStatus.READING)
             .copy(lastReadAtMillis = 1_000L)

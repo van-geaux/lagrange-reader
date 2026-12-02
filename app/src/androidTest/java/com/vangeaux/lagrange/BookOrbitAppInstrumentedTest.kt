@@ -1355,7 +1355,7 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun genericOpdsHomeUsesUnscopedLocalBooksAndKeepsTheHomeLabel() {
+    fun genericOpdsHomeUsesUnscopedLocalBooksAndShowsCurrentlyReading() {
         val downloaded = BookSummary(
             libraryId = "",
             id = "opds-feed-download",
@@ -1363,6 +1363,9 @@ class BookOrbitAppInstrumentedTest {
             title = "OPDS Local Download",
             format = "epub",
             mediaKind = MediaKind.EPUB,
+            readStatus = BookReadStatus.READING,
+            progressPercent = 35f,
+            lastReadAtMillis = 100L,
             localPath = "/downloads/opds-local.epub"
         )
         val dataSource = InstrumentedFakeDataSource().apply {
@@ -1395,6 +1398,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("OPDS Local Download").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithText("Currently reading").assertIsDisplayed()
         composeRule.onAllNodesWithText("Home").assertCountEquals(2)
         composeRule.onAllNodesWithText("No books found in this library.").assertCountEquals(0)
 

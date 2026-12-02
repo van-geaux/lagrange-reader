@@ -2319,6 +2319,7 @@ internal fun NativeLibraryBrowserScreen(
                     modifier = Modifier.padding(padding),
                     loader = localBooksLoader,
                     libraryId = localBooksLibraryId.takeUnless { homeUsesLocalBooksAsHome },
+                    showCurrentlyReading = destination == BrowserDestination.HOME && homeUsesLocalBooksAsHome,
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
                         detailReturnDestination = destination
@@ -10745,6 +10746,7 @@ private fun LocalBooksScreen(
     modifier: Modifier,
     loader: suspend () -> List<BookSummary>,
     libraryId: String?,
+    showCurrentlyReading: Boolean,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
     onDeleteLocalCopy: (BookSummary) -> Unit,
@@ -10784,6 +10786,9 @@ private fun LocalBooksScreen(
     val filteredBooks = remember(scopedBooks, filter) {
         filterAndSortLocalBooks(scopedBooks, filter)
     }
+    val currentlyReading = remember(scopedBooks, showCurrentlyReading) {
+        localBooksScreenCurrentlyReadingBooks(scopedBooks, showCurrentlyReading)
+    }
     val transferRows = remember(
         state.downloadingFileIds,
         state.failedDownloadFileIds,
@@ -10811,6 +10816,18 @@ private fun LocalBooksScreen(
                 onClearFailedDownload = onClearFailedDownload,
                 onClearAllFailedDownloads = onClearAllFailedDownloads
             )
+        }
+        if (currentlyReading.isNotEmpty()) {
+            Column(modifier = Modifier.padding(bottom = 16.dp)) {
+                BookShelf(
+                    title = stringResource(R.string.browse_currently_reading),
+                    books = currentlyReading,
+                    coverLoader = coverLoader,
+                    onBookSelected = onBookSelected,
+                    state = state,
+                    onDeleteLocalCopy = onDeleteLocalCopy
+                )
+            }
         }
         Box(modifier = Modifier.weight(1f)) {
             val localLibraryName = state.libraries.firstOrNull { it.id == libraryId }?.name
@@ -14412,6 +14429,15 @@ internal fun homeCurrentlyReadingBooks(
     providerShelves.isServerProvided ->
         sortCurrentlyReadingBooks(providerShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty())
     else -> currentlyReadingBooks(books, limit = null)
+}
+
+internal fun localBooksScreenCurrentlyReadingBooks(
+    books: List<BookSummary>,
+    showCurrentlyReading: Boolean
+): List<BookSummary> = if (showCurrentlyReading) {
+    currentlyReadingBooks(books, limit = null)
+} else {
+    emptyList()
 }
 
 internal fun homeCurrentlyReadingShelfBooks(
