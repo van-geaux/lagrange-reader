@@ -58,6 +58,7 @@ internal class OpdsRepository private constructor(
     @Volatile private var configuredFeedUrl: String? = initialFeedUrl?.trim()?.takeIf(String::isNotEmpty)
     private val profileSessions = ProfileSessionStore(context)
     private val localProgress = LegacyCwaLocalProgressStore(context)
+    private val localOpdsProgress = OpdsLocalReadingProgressStore(context)
     private val client = OpdsFeedClient(authorization = { currentAuthorization() })
     internal val catalogModule = OpdsCatalogModule(
         feedUrl = { requestFeedUrl() },
@@ -192,6 +193,23 @@ internal class OpdsRepository private constructor(
     private fun currentProfileId(): String? =
         if (legacyCwa) currentLegacyProfileId() else currentOpdsProfile()?.id
 
+    private fun currentGenericStorageScope(): String? {
+        val profile = currentOpdsProfile() ?: return null
+        val feed = configuredFeedUrl ?: return null
+        return downloadStorageScopeId(context, feed, profile.id)
+    }
+
+    private suspend fun readLocalProgress(book: BookSummary): OpdsLocalReadingProgress? {
+        if (legacyCwa) {
+            val profileId = currentLegacyProfileId() ?: return null
+            return localProgress.read(profileId, book)?.let {
+                OpdsLocalReadingProgress(it.position, it.pageIndex, it.percent, book.lastReadAtMillis ?: 0L)
+            }
+        }
+        val scope = currentGenericStorageScope() ?: return null
+        return localOpdsProgress.read(scope, book)
+    }
+
     private fun requestFeedUrl(): String? {
         val configured = configuredFeedUrl ?: return null
         return if (legacyCwa) legacyCwaOpdsFeedUrl(configured) else configured
@@ -239,24 +257,36 @@ internal class OpdsRepository private constructor(
     override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
         catalogModule.setBookUserRating(book, rating)
     override suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption>): BookSummary {
-        val progress = (if (legacyCwa) currentLegacyProfileId()?.let { localProgress.read(it, book) } else null)
-            ?: return book
-        return book.copy(
-            progressPositionMs = progress.position,
-            progressPageIndex = progress.pageIndex,
-            progressPercent = progress.percent,
-            readerPageIndex = progress.pageIndex
-        )
+        val progress = readLocalProgress(book) ?: return book
+        return if (legacyCwa) {
+            book.copy(
+                progressPositionMs = progress.position,
+                progressPageIndex = progress.pageIndex,
+                progressPercent = progress.percent,
+                readerPageIndex = progress.pageIndex
+            )
+        } else applyOpdsLocalReadingProgress(book, progress)
     }
 
     override suspend fun queueProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
-        if (!legacyCwa) throw UserFacingException(
-            "Reading progress sync is not supported by this OPDS feed.",
-            UserFacingReason.CAPABILITY_UNAVAILABLE
+        if (legacyCwa) {
+            val profileId = currentLegacyProfileId()
+                ?: throw UserFacingException("The active CWA profile is unavailable.")
+            localProgress.write(profileId, book, position, pageIndex, progressPercent)
+            return
+        }
+        val scope = currentGenericStorageScope()
+            ?: throw AuthenticationRequiredException()
+        localOpdsProgress.write(
+            storageScopeId = scope,
+            book = book,
+            progress = OpdsLocalReadingProgress(
+                position = position,
+                pageIndex = pageIndex,
+                percent = progressPercent,
+                lastReadAtMillis = System.currentTimeMillis()
+            )
         )
-        val profileId = currentLegacyProfileId()
-            ?: throw UserFacingException("The active CWA profile is unavailable.")
-        localProgress.write(profileId, book, position, pageIndex, progressPercent)
     }
 
     internal suspend fun authenticatedHeaders(url: String): Map<String, String> {
@@ -274,7 +304,7 @@ internal class OpdsRepository private constructor(
             throw UserFacingException("Download this $provider publication before opening it.")
         }
         val baseState = baseRepository.buildReaderState(localBook, localOnly = true)
-        val progress = (if (legacyCwa) currentLegacyProfileId()?.let { localProgress.read(it, localBook) } else null)
+        val progress = readLocalProgress(localBook)
             ?: return baseState.copy(book = localBook, lastKnownPosition = 0L, pageIndex = 0, progressPercent = null, lastReportedProgressPercent = null)
         val progressedBook = localBook.copy(
             progressPositionMs = progress.position,
@@ -324,8 +354,9 @@ internal class OpdsRepository private constructor(
     override suspend fun loadLocalBooks(): List<BookSummary> = withContext(Dispatchers.IO) {
         val root = configuredFeedUrl ?: return@withContext emptyList()
         val scope = downloadStorageScopeId(context, root) ?: return@withContext emptyList()
+        val progressByBookKey = if (legacyCwa) emptyMap() else localOpdsProgress.readAll(scope)
         DownloadStore(context).readAll(root, scope).map { record ->
-            BookSummary(
+            val book = BookSummary(
                 libraryId = "",
                 id = record.bookId,
                 fileId = record.fileId,
@@ -337,6 +368,9 @@ internal class OpdsRepository private constructor(
                 downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
                 updatedAtMillis = record.sourceUpdatedAtMillis
             )
+            progressByBookKey[opdsLocalReadingProgressBookKey(book)]
+                ?.let { applyOpdsLocalReadingProgress(book, it) }
+                ?: book
         }
     }
 

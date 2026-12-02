@@ -119,6 +119,7 @@ interface ReadingStatusModule {
 }
 
 interface ReadingProgressModule {
+    val refreshesLocalBooksHomeAfterProgress: Boolean get() = false
     suspend fun queueProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?)
     suspend fun pendingProgressCount(): Int
     suspend fun syncPendingProgress(): SyncAttemptResult

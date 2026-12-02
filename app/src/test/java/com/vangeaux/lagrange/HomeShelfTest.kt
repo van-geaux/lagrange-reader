@@ -241,6 +241,44 @@ class HomeShelfTest {
     }
 
     @Test
+    fun `local-books Home currently-reading shelf uses downloaded progress only`() {
+        val catalogBook = seriesBook("catalog-book", 1.0, status = BookReadStatus.READING)
+            .copy(lastReadAtMillis = 100L)
+        val downloadedBook = seriesBook("downloaded-book", 2.0, status = BookReadStatus.READING)
+            .copy(lastReadAtMillis = 200L)
+        val completedDownload = seriesBook("completed-download", 3.0, status = BookReadStatus.READ)
+        val downloadedBooks = listOf(completedDownload, downloadedBook)
+
+        assertEquals(
+            listOf(downloadedBook),
+            homeCurrentlyReadingBooks(
+                books = listOf(catalogBook),
+                providerShelves = HomeShelfData(),
+                downloadedLocalBooks = downloadedBooks,
+                usesLocalBooksAsHome = true
+            )
+        )
+        assertEquals(
+            listOf(catalogBook),
+            homeCurrentlyReadingBooks(
+                books = listOf(catalogBook),
+                providerShelves = HomeShelfData(),
+                downloadedLocalBooks = downloadedBooks,
+                usesLocalBooksAsHome = false
+            )
+        )
+        assertEquals(
+            emptyList<BookSummary>(),
+            homeCurrentlyReadingBooks(
+                books = emptyList(),
+                providerShelves = HomeShelfData(),
+                downloadedLocalBooks = listOf(completedDownload),
+                usesLocalBooksAsHome = true
+            )
+        )
+    }
+
+    @Test
     fun `currently reading breaks equal timestamps consistently regardless of input order`() {
         val first = seriesBook("book-a", 1.0, status = BookReadStatus.READING)
             .copy(lastReadAtMillis = 1_000L)
@@ -253,6 +291,20 @@ class HomeShelfTest {
         assertEquals(expected, currentlyReadingBooks(expected, limit = null))
         assertEquals(expected, currentlyReadingBooks(expected.reversed(), limit = null))
         assertEquals(expected, sortCurrentlyReadingBooks(expected.reversed()))
+    }
+
+    @Test
+    fun `local-books Home shows the full currently-reading shelf`() {
+        val previewLimit = 8
+        val books = (0..previewLimit).map { index ->
+            seriesBook("reading-$index", index.toDouble(), status = BookReadStatus.READING)
+        }
+
+        assertEquals(books, homeCurrentlyReadingShelfBooks(books, usesLocalBooksAsHome = true))
+        assertEquals(
+            books.take(previewLimit),
+            homeCurrentlyReadingShelfBooks(books, usesLocalBooksAsHome = false)
+        )
     }
 
     @Test

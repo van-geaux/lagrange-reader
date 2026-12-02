@@ -4,6 +4,7 @@ import com.vangeaux.lagrange.core.ActiveReaderSession
 import com.vangeaux.lagrange.core.BookCatalogModule
 import com.vangeaux.lagrange.core.ProviderSessionModule
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
+import com.vangeaux.lagrange.core.ReadingProgressModule
 import com.vangeaux.lagrange.provider.resolveProviderHomeShelfModule
 import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
 import com.vangeaux.lagrange.provider.kavita.KavitaRepository
@@ -2914,6 +2915,69 @@ class AppCoordinatorTest {
         assertEquals(listOf(book), repository.queuedProgress)
         assertTrue(repository.syncPendingProgressCalls >= 1)
         assertEquals(1, repository.clearActiveReaderCalls)
+    }
+
+    @Test
+    fun `provider local progress refreshes local-books Home while browsing`() = runTest {
+        val epub = book.copy(format = "EPUB", mediaKind = MediaKind.EPUB)
+        val repository = FakeBookOrbitDataSource()
+        val progressModule = object : ReadingProgressModule {
+            override val refreshesLocalBooksHomeAfterProgress = true
+            override suspend fun queueProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) = Unit
+            override suspend fun pendingProgressCount() = 0
+            override suspend fun syncPendingProgress() = SyncAttemptResult.Unsupported
+        }
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            readingProgressModuleResolver = { progressModule }
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(epub),
+                localBooksRevision = 3
+            )
+        )
+        val initialRevision = (coordinator.screen.value as AppScreen.Browser).browserState.localBooksRevision
+        coordinator.onProgress(epub, position = 90_000L, pageIndex = 9, progressPercent = 50f)
+        advanceUntilIdle()
+
+        val browser = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertTrue(browser.localBooksRevision > initialRevision)
+    }
+
+    @Test
+    fun `provider local progress does not leave reader while Home refresh is enabled`() = runTest {
+        val epub = book.copy(format = "EPUB", mediaKind = MediaKind.EPUB)
+        val repository = FakeBookOrbitDataSource()
+        val progressModule = object : ReadingProgressModule {
+            override val refreshesLocalBooksHomeAfterProgress = true
+            override suspend fun queueProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) = Unit
+            override suspend fun pendingProgressCount() = 0
+            override suspend fun syncPendingProgress() = SyncAttemptResult.Unsupported
+        }
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            readingProgressModuleResolver = { progressModule }
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(epub)
+            )
+        )
+        coordinator.setScreenForTest(AppScreen.Reader(ReaderState(book = epub)))
+
+        coordinator.onProgress(epub, position = 90_000L, pageIndex = 9, progressPercent = 50f)
+        advanceUntilIdle()
+
+        assertTrue(coordinator.screen.value is AppScreen.Reader)
     }
 
     @Test

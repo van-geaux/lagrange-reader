@@ -109,6 +109,7 @@ internal fun resolveProviderReadingProgressModule(repository: BookOrbitDataSourc
         is KomgaRepository -> KomgaModuleSet(repository).readingProgress
         is KavitaRepository -> KavitaModuleSet(repository).modules.readingProgress
         is OpdsRepository -> object : ReadingProgressModule {
+            override val refreshesLocalBooksHomeAfterProgress = !repository.legacyCwa
             override suspend fun queueProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) =
                 repository.queueProgress(book, position, pageIndex, progressPercent)
             override suspend fun pendingProgressCount() = 0

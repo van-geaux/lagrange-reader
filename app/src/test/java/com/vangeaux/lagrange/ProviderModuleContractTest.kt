@@ -38,6 +38,13 @@ class ProviderModuleContractTest {
     }
 
     @Test
+    fun opdsModesHideCollectionsButDefaultProvidersSupportThem() {
+        assertTrue(ProviderFeatureAvailability().collections)
+        assertFalse(opdsFeatureAvailability(legacyCwa = false).collections)
+        assertFalse(opdsFeatureAvailability(legacyCwa = true).collections)
+    }
+
+    @Test
     fun genericOpdsDoesNotAdvertiseRecommendedButLegacyCwaDoes() {
         assertFalse(opdsFeatureAvailability(legacyCwa = false).libraryRecommendations)
         assertTrue(opdsFeatureAvailability(legacyCwa = true).libraryRecommendations)

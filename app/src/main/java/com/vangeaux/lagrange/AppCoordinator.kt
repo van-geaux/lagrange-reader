@@ -3693,13 +3693,19 @@ class AppCoordinator internal constructor(
             ProgressSyncDiagnostics.log("coordinator_queue_start percent=${percent ?: "missing"} locator_cfi_present=$cfiPresent")
         }
         try {
-            (readingProgressModule() ?: resolveProviderReadingProgressModule(repository)).queueProgress(
+            val progressModule = readingProgressModule() ?: resolveProviderReadingProgressModule(repository)
+            progressModule.queueProgress(
                 book = book,
                 position = progress.position,
                 pageIndex = progress.pageIndex,
                 progressPercent = progress.progressPercent
             )
             queuedProgressByTarget[key] = progress
+            if (progressModule.refreshesLocalBooksHomeAfterProgress) {
+                lastBrowserState?.let { browser ->
+                    showBrowser(browser.copy(localBooksRevision = browser.localBooksRevision + 1))
+                }
+            }
             if (isEpub) ProgressSyncDiagnostics.log("coordinator_queue_complete percent=${percent ?: "missing"}")
         } catch (error: Exception) {
             if (isEpub) ProgressSyncDiagnostics.log("coordinator_queue_failed class=${error.javaClass.simpleName}")

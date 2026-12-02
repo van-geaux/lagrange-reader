@@ -72,6 +72,9 @@ Validate each visible Home section. Confirm the section label, loading state, em
 - [ ] Generic OPDS Home shows completed downloads even when a library is selected, and does not show `No books found in this library.` in place of the Local books state.
 - [ ] With no completed downloads, generic OPDS Home shows `No local books found.` and keeps the `Home` label.
 - [ ] The generic OPDS More menu does not show a duplicate `Local books` entry.
+- [ ] A nonempty generic OPDS `Currently reading` shelf appears above Local books and contains only downloaded books with locally saved progress.
+- [ ] OPDS `Currently reading` is ordered by latest activity, hides when empty, and retains progress after app restart without sending that progress to the server.
+- [ ] Generic OPDS and legacy CWA More menus hide `Collections`; providers supporting Collections retain the entry.
 
 - [ ] Currently reading
 - [ ] On deck

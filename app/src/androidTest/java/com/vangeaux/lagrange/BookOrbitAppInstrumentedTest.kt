@@ -52,6 +52,30 @@ class BookOrbitAppInstrumentedTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun moreMenuShowsCollectionsOnlyWhenProviderSupportsIt() {
+        val collectionsAvailable = mutableStateOf(false)
+        composeRule.setContent {
+            BookOrbitTheme {
+                MoreMenu(
+                    seriesAvailable = false,
+                    authorsAvailable = false,
+                    collectionsAvailable = collectionsAvailable.value,
+                    showLocalBooks = false,
+                    onCollections = {},
+                    onSeries = {},
+                    onAuthors = {},
+                    onAnnotations = {},
+                    onLocalBooks = {}
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithTag("more-menu-collections").assertCountEquals(0)
+        composeRule.runOnIdle { collectionsAvailable.value = true }
+        composeRule.onAllNodesWithTag("more-menu-collections").assertCountEquals(1)
+    }
+
+    @Test
     fun openOnDeckSectionUpdatesWhenDelayedPreferenceArrives() {
         val read = BookSummary(
             libraryId = "library",

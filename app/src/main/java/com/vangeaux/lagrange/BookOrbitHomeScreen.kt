@@ -1623,6 +1623,7 @@ internal fun NativeLibraryBrowserScreen(
             MoreMenu(
                 seriesAvailable = seriesCatalogAvailable,
                 authorsAvailable = authorsAvailable,
+                collectionsAvailable = collectionsAvailable,
                 showLocalBooks = !homeUsesLocalBooksAsHome,
                 onCollections = {
                     showMoreMenu = false
@@ -2464,6 +2465,7 @@ internal fun NativeLibraryBrowserScreen(
                 destination == BrowserDestination.HOME -> RefreshableHomeFeed(
                     state = state,
                     localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
+                    usesLocalBooksAsHome = homeUsesLocalBooksAsHome,
                     modifier = Modifier.padding(padding),
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
@@ -2803,9 +2805,10 @@ private fun BrowserBottomNavigation(
 }
 
 @Composable
-private fun MoreMenu(
+internal fun MoreMenu(
     seriesAvailable: Boolean = true,
     authorsAvailable: Boolean = true,
+    collectionsAvailable: Boolean = true,
     showLocalBooks: Boolean = true,
     onCollections: () -> Unit,
     onSeries: () -> Unit,
@@ -2823,13 +2826,15 @@ private fun MoreMenu(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             style = MaterialTheme.typography.headlineSmall
         )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.browse_collections)) },
-            leadingContent = { Icon(Icons.Default.CollectionsBookmark, contentDescription = null) },
-            modifier = Modifier
-                .testTag("more-menu-collections")
-                .clickable(onClick = onCollections)
-        )
+        if (collectionsAvailable) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.browse_collections)) },
+                leadingContent = { Icon(Icons.Default.CollectionsBookmark, contentDescription = null) },
+                modifier = Modifier
+                    .testTag("more-menu-collections")
+                    .clickable(onClick = onCollections)
+            )
+        }
         if (seriesAvailable) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.browse_series)) },
@@ -7943,6 +7948,7 @@ private suspend fun loadCatalogBitmap(
 private fun RefreshableHomeFeed(
     state: BrowserState,
     localOnDeckEnabled: Boolean,
+    usesLocalBooksAsHome: Boolean,
     modifier: Modifier,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -7980,6 +7986,7 @@ private fun RefreshableHomeFeed(
             localOnDeckEnabled = localOnDeckEnabled,
             books = state.homeBooks,
             downloadedLocalBooks = downloadedLocalBooks,
+            usesLocalBooksAsHome = usesLocalBooksAsHome,
             modifier = Modifier.fillMaxSize(),
             coverLoader = coverLoader,
             onBookSelected = onBookSelected,
@@ -8004,6 +8011,7 @@ private fun HomeFeed(
     localOnDeckEnabled: Boolean = true,
     books: List<BookSummary> = state.books,
     downloadedLocalBooks: List<BookSummary>? = null,
+    usesLocalBooksAsHome: Boolean = false,
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
@@ -8032,14 +8040,18 @@ private fun HomeFeed(
         localFallbackEnabled = localOnDeckEnabled,
         hasProviderOwnedShelves = serverShelves.isServerProvided
     )
-    val currentlyReadingAll = remember(libraryScopedBooks, serverShelves) {
-        if (serverShelves.isServerProvided) {
-            sortCurrentlyReadingBooks(
-                serverShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty()
-            )
-        } else {
-            currentlyReadingBooks(libraryScopedBooks, limit = null)
-        }
+    val currentlyReadingAll = remember(
+        libraryScopedBooks,
+        serverShelves,
+        downloadedLocalBooks,
+        usesLocalBooksAsHome
+    ) {
+        homeCurrentlyReadingBooks(
+            books = libraryScopedBooks,
+            providerShelves = serverShelves,
+            downloadedLocalBooks = downloadedLocalBooks.orEmpty(),
+            usesLocalBooksAsHome = usesLocalBooksAsHome
+        )
     }
     val onDeckAll = remember(
         libraryScopedBooks,
@@ -8062,7 +8074,7 @@ private fun HomeFeed(
         if (serverShelves.isServerProvided) serverShelves.booksBySection[HomeSection.WANT_TO_READ].orEmpty()
         else wantToReadBooks(libraryScopedBooks, limit = null)
     }
-    val currentlyReading = currentlyReadingAll.take(HOME_PREVIEW_LIMIT)
+    val currentlyReading = homeCurrentlyReadingShelfBooks(currentlyReadingAll, usesLocalBooksAsHome)
     val onDeck = onDeckAll.take(HOME_PREVIEW_LIMIT)
     val onDeckSeriesAll = if (serverShelves.isServerProvided) {
         val seriesBooks = visibleProviderOnDeckBooks(
@@ -8148,12 +8160,14 @@ private fun HomeFeed(
                     onClearFailedDownload = onClearFailedDownload,
                     onDeleteLocalCopy = onDeleteLocalCopy,
                     onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading.takeUnless {
-                        state.isOfflineSnapshot
+                        usesLocalBooksAsHome || state.isOfflineSnapshot
                     },
-                    onMarkAsRead = availableMarkAsRead,
-                    onMarkAsUnread = availableMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus,
-                    onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.CURRENTLY_READING) }
+                    onMarkAsRead = availableMarkAsRead.takeUnless { usesLocalBooksAsHome },
+                    onMarkAsUnread = availableMarkAsUnread.takeUnless { usesLocalBooksAsHome },
+                    onMarkAsStatus = onMarkAsStatus.takeUnless { usesLocalBooksAsHome },
+                    onSeeAll = if (usesLocalBooksAsHome) null else {
+                        { onHomeSectionSelected?.invoke(HomeSection.CURRENTLY_READING) }
+                    }
                 )
             }
         }
@@ -14387,6 +14401,23 @@ internal fun currentlyReadingBooks(
         .let(::sortCurrentlyReadingBooks)
         .let { result -> limit?.let(result::take) ?: result }
 }
+
+internal fun homeCurrentlyReadingBooks(
+    books: List<BookSummary>,
+    providerShelves: HomeShelfData,
+    downloadedLocalBooks: List<BookSummary>,
+    usesLocalBooksAsHome: Boolean
+): List<BookSummary> = when {
+    usesLocalBooksAsHome -> currentlyReadingBooks(downloadedLocalBooks, limit = null)
+    providerShelves.isServerProvided ->
+        sortCurrentlyReadingBooks(providerShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty())
+    else -> currentlyReadingBooks(books, limit = null)
+}
+
+internal fun homeCurrentlyReadingShelfBooks(
+    books: List<BookSummary>,
+    usesLocalBooksAsHome: Boolean
+): List<BookSummary> = if (usesLocalBooksAsHome) books else books.take(HOME_PREVIEW_LIMIT)
 
 internal fun generatedOnDeckBooks(
     books: List<BookSummary>,
