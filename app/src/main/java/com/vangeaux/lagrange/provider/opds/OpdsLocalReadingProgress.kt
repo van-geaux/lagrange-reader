@@ -3,6 +3,8 @@ package com.vangeaux.lagrange.provider.opds
 import android.content.Context
 import com.vangeaux.lagrange.BookReadStatus
 import com.vangeaux.lagrange.BookSummary
+import com.vangeaux.lagrange.EpubReaderPosition
+import com.vangeaux.lagrange.MediaKind
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -17,15 +19,56 @@ internal data class OpdsLocalReadingProgress(
     val position: Long,
     val pageIndex: Int,
     val percent: Float?,
-    val lastReadAtMillis: Long
+    val lastReadAtMillis: Long,
+    val hasStarted: Boolean = false
 )
+
+internal fun opdsLocalReadingProgressHasStarted(
+    book: BookSummary,
+    position: Long,
+    pageIndex: Int,
+    percent: Float?
+): Boolean {
+    val normalizedPercent = percent?.takeIf(Float::isFinite)?.coerceIn(0f, 100f)
+    return position > 0L ||
+        pageIndex > 0 ||
+        (normalizedPercent ?: 0f) > 0f ||
+        (book.mediaKind == MediaKind.EPUB && (book.readerPageIndex ?: 0) > 0)
+}
+
+internal fun opdsLocalReadingProgressWithEpubPosition(
+    progress: OpdsLocalReadingProgress?,
+    position: EpubReaderPosition?
+): OpdsLocalReadingProgress? {
+    val positionShowsMovement = position?.let {
+        it.chapterIndex > 0 ||
+            it.pageIndex > 0 ||
+            (it.progressPercent?.takeIf(Float::isFinite)?.coerceIn(0f, 100f) ?: 0f) > 0f
+    } == true
+    if (!positionShowsMovement) return progress
+    val epubPosition = requireNotNull(position)
+    val existing = progress ?: OpdsLocalReadingProgress(
+        position = 0L,
+        pageIndex = 0,
+        percent = null,
+        lastReadAtMillis = epubPosition.updatedAtMillis,
+        hasStarted = true
+    )
+    return existing.copy(
+        hasStarted = true,
+        lastReadAtMillis = maxOf(existing.lastReadAtMillis, epubPosition.updatedAtMillis)
+    )
+}
 
 internal fun applyOpdsLocalReadingProgress(
     book: BookSummary,
     progress: OpdsLocalReadingProgress
 ): BookSummary {
     val percent = progress.percent?.takeIf(Float::isFinite)?.coerceIn(0f, 100f)
-    val hasStarted = progress.position > 0L || progress.pageIndex > 0 || (percent ?: 0f) > 0f
+    val hasStarted = progress.hasStarted ||
+        progress.position > 0L ||
+        progress.pageIndex > 0 ||
+        (percent ?: 0f) > 0f
     val isComplete = percent != null && percent >= 99.5f
     val status = when {
         isComplete -> BookReadStatus.READ
@@ -57,15 +100,24 @@ internal class OpdsLocalReadingProgressStore(filesDir: File) {
         val scopeKey = sha256(storageScopeId)
         val bookKey = opdsLocalReadingProgressBookKey(book)
         val index = all.indexOfFirst { it.scopeKey == scopeKey && it.bookKey == bookKey }
+        val normalizedPercent = progress.percent?.takeIf(Float::isFinite)?.coerceIn(0f, 100f)
         val normalized = progress.copy(
             position = progress.position.coerceAtLeast(0L),
             pageIndex = progress.pageIndex.coerceAtLeast(0),
-            percent = progress.percent?.takeIf(Float::isFinite)?.coerceIn(0f, 100f),
-            lastReadAtMillis = progress.lastReadAtMillis.coerceAtLeast(0L)
+            percent = normalizedPercent,
+            lastReadAtMillis = progress.lastReadAtMillis.coerceAtLeast(0L),
+            hasStarted = progress.hasStarted ||
+                progress.position > 0L ||
+                progress.pageIndex > 0 ||
+                (normalizedPercent ?: 0f) > 0f
         )
         val existing = all.getOrNull(index)
         if (existing == null || normalized.lastReadAtMillis >= existing.progress.lastReadAtMillis) {
-            val entry = StoredProgress(scopeKey, bookKey, normalized)
+            val entry = StoredProgress(
+                scopeKey,
+                bookKey,
+                normalized.copy(hasStarted = normalized.hasStarted || existing?.progress?.hasStarted == true)
+            )
             if (index >= 0) all[index] = entry else all += entry
             writeAll(all)
         }
@@ -92,18 +144,26 @@ internal class OpdsLocalReadingProgressStore(filesDir: File) {
                 for (index in 0 until array.length()) {
                     runCatching {
                         val item = array.getJSONObject(index)
+                        val position = item.getLong("position").coerceAtLeast(0L)
+                        val pageIndex = item.getInt("pageIndex").coerceAtLeast(0)
                         val percent = if (item.isNull("percent")) null else {
                             item.getDouble("percent").toFloat().takeIf(Float::isFinite)?.coerceIn(0f, 100f)
+                        }
+                        val hasStarted = if (item.has("hasStarted")) {
+                            item.optBoolean("hasStarted")
+                        } else {
+                            position > 0L || pageIndex > 0 || (percent ?: 0f) > 0f
                         }
                         add(
                             StoredProgress(
                                 scopeKey = item.getString("scopeKey"),
                                 bookKey = item.getString("bookKey"),
                                 progress = OpdsLocalReadingProgress(
-                                    position = item.getLong("position").coerceAtLeast(0L),
-                                    pageIndex = item.getInt("pageIndex").coerceAtLeast(0),
+                                    position = position,
+                                    pageIndex = pageIndex,
                                     percent = percent,
-                                    lastReadAtMillis = item.getLong("lastReadAtMillis").coerceAtLeast(0L)
+                                    lastReadAtMillis = item.getLong("lastReadAtMillis").coerceAtLeast(0L),
+                                    hasStarted = hasStarted
                                 )
                             )
                         )
@@ -123,6 +183,7 @@ internal class OpdsLocalReadingProgressStore(filesDir: File) {
                 put("pageIndex", entry.progress.pageIndex)
                 put("percent", entry.progress.percent ?: JSONObject.NULL)
                 put("lastReadAtMillis", entry.progress.lastReadAtMillis)
+                put("hasStarted", entry.progress.hasStarted)
             })
         }
         val directory = requireNotNull(file.parentFile)

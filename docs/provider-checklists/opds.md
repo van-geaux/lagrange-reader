@@ -73,6 +73,8 @@ Validate each visible Home section. Confirm the section label, loading state, em
 - [ ] With no completed downloads, generic OPDS Home shows `No local books found.` and keeps the `Home` label.
 - [ ] The generic OPDS More menu does not show a duplicate `Local books` entry.
 - [ ] A nonempty generic OPDS `Currently reading` shelf appears above Local books and contains only downloaded books with locally saved progress.
+- [ ] For EPUB, movement within the first chapter still appears in `Currently reading` when chapter/page/percentage coordinates remain zero; opening and closing without movement does not qualify.
+- [ ] A persisted same-profile EPUB reader position from an earlier build can recover shelf membership after upgrade without changing saved resume coordinates.
 - [ ] OPDS `Currently reading` is ordered by latest activity, hides when empty, and retains progress after app restart without sending that progress to the server.
 - [ ] Generic OPDS and legacy CWA More menus hide `Collections`; providers supporting Collections retain the entry.
 

@@ -284,7 +284,13 @@ internal class OpdsRepository private constructor(
                 position = position,
                 pageIndex = pageIndex,
                 percent = progressPercent,
-                lastReadAtMillis = System.currentTimeMillis()
+                lastReadAtMillis = System.currentTimeMillis(),
+                hasStarted = opdsLocalReadingProgressHasStarted(
+                    book = book,
+                    position = position,
+                    pageIndex = pageIndex,
+                    percent = progressPercent
+                )
             )
         )
     }
@@ -355,6 +361,15 @@ internal class OpdsRepository private constructor(
         val root = configuredFeedUrl ?: return@withContext emptyList()
         val scope = downloadStorageScopeId(context, root) ?: return@withContext emptyList()
         val progressByBookKey = if (legacyCwa) emptyMap() else localOpdsProgress.readAll(scope)
+        val epubPositionsByBookIdentity: Map<Pair<String, String?>, EpubReaderPosition> = if (legacyCwa) {
+            emptyMap()
+        } else {
+            resolveEpubReaderScope(context, root)?.let { readerScope ->
+                EpubReaderPositionStore(context).readAll(readerScope)
+                    .groupBy { it.bookId to it.fileId }
+                    .mapValues { (_, positions) -> positions.maxBy { it.updatedAtMillis } }
+            }.orEmpty()
+        }
         DownloadStore(context).readAll(root, scope).map { record ->
             val book = BookSummary(
                 libraryId = "",
@@ -368,9 +383,10 @@ internal class OpdsRepository private constructor(
                 downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
                 updatedAtMillis = record.sourceUpdatedAtMillis
             )
-            progressByBookKey[opdsLocalReadingProgressBookKey(book)]
-                ?.let { applyOpdsLocalReadingProgress(book, it) }
-                ?: book
+            opdsLocalReadingProgressWithEpubPosition(
+                progress = progressByBookKey[opdsLocalReadingProgressBookKey(book)],
+                position = epubPositionsByBookIdentity[record.bookId to record.fileId]
+            )?.let { applyOpdsLocalReadingProgress(book, it) } ?: book
         }
     }
 

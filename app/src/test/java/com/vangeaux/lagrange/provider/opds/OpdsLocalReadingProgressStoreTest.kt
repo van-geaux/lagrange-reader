@@ -16,7 +16,7 @@ class OpdsLocalReadingProgressStoreTest {
         val directory = Files.createTempDirectory("opds-reading-progress").toFile()
         try {
             val book = downloadedBook(fileId = "https://feed.example/acquire?id=private-token")
-            val progress = OpdsLocalReadingProgress(2_400L, 4, 35f, 123_000L)
+            val progress = OpdsLocalReadingProgress(2_400L, 4, 35f, 123_000L, hasStarted = true)
             OpdsLocalReadingProgressStore(directory).write("scope-one", book, progress)
 
             val reopened = OpdsLocalReadingProgressStore(directory)
@@ -24,6 +24,24 @@ class OpdsLocalReadingProgressStoreTest {
             assertNull(reopened.read("scope-two", book))
             assertNull(reopened.read("scope-one", book.copy(fileId = "other-file")))
             assertFalse(File(directory, "opds_local_reading_progress.json").readText().contains("private-token"))
+        } finally {
+            File(directory, "opds_local_reading_progress.json").delete()
+            directory.delete()
+        }
+    }
+
+    @Test
+    fun laterZeroPositionWriteDoesNotEraseStartedState() = runTest {
+        val directory = Files.createTempDirectory("opds-reading-progress-started").toFile()
+        try {
+            val book = downloadedBook(fileId = "file-one")
+            val store = OpdsLocalReadingProgressStore(directory)
+            store.write("scope", book, OpdsLocalReadingProgress(0L, 0, 0f, 100L, hasStarted = true))
+            store.write("scope", book, OpdsLocalReadingProgress(0L, 0, 0f, 200L))
+
+            val saved = requireNotNull(store.read("scope", book))
+            assertEquals(200L, saved.lastReadAtMillis)
+            assertEquals(true, saved.hasStarted)
         } finally {
             File(directory, "opds_local_reading_progress.json").delete()
             directory.delete()
@@ -40,7 +58,7 @@ class OpdsLocalReadingProgressStoreTest {
             store.write("scope", book, newer)
             store.write("scope", book, OpdsLocalReadingProgress(1_000L, 2, 20f, 100_000L))
 
-            assertEquals(newer, store.read("scope", book))
+            assertEquals(newer.copy(hasStarted = true), store.read("scope", book))
         } finally {
             File(directory, "opds_local_reading_progress.json").delete()
             directory.delete()
