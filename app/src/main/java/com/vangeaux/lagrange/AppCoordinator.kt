@@ -2526,7 +2526,7 @@ class AppCoordinator internal constructor(
             )
         ) {
             completedDownloadBookIdsAwaitingRefresh -= book.id
-            loadBrowser()
+            refreshBrowser()
         }
     }
 

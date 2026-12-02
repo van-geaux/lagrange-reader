@@ -4740,6 +4740,43 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `completed download keeps the active nested OPDS feed open`() = runTest {
+        val root = "https://books.example.test/opds"
+        val section = "https://books.example.test/opds/new"
+        val target = CatalogNavigationEntry(id = "new", title = "New", targetId = section)
+        val book = BookSummary(root, "nested-book", "nested-file", "Nested book")
+        val module = NavigationCatalogModule(
+            mapOf(
+                root to listOf(LibraryBooksPage(page = 0, isComplete = true, navigationEntries = listOf(target))),
+                section to listOf(LibraryBooksPage(items = listOf(book), page = 0, isComplete = true, title = "New"))
+            )
+        )
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = root,
+            loadLibrariesResult = listOf(LibrarySummary(id = root, name = "Library"))
+        )
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        coordinator.openCatalogFeed(target.targetId, target.title)
+        advanceUntilIdle()
+
+        coordinator.downloadBook(book)
+        advanceUntilIdle()
+
+        val state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(listOf(book), repository.downloadedBooks)
+        assertEquals(section to 0, module.requests.last())
+        assertEquals(section, state.activeCatalogTargetId)
+        assertEquals(listOf(CatalogNavigationTarget(target.targetId, target.title)), state.catalogNavigationStack)
+    }
+
+    @Test
     fun `refresh on nested OPDS feed reloads current target instead of root`() = runTest {
         val root = "https://books.example.test/opds"
         val section = "https://books.example.test/opds/new"
