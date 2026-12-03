@@ -35,6 +35,7 @@
     <string name="setup_server_name_label">Имя сервера (необязательно)</string>
     <string name="setup_server_name_placeholder">Моя библиотека</string>
     <string name="setup_server_url_label">URL сервера</string>
+    <string name="setup_opds_feed_url_hint">Вставьте точный URL-адрес ленты OPDS 1. Если для доступа требуется аутентификация HTTP Basic, Lagrange предложит ввести учетные данные учетной записи OPDS.</string>
     <string name="setup_server_url_description">URL сервера %1$s</string>
     <string name="setup_server_type_title">Тип сервера</string>
     <string name="setup_select_server_type">Выберите тип группы</string>
@@ -55,6 +56,8 @@
     <string name="login_tagline">книжная орбита читателя</string>
     <string name="login_username_label">Имя пользователя</string>
     <string name="login_password_label">Пароль</string>
+    <string name="login_opds_account_hint">Используйте имя пользователя и пароль учетной записи OPDS, а не данные для входа в BookOrbit.</string>
+    <string name="opds_login_required">Для этой ленты требуется аутентификация. Войдите с учетными данными учетной записи OPDS.</string>
     <string name="login_username_description">%1$s имя пользователя</string>
     <string name="login_password_description">%1$s пароль</string>
     <string name="login_show_password">Показать</string>
