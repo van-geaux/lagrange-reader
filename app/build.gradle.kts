@@ -5,10 +5,9 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
 }
-
-apply(plugin = "kotlin-kapt")
 
 val releaseKeystorePropertiesFile = rootProject.file("keystore.properties")
 
@@ -20,7 +19,7 @@ val releaseKeystoreProperties = Properties().apply {
 
 android {
     namespace = "com.vangeaux.lagrange"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.vangeaux.lagrange"
@@ -86,9 +85,6 @@ android {
         buildConfig = true
     }
 
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
-    }
 
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -96,10 +92,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-    
+
     lint {
         disable.add("MissingOnPlayFromSearch")
     }
@@ -130,20 +123,24 @@ tasks.matching { it.name == "assembleDebug" }.configureEach {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
-    implementation("org.readium.kotlin-toolkit:readium-shared:3.0.2")
-    implementation("org.readium.kotlin-toolkit:readium-streamer:3.0.2")
-    implementation("org.readium.kotlin-toolkit:readium-navigator:3.0.2")
-    implementation("org.readium.kotlin-toolkit:readium-navigator-media-audio:3.0.2")
-    implementation("org.readium.kotlin-toolkit:readium-navigator-media-tts:3.0.2")
-    implementation("org.readium.kotlin-toolkit:readium-adapter-exoplayer-audio:3.0.2")
-    implementation("org.readium.kotlin-toolkit:readium-adapter-pdfium:3.0.2") {
+    implementation("org.readium.kotlin-toolkit:readium-shared:3.4.0")
+    implementation("org.readium.kotlin-toolkit:readium-streamer:3.4.0")
+    implementation("org.readium.kotlin-toolkit:readium-navigator:3.4.0")
+    implementation("org.readium.kotlin-toolkit:readium-navigator-web-reflowable:3.4.0")
+    implementation("org.readium.kotlin-toolkit:readium-navigator-media-audio:3.4.0")
+    implementation("org.readium.kotlin-toolkit:readium-navigator-media-tts:3.4.0")
+    implementation("org.readium.kotlin-toolkit:readium-adapter-exoplayer-audio:3.4.0")
+    implementation("org.readium.kotlin-toolkit:readium-adapter-pdfium:3.4.0") {
         exclude(group = "com.github.barteksc", module = "pdfium-android")
+    }
+    implementation("com.github.marain87:AndroidPdfViewer:3.2.8") {
+        exclude(group = "com.github.marain87", module = "PdfiumAndroid")
     }
     implementation("com.github.marain87:PdfiumAndroid:1.9.8")
 
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.06.00"))
 
     implementation("androidx.activity:activity-compose:1.9.1")
     implementation("androidx.compose.material3:material3")
@@ -159,8 +156,8 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.window:window:1.5.1")
@@ -176,7 +173,7 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.28.0")
     implementation("org.tukaani:xz:1.10")
 
-    add("kapt", "androidx.room:room-compiler:2.6.1")
+    add("ksp", "androidx.room:room-compiler:2.8.5")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
@@ -186,7 +183,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.06.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

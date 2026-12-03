@@ -139,7 +139,8 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -169,7 +170,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1573,7 +1573,7 @@ internal fun NativeLibraryBrowserScreen(
                     moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx).toDp()
                 })
                 .testTag("more-menu-sheet"),
-            windowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             MoreMenu(
                 seriesAvailable = seriesCatalogAvailable,
@@ -9289,27 +9289,23 @@ internal fun PullToRefreshLayout(
     modifier: Modifier,
     content: @Composable () -> Unit
 ) {
-    val pullState = rememberPullToRefreshState(enabled = { !isRefreshing })
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing) {
-            pullState.startRefresh()
-        } else {
-            pullState.endRefresh()
-        }
-    }
-    LaunchedEffect(pullState.isRefreshing) {
-        if (pullState.isRefreshing && !isRefreshing) onRefresh()
-    }
-    Box(modifier = modifier.nestedScroll(pullState.nestedScrollConnection)) {
-        content()
-        if (isRefreshing || pullState.isRefreshing) {
-            PullToRefreshContainer(
+    val pullState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+        state = pullState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
                 state = pullState,
+                isRefreshing = isRefreshing,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .testTag("pull_to_refresh_indicator")
             )
         }
+    ) {
+        content()
     }
 }
 

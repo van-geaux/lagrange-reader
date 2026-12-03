@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.util.mediatype.MediaType
@@ -129,7 +130,8 @@ internal fun ReadiumComicReaderLauncher(
     readerKey: String,
     launchMode: ReaderLaunchMode,
     initialPage: Int,
-    onProgress: (pageIndex: Int, pageCount: Int, percent: Float?) -> Unit,
+    continuousSources: List<ContinuousComicReaderSource> = emptyList(),
+    onProgress: (BookSummary, Int, Int, Float?) -> Unit,
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
@@ -145,7 +147,12 @@ internal fun ReadiumComicReaderLauncher(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         ReadiumComicReaderActivity.readProgressResult(result.data)?.let { progress ->
-            latestOnProgress(progress.pageIndex, progress.pageCount, progress.percent)
+            val progressBook = progress.bookId?.let { bookId ->
+                continuousSources.firstOrNull { source ->
+                    source.book.id == bookId && source.book.fileId == progress.fileId
+                }?.book
+            } ?: book
+            latestOnProgress(progressBook, progress.pageIndex, progress.pageCount, progress.percent)
         }
         val reason = readerCompletionReason(
             result.data?.getStringExtra(EXTRA_READER_COMPLETION_REASON)
@@ -161,7 +168,56 @@ internal fun ReadiumComicReaderLauncher(
             pageLoader = pageLoader
         )
     }
-    LaunchedEffect(preparation, title, readerKey, launchMode) {
+    LaunchedEffect(preparation, title, readerKey, launchMode, continuousSources) {
+        val sourceDescriptors = continuousSources.mapNotNull { source ->
+            val isCurrent = source.book.id == book.id && source.book.fileId == book.fileId
+            val sourcePreparation = when {
+                isCurrent -> preparation
+                else -> try {
+                    prepareReadiumComic(
+                        book = source.book,
+                        localFile = source.localFile,
+                        pagesUrl = source.pagesUrl,
+                        providedPageCount = source.pageCount,
+                        pageLoader = pageLoader
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            when (sourcePreparation) {
+                is ReadiumComicPreparationResult.Local -> ContinuousComicSourceDescriptor(
+                    bookId = source.book.id,
+                    fileId = source.book.fileId,
+                    libraryId = source.book.libraryId,
+                    title = source.book.title,
+                    author = source.book.author,
+                    readerKey = listOf(source.book.id, source.book.fileId.orEmpty()).joinToString("|"),
+                    localFilePath = sourcePreparation.file.absolutePath,
+                    pagesUrl = null,
+                    pageCount = source.pageCount ?: 0,
+                    pageMediaType = null,
+                    initialPage = source.initialPage
+                )
+                is ReadiumComicPreparationResult.Remote -> ContinuousComicSourceDescriptor(
+                    bookId = source.book.id,
+                    fileId = source.book.fileId,
+                    libraryId = source.book.libraryId,
+                    title = source.book.title,
+                    author = source.book.author,
+                    readerKey = listOf(source.book.id, source.book.fileId.orEmpty()).joinToString("|"),
+                    localFilePath = null,
+                    pagesUrl = sourcePreparation.pagesUrl,
+                    pageCount = sourcePreparation.pageCount,
+                    pageMediaType = sourcePreparation.pageMediaType.toString(),
+                    initialPage = source.initialPage
+                )
+                else -> null
+            }
+        }
+        val encodedSources = encodeContinuousComicSourceDescriptors(sourceDescriptors)
         val intent = when (val ready = preparation) {
             is ReadiumComicPreparationResult.Local ->
                 ReadiumComicReaderActivity.createIntent(
@@ -173,7 +229,8 @@ internal fun ReadiumComicReaderLauncher(
                     readerKey = readerKey,
                     libraryId = book.libraryId,
                     launchMode = launchMode,
-                    initialPage = initialPage
+                    initialPage = initialPage,
+                    continuousSourcePayload = encodedSources
                 )
             is ReadiumComicPreparationResult.Remote ->
                 ReadiumComicReaderActivity.createRemoteIntent(
@@ -187,7 +244,8 @@ internal fun ReadiumComicReaderLauncher(
                     readerKey = readerKey,
                     libraryId = book.libraryId,
                     launchMode = launchMode,
-                    initialPage = initialPage
+                    initialPage = initialPage,
+                    continuousSourcePayload = encodedSources
                 )
             else -> null
         } ?: return@LaunchedEffect

@@ -522,6 +522,7 @@ private fun BookOrbitDestination(
             onBack = coordinator::closeReader,
             onProgress = coordinator::onProgress,
             onPreviewProgress = coordinator::onPreviewProgress,
+            loadContinuousComicSources = coordinator::loadContinuousComicReaderSources,
             comicPageLoader = coordinator::loadCatalogImage,
             audioPlaybackController = audioPlaybackController,
             onAudioReady = coordinator::minimizeAudioReader,
@@ -835,6 +836,7 @@ private fun ReaderScreen(
     onBack: () -> Unit,
     onProgress: (BookSummary, Long, Int, Float?) -> Unit,
     onPreviewProgress: (BookSummary, Long, Int, Float?) -> Unit,
+    loadContinuousComicSources: suspend (ReaderState) -> List<ContinuousComicReaderSource>,
     comicPageLoader: suspend (String) -> ByteArray?,
     audioPlaybackController: ReadiumAudioPlaybackController?,
     onAudioReady: () -> Unit,
@@ -935,6 +937,43 @@ private fun ReaderScreen(
         return
     }
     if (shouldUseReadiumComicReader(state.book, state.localFile, state.comicPagesUrl)) {
+        val context = LocalContext.current
+        val preferenceOwner = remember(context) { resolveReaderPreferenceOwner(context) }
+        val readerPreferences = remember(context, preferenceOwner, state.book.libraryId) {
+            val appPreferences = AppPreferencesStore(context).read()
+            preferenceOwner?.let { appPreferences.readerPreferencesFor(it, state.book.libraryId) }
+                ?: LibraryReaderPreferences()
+        }
+        val continuousSources by produceState<List<ContinuousComicReaderSource>?>(
+            initialValue = null,
+            state.book.id,
+            state.book.fileId,
+            state.localFile,
+            state.comicPagesUrl,
+            state.pageIndex,
+            state.launchMode,
+            readerPreferences.comicLayoutMode
+        ) {
+            value = if (
+                !isPreview && readerPreferences.comicLayoutMode == ReaderLayoutMode.CONTINUOUS
+            ) {
+                try {
+                    loadContinuousComicSources(state)
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    continuousComicReaderSources(listOf(state))
+                }
+            } else {
+                continuousComicReaderSources(listOf(state))
+            }
+        }
+        if (continuousSources == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return
+        }
         ReadiumComicReaderLauncher(
             book = state.book,
             file = state.localFile,
@@ -945,8 +984,9 @@ private fun ReaderScreen(
             readerKey = listOf(state.book.id, state.book.fileId.orEmpty()).joinToString("|"),
             launchMode = state.launchMode,
             initialPage = if (isPreview) 0 else state.pageIndex,
-            onProgress = { pageIndex, _, percent ->
-                readerProgress(state.book, 0L, pageIndex, percent)
+            continuousSources = continuousSources.orEmpty(),
+            onProgress = { book, pageIndex, _, percent ->
+                readerProgress(book, 0L, pageIndex, percent)
             },
             onFinished = onBack
         )

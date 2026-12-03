@@ -364,6 +364,30 @@ class AppCoordinator internal constructor(
         seriesCatalogModule()?.loadSeriesDetail(seriesId) ?: repository.loadSeriesDetail(seriesId)
     }
 
+    suspend fun loadContinuousComicReaderSources(current: ReaderState): List<ContinuousComicReaderSource> {
+        val offline = lastBrowserState?.isOfflineSnapshot == true
+        val libraryId = current.book.libraryId
+        val readerStates = continuousComicSeriesReaderStates(
+            current = current,
+            offline = offline,
+            loadSeriesBooks = {
+                current.book.seriesId?.let { loadSeriesDetail(it)?.books }.orEmpty()
+            },
+            loadCachedBooks = {
+                val cachedCatalog = bookCatalogModule()?.loadCachedLibraryCatalog(libraryId)
+                    ?: repository.loadCachedLibraryCatalog(libraryId)
+                val visibleBooks = lastBrowserState?.books.orEmpty()
+                    .filter { it.libraryId == libraryId }
+                cachedCatalog?.items.orEmpty() + visibleBooks
+            },
+            buildState = { candidate, localOnly ->
+                readerModule()?.buildReaderState(candidate, localOnly)
+                    ?: repository.buildReaderState(candidate, localOnly)
+            }
+        )
+        return continuousComicReaderSources(readerStates)
+    }
+
     suspend fun loadSeriesCatalog(query: String?, page: Int): SeriesCatalogPage =
         loadWithSessionRecovery(SeriesCatalogPage()) {
             seriesCatalogModule()?.loadSeriesCatalog(SeriesCatalogFilter(query = query), page)
