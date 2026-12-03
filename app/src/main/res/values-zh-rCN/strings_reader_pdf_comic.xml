@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 阅读器通用 -->
+    <!-- Shared reader strings -->
     <string name="reader_preview_title">预览 \u00b7 %1$s</string>
     <string name="reader_page_kind">页</string>
     <string name="reader_page_number">第 %1$d 页</string>
     <string name="reader_error_with_back">%1$s\n\n按返回键退出。</string>
-
-    <!-- PDF 阅读器 -->
+    <!-- PDF reader -->
     <string name="pdf_error_file_unavailable">无法读取此 PDF 文件。</string>
     <string name="pdf_error_not_readable">此文件不包含可读取的 PDF 文档。</string>
     <string name="pdf_could_not_read">Readium 无法读取此 PDF 文件。</string>
@@ -15,8 +14,7 @@
     <string name="pdf_reader_file_unavailable">PDF 阅读文件不可用。</string>
     <string name="pdf_no_readable_pages">此 PDF 没有可读取的页面。</string>
     <string name="pdf_no_app_for_link">没有可打开此链接的应用。</string>
-
-    <!-- 漫画阅读器 -->
+    <!-- Comic reader -->
     <string name="comic_error_file_unavailable">无法读取此漫画文件。</string>
     <string name="comic_error_requires_cbz">Readium 需要 CBZ 图片压缩包。</string>
     <string name="comic_could_not_read">Readium 无法读取此漫画文件。</string>

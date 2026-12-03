@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lagrange</string>
+    <string name="settings_category_permissions">Разрешения</string>
+    <string name="settings_category_permissions_summary">Разрешения для Android, используемые Lagrange</string>
+    <string name="settings_permissions_summary">Разрешения для Android, используемые Lagrange</string>
+    <string name="settings_permissions_enabled">Включено</string>
+    <string name="settings_permissions_not_enabled">Не включен</string>
+    <string name="settings_permissions_open_system">Открыть настройки Android</string>
+    <string name="settings_permissions_none">В этой версии Android не применяются пользовательские контрольные права.</string>
+    <string name="settings_permission_notifications">Уведомления</string>
+    <string name="settings_permission_notifications_summary">Показывать элементы управления воспроизведением аудиокниг и другие уведомления.</string>
+    <string name="settings_permission_storage">Хранилище</string>
+    <string name="settings_permission_storage_summary">Сохраняйте экспортированные обложки и другие файлы в хранилище устройства.</string>
+    <!-- Common actions -->
+    <string name="common_retry">Повторить</string>
+    <string name="common_close">Закрыть</string>
+    <string name="common_cancel">Отмена</string>
+    <string name="common_continue">Продолжить</string>
+    <string name="browse_expected_download_size">Ожидаемая загрузка: %1$s</string>
+    <string name="browse_expected_download_size_calculating">Ожидается загрузка: расчет…</string>
+    <string name="browse_expected_download_size_unknown">Ожидаемая загрузка: размер недоступен</string>
+    <string name="common_sign_in">Войти</string>
+    <string name="common_change_server">Сменить сервер</string>
+    <string name="common_dismiss_message">Закрыть сообщение</string>
+    <!-- Provider labels -->
+    <string name="provider_server_label">%1$s сервер</string>
+    <!-- Server setup -->
+    <string name="setup_title_connect">Подключиться</string>
+    <string name="setup_eyebrow_private_reader">Частный читатель</string>
+    <string name="setup_tagline_your_library">Ваша библиотека на орбите.</string>
+    <string name="setup_intro">Безопасно подключитесь к %1$s. Ваша библиотека остается на вашем сервере; это приложение ваше окно для чтения.</string>
+    <string name="setup_your_provider_server">ваш %1$s сервер</string>
+    <string name="setup_your_server">ваш сервер</string>
+    <string name="setup_server_name_label">Имя сервера (необязательно)</string>
+    <string name="setup_server_name_placeholder">Моя библиотека</string>
+    <string name="setup_server_url_label">URL сервера</string>
+    <string name="setup_server_url_description">URL сервера %1$s</string>
+    <string name="setup_server_type_title">Тип сервера</string>
+    <string name="setup_select_server_type">Выберите тип группы</string>
+    <string name="setup_select_server_type_error">Выберите тип сервера.</string>
+    <string name="setup_configured_servers">Настроенные серверы</string>
+    <string name="setup_current">Сейчас открыто</string>
+    <string name="setup_remove">Удалить</string>
+    <string name="setup_invalid_server_url">Введите действительный URL сервера HTTP или HTTPS.</string>
+    <string name="setup_connecting">Соединение с сетью %1$s…</string>
+    <string name="setup_error_host_unresolved">Не удалось найти узел по адресу сервера.</string>
+    <string name="setup_error_timeout">Сервер занял слишком много времени для ответа. Повторите попытку или проверьте сеть.</string>
+    <string name="setup_error_tls">Не удалось проверить настройки TLS сервера.</string>
+    <string name="setup_error_redirected">Сервер перенаправлял этот URL-адрес. Введите окончательный URL-адрес базы напрямую.</string>
+    <string name="setup_error_http">Сервер ответил, но базовый URL не был открыт правильно.</string>
+    <string name="setup_error_network">Не удалось подключиться к этому серверу. Проверьте URL-адрес и повторите попытку.</string>
+    <!-- Login -->
+    <string name="login_title">Войти</string>
+    <string name="login_tagline">книжная орбита читателя</string>
+    <string name="login_username_label">Имя пользователя</string>
+    <string name="login_password_label">Пароль</string>
+    <string name="login_username_description">%1$s имя пользователя</string>
+    <string name="login_password_description">%1$s пароль</string>
+    <string name="login_show_password">Показать</string>
+    <string name="login_hide_password">Скрыть</string>
+    <string name="login_enter_username">Введите свое имя пользователя.</string>
+    <string name="login_enter_password">Введите свой пароль</string>
+    <string name="login_remember_credentials">Запоминать имя пользователя и пароль</string>
+    <string name="login_remember_credentials_summary">Защищено на этом устройстве для этого сервера.</string>
+    <string name="login_using_saved_credentials">Вход с сохраненными учетными данными…</string>
+    <string name="login_saved_credentials_failed">Сохраненный пароль был отклонён. Введите его снова.</string>
+    <string name="login_open_server_sign_in">Открыть вход на сервер</string>
+    <string name="login_sign_in_with_sso">Войти через SSO</string>
+    <string name="login_choose_server">Выберите настроенный сервер или добавьте новый.</string>
+    <string name="login_new_server">Новый сервер</string>
+    <!-- Server-hosted sign-in dialog -->
+    <string name="signin_server_title">Вход на сервер</string>
+    <string name="signin_wait_notice">После успешной авторизации, дождитесь окончания сеанса Lagrange. Это окно входа закроется автоматически по завершении проверки.</string>
+    <string name="signin_server_address_invalid">Адрес сервера настроен неверно.</string>
+    <string name="signin_page_load_failed">Страница входа не может быть загружена. Проверьте подключение и повторите попытку.</string>
+    <string name="signin_http_error">Страница входа вернула HTTP %1$d.</string>
+    <string name="signin_tls_error">Не удалось проверить настройки TLS сервера.</string>
+    <string name="signin_checking">Проверка входа с помощью сервера…</string>
+    <!-- OIDC/SSO sign-in dialog -->
+    <string name="signin_sso_title">Вход по SSO</string>
+    <string name="signin_completing">Завершение авторизации</string>
+    <string name="signin_loading_providers">Загрузка доступных провайдеров входа…</string>
+    <string name="signin_choose_provider">Выберите поставщика входа в сеть.</string>
+    <string name="signin_sign_in_with_provider">Войти с помощью %1$s?</string>
+    <string name="signin_no_sso_provider">Нет SSO провайдера на этом сервере.</string>
+    <string name="signin_sso_page_load_failed">Не удалось загрузить страницу входа по SSO. Проверьте подключение и повторите попытку.</string>
+    <!-- Settings: app language -->
+    <string name="settings_language">Язык</string>
+    <string name="settings_forget_saved_passwords">Забыть сохраненные пароли сервера</string>
+    <string name="settings_forget_saved_passwords_summary">Удалите запомненные имена пользователей и пароли с этого устройства. Вам нужно будет снова войти после смены серверов.</string>
+    <string name="settings_forget_saved_passwords_confirm_title">Забыть сохранённый пароль?</string>
+    <string name="settings_forget_saved_passwords_confirm_message">Это удалит все сохраненные пароли сервера с этого устройства. Вы не выходите из текущего сервера.</string>
+    <string name="settings_forget_saved_passwords_confirm">Забыть устройство</string>
+    <string name="settings_forget_saved_passwords_done">Сохраненные пароли сервера очищены.</string>
+    <string name="settings_language_summary">Язык отображения приложения</string>
+    <string name="language_system">По умолчанию на сервере</string>
+    <string name="language_english">Русский</string>
+    <string name="language_chinese">Китайский (упрощённый)</string>
+    <!-- Content descriptions -->
+    <string name="cd_lagrange_logo">Lagrange logo</string>
+    <string name="cd_open_library_selector">Открыть селектор библиотеки</string>
+    <string name="settings_category_playback">Воспроизведение</string>
+    <string name="settings_category_playback_summary">Автонастройка скорости отслеживания, масштабирования прогресса и Android</string>
+    <string name="settings_category_appearance">Внешний вид</string>
+    <string name="settings_category_appearance_summary">Тема, движение и просмотр презентации</string>
+    <string name="settings_category_general">Общее</string>
+    <string name="settings_category_general_summary">Поведение начала, ориентация и общие настройки</string>
+    <string name="settings_category_library">Библиотека</string>
+    <string name="settings_category_library_summary">Просмотр и представление библиотек</string>
+    <string name="settings_category_downloads">Загрузки &amp; в автономном режиме</string>
+    <string name="settings_category_downloads_summary">Загрузки, хранение и оффлайн библиотеки</string>
+    <string name="settings_category_network">Сеть &amp; Синхронизация</string>
+    <string name="settings_category_network_summary">Фоновая сеть и поведение воспроизведения</string>
+</resources>

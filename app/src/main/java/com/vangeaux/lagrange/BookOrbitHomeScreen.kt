@@ -13849,6 +13849,45 @@ internal data class SeriesBookSection(
     val books: List<BookSummary>
 )
 
+internal data class SeriesReadAction(val label: Int, val book: BookSummary)
+
+internal fun seriesReadAction(books: List<BookSummary>): SeriesReadAction? {
+    val ordered = books.sortedWith(
+        compareBy<BookSummary> { it.seriesIndex ?: Double.MAX_VALUE }
+            .thenBy { it.title.lowercase() }
+            .thenBy { it.id }
+    )
+    val inProgress = ordered.filter { book ->
+        !book.isRead && book.progressPercent?.let { it >= 99.5f } != true &&
+            (book.readStatus == BookReadStatus.READING || book.readStatus == BookReadStatus.REREADING ||
+                (book.progressPercent ?: 0f) > 0f ||
+                (book.progressPositionMs ?: 0L) > 0L ||
+                (book.progressPageIndex ?: 0) > 0 ||
+                !book.progressLabel.isNullOrBlank() || book.lastReadAtMillis != null)
+    }.sortedWith(
+        compareByDescending<BookSummary> { it.lastReadAtMillis ?: 0L }
+            .thenBy { it.seriesIndex ?: Double.MAX_VALUE }
+            .thenBy { it.id }
+    ).firstOrNull()
+    if (inProgress != null) return SeriesReadAction(
+        if (inProgress.mediaKind == MediaKind.AUDIO) R.string.browse_resume_listening
+        else R.string.browse_resume_reading,
+        inProgress
+    )
+
+    val completed = ordered.filter {
+        it.isRead || it.readStatus == BookReadStatus.READ || it.readStatus == BookReadStatus.SKIMMED
+    }
+    if (completed.isNotEmpty()) {
+        val lastCompletedIndex = completed.maxOf { it.seriesIndex ?: Double.MIN_VALUE }
+        ordered.firstOrNull { (it.seriesIndex ?: Double.MAX_VALUE) > lastCompletedIndex }?.let {
+            return SeriesReadAction(R.string.browse_continue_reading, it)
+        }
+        return null
+    }
+    return ordered.firstOrNull()?.let { SeriesReadAction(R.string.browse_start_reading, it) }
+}
+
 internal fun toggledSeriesGroupingMode(
     current: SeriesGroupingMode,
     requested: SeriesGroupingMode
@@ -14017,6 +14056,7 @@ private fun SeriesDetails(
         }
     }
     val bookSections = seriesBookSections(displayedDetail.books, libraries, groupingMode)
+    val readAction = seriesReadAction(displayedDetail.books)
     val completion = if (displayedDetail.bookCount > 0) displayedDetail.readCount.toFloat() / displayedDetail.bookCount else 0f
     val seriesDownloadCandidates = seriesSelectableFiles(
         booksWithLocalFilePathOverrides(
@@ -14176,6 +14216,12 @@ private fun SeriesDetails(
                     progress = { completion.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
                 )
+                readAction?.let { action ->
+                    Button(
+                        onClick = { onBookSelected(action.book) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("series-read-action")
+                    ) { Text(stringResource(action.label)) }
+                }
                 val showSeriesDownload = onBulkDownload != null &&
                     hasSelectableBulkDownloads(seriesDownloadCandidates)
                 if (showSeriesDownload || seriesLocalCopies.isNotEmpty()) {

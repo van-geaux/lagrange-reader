@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 次要界面：通用操作 -->
+    <!-- Secondary screens: shared actions -->
     <string name="secondary_try_again">重试</string>
     <string name="secondary_cancel">取消</string>
     <string name="secondary_save">保存</string>
     <string name="secondary_previous">上一页</string>
     <string name="secondary_next">下一页</string>
-
-    <!-- 统计 -->
+    <!-- Statistics -->
     <string name="secondary_statistics_loading">正在加载统计信息…</string>
     <string name="secondary_statistics_unavailable">此服务器版本不支持统计功能。</string>
     <string name="secondary_statistics_error">无法加载统计信息。</string>
@@ -25,8 +24,7 @@
     <string name="secondary_statistics_reading_events">%1$d 次阅读</string>
     <string name="secondary_statistics_duration_hours">%1$d 小时 %2$d 分钟</string>
     <string name="secondary_statistics_duration_minutes">%1$d 分钟</string>
-
-    <!-- 成就 -->
+    <!-- Achievements -->
     <string name="secondary_achievements_loading">正在加载成就…</string>
     <string name="secondary_achievements_unavailable">此服务器版本不支持成就功能。</string>
     <string name="secondary_achievements_error">无法加载成就。</string>
@@ -38,8 +36,7 @@
     <string name="secondary_achievements_all_unlocked">所有成就均已解锁。</string>
     <string name="secondary_achievements_symbol">%1$s 成就图标</string>
     <string name="secondary_achievements_unlocked_on">解锁于 %1$s</string>
-
-    <!-- 标注 -->
+    <!-- Annotations -->
     <string name="secondary_annotations_search_placeholder">搜索高亮和笔记</string>
     <string name="secondary_annotations_filter_active">活跃</string>
     <string name="secondary_annotations_filter_trashed">回收站</string>

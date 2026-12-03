@@ -1159,6 +1159,45 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `home drops cached books from libraries removed on the server`() = runTest {
+        val removedLibrary = LibrarySummary(id = "lib-removed", name = "Removed")
+        val staleBook = book.copy(
+            libraryId = removedLibrary.id,
+            id = "book-removed",
+            fileId = "file-removed",
+            title = "Stale in-progress book",
+            readStatus = BookReadStatus.READING
+        )
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book),
+            cachedBrowserState = BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library, removedLibrary),
+                selectedLibraryId = library.id,
+                books = listOf(book),
+                homeBooks = listOf(book, staleBook)
+            ),
+            refreshLibraryCatalogResults = mapOf(
+                library.id to LibraryBooksPage(items = listOf(book), total = 1, isComplete = true)
+            )
+        )
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            homeShelfModuleResolver = { resolveProviderHomeShelfModule(it) }
+        )
+
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+
+        val state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(listOf(book.id), state.homeBooks.map { it.id })
+        assertTrue(currentlyReadingBooks(state.homeBooks).isEmpty())
+    }
+
+    @Test
     fun `home keeps another library cached when only its refresh fails`() = runTest {
         val mangaLibrary = LibrarySummary(id = "lib-manga", name = "Manga")
         val cachedManga = book.copy(
@@ -3198,7 +3237,7 @@ class AppCoordinatorTest {
         coordinator.loadBrowser()
         advanceUntilIdle()
         val initial = (coordinator.screen.value as AppScreen.Browser).browserState.homeBooks
-        assertEquals(listOf(first.id, second.id), currentlyReadingBooks(initial, limit = null).map { it.id })
+        assertEquals(listOf(second.id, first.id), currentlyReadingBooks(initial, limit = null).map { it.id })
 
         repository.loadBooksResult = listOf(
             second.copy(lastReadAtMillis = 1_004_000L),
@@ -3207,13 +3246,13 @@ class AppCoordinatorTest {
         coordinator.refreshBrowser()
         advanceUntilIdle()
         val refreshed = (coordinator.screen.value as AppScreen.Browser).browserState.homeBooks
-        assertEquals(listOf(first.id, second.id), currentlyReadingBooks(refreshed, limit = null).map { it.id })
+        assertEquals(listOf(second.id, first.id), currentlyReadingBooks(refreshed, limit = null).map { it.id })
 
         val restarted = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
         restarted.loadBrowser()
         advanceUntilIdle()
         val afterRestart = (restarted.screen.value as AppScreen.Browser).browserState.homeBooks
-        assertEquals(listOf(first.id, second.id), currentlyReadingBooks(afterRestart, limit = null).map { it.id })
+        assertEquals(listOf(second.id, first.id), currentlyReadingBooks(afterRestart, limit = null).map { it.id })
     }
 
     @Test
@@ -3496,7 +3535,7 @@ class AppCoordinatorTest {
     }
 
     @Test
-    fun `local reading timestamp wins even when server timestamp is later`() = runTest {
+    fun `newer provider timestamp wins over persisted local activity`() = runTest {
         val current = book.copy(readStatus = BookReadStatus.READING, lastReadAtMillis = 100L)
         val other = book.copy(
             id = "book-2",
@@ -3528,16 +3567,16 @@ class AppCoordinatorTest {
         advanceUntilIdle()
 
         val refreshed = (coordinator.screen.value as AppScreen.Browser).browserState.homeBooks
-        assertEquals(localReadAt, refreshed.single { it.id == current.id }.lastReadAtMillis)
+        assertEquals(localReadAt + 10_000L, refreshed.single { it.id == current.id }.lastReadAtMillis)
         assertEquals(75f, refreshed.single { it.id == current.id }.progressPercent)
-        assertEquals(listOf(other.id, current.id), currentlyReadingBooks(refreshed, limit = null).map { it.id })
+        assertEquals(listOf(current.id, other.id), currentlyReadingBooks(refreshed, limit = null).map { it.id })
 
         val restarted = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
         restarted.loadBrowser()
         advanceUntilIdle()
         val afterRestart = (restarted.screen.value as AppScreen.Browser).browserState.homeBooks
-        assertEquals(localReadAt, afterRestart.single { it.id == current.id }.lastReadAtMillis)
-        assertEquals(listOf(other.id, current.id), currentlyReadingBooks(afterRestart, limit = null).map { it.id })
+        assertEquals(localReadAt + 10_000L, afterRestart.single { it.id == current.id }.lastReadAtMillis)
+        assertEquals(listOf(current.id, other.id), currentlyReadingBooks(afterRestart, limit = null).map { it.id })
     }
 
     @Test
@@ -3561,7 +3600,7 @@ class AppCoordinatorTest {
         coordinator.refreshBrowser()
         advanceUntilIdle()
         assertEquals(100_000L, repository.loadReadingActivity(serverUrl)[remoteKey])
-        assertEquals(listOf(local.id, remote.id), currentlyReadingBooks(
+        assertEquals(listOf(remote.id, local.id), currentlyReadingBooks(
             (coordinator.screen.value as AppScreen.Browser).browserState.homeBooks, limit = null
         ).map { it.id })
 
@@ -3952,6 +3991,41 @@ class AppCoordinatorTest {
         val refreshed = coordinator.screen.value as AppScreen.Browser
         assertEquals(72f, refreshed.browserState.books.single().progressPercent)
         assertEquals("72%", refreshed.browserState.books.single().progressLabel)
+    }
+
+    @Test
+    fun `removing missing currently reading book treats server 404 as already removed`() = runTest {
+        val current = book.copy(
+            progressLabel = "42%",
+            progressPercent = 42f,
+            progressPositionMs = 10_000L,
+            progressPageIndex = 4,
+            readStatus = BookReadStatus.READING
+        )
+        val repository = FakeBookOrbitDataSource(
+            pendingProgressCountResult = 0,
+            resetBookReadingStateError = HttpRequestException(404, "reset progress")
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(current),
+                homeBooks = listOf(current),
+                debugPendingProgressCount = 1
+            )
+        )
+
+        coordinator.removeFromCurrentlyReading(current)
+        advanceUntilIdle()
+
+        val browser = coordinator.screen.value as AppScreen.Browser
+        assertEquals(listOf(current), repository.resetReadingStateBooks)
+        assertNull(browser.browserState.homeBooks.single().progressPercent)
+        assertTrue(currentlyReadingBooks(browser.browserState.homeBooks).isEmpty())
+        assertTrue(browser.browserState.message.orEmpty().contains("Removed ${current.title}"))
     }
 
     @Test
@@ -4900,6 +4974,7 @@ private class FakeBookOrbitDataSource(
     var searchBooksError: Throwable? = null,
     var loginError: Throwable? = null,
     var checkServerResult: ServerCheckResult = ServerCheckResult.Reachable,
+    var resetBookReadingStateError: Throwable? = null,
     var pendingProgressCountResult: Int = 0,
     var syncPendingProgressResult: SyncAttemptResult = SyncAttemptResult.Success,
     var queueProgressError: Throwable? = null,
@@ -5142,6 +5217,7 @@ private class FakeBookOrbitDataSource(
 
     override suspend fun resetBookReadingState(book: BookSummary) {
         resetReadingStateBooks += book
+        resetBookReadingStateError?.let { throw it }
     }
 
     override suspend fun restoreActiveReaderState(localOnly: Boolean): ReaderState? {

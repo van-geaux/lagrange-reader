@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- English source strings. Crowdin supplies translated resource files after merge. -->
+    <string name="chrome_progress_summary_without_overall">%1$d%% · 第 %2$d/%3$d 章 · 第 %4$d/%5$d 页</string>
+    <string name="chrome_progress_continuous_summary">%1$d%% · 章 %2$d/%3$d · %4$s</string>
+    <string name="chrome_progress_continuous_summary_without_overall">%1$d%% · 章 %2$d/%3$d</string>
+    <string name="chrome_progress_a11y_summary_without_overall">本书已读 %1$d%%；第 %2$d 章，共 %3$d 章；本章第 %4$d 页，共 %5$d 页</string>
+    <string name="chrome_progress_a11y_continuous_summary">本书已读 %1$d %； %2$d 章 %3$d； %4$s</string>
+    <string name="chrome_progress_a11y_continuous_summary_without_overall">本书已读 %1$d %； %3$d 第 %2$d 章</string>
+    <string name="epub_reader_preparing">正在准备 EPUB 阅读器……</string>
+    <string name="epub_continuous_chapter_loading">正在加载下一章</string>
+    <string name="epub_open_error_file_changed">EPUB 文件打开时已更改，请重试。</string>
+    <string name="epub_renderer_start_failed">EPUB 渲染器未启动，请关闭并重新打开书。如仍未解决，请重启设备。</string>
+    <string name="epub_progress_save_failed">无法保存最新的阅读位置，请尝试再次关闭阅读器。</string>
+</resources>
