@@ -43,6 +43,7 @@ interface BookCatalogModule {
     suspend fun loadCachedLibraryCatalog(libraryId: String): LibraryBooksPage?
     suspend fun refreshLibraryCatalog(libraryId: String, firstPage: LibraryBooksPage? = null): LibraryBooksPage
     suspend fun searchBooks(query: String): List<BookSummary>
+    suspend fun isSearchAvailable(): Boolean = true
 }
 
 interface SeriesCatalogModule {

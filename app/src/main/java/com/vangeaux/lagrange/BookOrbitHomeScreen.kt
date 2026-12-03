@@ -435,6 +435,10 @@ internal fun catalogGridEndPadding(hasJumpRail: Boolean) =
 
 internal val LocalReduceMotion = staticCompositionLocalOf { false }
 internal val LocalLibraryCardSize = staticCompositionLocalOf { LibraryCardSize.SMALL }
+internal val LocalLibrarySearchAvailable = staticCompositionLocalOf { true }
+
+internal fun shouldShowBrowserSearchAction(showSearchAction: Boolean, librarySearchAvailable: Boolean): Boolean =
+    showSearchAction && librarySearchAvailable
 
 internal fun moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx: Int): Int =
     hostNavigationBarInsetPx.coerceAtLeast(0)
@@ -1322,6 +1326,13 @@ internal fun NativeLibraryBrowserScreen(
     var showMoreMenu by rememberSaveable { mutableStateOf(false) }
     var showProfileMenu by rememberSaveable { mutableStateOf(false) }
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
+    val librarySearchAvailable = LocalLibrarySearchAvailable.current
+    LaunchedEffect(state.serverUrl, state.profileId, librarySearchAvailable) {
+        if (!librarySearchAvailable) {
+            isSearchOpen = false
+            query = ""
+        }
+    }
     var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.RECOMMENDED) }
     var selectedCollection by remember(state.serverUrl, state.profileId) {
         mutableStateOf<BookCollection?>(null)
@@ -2665,7 +2676,7 @@ private fun BrowserTopBar(
         titleContent = titleContent,
         navigationIcon = navigationIcon,
         actions = {
-            if (showSearchAction) {
+            if (shouldShowBrowserSearchAction(showSearchAction, LocalLibrarySearchAvailable.current)) {
                 IconButton(onClick = onSearch) {
                     Icon(Icons.Default.Search, contentDescription = stringResource(R.string.browse_search))
                 }

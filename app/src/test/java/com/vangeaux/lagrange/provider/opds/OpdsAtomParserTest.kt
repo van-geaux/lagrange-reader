@@ -86,6 +86,41 @@ class OpdsAtomParserTest {
     }
 
     @Test
+    fun `discovers an advertised OpenSearch description within the configured origin`() {
+        val parsed = OpdsAtomParser.parse(
+            xml = """
+                <feed xmlns="http://www.w3.org/2005/Atom">
+                  <title>Library</title>
+                  <link rel="search" type="application/opensearchdescription+xml" href="opensearch.xml" />
+                  <entry><id>urn:book:1</id><title>A Book</title>
+                    <link rel="http://opds-spec.org/acquisition" href="downloads/1.epub" />
+                  </entry>
+                </feed>
+            """.trimIndent(),
+            requestUrl = "https://books.example/proxy/opds",
+            trustedOrigin = "https://books.example/proxy/opds"
+        )
+
+        assertEquals("https://books.example/proxy/opensearch.xml", parsed.searchDescriptionUrl)
+    }
+
+    @Test
+    fun `does not advertise search when the feed omits a supported search relation`() {
+        val parsed = OpdsAtomParser.parse(
+            xml = """
+                <feed xmlns="http://www.w3.org/2005/Atom">
+                  <title>Library</title>
+                  <link rel="search" type="text/html" href="search" />
+                </feed>
+            """.trimIndent(),
+            requestUrl = "https://books.example/opds",
+            trustedOrigin = "https://books.example/opds"
+        )
+
+        assertNull(parsed.searchDescriptionUrl)
+    }
+
+    @Test
     fun `does not expose external-origin navigation acquisition or artwork links`() {
         val parsed = OpdsAtomParser.parse(
             xml = """

@@ -15,6 +15,7 @@ Scope: Generic OPDS 1 Atom provider. OPDS 2 JSON is not supported or claimed.
 - Account/library fixture: Not supplied
 - Result key: [x] Pass for directory navigation and one supported OPDS download; all other items remain not tested
 - Latest size report: “all file sizes in book details show size unavailable” (Discord message `1576927897103638601`); feed/server/build/device details were not supplied. The OPDS `HEAD` fallback is implemented in the current worktree and automated tests pass; user/device retest remains pending.
+- Cover observation: On 2026-11-30, Van Geaux reported that OPDS covers are showing but load much more slowly than covers from other providers. Server, device, build, and affected format were not supplied; this does not establish the cause or validate cover performance across formats.
 - Evidence links/screenshots/logs: Navigation confirmation in Discord thread `1574693660115603526`, message `1576852508641591448`; download failure report in message `1576866883200884798`; user-reported successful retest in message `1576880772005232691`
 
 Use these result markers for every item:
@@ -117,6 +118,9 @@ Cross-library Home behavior:
 - [ ] Books list loads the correct books, covers, metadata, pagination, and empty state.
 - [ ] Book list refresh works.
 - [ ] Load more/paging reaches the correct end of the catalog.
+- [ ] Search is shown only when the root Atom feed advertises a supported OpenSearch description and OPDS Atom result template.
+- [ ] An advertised keyword search sends UTF-8-encoded terms with the active profile's authentication, stays within the configured origin, maps publication results, and follows server-provided result pages.
+- [ ] Search is hidden when no supported search advertisement or URL template is available.
 - [x] OPDS Browse directory navigation shows a root breadcrumb, scopes folders to the active feed, updates the breadcrumb after selection, and places Back before child folders. User confirmed this behavior; server, device, and installed-build details were not supplied.
 - [ ] Offline/cached library behavior is correct.
 - [ ] Series grouping/collapse control is visible where supported.

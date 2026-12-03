@@ -9,6 +9,8 @@ import com.vangeaux.lagrange.HomeSection
 import com.vangeaux.lagrange.LibraryBooksPage
 import com.vangeaux.lagrange.LibrarySummary
 import com.vangeaux.lagrange.MediaKind
+import com.vangeaux.lagrange.UserFacingException
+import com.vangeaux.lagrange.UserFacingReason
 import com.vangeaux.lagrange.core.BookCatalogModule
 import com.vangeaux.lagrange.core.BookCoverModule
 import com.vangeaux.lagrange.core.BookDetailModule
@@ -21,12 +23,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import java.io.IOException
 import java.net.URI
 import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 internal const val OPDS_ROOT_LIBRARY_ID = "opds-root"
+private const val MAX_SEARCH_PAGES = 100
 
 /** OPDS 1 catalog projection; server continuation links, not guessed page paths, drive paging. */
 internal class OpdsCatalogModule(
@@ -38,9 +42,13 @@ internal class OpdsCatalogModule(
 ) : BookCatalogModule, LibraryModule, BookCoverModule, BookDetailModule {
     private data class CachedPage(val result: LibraryBooksPage, val nextUrl: String?)
     private val mutex = Mutex()
+    private val searchMutex = Mutex()
     private val pagesByTarget = mutableMapOf<String, MutableList<CachedPage>>()
     private val publicationsByBook = mutableMapOf<Pair<String, String>, OpdsEntry.Publication>()
     private val feedTitles = mutableMapOf<String, String>()
+    private val searchDescriptionUrlsByRoot = mutableMapOf<String, String?>()
+    private val searchTemplatesByRoot = mutableMapOf<String, OpdsSearchTemplate?>()
+    private val searchMetadataLoadedRoots = mutableSetOf<String>()
     private val acquisitionSizesByUrl = ConcurrentHashMap<String, Long>()
     private val sizeLookupSemaphore = Semaphore(4)
 
@@ -100,11 +108,84 @@ internal class OpdsCatalogModule(
             client.resolveLink(root, libraryId, root)
                 ?: throw IllegalArgumentException("The OPDS navigation target is outside the configured origin.")
         }
-        mutex.withLock { pagesByTarget.remove(target) }
+        if (target == root) {
+            searchMutex.withLock {
+                searchTemplatesByRoot.remove(root)
+                searchMetadataLoadedRoots.remove(root)
+            }
+        }
+        mutex.withLock {
+            pagesByTarget.remove(target)
+            if (target == root) searchDescriptionUrlsByRoot.remove(root)
+        }
         return loadPage(target, root, 0)
     }
 
-    override suspend fun searchBooks(query: String): List<BookSummary> = emptyList()
+    override suspend fun searchBooks(query: String): List<BookSummary> {
+        val searchTerms = query.trim()
+        if (searchTerms.isBlank()) return emptyList()
+        val root = configuredFeedUrl()
+        val template = searchTemplate(root)
+            ?: throw UserFacingException(
+                "Search is not available for this OPDS feed.",
+                UserFacingReason.CAPABILITY_UNAVAILABLE
+            )
+        var requestUrl = template.expand(searchTerms)
+            ?: throw UserFacingException(
+                "The OPDS search template is not supported.",
+                UserFacingReason.CAPABILITY_UNAVAILABLE
+            )
+        val libraryId = if (legacyCwa) loadLibraries().singleOrNull()?.id ?: root else OPDS_ROOT_LIBRARY_ID
+        val visitedUrls = mutableSetOf<String>()
+        val results = mutableListOf<BookSummary>()
+        var pageCount = 0
+        while (true) {
+            if (pageCount >= MAX_SEARCH_PAGES) {
+                throw IOException("The OPDS search returned too many pages.")
+            }
+            if (!visitedUrls.add(requestUrl)) {
+                throw IOException("The OPDS search feed contains a pagination cycle.")
+            }
+            val response = client.fetchFeed(requestUrl, root)
+            val feed = OpdsAtomParser.parse(response.xml, response.url, root)
+            feed.entries.filterIsInstance<OpdsEntry.Publication>().forEach { publication ->
+                val acquisition = publication.acquisitions.firstOrNull { candidate ->
+                    !legacyCwa || inferMediaKind(
+                        acquisitionFormat(candidate.mediaType, candidate.href),
+                        filenameFromUrl(candidate.href)
+                    ) != MediaKind.AUDIO
+                } ?: return@forEach
+                val book = publication.toBook(acquisition, legacyCwa, libraryId)
+                mutex.withLock { publicationsByBook[root to book.id] = publication }
+                results += book
+            }
+            val nextUrl = feed.nextUrl ?: break
+            requestUrl = nextUrl
+            pageCount++
+        }
+        return results.distinctBy { it.id to it.fileId }
+    }
+
+    override suspend fun isSearchAvailable(): Boolean = try {
+        searchTemplate(configuredFeedUrl()) != null
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
+    private suspend fun searchTemplate(root: String): OpdsSearchTemplate? = searchMutex.withLock {
+        if (root in searchMetadataLoadedRoots) return@withLock searchTemplatesByRoot[root]
+        loadPage(root, root, 0)
+        val descriptionUrl = mutex.withLock { searchDescriptionUrlsByRoot[root] }
+        val template = descriptionUrl?.let { url ->
+            val description = client.fetchSearchDescription(url, root)
+            OpdsSearchParser.parse(description.xml, description.url, root)
+        }
+        searchTemplatesByRoot[root] = template
+        searchMetadataLoadedRoots += root
+        template
+    }
 
     override suspend fun loadBookCover(book: BookSummary): ByteArray? {
         val canExtractLocalCover = !book.localPath.isNullOrBlank() && when (book.mediaKind) {
@@ -178,6 +259,9 @@ internal class OpdsCatalogModule(
             val requestUrl = if (cache.isEmpty()) target else cache.last().nextUrl ?: break
             val response = client.fetchFeed(requestUrl, root)
             val feed = OpdsAtomParser.parse(response.xml, response.url, root)
+            if (target == root && cache.isEmpty()) {
+                searchDescriptionUrlsByRoot[root] = feed.searchDescriptionUrl
+            }
             val publications = feed.entries.filterIsInstance<OpdsEntry.Publication>()
             val items = publications.mapNotNull { publication ->
                 val acquisition = publication.acquisitions.firstOrNull { candidate ->

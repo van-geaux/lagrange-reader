@@ -30,6 +30,8 @@ On 2026-11-23, Van Geaux reported that online Grimmory comic reading works on th
 
 On 2026-11-24, Van Geaux reported that the previously reproduced EPUB progress mismatch was resolved after the latest provided APK, `Lagrange-debug-202611241232.apk`. This confirms only that reported EPUB scenario; the exact device/server, server-returned percentage, and CFI/`href` read-back were not supplied. Keep broad online progress synchronization `V` until endpoint-level read-back and PDF/CBX/audiobook behavior are verified; see `grimmory.md`.
 
+On 2026-11-30, Van Geaux reported that OPDS covers show but load much more slowly than covers from other providers. The exact server, device, build, and affected format were not supplied. Record this only as the user observation that covers eventually appear; performance, cause, format coverage, and remediation remain unverified.
+
 ## Status legend
 
 - `S` Supported and implemented for the target provider.
@@ -190,7 +192,7 @@ Grimmory is wired as a distinct native `/api/v1` provider. `V` means implemented
 
 ## OPDS implementation checkpoint
 
-Generic OPDS 1 support is implemented in the issue #406 worktree. `V` means source and focused automated coverage exist. Users have confirmed the directory-navigation UI and one supported acquisition download; exact server/device/build details were not supplied, and live feed/authentication plus broader download/device validation remain pending. The generic adapter supports anonymous Atom feeds and optional HTTP Basic authentication with OPDS-account credentials; no OPDS 2 or unverified server-specific extension is claimed. The same provider-neutral Atom transport also hosts a separate legacy CWA mode, which retains its provider ID and established profile/auth/download/local-progress identities.
+Generic OPDS 1 support is implemented in the issue #406 worktree. `V` means source and focused automated coverage exist. The optional OPDS 1.2 OpenSearch path is implemented only for advertised same-origin descriptions and supported Atom result templates; Search is hidden when unavailable. Users have confirmed the directory-navigation UI and one supported acquisition download; exact server/device/build details were not supplied. Van Geaux also reported that OPDS covers eventually appear but load slowly, without enough environment or format detail to validate performance. Live feed/authentication, search, and broader download/device validation remain pending. The generic adapter supports anonymous Atom feeds and optional HTTP Basic authentication with OPDS-account credentials; no OPDS 2 or unverified server-specific extension is claimed. The same provider-neutral Atom transport also hosts a separate legacy CWA mode, which retains its provider ID and established profile/auth/download/local-progress identities.
 
 | Function | OPDS status | Evidence / limitation |
 |---|---:|---|
@@ -199,14 +201,16 @@ Generic OPDS 1 support is implemented in the issue #406 worktree. `V` means sour
 | Legacy CWA Basic auth and saved session | V | Credentials remain in the encrypted profile-session store and are sent only to the configured same-origin feed; MockWebServer verifies Basic header formatting. Live sign-in remains pending. |
 | Legacy CWA download/progress identity | V | Acquisition `fileId`, profile-scoped local storage, and local-progress preference/key format are characterized; retain/download/reopen behavior remains pending live validation. |
 | Atom navigation and linked pagination | V | Atom parser/catalog tests cover nested navigation and server-provided `rel="next"` links. User confirmed the OPDS directory-navigation UI (root breadcrumb, scoped folders, nested path, and Back row); exact server/device/installed build was not supplied. Linked pagination still needs manual validation. See [`opds.md`](opds.md). |
-| Publication metadata, covers, acquisitions | V | Projection and MockWebServer tests cover common metadata, cover links, multiple acquisition formats, and bounded origin checks. |
+| Publication metadata and acquisitions | V | Projection and MockWebServer tests cover common metadata, multiple acquisition formats, and bounded origin checks. |
+| Publication covers | V | Projection and MockWebServer tests cover common cover-link parsing and origin checks. Van Geaux reported covers eventually appear but load slowly; exact server, device, build, and affected format were not supplied, so cover performance remains unverified. |
 | Feed transport, Basic authentication, and redirects | V | MockWebServer tests cover feed/image/acquisition auth headers, 401/403 distinction, cross-origin redirect rejection, and unauthorized-feed handling. |
 | Acquisition download and local reader | V | User confirmed one OPDS acquisition download works; exact server/build/device/format not supplied. Cross-format file integrity, offline reopen, and device reader behavior remain pending. |
 | Generic OPDS feed authentication | V | Optional profile-scoped HTTP Basic credentials are implemented; live BookOrbit login and other authenticated-server validation remain pending. |
-| Search, series, authors, status/progress sync, server-side rating | N | Not implemented by the generic adapter; server-specific extensions are outside scope. |
+| Search | V | Optional OPDS 1.2 OpenSearch description and supported Atom result template, keyword encoding, Basic authorization, result mapping, continuation paging, hidden-when-unavailable UI, and same-origin rejection have focused automated coverage; live server/device validation remains pending. |
+| Series, authors, read status/progress sync, server-side rating | N | Not implemented by the generic adapter; server-specific extensions are outside scope. |
 | OPDS 2 | N | Not implemented or claimed. |
 
-Manual validation remains pending for OPDS live-feed, authentication, and broader Android-device behavior; one supported acquisition download was user-confirmed and is recorded in [`opds.md`](opds.md). The combined navigation/pagination function remains `V` because linked pagination has not been manually confirmed.
+Manual validation remains pending for advertised and unadvertised OpenSearch behavior on live feeds, authentication and same-origin requests, result pagination, broader Android-device behavior, and OPDS cover performance. One supported acquisition download and directory navigation were user-confirmed and are recorded in [`opds.md`](opds.md); the 2026-11-30 cover report only establishes that covers eventually appear and load slowly, with no validated cause or performance result. The combined navigation/pagination function remains `V` because linked pagination has not been manually confirmed.
 
 ## Blank target-server column template
 

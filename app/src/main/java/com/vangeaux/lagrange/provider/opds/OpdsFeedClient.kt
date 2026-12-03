@@ -34,6 +34,22 @@ internal class OpdsFeedClient(
         OpdsFetchedFeed(response.first, String(response.second, response.third))
     }
 
+    suspend fun fetchSearchDescription(
+        url: String,
+        feedUrl: String,
+        authorizationHeader: String? = authorization()
+    ): OpdsFetchedFeed = withContext(Dispatchers.IO) {
+        val resolved = trusted(url, feedUrl)
+        val response = getBytes(
+            resolved,
+            feedUrl,
+            MAX_FEED_BYTES,
+            authorizationHeader,
+            SEARCH_DESCRIPTION_ACCEPT
+        )
+        OpdsFetchedFeed(response.first, String(response.second, response.third))
+    }
+
     suspend fun fetchImage(url: String, feedUrl: String, authorizationHeader: String? = authorization()): ByteArray? = withContext(Dispatchers.IO) {
         val resolved = trusted(url, feedUrl)
         getBytes(resolved, feedUrl, MAX_IMAGE_BYTES, authorizationHeader).second
@@ -133,13 +149,14 @@ internal class OpdsFeedClient(
         url: String,
         feedUrl: String,
         maxBytes: Int,
-        authorizationHeader: String?
+        authorizationHeader: String?,
+        acceptHeader: String = FEED_ACCEPT
     ): Triple<String, ByteArray, Charset> {
         var requestUrl = trusted(url, feedUrl)
         repeat(MAX_REDIRECTS + 1) { redirectCount ->
             val request = Request.Builder()
                 .url(requestUrl)
-                .header("Accept", "application/atom+xml, application/xml;q=0.9, image/*;q=0.8")
+                .header("Accept", acceptHeader)
                 .apply { authorizationHeader?.let { header("Authorization", it) } }
                 .get()
                 .build()
@@ -208,5 +225,7 @@ internal class OpdsFeedClient(
         const val MAX_REDIRECTS = 5
         const val MAX_FEED_BYTES = 4 * 1024 * 1024
         const val MAX_IMAGE_BYTES = 12 * 1024 * 1024
+        const val FEED_ACCEPT = "application/atom+xml, application/xml;q=0.9, image/*;q=0.8"
+        const val SEARCH_DESCRIPTION_ACCEPT = "application/opensearchdescription+xml, application/xml;q=0.9"
     }
 }

@@ -2,6 +2,7 @@ package com.vangeaux.lagrange.provider.opds
 
 import com.vangeaux.lagrange.BookSummary
 import com.vangeaux.lagrange.MediaKind
+import com.vangeaux.lagrange.UserFacingException
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -55,6 +56,99 @@ class OpdsCatalogModuleTest {
             val missingSizeProbe = server.takeRequest()
             assertEquals("HEAD", missingSizeProbe.method)
             assertEquals("/acquire/one.pdf", missingSizeProbe.path)
+        }
+    }
+
+    @Test
+    fun advertisedOpenSearchReturnsMappedResultsAndFollowsServerPages() = runBlocking {
+        MockWebServer().use { server ->
+            val feedUrl = server.url("/proxy/opds?view=main").toString()
+            val authorization = "Basic dGVzdDp0ZXN0"
+            server.enqueue(atomFeed("""
+                <link rel="search" type="application/opensearchdescription+xml" href="/proxy/opensearch.xml"/>
+            """))
+            server.enqueue(openSearchDescription("/proxy/search?q={searchTerms}"))
+            server.enqueue(atomFeed("""
+                <link rel="next" href="/proxy/search?q=Moby%20%26%20Dick&amp;page=2"/>
+                <entry><id>urn:book:first</id><title>First result</title>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/proxy/acquire/first.epub"/>
+                </entry>
+            """))
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:second</id><title>Second result</title>
+                  <link rel="http://opds-spec.org/acquisition" type="application/pdf" href="/proxy/acquire/second.pdf"/>
+                </entry>
+            """))
+            val module = OpdsCatalogModule(
+                feedUrl = { feedUrl },
+                client = OpdsFeedClient(authorization = { authorization })
+            )
+
+            assertTrue(module.isSearchAvailable())
+            val results = module.searchBooks("Moby & Dick")
+
+            assertEquals(listOf("First result", "Second result"), results.map { it.title })
+            assertEquals(listOf("epub", "pdf"), results.map { it.format })
+            val requests = (0 until 4).map { server.takeRequest() }
+            assertEquals(
+                listOf(
+                    "/proxy/opds?view=main",
+                    "/proxy/opensearch.xml",
+                    "/proxy/search?q=Moby%20%26%20Dick",
+                    "/proxy/search?q=Moby%20%26%20Dick&page=2"
+                ),
+                requests.map { it.path }
+            )
+            assertEquals("application/opensearchdescription+xml, application/xml;q=0.9", requests[1].getHeader("Accept"))
+            requests.forEach { assertEquals(authorization, it.getHeader("Authorization")) }
+        }
+    }
+
+    @Test
+    fun ignoresAnExternalOpenSearchDescriptionWithoutMakingASecondRequest() = runBlocking {
+        MockWebServer().use { server ->
+            val authorization = "Basic dGVzdDp0ZXN0"
+            server.enqueue(atomFeed("""
+                <link rel="search" type="application/opensearchdescription+xml" href="https://attacker.invalid/opensearch.xml"/>
+            """))
+            val feedUrl = server.url("/proxy/opds").toString()
+            val module = OpdsCatalogModule(
+                feedUrl = { feedUrl },
+                client = OpdsFeedClient(authorization = { authorization })
+            )
+
+            assertTrue(!module.isSearchAvailable())
+            assertEquals(1, server.requestCount)
+            assertEquals(authorization, server.takeRequest().getHeader("Authorization"))
+        }
+    }
+
+    @Test
+    fun hidesSearchWhenRootFeedHasNoSupportedSearchAdvertisement() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""<entry><id>urn:book:one</id><title>One</title></entry>"""))
+            val feedUrl = server.url("/proxy/opds").toString()
+            val module = OpdsCatalogModule({ feedUrl })
+
+            assertTrue(!module.isSearchAvailable())
+            assertEquals(1, server.requestCount)
+            assertEquals("/proxy/opds", server.takeRequest().path)
+        }
+    }
+
+    @Test
+    fun searchFailsExplicitlyWhenRootFeedDoesNotAdvertiseSearch() {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""<entry><id>urn:book:one</id><title>One</title></entry>"""))
+            val feedUrl = server.url("/proxy/opds").toString()
+            val module = OpdsCatalogModule({ feedUrl })
+
+            val error = assertThrows(UserFacingException::class.java) {
+                runBlocking { module.searchBooks("keyword") }
+            }
+
+            assertTrue(error.message.orEmpty().contains("Search"))
+            assertEquals(1, server.requestCount)
         }
     }
 
@@ -490,6 +584,15 @@ class OpdsCatalogModuleTest {
             assertEquals(authorization, redirectedHead.getHeader("Authorization"))
         }
     }
+
+    private fun openSearchDescription(template: String) = MockResponse()
+        .setHeader("Content-Type", "application/opensearchdescription+xml; charset=utf-8")
+        .setBody("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+              <Url type="application/atom+xml;profile=opds-catalog" template="$template"/>
+            </OpenSearchDescription>
+        """.trimIndent())
 
     private fun atomFeed(entries: String) = MockResponse()
         .setHeader("Content-Type", "application/atom+xml; charset=utf-8")

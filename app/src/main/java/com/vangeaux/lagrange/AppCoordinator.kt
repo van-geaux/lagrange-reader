@@ -240,6 +240,10 @@ class AppCoordinator internal constructor(
         bookCatalogModule()?.searchBooks(query) ?: repository.searchBooks(query)
     }
 
+    suspend fun librarySearchAvailable(): Boolean = loadWithSessionRecovery(false) {
+        bookCatalogModule()?.isSearchAvailable() ?: true
+    }
+
     suspend fun loadBookCover(book: BookSummary): ByteArray? = loadWithSessionRecovery(null) {
         bookCoverModule()?.loadBookCover(book) ?: repository.loadBookCover(book)
     }

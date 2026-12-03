@@ -412,9 +412,22 @@ private fun BookOrbitDestination(
                 onOpenServerSignIn = coordinator::openServerSignIn
             )
         }
-        is AppScreen.Browser -> CompositionLocalProvider(
-            LocalLibraryCardSize provides appPreferences.libraryCardSize
-        ) {
+        is AppScreen.Browser -> {
+            val browserState = screen.browserState
+            var librarySearchAvailable by remember(browserState.serverUrl, browserState.profileId) {
+                mutableStateOf(false)
+            }
+            LaunchedEffect(
+                browserState.serverUrl,
+                browserState.profileId,
+                browserState.catalogRefreshedAtMillis
+            ) {
+                librarySearchAvailable = coordinator.librarySearchAvailable()
+            }
+            CompositionLocalProvider(
+                LocalLibraryCardSize provides appPreferences.libraryCardSize,
+                LocalLibrarySearchAvailable provides librarySearchAvailable
+            ) {
             NativeLibraryBrowserScreen(
             state = screen.browserState,
             onRefresh = coordinator::refreshBrowser,
@@ -516,6 +529,7 @@ private fun BookOrbitDestination(
                 }
             }
             )
+            }
         }
         is AppScreen.ReaderLoading -> ReaderLoadingScreen(
             book = screen.book,

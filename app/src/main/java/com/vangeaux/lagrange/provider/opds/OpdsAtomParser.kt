@@ -34,7 +34,8 @@ internal data class OpdsFeed(
     val selfUrl: String?,
     val nextUrl: String?,
     val totalResults: Int?,
-    val entries: List<OpdsEntry>
+    val entries: List<OpdsEntry>,
+    val searchDescriptionUrl: String? = null
 )
 
 /** Secure, provider-neutral OPDS 1 Atom parser and same-origin IRI resolver. */
@@ -142,9 +143,20 @@ internal object OpdsAtomParser {
             ?.let { trustedLink(it, requestUrl, origin) }
         val self = feedLinks.firstOrNull { it.attribute("rel").equals("self", ignoreCase = true) }
             ?.let { trustedLink(it, requestUrl, origin) }
+        val searchDescription = feedLinks.firstNotNullOfOrNull { link ->
+            val mediaType = link.attribute("type")?.substringBefore(';')?.trim()
+            if (
+                link.attribute("rel").equals("search", ignoreCase = true) &&
+                mediaType.equals("application/opensearchdescription+xml", ignoreCase = true)
+            ) {
+                trustedLink(link, requestUrl, origin)
+            } else {
+                null
+            }
+        }
         val total = root.getElementsByTagNameNS(OPENSEARCH_NS, "totalResults").item(0)
             ?.textContent?.trim()?.toIntOrNull()?.takeIf { it >= 0 }
-        return OpdsFeed(root.atomChildText("title")?.takeIf(String::isNotBlank), self, next, total, parsedEntries)
+        return OpdsFeed(root.atomChildText("title")?.takeIf(String::isNotBlank), self, next, total, parsedEntries, searchDescription)
     }
 
     fun resolveTrustedUrl(requestUrl: String, href: String, trustedOrigin: String): String? = runCatching {
