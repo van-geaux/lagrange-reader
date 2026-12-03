@@ -1546,8 +1546,8 @@ class AppCoordinator internal constructor(
                         providerHomeModule?.loadHomeShelfPreferences()
                     }.getOrNull() ?: HomeShelfPreferences()
                 }
-                var homeBooks = providerHomeModule?.loadCachedHomeBooks() ?: repository.loadCachedHomeBooks()
-                    .onlyFrom(libraries)
+                val cachedHomeBooks = providerHomeModule?.loadCachedHomeBooks() ?: repository.loadCachedHomeBooks()
+                var homeBooks = cachedHomeBooks.onlyFrom(libraries)
                 val cachedCatalog = repository.loadCachedLibraryCatalog(selectedLibrary)
                 val deferInitialCatalogLoad = homeShelves.deferInitialCatalogLoad
                 if (!deferInitialCatalogLoad) {
@@ -2560,7 +2560,8 @@ class AppCoordinator internal constructor(
                 R.string.error_unable_remove_from_currently_reading,
                 "Unable to remove ${book.title} from Currently reading.",
                 book.title
-            )
+            ),
+            missingBookIsAlreadyRemoved = true
         )
     }
 
@@ -2712,11 +2713,18 @@ class AppCoordinator internal constructor(
     private fun resetBookReadingState(
         book: BookSummary,
         successMessage: String,
-        failureMessage: String
+        failureMessage: String,
+        missingBookIsAlreadyRemoved: Boolean = false
     ) {
         scope.launch {
             try {
-                readingStatusModule()?.resetBookReadingState(book) ?: repository.resetBookReadingState(book)
+                try {
+                    readingStatusModule()?.resetBookReadingState(book) ?: repository.resetBookReadingState(book)
+                } catch (error: HttpRequestException) {
+                    // A missing book is already absent from the remote reading state. Keep
+                    // ordinary unread resets strict, but let shelf removal finish locally.
+                    if (!missingBookIsAlreadyRemoved || error.code != 404) throw error
+                }
                 removeLocalReadingActivity(book)
                 readerLifecycleModule?.clearEpubReaderPosition(
                     (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty(),
