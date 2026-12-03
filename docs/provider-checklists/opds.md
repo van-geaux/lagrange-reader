@@ -65,28 +65,26 @@ For every failure or blocked item, record the observed behavior, expected behavi
 
 ## 2. Home screen
 
-For generic OPDS, Home uses the full Local books screen rather than server shelves. Its destination stays labeled `Home`; Local books are loaded feed-wide, and the duplicate More → `Local books` action is hidden. Other providers and legacy CWA retain their existing Home behavior.
+Generic OPDS Home uses the standard Home feed with only two section types: `Continue reading` appears for downloaded publications with saved device-local progress, and `Local books` is a feed-wide shelf. Local books displays at most two adaptive rows without horizontal scrolling and can be opened in full from More → `Local books`. Other providers and legacy CWA retain their existing Home behavior.
 
-Validate each visible Home section. Confirm the section label, loading state, empty state, cards, cover/image state, metadata, ordering, and navigation.
+Validate the two generic OPDS Home sections. Confirm section labels, loading/empty state, cards, cover/image state, metadata, ordering, layout, and navigation. Generic OPDS does not expose the other provider-specific Home shelf types below.
 
-- [ ] Generic OPDS Home shows completed downloads even when a library is selected, and does not show `No books found in this library.` in place of the Local books state.
-- [ ] With no completed downloads, generic OPDS Home shows `No local books found.` and keeps the `Home` label.
-- [ ] The generic OPDS More menu does not show a duplicate `Local books` entry.
-- [ ] A nonempty generic OPDS `Currently reading` shelf appears above Local books and contains only downloaded books with locally saved progress.
-- [ ] For EPUB, movement within the first chapter still appears in `Currently reading` when chapter/page/percentage coordinates remain zero; opening and closing without movement does not qualify.
-- [ ] A persisted same-profile EPUB reader position from an earlier build can recover shelf membership after upgrade without changing saved resume coordinates.
-- [ ] OPDS `Currently reading` is ordered by latest activity, hides when empty, and retains progress after app restart without sending that progress to the server.
+- [x] Home restores its standard shell/branding and shows only `Continue reading` and `Local books`.
+- [ ] Continue reading appears above Local books, contains only downloaded books with locally saved progress, is ordered by latest activity, and hides when empty.
+- [ ] For EPUB, movement within the first chapter still appears in Continue reading when chapter/page/percentage coordinates remain zero; opening and closing without movement does not qualify.
+- [ ] A persisted same-profile EPUB reader position from an earlier build can recover Continue reading membership after upgrade without changing saved resume coordinates.
+- [ ] Continue reading progress persists after app restart without sending that progress to the server.
+- [ ] Local books includes completed downloads even when a library is selected and uses the downloaded publication's catalog cover when available.
+- [x] On Van Geaux's validated device, Local books is an adaptive grid of at most two rows without horizontal scrolling.
+- [ ] Repeat the grid check at wider widths to verify responsive layout there.
+- [ ] With no completed downloads, Home shows `No local books found.` in the Local books section, hides Continue reading, and does not show `No books found in this library.`.
+- [x] More → `Local books` remains available and opens the complete Local books screen.
 - [ ] Generic OPDS and legacy CWA More menus hide `Collections`; providers supporting Collections retain the entry.
 
-- [ ] Currently reading
-- [ ] On deck
-- [ ] Want to read
-- [ ] Recently added books
-- [ ] Recently added series
-- [ ] Recently updated series
-- [ ] Recently read books
+Manual validation record: On 2026-12-03, Van Geaux reported that the redesigned Home works after a handoff requesting validation of the Home layout, two-row Local books grid, and More → Local books navigation. The device/build identity and individually exercised cases were not supplied. The handed-off artifact was `Lagrange-debug-202612031030.apk` (SHA-256 `5dc9db86c07fbffac6c1ef8c0dc767d7072ae335c1c8ebef0cb374d8ae05dd1c`); the installed artifact was not independently identified.
+
+- [ ] Continue reading
 - [ ] Local books
-- [ ] Any additional provider-specific Home section: `[name]`
 
 For every Home section above:
 

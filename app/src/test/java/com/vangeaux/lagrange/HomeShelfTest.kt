@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.ui.unit.dp
 import com.vangeaux.lagrange.provider.komga.komgaReadState
 import com.vangeaux.lagrange.provider.komga.komgaReadActivityMillis
 import com.vangeaux.lagrange.provider.komga.komgaReaderProgressBook
@@ -18,6 +19,7 @@ import com.vangeaux.lagrange.provider.komga.komgaBookSearchPath
 import com.vangeaux.lagrange.provider.komga.komgaSeriesSearchPayload
 import com.vangeaux.lagrange.provider.komga.komgaSeriesSearchPath
 import com.vangeaux.lagrange.provider.komga.komgaHttpClientFollowsRedirects
+import androidx.compose.ui.unit.dp
 import com.vangeaux.lagrange.provider.komga.komgaHomeSeriesPath
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -1211,6 +1213,17 @@ class HomeShelfTest {
                 downloadedBooks = listOf(onHold, unread, currentlyReading, finished)
             ).map { it.id }
         )
+    }
+
+    @Test
+    fun `home local books preview caps cards to two adaptive rows`() {
+        val books = (0 until 12).map { index ->
+            seriesBook("grid-$index", index.toDouble())
+        }
+
+        assertEquals(books.take(4), homeLocalBooksGridPreview(books, 328.dp, 105.dp))
+        assertEquals(books.take(8), homeLocalBooksGridPreview(books, 568.dp, 105.dp))
+        assertEquals(books.take(2), homeLocalBooksGridPreview(books, 100.dp, 105.dp))
     }
 
     @Test

@@ -66,21 +66,20 @@ class ProviderModuleContractTest {
     }
 
     @Test
-    fun genericOpdsHomeUsesLocalBooksScreenButOtherProviderHomeDoesNot() {
-        assertTrue(usesLocalBooksScreen(BrowserDestination.HOME, homeUsesLocalBooks = true))
-        assertFalse(usesLocalBooksScreen(BrowserDestination.HOME, homeUsesLocalBooks = false))
-        assertTrue(usesLocalBooksScreen(BrowserDestination.LOCAL_BOOKS, homeUsesLocalBooks = false))
+    fun genericOpdsHomeUsesHomeFeedAndLocalBooksRemainsADedicatedDestination() {
+        assertFalse(usesLocalBooksScreen(BrowserDestination.HOME))
+        assertTrue(usesLocalBooksScreen(BrowserDestination.LOCAL_BOOKS))
     }
 
     @Test
-    fun opdsHomeNormalizesSavedLocalBooksStartToHomeLabel() {
-        assertEquals(
-            BrowserDestination.HOME,
-            initialBrowserDestination(DefaultOpeningScreen.LOCAL_BOOKS, homeUsesLocalBooks = true)
-        )
+    fun opdsHonorsSavedLocalBooksStartDestination() {
         assertEquals(
             BrowserDestination.LOCAL_BOOKS,
-            initialBrowserDestination(DefaultOpeningScreen.LOCAL_BOOKS, homeUsesLocalBooks = false)
+            initialBrowserDestination(DefaultOpeningScreen.LOCAL_BOOKS)
+        )
+        assertEquals(
+            BrowserDestination.HOME,
+            initialBrowserDestination(DefaultOpeningScreen.HOME)
         )
     }
 
