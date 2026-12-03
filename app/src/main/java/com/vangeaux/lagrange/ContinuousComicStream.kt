@@ -208,3 +208,101 @@ internal fun continuousComicPageAt(
     pages: List<ContinuousComicStreamPage>,
     streamIndex: Int
 ): ContinuousComicStreamPage? = pages.getOrNull(streamIndex)
+
+internal class ContinuousComicProgressTracker(
+    private val pages: List<ContinuousComicStreamPage>,
+    restoredProgress: List<ReadiumComicProgressResult> = emptyList(),
+    initialStreamIndex: Int? = null
+) {
+    private val progressBySource = linkedMapOf<Pair<String, String?>, ContinuousComicStreamPage>()
+    private var activeStreamIndex: Int? = initialStreamIndex?.takeIf { it in pages.indices }
+
+    init {
+        restoredProgress.forEach { progress ->
+            val sourcePages = pages.filter { page ->
+                page.bookId == progress.bookId && page.fileId == progress.fileId
+            }
+            val restoredPage = when {
+                sourcePages.isEmpty() -> null
+                progress.percent != null && progress.percent >= 99.5f -> sourcePages.last()
+                else -> sourcePages[progress.pageIndex.coerceIn(0, sourcePages.lastIndex)]
+            }
+            restoredPage?.let { page -> progressBySource[page.bookId to page.fileId] = page }
+        }
+    }
+
+    fun recordPage(streamIndex: Int) {
+        val page = continuousComicPageAt(pages, streamIndex) ?: return
+        val previousIndex = activeStreamIndex
+        val previousPage = previousIndex?.let { continuousComicPageAt(pages, it) }
+        val currentKey = page.bookId to page.fileId
+        val previousKey = previousPage?.let { it.bookId to it.fileId }
+
+        if (
+            previousIndex != null && previousKey != null && previousKey != currentKey &&
+            streamIndex > previousIndex
+        ) {
+            pages.lastOrNull { candidate ->
+                candidate.bookId == previousKey.first && candidate.fileId == previousKey.second
+            }?.let { completedPage -> progressBySource[previousKey] = completedPage }
+        }
+
+        progressBySource[currentKey] = page
+        activeStreamIndex = streamIndex
+    }
+
+    fun progressPages(): List<ContinuousComicStreamPage> = progressBySource.values.toList()
+}
+
+internal data class ContinuousComicProgressUpdate(
+    val book: BookSummary,
+    val pageIndex: Int,
+    val pageCount: Int,
+    val percent: Float?
+)
+
+internal fun continuousComicProgressResult(
+    page: ContinuousComicStreamPage
+): ReadiumComicProgressResult = ReadiumComicProgressResult(
+    pageIndex = page.pageIndex,
+    pageCount = page.pageCount,
+    percent = page.progressPercent(),
+    bookId = page.bookId,
+    fileId = page.fileId
+)
+
+internal fun continuousComicProgressUpdates(
+    progressResults: List<ReadiumComicProgressResult>,
+    continuousSources: List<ContinuousComicReaderSource>,
+    fallbackBook: BookSummary
+): List<ContinuousComicProgressUpdate> = progressResults.mapNotNull { progress ->
+    val sourceBook = if (progress.bookId == null) {
+        fallbackBook
+    } else {
+        continuousSources.firstOrNull { source ->
+            source.book.id == progress.bookId && source.book.fileId == progress.fileId
+        }?.book
+    }
+    sourceBook?.let {
+        ContinuousComicProgressUpdate(
+            book = it,
+            pageIndex = progress.pageIndex,
+            pageCount = progress.pageCount,
+            percent = progress.percent
+        )
+    }
+}
+
+internal fun continuousComicProgressResultPayload(
+    pages: List<ContinuousComicStreamPage>
+): ArrayList<ReadiumComicProgressResult> = ArrayList(pages.map(::continuousComicProgressResult))
+
+internal fun continuousComicProgressResultsFromPayload(
+    payload: java.io.Serializable?,
+    fallback: ReadiumComicProgressResult?
+): List<ReadiumComicProgressResult> {
+    val restoredResults = (payload as? ArrayList<*>)
+        ?.filterIsInstance<ReadiumComicProgressResult>()
+        .orEmpty()
+    return restoredResults.ifEmpty { listOfNotNull(fallback) }
+}

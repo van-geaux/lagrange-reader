@@ -146,13 +146,12 @@ internal fun ReadiumComicReaderLauncher(
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        ReadiumComicReaderActivity.readProgressResult(result.data)?.let { progress ->
-            val progressBook = progress.bookId?.let { bookId ->
-                continuousSources.firstOrNull { source ->
-                    source.book.id == bookId && source.book.fileId == progress.fileId
-                }?.book
-            } ?: book
-            latestOnProgress(progressBook, progress.pageIndex, progress.pageCount, progress.percent)
+        continuousComicProgressUpdates(
+            progressResults = ReadiumComicReaderActivity.readProgressResults(result.data),
+            continuousSources = continuousSources,
+            fallbackBook = book
+        ).forEach { progress ->
+            latestOnProgress(progress.book, progress.pageIndex, progress.pageCount, progress.percent)
         }
         val reason = readerCompletionReason(
             result.data?.getStringExtra(EXTRA_READER_COMPLETION_REASON)

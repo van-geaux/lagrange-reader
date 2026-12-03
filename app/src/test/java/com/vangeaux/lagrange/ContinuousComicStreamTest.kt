@@ -1,6 +1,10 @@
 package com.vangeaux.lagrange
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.ObjectInputStream
+import java.io.ObjectOutputStream
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -182,5 +186,132 @@ class ContinuousComicStreamTest {
         assertNull(continuousComicStreamNavigationTarget(0, -1, 4))
         assertNull(continuousComicStreamNavigationTarget(3, 1, 4))
         assertNull(continuousComicStreamNavigationTarget(0, 1, 0))
+    }
+
+    @Test
+    fun `forward transition completes outgoing volume and retains incoming page`() {
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("book-a", "file-a", 3),
+                ContinuousComicStreamBook("book-b", "file-b", 2)
+            )
+        )
+        val tracker = ContinuousComicProgressTracker(pages)
+
+        tracker.recordPage(0)
+        tracker.recordPage(1)
+        tracker.recordPage(3)
+
+        assertEquals(
+            listOf(
+                ContinuousComicStreamPage("book-a", "file-a", 2, 3),
+                ContinuousComicStreamPage("book-b", "file-b", 0, 2)
+            ),
+            tracker.progressPages()
+        )
+    }
+
+    @Test
+    fun `backward source transition does not mark outgoing volume complete`() {
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("book-a", "file-a", 3),
+                ContinuousComicStreamBook("book-b", "file-b", 3)
+            )
+        )
+        val tracker = ContinuousComicProgressTracker(pages)
+
+        tracker.recordPage(1)
+        tracker.recordPage(3)
+        tracker.recordPage(0)
+
+        assertEquals(
+            listOf(
+                ContinuousComicStreamPage("book-a", "file-a", 0, 3),
+                ContinuousComicStreamPage("book-b", "file-b", 0, 3)
+            ),
+            tracker.progressPages()
+        )
+    }
+
+    @Test
+    fun `restored tracker keeps earlier completions across activity recreation`() {
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("book-a", "file-a", 3),
+                ContinuousComicStreamBook("book-b", "file-b", 3),
+                ContinuousComicStreamBook("book-c", "file-c", 2)
+            )
+        )
+        val beforeRecreation = ContinuousComicProgressTracker(pages)
+        beforeRecreation.recordPage(0)
+        beforeRecreation.recordPage(3)
+        val savedResults = continuousComicProgressResultPayload(beforeRecreation.progressPages())
+        val restoredResults = continuousComicProgressResultsFromPayload(savedResults, fallback = null)
+        val afterRecreation = ContinuousComicProgressTracker(
+            pages = pages,
+            restoredProgress = restoredResults,
+            initialStreamIndex = 3
+        )
+
+        afterRecreation.recordPage(6)
+
+        assertEquals(
+            listOf(
+                ContinuousComicStreamPage("book-a", "file-a", 2, 3),
+                ContinuousComicStreamPage("book-b", "file-b", 2, 3),
+                ContinuousComicStreamPage("book-c", "file-c", 0, 2)
+            ),
+            afterRecreation.progressPages()
+        )
+    }
+
+    @Test
+    fun `continuous progress results route each volume to its own book and restore page`() {
+        val firstBook = book("book-a", 1.0)
+        val secondBook = book("book-b", 2.0)
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook(firstBook.id, firstBook.fileId, 3),
+                ContinuousComicStreamBook(secondBook.id, secondBook.fileId, 2)
+            )
+        )
+        val tracker = ContinuousComicProgressTracker(pages)
+        tracker.recordPage(0)
+        tracker.recordPage(3)
+        val storedResults = continuousComicProgressResultPayload(tracker.progressPages())
+        val output = ByteArrayOutputStream()
+        ObjectOutputStream(output).use { it.writeObject(storedResults) }
+        val serializedPayload = ObjectInputStream(ByteArrayInputStream(output.toByteArray())).use {
+            it.readObject() as java.io.Serializable
+        }
+        val restoredResults = continuousComicProgressResultsFromPayload(serializedPayload, fallback = null)
+        val legacyResult = ReadiumComicProgressResult(4, 5, 100f)
+        assertEquals(
+            listOf(legacyResult),
+            continuousComicProgressResultsFromPayload(payload = null, fallback = legacyResult)
+        )
+
+        val updates = continuousComicProgressUpdates(
+            progressResults = restoredResults,
+            continuousSources = listOf(
+                ContinuousComicReaderSource(firstBook, null, null, 3, 0),
+                ContinuousComicReaderSource(secondBook, null, null, 2, 0)
+            ),
+            fallbackBook = secondBook
+        )
+
+        assertEquals(listOf(firstBook.id, secondBook.id), updates.map { it.book.id })
+        assertEquals(listOf(2, 0), updates.map { it.pageIndex })
+        assertEquals(listOf(100f, 0f), updates.map { it.percent })
+        assertEquals(
+            2,
+            continuousComicInitialPage(
+                pages,
+                updates.first().book.id,
+                updates.first().book.fileId,
+                updates.first().pageIndex
+            )
+        )
     }
 }

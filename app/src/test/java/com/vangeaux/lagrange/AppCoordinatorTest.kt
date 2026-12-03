@@ -2956,6 +2956,70 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `continuous comic results complete outgoing book and persist active page`() = runTest {
+        val completedBook = book.copy(
+            id = "comic-a",
+            fileId = "file-a",
+            format = "CBZ",
+            mediaKind = MediaKind.COMIC
+        )
+        val activeBook = book.copy(
+            id = "comic-b",
+            fileId = "file-b",
+            format = "CBZ",
+            mediaKind = MediaKind.COMIC
+        )
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook(completedBook.id, completedBook.fileId, 3),
+                ContinuousComicStreamBook(activeBook.id, activeBook.fileId, 3)
+            )
+        )
+        val tracker = ContinuousComicProgressTracker(pages)
+        tracker.recordPage(0)
+        tracker.recordPage(3)
+        tracker.recordPage(4)
+        val updates = continuousComicProgressUpdates(
+            progressResults = continuousComicProgressResultPayload(tracker.progressPages()),
+            continuousSources = listOf(
+                ContinuousComicReaderSource(completedBook, null, null, 3, 0),
+                ContinuousComicReaderSource(activeBook, null, null, 3, 0)
+            ),
+            fallbackBook = activeBook
+        )
+        val repository = FakeBookOrbitDataSource()
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(completedBook, activeBook)
+            )
+        )
+        coordinator.setScreenForTest(AppScreen.Reader(ReaderState(book = activeBook)))
+
+        updates.forEach { progress ->
+            coordinator.onProgress(
+                progress.book,
+                position = 0L,
+                pageIndex = progress.pageIndex,
+                progressPercent = progress.percent
+            )
+        }
+        coordinator.closeReader()
+
+        val booksById = (coordinator.screen.value as AppScreen.Browser).browserState.books.associateBy { it.id }
+        assertEquals(100f, booksById.getValue(completedBook.id).progressPercent)
+        assertEquals(BookReadStatus.READ, booksById.getValue(completedBook.id).readStatus)
+        assertEquals(2, booksById.getValue(completedBook.id).progressPageIndex)
+        assertEquals(50f, booksById.getValue(activeBook.id).progressPercent)
+        assertEquals(BookReadStatus.READING, booksById.getValue(activeBook.id).readStatus)
+        assertEquals(1, booksById.getValue(activeBook.id).progressPageIndex)
+        advanceUntilIdle()
+    }
+
+    @Test
     fun `close reader still cleans up when final progress queueing fails`() = runTest {
         val epub = book.copy(format = "EPUB", mediaKind = MediaKind.EPUB)
         val repository = FakeBookOrbitDataSource(

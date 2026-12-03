@@ -88,6 +88,7 @@ import org.readium.r2.streamer.parser.DefaultPublicationParser
 private const val STATE_CONTINUOUS_BOOK_ID = "comic_continuous_book_id"
 private const val STATE_CONTINUOUS_FILE_ID = "comic_continuous_file_id"
 private const val STATE_CONTINUOUS_LOCAL_PAGE = "comic_continuous_local_page"
+private const val STATE_CONTINUOUS_PROGRESS_RESULTS = "comic_continuous_progress_results"
 
 private const val MAX_CONTINUOUS_COMIC_PAGE_BYTES = 64L * 1024L * 1024L
 internal fun continuousComicCacheBudgetBytes(
@@ -207,7 +208,7 @@ internal data class ReadiumComicProgressResult(
     val percent: Float?,
     val bookId: String? = null,
     val fileId: String? = null
-)
+) : java.io.Serializable
 
 internal suspend fun readContinuousComicPageBytes(resource: Resource): ByteArray? {
     val declaredLength = resource.length().getOrNull()
@@ -260,8 +261,10 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var continuousComicView: ComposeView? = null
     private val continuousPublications = mutableMapOf<String, Publication>()
     private var continuousStreamPages = emptyList<ContinuousComicStreamPage>()
+    private var continuousProgressTracker: ContinuousComicProgressTracker? = null
     private var currentStreamPageIndex = 0
     private var restoredContinuousPage: Triple<String, String?, Int>? = null
+    private var restoredContinuousProgressResults = emptyList<ReadiumComicProgressResult>()
     private val continuousSessionReporters = mutableMapOf<String, ReadingSessionReporter>()
     private val continuousSessionProgress = mutableMapOf<String, Float>()
     private var continuousActiveSourceKey: String? = null
@@ -332,6 +335,12 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         val restoredLocalPage = savedInstanceState?.getInt(STATE_CONTINUOUS_LOCAL_PAGE, -1) ?: -1
         restoredContinuousPage = restoredBookId?.takeIf(String::isNotBlank)
             ?.let { Triple(it, restoredFileId, restoredLocalPage.coerceAtLeast(0)) }
+        @Suppress("DEPRECATION")
+        val savedProgressResults = savedInstanceState?.getSerializable(STATE_CONTINUOUS_PROGRESS_RESULTS)
+        restoredContinuousProgressResults = continuousComicProgressResultsFromPayload(
+            payload = savedProgressResults,
+            fallback = null
+        )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         AppPreferencesStore(this).read().let { preferences ->
             requestedOrientation = requestedOrientationForLock(
@@ -952,6 +961,12 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             } ?: continuousComicInitialPage(
                 continuousStreamPages, currentBookId, currentFileId, localPage
             ) ?: 0
+            continuousProgressTracker = ContinuousComicProgressTracker(
+                pages = continuousStreamPages,
+                restoredProgress = restoredContinuousProgressResults,
+                initialStreamIndex = initialPage
+            )
+            restoredContinuousProgressResults = emptyList()
             currentStreamPageIndex = initialPage
             currentPage = localPage
             currentPageCount = openedPublication.readingOrder.size.coerceAtLeast(1)
@@ -1038,17 +1053,22 @@ class ReadiumComicReaderActivity : FragmentActivity() {
 
     private fun updateContinuousStreamPage(streamIndex: Int) {
         val page = continuousComicPageAt(continuousStreamPages, streamIndex) ?: return
-        currentStreamPageIndex = streamIndex
+        val previousStreamIndex = currentStreamPageIndex
         val key = continuousComicSourceKey(page.bookId, page.fileId)
         val source = continuousPublications[key] ?: return
         val link = source.readingOrder.getOrNull(page.pageIndex) ?: return
+        currentStreamPageIndex = streamIndex
         currentPage = page.pageIndex
         currentPageCount = page.pageCount.coerceAtLeast(1)
         val pagePercent = page.progressPercent()
         val switchedSource = continuousActiveSourceKey != key
+        val advancedToNextSource = streamIndex > previousStreamIndex
         if (switchedSource) {
             continuousActiveSourceKey?.let { previousKey ->
-                continuousSessionReporters[previousKey]?.end(continuousSessionProgress[previousKey])
+                if (advancedToNextSource) continuousSessionProgress[previousKey] = 100f
+                continuousSessionReporters[previousKey]?.end(
+                    if (advancedToNextSource) 100f else continuousSessionProgress[previousKey]
+                )
             }
             continuousActiveSourceKey = key
         }
@@ -1062,6 +1082,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             }
             continuousSessionProgress[key] = pagePercent
             reporter.activity(pagePercent)
+            continuousProgressTracker?.recordPage(streamIndex)
             updateContinuousResult(page)
         }
     }
@@ -1074,6 +1095,9 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         page: ContinuousComicStreamPage,
         reason: ReaderCompletionReason? = null
     ) {
+        val progressResults = continuousComicProgressResultPayload(
+            continuousProgressTracker?.progressPages().orEmpty()
+        )
         setResult(Activity.RESULT_OK, Intent().apply {
             reason?.let { putExtra(EXTRA_READER_COMPLETION_REASON, it.name) }
             putExtra(EXTRA_RESULT_PAGE, page.pageIndex)
@@ -1081,6 +1105,9 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             putExtra(EXTRA_RESULT_PERCENT, page.progressPercent())
             putExtra(EXTRA_RESULT_BOOK_ID, page.bookId)
             putExtra(EXTRA_RESULT_FILE_ID, page.fileId)
+            if (progressResults.isNotEmpty()) {
+                putExtra(EXTRA_RESULT_PROGRESS_RESULTS, ArrayList(progressResults))
+            }
         })
     }
 
@@ -1651,6 +1678,12 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             outState.putString(STATE_CONTINUOUS_FILE_ID, page.fileId)
             outState.putInt(STATE_CONTINUOUS_LOCAL_PAGE, page.pageIndex)
         }
+        val progressResults = continuousProgressTracker?.progressPages()
+            ?.let(::continuousComicProgressResultPayload)
+            ?: ArrayList(restoredContinuousProgressResults)
+        if (progressResults.isNotEmpty()) {
+            outState.putSerializable(STATE_CONTINUOUS_PROGRESS_RESULTS, progressResults)
+        }
         outState.putBoolean(STATE_READER_CHROME_VISIBLE, areLightweightControlsVisible())
         outState.putBoolean(STATE_READER_OPTIONS_VISIBLE, areReaderOptionsVisible())
         outState.putBoolean(STATE_READER_TUTORIAL_SHOWN, tapZoneTutorialHasShown)
@@ -1720,6 +1753,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         private const val EXTRA_RESULT_PERCENT = "readium_comic_result_percent"
         private const val EXTRA_RESULT_BOOK_ID = "readium_comic_result_book_id"
         private const val EXTRA_RESULT_FILE_ID = "readium_comic_result_file_id"
+        private const val EXTRA_RESULT_PROGRESS_RESULTS = "readium_comic_result_progress_results"
         private const val NAVIGATOR_TAG = "readium_comic_navigator"
 
         fun createIntent(
@@ -1769,6 +1803,15 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_IS_PREVIEW, launchMode == ReaderLaunchMode.PREVIEW)
             .putExtra(EXTRA_INITIAL_PAGE, initialPage)
             .putExtra(EXTRA_CONTINUOUS_SOURCES, continuousSourcePayload)
+
+        @Suppress("DEPRECATION")
+        internal fun readProgressResults(data: Intent?): List<ReadiumComicProgressResult> {
+            if (data == null) return emptyList()
+            return continuousComicProgressResultsFromPayload(
+                payload = data.getSerializableExtra(EXTRA_RESULT_PROGRESS_RESULTS),
+                fallback = readProgressResult(data)
+            )
+        }
 
         internal fun readProgressResult(data: Intent?): ReadiumComicProgressResult? {
             if (data == null || !data.hasExtra(EXTRA_RESULT_PAGE)) return null
