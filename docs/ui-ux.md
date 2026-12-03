@@ -2,6 +2,8 @@
 
 This document contains current interaction contracts, design rules, and unresolved UX decisions. Dated feedback, superseded alternatives, and historical implementation notes are preserved in [`docs/ui-ux-archive.md`](ui-ux-archive.md).
 
+- Series Detail presents a primary reading action when it has books: `Start reading` opens the earliest volume when no book has reading activity; `Resume reading` or `Resume listening` opens the most recently active in-progress volume (series order breaks ties); otherwise `Continue reading` opens the earliest available volume after the latest completed volume. The action uses the existing book-open flow.
+
 ## Current product direction
 
 - Lagrange uses a native Android shell with Home, Libraries, and More as primary destinations.
