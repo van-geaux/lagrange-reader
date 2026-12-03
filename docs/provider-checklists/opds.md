@@ -74,7 +74,7 @@ Validate the two generic OPDS Home sections. Confirm section labels, loading/emp
 - [ ] For EPUB, movement within the first chapter still appears in Continue reading when chapter/page/percentage coordinates remain zero; opening and closing without movement does not qualify.
 - [ ] A persisted same-profile EPUB reader position from an earlier build can recover Continue reading membership after upgrade without changing saved resume coordinates.
 - [ ] Continue reading progress persists after app restart without sending that progress to the server.
-- [ ] Local books includes completed downloads even when a library is selected and uses the downloaded publication's catalog cover when available.
+- [ ] Local books includes completed downloads even when a library is selected; downloaded EPUB/PDF/CBZ covers use local extraction first and fall back to the OPDS image when unavailable, while audiobook extraction remains unchanged.
 - [x] On Van Geaux's validated device, Local books is an adaptive grid of at most two rows without horizontal scrolling.
 - [ ] Repeat the grid check at wider widths to verify responsive layout there.
 - [ ] With no completed downloads, Home shows `No local books found.` in the Local books section, hides Continue reading, and does not show `No books found in this library.`.

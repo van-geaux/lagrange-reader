@@ -1,5 +1,7 @@
 package com.vangeaux.lagrange.provider.opds
 
+import com.vangeaux.lagrange.BookSummary
+import com.vangeaux.lagrange.MediaKind
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -53,6 +55,131 @@ class OpdsCatalogModuleTest {
             val missingSizeProbe = server.takeRequest()
             assertEquals("HEAD", missingSizeProbe.method)
             assertEquals("/acquire/one.pdf", missingSizeProbe.path)
+        }
+    }
+
+    @Test
+    fun downloadedBookPrefersItsLocalCoverBeforeTheFeedCover() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("OPDS feed cover"))
+            val feedUrl = server.url("/catalog").toString()
+            val localPath = "/downloads/book.epub"
+            var localCoverRequested = false
+            val module = OpdsCatalogModule(
+                feedUrl = { feedUrl },
+                localCoverLoader = { book ->
+                    localCoverRequested = book.localPath == localPath
+                    "local file cover".toByteArray()
+                }
+            )
+            val book = BookSummary(
+                libraryId = "opds-root",
+                id = "book-one",
+                fileId = "acquire-one",
+                title = "Book One",
+                mediaKind = MediaKind.EPUB,
+                coverUrl = server.url("/covers/book-one.jpg").toString(),
+                localPath = localPath
+            )
+
+            val cover = module.loadBookCover(book)
+
+            assertEquals("local file cover", cover?.toString(Charsets.UTF_8))
+            assertTrue(localCoverRequested)
+            assertEquals(0, server.requestCount)
+        }
+    }
+
+    @Test
+    fun downloadedComicPrefersItsLocalCoverBeforeTheFeedCover() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("OPDS feed cover"))
+            val feedUrl = server.url("/catalog").toString()
+            var localCoverRequested = false
+            val module = OpdsCatalogModule(
+                feedUrl = { feedUrl },
+                localCoverLoader = {
+                    localCoverRequested = true
+                    "local comic cover".toByteArray()
+                }
+            )
+            val book = BookSummary(
+                libraryId = "opds-root",
+                id = "comic-one",
+                fileId = "acquire-comic",
+                title = "Comic One",
+                mediaKind = MediaKind.COMIC,
+                coverUrl = server.url("/covers/comic-one.jpg").toString(),
+                localPath = "/downloads/comic-one.cbz"
+            )
+
+            val cover = module.loadBookCover(book)
+
+            assertEquals("local comic cover", cover?.toString(Charsets.UTF_8))
+            assertTrue(localCoverRequested)
+            assertEquals(0, server.requestCount)
+        }
+    }
+
+    @Test
+    fun feedCoverIsUsedWhenLocalExtractionFails() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("OPDS feed cover"))
+            val feedUrl = server.url("/catalog").toString()
+            var localCoverRequested = false
+            val module = OpdsCatalogModule(
+                feedUrl = { feedUrl },
+                localCoverLoader = {
+                    localCoverRequested = true
+                    null
+                }
+            )
+            val book = BookSummary(
+                libraryId = "opds-root",
+                id = "book-one",
+                fileId = "acquire-one",
+                title = "Book One",
+                mediaKind = MediaKind.PDF,
+                coverUrl = server.url("/covers/book-one.jpg").toString(),
+                localPath = "/downloads/book-one.pdf"
+            )
+
+            val cover = module.loadBookCover(book)
+
+            assertEquals("OPDS feed cover", cover?.toString(Charsets.UTF_8))
+            assertTrue(localCoverRequested)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun audiobookCoverDoesNotUseTheLocalBookCoverExtractor() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("OPDS feed cover"))
+            val feedUrl = server.url("/catalog").toString()
+            var localCoverRequested = false
+            val module = OpdsCatalogModule(
+                feedUrl = { feedUrl },
+                localCoverLoader = {
+                    localCoverRequested = true
+                    "unexpected local cover".toByteArray()
+                }
+            )
+            val book = BookSummary(
+                libraryId = "opds-root",
+                id = "audio-one",
+                fileId = "acquire-audio",
+                title = "Audio Book",
+                mediaKind = MediaKind.AUDIO,
+                coverUrl = server.url("/covers/audio-one.jpg").toString(),
+                localPath = "/downloads/audio-one.m4b"
+            )
+
+            val cover = module.loadBookCover(book)
+
+            assertEquals("OPDS feed cover", cover?.toString(Charsets.UTF_8))
+            assertTrue(!localCoverRequested)
+            assertEquals(1, server.requestCount)
         }
     }
 

@@ -33,7 +33,8 @@ internal class OpdsCatalogModule(
     private val feedUrl: suspend () -> String?,
     private val client: OpdsFeedClient = OpdsFeedClient(),
     private val legacyCwa: Boolean = false,
-    private val legacySelectedLibraryId: suspend () -> String? = { null }
+    private val legacySelectedLibraryId: suspend () -> String? = { null },
+    private val localCoverLoader: suspend (BookSummary) -> ByteArray? = { null }
 ) : BookCatalogModule, LibraryModule, BookCoverModule, BookDetailModule {
     private data class CachedPage(val result: LibraryBooksPage, val nextUrl: String?)
     private val mutex = Mutex()
@@ -105,8 +106,22 @@ internal class OpdsCatalogModule(
 
     override suspend fun searchBooks(query: String): List<BookSummary> = emptyList()
 
-    override suspend fun loadBookCover(book: BookSummary): ByteArray? =
-        book.coverUrl?.let { loadCatalogImage(it) }
+    override suspend fun loadBookCover(book: BookSummary): ByteArray? {
+        val canExtractLocalCover = !book.localPath.isNullOrBlank() && when (book.mediaKind) {
+            MediaKind.EPUB, MediaKind.PDF, MediaKind.COMIC -> true
+            else -> false
+        }
+        if (canExtractLocalCover) {
+            try {
+                localCoverLoader(book)?.takeIf(ByteArray::isNotEmpty)?.let { return it }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // A missing or unreadable local cover falls back to the OPDS feed cover.
+            }
+        }
+        return book.coverUrl?.let { loadCatalogImage(it) }
+    }
 
     override suspend fun loadCatalogImage(url: String): ByteArray? {
         val root = configuredFeedUrl()

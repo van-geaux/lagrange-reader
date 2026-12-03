@@ -60,11 +60,13 @@ internal class OpdsRepository private constructor(
     private val localProgress = LegacyCwaLocalProgressStore(context)
     private val localOpdsProgress = OpdsLocalReadingProgressStore(context)
     private val client = OpdsFeedClient(authorization = { currentAuthorization() })
+    private val localDownloadAccess = LocalDownloadAccess(context)
     internal val catalogModule = OpdsCatalogModule(
         feedUrl = { requestFeedUrl() },
         client = client,
         legacyCwa = legacyCwa,
-        legacySelectedLibraryId = { currentLegacyProfile()?.selectedLibraryId ?: baseRepository.getSelectedLibraryId() }
+        legacySelectedLibraryId = { currentLegacyProfile()?.selectedLibraryId ?: baseRepository.getSelectedLibraryId() },
+        localCoverLoader = ::loadLocalOpdsCover
     )
     internal val downloadModule: DownloadModule = object : DownloadModule {
         override val handlesDownloadsDirectly: Boolean = false
@@ -251,6 +253,26 @@ internal class OpdsRepository private constructor(
         catalogModule.refreshLibraryCatalog(libraryId, firstPage)
     override suspend fun searchBooks(query: String): List<BookSummary> = catalogModule.searchBooks(query)
     override suspend fun loadBookCover(book: BookSummary): ByteArray? = catalogModule.loadBookCover(book)
+
+    private suspend fun loadLocalOpdsCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
+        if (legacyCwa) return@withContext null
+        val locator = book.localPath
+            ?.takeIf(String::isNotBlank)
+            ?.takeIf(localDownloadAccess::exists)
+            ?: return@withContext null
+        val file = if (locator.isContentLocator()) {
+            runCatching {
+                localDownloadAccess.materialize(
+                    locator,
+                    book.fileId ?: book.id,
+                    book.filename ?: book.format
+                )
+            }.getOrNull()
+        } else {
+            File(locator).takeIf(File::isFile)
+        } ?: return@withContext null
+        extractLocalCover(file)
+    }
     override suspend fun loadCatalogImage(url: String): ByteArray? = catalogModule.loadCatalogImage(url)
     override suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? = catalogModule.loadBookDetail(book)
     override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = catalogModule.loadCachedBookDetail(book)

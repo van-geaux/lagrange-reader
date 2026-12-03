@@ -8618,7 +8618,7 @@ internal fun BookCardCoverSlot(
 
 @Composable
 private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> ByteArray?) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, book.id, book.coverUrl, book.updatedAtMillis) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, book.id, book.coverUrl, book.localPath, book.updatedAtMillis) {
         value = loadScaledCover(book, coverLoader)
     }
     val colors = listOf(
@@ -8724,6 +8724,7 @@ private suspend fun loadScaledCover(
 
 internal fun coverBitmapCacheKey(book: BookSummary): String = buildString {
     append(book.coverUrl ?: "book:${book.id}")
+    book.localPath?.let { append("#local=").append(it) }
     book.updatedAtMillis?.let { append("#updated=").append(it) }
 }
 
