@@ -120,13 +120,16 @@
     <string name="browse_download_library">Скачать библиотеку</string>
     <string name="browse_recommended">Рекомендуем</string>
     <string name="browse_browse">Обзор</string>
+    <string name="browse_catalog_root">Корень</string>
+    <string name="browse_catalog_folders">Папки</string>
+    <string name="browse_expand_catalog_directories">Развернуть папки OPDS</string>
+    <string name="browse_collapse_catalog_directories">Свернуть папки OPDS</string>
     <string name="browse_delete_local_books">Удалить локальные книги</string>
     <string name="browse_select_library_for_genre">Чтобы отфильтровать книги по жанру, выберите библиотеку.</string>
     <string name="browse_genre_load_failed">Не удалось загрузить книги этого жанра.</string>
     <string name="browse_updating_cached_catalog">Обновление кэша каталога...</string>
     <string name="browse_caching_full_library">Сохранение всей библиотеки в кэш...</string>
     <string name="browse_load_more">Загрузить ещё</string>
-    <string name="browse_incremental_catalog_available">В библиотеке есть ещё книги. Нажмите «Загрузить ещё», чтобы продолжить синхронизацию.</string>
     <string name="browse_mark_read">Отметить прочитанным</string>
     <string name="browse_mark_unread">Отметить непрочитанным</string>
     <string name="browse_clear_selection">Снять выделение</string>
