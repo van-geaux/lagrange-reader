@@ -15,10 +15,12 @@ internal suspend fun projectHomeRecencyPreview(
     limit: Int,
     dispatcher: CoroutineDispatcher = Dispatchers.Default
 ): HomeRecencyPreview = withContext(dispatcher) {
-    val addedBooks = books.sortedWith(
-        compareByDescending<BookSummary> { it.addedAtMillis != null }
+    val addedBooks = boundedSortedPreview(
+        items = books.asSequence(),
+        limit = limit,
+        comparator = compareByDescending<BookSummary> { it.addedAtMillis != null }
             .thenByDescending { it.addedAtMillis ?: 0L }
-    ).take(limit)
+    )
     ensureActive()
     HomeRecencyPreview(addedBooks, recentSeries(books, useUpdatedAt = true, limit = limit))
 }
