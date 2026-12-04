@@ -89,6 +89,7 @@ private const val STATE_CONTINUOUS_BOOK_ID = "comic_continuous_book_id"
 private const val STATE_CONTINUOUS_FILE_ID = "comic_continuous_file_id"
 private const val STATE_CONTINUOUS_LOCAL_PAGE = "comic_continuous_local_page"
 private const val STATE_CONTINUOUS_PROGRESS_RESULTS = "comic_continuous_progress_results"
+private const val STATE_CONTINUOUS_SOURCE_DESCRIPTORS = "comic_continuous_source_descriptors"
 
 private const val MAX_CONTINUOUS_COMIC_PAGE_BYTES = 64L * 1024L * 1024L
 internal fun continuousComicCacheBudgetBytes(
@@ -260,10 +261,18 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var continuousListState: LazyListState? = null
     private var continuousComicView: ComposeView? = null
     private val continuousPublications = mutableMapOf<String, Publication>()
-    private var continuousStreamPages = emptyList<ContinuousComicStreamPage>()
+    private var continuousSourceDescriptors = emptyList<ContinuousComicSourceDescriptor>()
+    private val continuousLoadedSourceIndices = mutableSetOf<Int>()
+    private val continuousAttemptedSourceIndices = mutableSetOf<Int>()
+    private val continuousLoadingDirections = mutableSetOf<Int>()
+    private var continuousSourceListLoaded = false
+    private var continuousSourceListLoading = false
+    private var continuousStreamPages by mutableStateOf(emptyList<ContinuousComicStreamPage>())
     private var continuousProgressTracker: ContinuousComicProgressTracker? = null
     private var currentStreamPageIndex = 0
     private var restoredContinuousPage: Triple<String, String?, Int>? = null
+    private var restoredContinuousSourceDescriptors = emptyList<ContinuousComicSourceDescriptor>()
+    private var restoredInitialSourceDescriptor: ContinuousComicSourceDescriptor? = null
     private var restoredContinuousProgressResults = emptyList<ReadiumComicProgressResult>()
     private val continuousSessionReporters = mutableMapOf<String, ReadingSessionReporter>()
     private val continuousSessionProgress = mutableMapOf<String, Float>()
@@ -335,6 +344,17 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         val restoredLocalPage = savedInstanceState?.getInt(STATE_CONTINUOUS_LOCAL_PAGE, -1) ?: -1
         restoredContinuousPage = restoredBookId?.takeIf(String::isNotBlank)
             ?.let { Triple(it, restoredFileId, restoredLocalPage.coerceAtLeast(0)) }
+        restoredContinuousSourceDescriptors = decodeContinuousComicSourceDescriptors(
+            savedInstanceState?.getString(STATE_CONTINUOUS_SOURCE_DESCRIPTORS).orEmpty()
+        )
+        restoredInitialSourceDescriptor = restoredContinuousPage?.let { (bookId, fileId, _) ->
+            continuousComicRestorationTarget(
+                descriptors = restoredContinuousSourceDescriptors,
+                bookId = bookId,
+                fileId = fileId,
+                pageIndex = restoredLocalPage
+            )?.descriptor
+        }
         @Suppress("DEPRECATION")
         val savedProgressResults = savedInstanceState?.getSerializable(STATE_CONTINUOUS_PROGRESS_RESULTS)
         restoredContinuousProgressResults = continuousComicProgressResultsFromPayload(
@@ -349,13 +369,15 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             )
         }
 
-        displayTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty()
-        displayAuthor = intent.getStringExtra(EXTRA_AUTHOR).orEmpty()
-        readerKey = intent.getStringExtra(EXTRA_READER_KEY).orEmpty()
+        displayTitle = restoredInitialSourceDescriptor?.title ?: intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        displayAuthor = restoredInitialSourceDescriptor?.author ?: intent.getStringExtra(EXTRA_AUTHOR).orEmpty()
+        readerKey = restoredInitialSourceDescriptor?.readerKey
+            ?: intent.getStringExtra(EXTRA_READER_KEY).orEmpty()
         // Pairing depends on every wide page before the current one, but only nearby pages are
         // decoded on open; remembered wide pages keep the same facing pages after reopening.
         wideComicPages = widePageStore.read(readerKey)
-        libraryId = intent.getStringExtra(EXTRA_LIBRARY_ID).orEmpty()
+        libraryId = restoredInitialSourceDescriptor?.libraryId
+            ?: intent.getStringExtra(EXTRA_LIBRARY_ID).orEmpty()
         val appPreferences = AppPreferencesStore(this).read()
         showTapZoneTutorialAfterChanges = appPreferences.showComicTapZoneTutorialAfterChanges
         appThemeMode = appPreferences.themeMode
@@ -366,7 +388,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         isPreview = intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
         readingSessionReporter = ViewModelProvider(this)[ReadingSessionReporterViewModel::class.java].reporter(
             context = this,
-            fileId = intent.getStringExtra(EXTRA_FILE_ID),
+            fileId = restoredInitialSourceDescriptor?.fileId ?: intent.getStringExtra(EXTRA_FILE_ID),
             enabled = !isPreview
         )
         windowTracker.start()
@@ -385,7 +407,16 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         val pageMediaType = intent.getStringExtra(EXTRA_PAGE_MEDIA_TYPE)
             ?.let(MediaType::invoke)
         lifecycleScope.launch {
-            val result = when {
+            val result = restoredInitialSourceDescriptor?.let { descriptor ->
+                try {
+                    openContinuousDescriptor(descriptor)?.let(ReadiumComicOpenResult::Opened)
+                        ?: ReadiumComicOpenResult.Error(getString(R.string.comic_reader_source_unavailable))
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    ReadiumComicOpenResult.Error(getString(R.string.comic_reader_source_unavailable))
+                }
+            } ?: when {
                 file != null -> openReadiumComic(this@ReadiumComicReaderActivity, file)
                 !pagesUrl.isNullOrBlank() && pageCount > 0 && pageMediaType != null ->
                     openReadiumRemoteComic(
@@ -921,78 +952,127 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         openedPublication: Publication,
         initialLocator: Locator
     ) {
-        val currentBookId = intent.getStringExtra(EXTRA_READER_KEY).orEmpty().substringBefore('|')
-        val currentFileId = intent.getStringExtra(EXTRA_FILE_ID)
+        val restoredDescriptor = restoredInitialSourceDescriptor
+        val currentBookId = restoredDescriptor?.bookId
+            ?: intent.getStringExtra(EXTRA_READER_KEY).orEmpty().substringBefore('|')
+        val currentFileId = restoredDescriptor?.fileId ?: intent.getStringExtra(EXTRA_FILE_ID)
         val currentKey = continuousComicSourceKey(currentBookId, currentFileId)
         continuousPublications[currentKey] = openedPublication
         continuousSessionReporters[currentKey] = readingSessionReporter
         continuousActiveSourceKey = currentKey
-        lifecycleScope.launch {
-            val descriptors = decodeContinuousComicSourceDescriptors(
-                intent.getStringExtra(EXTRA_CONTINUOUS_SOURCES).orEmpty()
+
+        val descriptors = (
+            restoredContinuousSourceDescriptors.takeIf { it.isNotEmpty() }
+                ?: decodeContinuousComicSourceDescriptors(
+                    intent.getStringExtra(EXTRA_CONTINUOUS_SOURCES).orEmpty()
+                )
+            ).toMutableList()
+        if (descriptors.none { continuousComicSourceKey(it.bookId, it.fileId) == currentKey }) {
+            val currentFilePath = restoredDescriptor?.localFilePath ?: intent.getStringExtra(EXTRA_FILE_PATH)
+            val currentPagesUrl = restoredDescriptor?.pagesUrl ?: intent.getStringExtra(EXTRA_PAGES_URL)
+            descriptors += ContinuousComicSourceDescriptor(
+                bookId = currentBookId,
+                fileId = currentFileId,
+                libraryId = restoredDescriptor?.libraryId ?: libraryId,
+                title = restoredDescriptor?.title ?: displayTitle,
+                author = restoredDescriptor?.author ?: displayAuthor,
+                readerKey = restoredDescriptor?.readerKey ?: readerKey,
+                localFilePath = currentFilePath,
+                pagesUrl = currentPagesUrl,
+                archiveExtension = restoredDescriptor?.archiveExtension
+                    ?: currentFilePath?.substringAfterLast('.', "cbz"),
+                pageCount = openedPublication.readingOrder.size,
+                pageMediaType = restoredDescriptor?.pageMediaType
+                    ?: intent.getStringExtra(EXTRA_PAGE_MEDIA_TYPE),
+                initialPage = 0
             )
-            descriptors.forEach { descriptor ->
-                val key = continuousComicSourceKey(descriptor.bookId, descriptor.fileId)
-                if (key == currentKey || key in continuousPublications) return@forEach
-                try {
-                    openContinuousDescriptor(descriptor)?.let { continuousPublications[key] = it }
-                } catch (error: kotlinx.coroutines.CancellationException) {
-                    throw error
-                } catch (_: Throwable) {
-                    // A failed adjacent source must not block the current publication.
-                }
-            }
-            val books = descriptors.mapNotNull { descriptor ->
-                val key = continuousComicSourceKey(descriptor.bookId, descriptor.fileId)
-                continuousPublications[key]?.let { publication ->
-                    ContinuousComicStreamBook(descriptor.bookId, descriptor.fileId, publication.readingOrder.size)
-                }
-            }
-            val orderedBooks = continuousComicOrderedBooks(
-                books,
-                ContinuousComicStreamBook(currentBookId, currentFileId, openedPublication.readingOrder.size)
-            )
-            continuousStreamPages = continuousComicStreamPages(orderedBooks)
-            val localPage = openedPublication.readingOrder.indexOfFirst { link ->
-                link.url().isEquivalent(initialLocator.href.removeFragment())
-            }.coerceAtLeast(0)
-            val initialPage = restoredContinuousPage?.let { (bookId, fileId, pageIndex) ->
-                continuousComicInitialPage(continuousStreamPages, bookId, fileId, pageIndex)
-            } ?: continuousComicInitialPage(
-                continuousStreamPages, currentBookId, currentFileId, localPage
-            ) ?: 0
-            continuousProgressTracker = ContinuousComicProgressTracker(
-                pages = continuousStreamPages,
-                restoredProgress = restoredContinuousProgressResults,
-                initialStreamIndex = initialPage
-            )
-            restoredContinuousProgressResults = emptyList()
-            currentStreamPageIndex = initialPage
-            currentPage = localPage
-            currentPageCount = openedPublication.readingOrder.size.coerceAtLeast(1)
-            continuousSessionProgress[currentKey] = currentProgressPercent()
-            updateContinuousStreamPage(initialPage)
-            showContinuousStream(initialPage)
         }
+        continuousSourceDescriptors = descriptors
+        continuousSourceListLoaded = descriptors.size > 1
+        continuousSourceListLoading = false
+        continuousLoadedSourceIndices.clear()
+        continuousAttemptedSourceIndices.clear()
+        continuousLoadingDirections.clear()
+        val currentDescriptorIndex = descriptors.indexOfFirst {
+            continuousComicSourceKey(it.bookId, it.fileId) == currentKey
+        }
+        if (currentDescriptorIndex >= 0) {
+            continuousLoadedSourceIndices += currentDescriptorIndex
+            continuousAttemptedSourceIndices += currentDescriptorIndex
+        }
+
+        val localPage = openedPublication.readingOrder.indexOfFirst { link ->
+            link.url().isEquivalent(initialLocator.href.removeFragment())
+        }.coerceAtLeast(0)
+        val restoredPage = restoredContinuousPage?.takeIf { (bookId, fileId, _) ->
+            bookId == currentBookId && fileId == currentFileId
+        }?.third?.coerceIn(0, openedPublication.readingOrder.lastIndex.coerceAtLeast(0))
+        val initialPage = restoredPage ?: localPage
+        val currentBook = ContinuousComicStreamBook(
+            currentBookId,
+            currentFileId,
+            openedPublication.readingOrder.size
+        )
+        continuousStreamPages = continuousComicStreamPages(listOf(currentBook))
+        continuousProgressTracker = ContinuousComicProgressTracker(
+            initialPages = continuousStreamPages,
+            restoredProgress = restoredContinuousProgressResults,
+            initialStreamIndex = initialPage
+        )
+        restoredContinuousProgressResults = emptyList()
+        currentStreamPageIndex = initialPage
+        currentPage = initialPage
+        currentPageCount = openedPublication.readingOrder.size.coerceAtLeast(1)
+        continuousSessionProgress[currentKey] = currentProgressPercent()
+        showContinuousStream(initialPage)
+        updateContinuousStreamPage(initialPage, requestAdjacent = false)
     }
 
     private suspend fun openContinuousDescriptor(
         descriptor: ContinuousComicSourceDescriptor
     ): Publication? {
-        val result = when {
-            !descriptor.localFilePath.isNullOrBlank() ->
-                openReadiumComic(this, File(descriptor.localFilePath))
-            !descriptor.pagesUrl.isNullOrBlank() && descriptor.pageCount > 0 &&
-                !descriptor.pageMediaType.isNullOrBlank() ->
-                MediaType(descriptor.pageMediaType)?.let { mediaType ->
-                    openReadiumRemoteComic(
-                        context = this, title = descriptor.title, pagesUrl = descriptor.pagesUrl,
-                        pageCount = descriptor.pageCount, pageMediaType = mediaType
-                    )
-                } ?: return null
-            else -> return null
+        val localFile = descriptor.localFilePath?.let(::File)
+        val sourceBook = BookSummary(
+            libraryId = descriptor.libraryId,
+            id = descriptor.bookId,
+            fileId = descriptor.fileId,
+            title = descriptor.title,
+            author = descriptor.author,
+            format = descriptor.archiveExtension ?: "CBZ",
+            mediaKind = MediaKind.COMIC
+        )
+        val preparation = prepareReadiumComic(
+            book = sourceBook,
+            localFile = localFile,
+            pagesUrl = descriptor.pagesUrl,
+            providedPageCount = descriptor.pageCount.takeIf { it > 0 },
+            pageLoader = ::loadAuthenticatedComicBytes
+        )
+        val result = when (preparation) {
+            is ReadiumComicPreparationResult.Local -> openReadiumComic(this, preparation.file)
+            is ReadiumComicPreparationResult.Remote -> openReadiumRemoteComic(
+                context = this,
+                title = descriptor.title,
+                pagesUrl = preparation.pagesUrl,
+                pageCount = preparation.pageCount,
+                pageMediaType = preparation.pageMediaType
+            )
+            is ReadiumComicPreparationResult.Error -> return null
         }
         return (result as? ReadiumComicOpenResult.Opened)?.publication
+    }
+
+    private suspend fun loadAuthenticatedComicBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
+        val absoluteUrl = AbsoluteUrl(url) ?: return@withContext null
+        val media = resolveActiveProviderAuthenticatedMediaModule(applicationContext)
+        val client = AuthenticatedReadiumHttpClient(
+            delegate = DefaultHttpClient(),
+            headersProvider = { requestUrl -> media.requestHeaders(requestUrl.toString()) },
+            recoverAuthentication = media::recoverAuthentication
+        )
+        val response = client.stream(org.readium.r2.shared.util.http.HttpRequest(absoluteUrl)).getOrNull()
+            ?: return@withContext null
+        response.body.use { body -> body.readBytes() }
     }
 
     private fun showContinuousStream(initialPage: Int) {
@@ -1002,6 +1082,11 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                 BookOrbitTheme(themeMode = appThemeMode) {
                     ContinuousComicReader(
                         pageIndexes = continuousStreamPages.indices.toList(),
+                        pageKey = { streamIndex ->
+                            continuousComicPageAt(continuousStreamPages, streamIndex)
+                                ?.let(::continuousComicPageKey)
+                                ?: streamIndex.toString()
+                        },
                         initialPage = initialPage,
                         pageGapDp = readerPreferences.comicPageGapDp,
                         readingDirection = readingDirection,
@@ -1010,7 +1095,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                         cachedPage = ::cachedContinuousStreamPage,
                         cachedPageAspectRatio = ::cachedContinuousStreamPageAspectRatio,
                         loadPage = { streamIndex, targetWidthPx -> loadContinuousStreamPage(streamIndex, targetWidthPx) },
-                        onPageChanged = ::updateContinuousStreamPage,
+                        onPageChanged = { streamIndex -> updateContinuousStreamPage(streamIndex) },
                         onTap = ::handleContinuousTap,
                         onLongPress = { streamIndex, bitmap -> comicPageViewer = streamIndex to bitmap },
                         onListStateAvailable = { continuousListState = it },
@@ -1020,6 +1105,149 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             }
         }.also { view -> readerContainer.addView(view, FrameLayout.LayoutParams(-1, -1)) }
         progressView?.visibility = View.GONE
+    }
+
+    private fun requestAdjacentContinuousSources(page: ContinuousComicStreamPage) {
+        val sourceIndex = continuousSourceDescriptors.indexOfFirst { descriptor ->
+            descriptor.bookId == page.bookId && descriptor.fileId == page.fileId
+        }
+        if (sourceIndex < 0) return
+        val needsPrevious = page.pageIndex <= 1 && sourceIndex == continuousLoadedSourceIndices.minOrNull()
+        val needsNext = page.pageIndex >= page.pageCount - 2 &&
+            sourceIndex == continuousLoadedSourceIndices.maxOrNull()
+        val loaderToken = intent.getStringExtra(EXTRA_CONTINUOUS_SOURCE_LOADER_TOKEN)
+        if (!continuousSourceListLoaded && !loaderToken.isNullOrBlank() && (needsPrevious || needsNext)) {
+            loadContinuousSourceList(loaderToken)
+            return
+        }
+        if (needsPrevious) loadAdjacentContinuousSource(direction = -1)
+        if (needsNext) loadAdjacentContinuousSource(direction = 1)
+    }
+
+    private fun loadContinuousSourceList(loaderToken: String) {
+        if (continuousSourceListLoaded || continuousSourceListLoading || isPreview) return
+        continuousSourceListLoading = true
+        lifecycleScope.launch {
+            try {
+                val sources = ContinuousComicSourceLoaderRegistry.load(loaderToken) ?: return@launch
+                val currentDescriptor = continuousSourceDescriptors.firstOrNull { descriptor ->
+                    continuousComicSourceKey(descriptor.bookId, descriptor.fileId) == continuousActiveSourceKey
+                } ?: return@launch
+                val currentBook = BookSummary(
+                    libraryId = currentDescriptor.libraryId,
+                    id = currentDescriptor.bookId,
+                    fileId = currentDescriptor.fileId,
+                    title = currentDescriptor.title,
+                    author = currentDescriptor.author,
+                    format = currentDescriptor.archiveExtension ?: "CBZ",
+                    mediaKind = MediaKind.COMIC
+                )
+                val currentPreparation = when {
+                    !currentDescriptor.localFilePath.isNullOrBlank() ->
+                        ReadiumComicPreparationResult.Local(File(currentDescriptor.localFilePath))
+                    !currentDescriptor.pagesUrl.isNullOrBlank() -> {
+                        val pageCount = currentDescriptor.pageCount.takeIf { it > 0 } ?: return@launch
+                        val mediaType = currentDescriptor.pageMediaType?.let(MediaType::invoke) ?: return@launch
+                        ReadiumComicPreparationResult.Remote(
+                            currentDescriptor.pagesUrl,
+                            pageCount,
+                            mediaType
+                        )
+                    }
+                    else -> return@launch
+                }
+                val updatedDescriptors = continuousComicSourceDescriptors(
+                    sources = sources,
+                    currentBook = currentBook,
+                    currentPreparation = currentPreparation
+                )
+                if (updatedDescriptors.isEmpty()) return@launch
+
+                val loadedKeys = continuousLoadedSourceIndices.mapNotNull { index ->
+                    continuousSourceDescriptors.getOrNull(index)?.let { descriptor ->
+                        continuousComicSourceKey(descriptor.bookId, descriptor.fileId)
+                    }
+                }.toSet()
+                val attemptedKeys = continuousAttemptedSourceIndices.mapNotNull { index ->
+                    continuousSourceDescriptors.getOrNull(index)?.let { descriptor ->
+                        continuousComicSourceKey(descriptor.bookId, descriptor.fileId)
+                    }
+                }.toSet()
+                continuousSourceDescriptors = updatedDescriptors
+                continuousLoadedSourceIndices.clear()
+                continuousAttemptedSourceIndices.clear()
+                updatedDescriptors.forEachIndexed { index, descriptor ->
+                    val key = continuousComicSourceKey(descriptor.bookId, descriptor.fileId)
+                    if (key in loadedKeys) continuousLoadedSourceIndices += index
+                    if (key in attemptedKeys) continuousAttemptedSourceIndices += index
+                }
+                continuousSourceListLoaded = true
+                continuousComicPageAt(continuousStreamPages, currentStreamPageIndex)
+                    ?.let(::requestAdjacentContinuousSources)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Keep the selected source available and retry catalog discovery at a later boundary.
+            } finally {
+                continuousSourceListLoading = false
+            }
+        }
+    }
+
+    private fun loadAdjacentContinuousSource(direction: Int) {
+        if (!continuousLoadingDirections.add(direction)) return
+        lifecycleScope.launch {
+            try {
+                while (!isFinishing && !isDestroyed) {
+                    val sourceIndex = continuousComicAdjacentSourceIndex(
+                        loadedIndices = continuousLoadedSourceIndices,
+                        attemptedIndices = continuousAttemptedSourceIndices,
+                        sourceCount = continuousSourceDescriptors.size,
+                        direction = direction
+                    ) ?: break
+                    continuousAttemptedSourceIndices += sourceIndex
+                    val descriptor = continuousSourceDescriptors[sourceIndex]
+                    val key = continuousComicSourceKey(descriptor.bookId, descriptor.fileId)
+                    val opened = if (key in continuousPublications) {
+                        continuousPublications[key]
+                    } else {
+                        try {
+                            openContinuousDescriptor(descriptor)
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
+                    if (opened == null) continue
+                    continuousPublications[key] = opened
+                    continuousLoadedSourceIndices += sourceIndex
+                    rebuildContinuousStreamPages()
+                    break
+                }
+            } finally {
+                continuousLoadingDirections -= direction
+            }
+        }
+    }
+
+    private fun rebuildContinuousStreamPages() {
+        val activePage = continuousComicPageAt(continuousStreamPages, currentStreamPageIndex)
+        val loadedBooks = continuousLoadedSourceIndices.sorted().mapNotNull { sourceIndex ->
+            val descriptor = continuousSourceDescriptors.getOrNull(sourceIndex) ?: return@mapNotNull null
+            val key = continuousComicSourceKey(descriptor.bookId, descriptor.fileId)
+            val source = continuousPublications[key] ?: return@mapNotNull null
+            ContinuousComicStreamBook(descriptor.bookId, descriptor.fileId, source.readingOrder.size)
+        }
+        val updatedPages = continuousComicStreamPages(loadedBooks)
+        continuousProgressTracker?.updatePages(updatedPages)
+        continuousStreamPages = updatedPages
+        activePage?.let { page ->
+            currentStreamPageIndex = updatedPages.indexOfFirst { candidate ->
+                candidate.bookId == page.bookId && candidate.fileId == page.fileId &&
+                    candidate.pageIndex == page.pageIndex
+            }.takeIf { it >= 0 } ?: currentStreamPageIndex
+        }
     }
 
     private fun continuousComicSourceKey(bookId: String, fileId: String?): String =
@@ -1051,7 +1279,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         }
     }
 
-    private fun updateContinuousStreamPage(streamIndex: Int) {
+    private fun updateContinuousStreamPage(streamIndex: Int, requestAdjacent: Boolean = true) {
         val page = continuousComicPageAt(continuousStreamPages, streamIndex) ?: return
         val previousStreamIndex = currentStreamPageIndex
         val key = continuousComicSourceKey(page.bookId, page.fileId)
@@ -1085,6 +1313,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             continuousProgressTracker?.recordPage(streamIndex)
             updateContinuousResult(page)
         }
+        if (requestAdjacent) requestAdjacentContinuousSources(page)
     }
 
     private fun updateContinuousResult(page: ContinuousComicStreamPage) {
@@ -1678,6 +1907,12 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             outState.putString(STATE_CONTINUOUS_FILE_ID, page.fileId)
             outState.putInt(STATE_CONTINUOUS_LOCAL_PAGE, page.pageIndex)
         }
+        if (continuousSourceDescriptors.isNotEmpty()) {
+            outState.putString(
+                STATE_CONTINUOUS_SOURCE_DESCRIPTORS,
+                encodeContinuousComicSourceDescriptors(continuousSourceDescriptors)
+            )
+        }
         val progressResults = continuousProgressTracker?.progressPages()
             ?.let(::continuousComicProgressResultPayload)
             ?: ArrayList(restoredContinuousProgressResults)
@@ -1748,6 +1983,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         private const val EXTRA_INITIAL_PAGE = "readium_comic_initial_page"
         private const val EXTRA_INITIAL_PERCENT = "readium_comic_initial_percent"
         private const val EXTRA_CONTINUOUS_SOURCES = "readium_comic_continuous_sources"
+        private const val EXTRA_CONTINUOUS_SOURCE_LOADER_TOKEN = "readium_comic_continuous_source_loader_token"
         private const val EXTRA_RESULT_PAGE = "readium_comic_result_page"
         private const val EXTRA_RESULT_PAGE_COUNT = "readium_comic_result_page_count"
         private const val EXTRA_RESULT_PERCENT = "readium_comic_result_percent"
@@ -1766,7 +2002,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             libraryId: String = "",
             launchMode: ReaderLaunchMode,
             initialPage: Int,
-            continuousSourcePayload: String? = null
+            continuousSourcePayload: String? = null,
+            continuousSourceLoaderToken: String? = null
         ): Intent = Intent(context, ReadiumComicReaderActivity::class.java)
             .putExtra(EXTRA_FILE_PATH, file.absolutePath)
             .putExtra(EXTRA_FILE_ID, fileId)
@@ -1777,6 +2014,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_IS_PREVIEW, launchMode == ReaderLaunchMode.PREVIEW)
             .putExtra(EXTRA_INITIAL_PAGE, initialPage)
             .putExtra(EXTRA_CONTINUOUS_SOURCES, continuousSourcePayload)
+            .putExtra(EXTRA_CONTINUOUS_SOURCE_LOADER_TOKEN, continuousSourceLoaderToken)
 
         fun createRemoteIntent(
             context: Context,
@@ -1790,7 +2028,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             libraryId: String = "",
             launchMode: ReaderLaunchMode,
             initialPage: Int,
-            continuousSourcePayload: String? = null
+            continuousSourcePayload: String? = null,
+            continuousSourceLoaderToken: String? = null
         ): Intent = Intent(context, ReadiumComicReaderActivity::class.java)
             .putExtra(EXTRA_PAGES_URL, pagesUrl)
             .putExtra(EXTRA_FILE_ID, fileId)
@@ -1803,6 +2042,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_IS_PREVIEW, launchMode == ReaderLaunchMode.PREVIEW)
             .putExtra(EXTRA_INITIAL_PAGE, initialPage)
             .putExtra(EXTRA_CONTINUOUS_SOURCES, continuousSourcePayload)
+            .putExtra(EXTRA_CONTINUOUS_SOURCE_LOADER_TOKEN, continuousSourceLoaderToken)
 
         @Suppress("DEPRECATION")
         internal fun readProgressResults(data: Intent?): List<ReadiumComicProgressResult> {

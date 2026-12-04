@@ -3002,6 +3002,20 @@ class AppCoordinator internal constructor(
     }
 
     fun onProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
+        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = false)
+    }
+
+    fun onContinuousComicProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
+        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = true)
+    }
+
+    private fun recordProgress(
+        book: BookSummary,
+        position: Long,
+        pageIndex: Int,
+        progressPercent: Float?,
+        markCompletedComicAsRead: Boolean
+    ) {
         val isEpub = book.mediaKind == MediaKind.EPUB
         if (isEpub) {
             ProgressSyncDiagnostics.log(
@@ -3072,12 +3086,31 @@ class AppCoordinator internal constructor(
                         "should_queue=$shouldQueueProgress"
                 )
             }
+            var completionProgressReady = !shouldQueueProgress
             if (shouldQueueProgress) {
                 if (!activityServerUrl.isNullOrBlank()) {
                     persistReadingActivitySafely(activityServerUrl, progress)
                 }
-                runCatching { queueProgress(key, progress) }
-                    .onFailure { error -> logProgressWarning("Unable to queue reading progress", error) }
+                try {
+                    queueProgress(key, progress)
+                    completionProgressReady = true
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    logProgressWarning("Unable to queue reading progress", error)
+                }
+            }
+            val isCompletedComic = markCompletedComicAsRead && book.mediaKind == MediaKind.COMIC &&
+                progressPercent?.let { it >= 99.5f } == true
+            if (completionProgressReady && isCompletedComic) {
+                try {
+                    val syncResult = readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress()
+                    if (syncResult == SyncAttemptResult.Success) markBookAsRead(book)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    logProgressWarning("Unable to sync completed comic before marking it read", error)
+                }
             }
         }
     }

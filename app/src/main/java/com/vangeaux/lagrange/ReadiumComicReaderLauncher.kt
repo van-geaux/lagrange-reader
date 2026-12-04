@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.util.mediatype.MediaType
@@ -89,6 +89,84 @@ internal suspend fun prepareReadiumComic(
     )
 }
 
+internal fun continuousComicSourceDescriptors(
+    sources: List<ContinuousComicReaderSource>,
+    currentBook: BookSummary,
+    currentPreparation: ReadiumComicPreparationResult
+): List<ContinuousComicSourceDescriptor> {
+    val sourceList = if (sources.any { it.book.id == currentBook.id && it.book.fileId == currentBook.fileId }) {
+        sources
+    } else {
+        sources + ContinuousComicReaderSource(currentBook, null, null, null, 0)
+    }
+    return sourceList.mapNotNull { source ->
+        val isCurrent = source.book.id == currentBook.id && source.book.fileId == currentBook.fileId
+        val localFile = source.localFile
+        val prepared = if (isCurrent) currentPreparation else null
+        when {
+            prepared is ReadiumComicPreparationResult.Local -> ContinuousComicSourceDescriptor(
+                bookId = source.book.id,
+                fileId = source.book.fileId,
+                libraryId = source.book.libraryId,
+                title = source.book.title,
+                author = source.book.author,
+                readerKey = listOf(source.book.id, source.book.fileId.orEmpty()).joinToString("|"),
+                localFilePath = prepared.file.absolutePath,
+                pagesUrl = null,
+                archiveExtension = source.book.comicArchiveExtension(),
+                pageCount = source.pageCount ?: 0,
+                pageMediaType = null,
+                initialPage = source.initialPage
+            )
+            prepared is ReadiumComicPreparationResult.Remote -> ContinuousComicSourceDescriptor(
+                bookId = source.book.id,
+                fileId = source.book.fileId,
+                libraryId = source.book.libraryId,
+                title = source.book.title,
+                author = source.book.author,
+                readerKey = listOf(source.book.id, source.book.fileId.orEmpty()).joinToString("|"),
+                localFilePath = null,
+                pagesUrl = prepared.pagesUrl,
+                archiveExtension = source.book.comicArchiveExtension(),
+                pageCount = prepared.pageCount,
+                pageMediaType = prepared.pageMediaType.toString(),
+                initialPage = source.initialPage
+            )
+            !isCurrent && localFile?.let { local ->
+                local.isFile && ReaderFileValidator.canRenderComicLocally(local)
+            } == true -> ContinuousComicSourceDescriptor(
+                bookId = source.book.id,
+                fileId = source.book.fileId,
+                libraryId = source.book.libraryId,
+                title = source.book.title,
+                author = source.book.author,
+                readerKey = listOf(source.book.id, source.book.fileId.orEmpty()).joinToString("|"),
+                localFilePath = requireNotNull(localFile).absolutePath,
+                pagesUrl = null,
+                archiveExtension = source.book.comicArchiveExtension(),
+                pageCount = source.pageCount ?: 0,
+                pageMediaType = null,
+                initialPage = source.initialPage
+            )
+            !isCurrent && !source.pagesUrl.isNullOrBlank() -> ContinuousComicSourceDescriptor(
+                bookId = source.book.id,
+                fileId = source.book.fileId,
+                libraryId = source.book.libraryId,
+                title = source.book.title,
+                author = source.book.author,
+                readerKey = listOf(source.book.id, source.book.fileId.orEmpty()).joinToString("|"),
+                localFilePath = null,
+                pagesUrl = source.pagesUrl,
+                archiveExtension = source.book.comicArchiveExtension(),
+                pageCount = source.pageCount ?: 0,
+                pageMediaType = null,
+                initialPage = source.initialPage
+            )
+            else -> null
+        }
+    }
+}
+
 internal fun comicImageMediaType(bytes: ByteArray): MediaType? = when (comicImageExtension(bytes)) {
     "jpg" -> MediaType.JPEG
     "png" -> MediaType.PNG
@@ -131,12 +209,16 @@ internal fun ReadiumComicReaderLauncher(
     launchMode: ReaderLaunchMode,
     initialPage: Int,
     continuousSources: List<ContinuousComicReaderSource> = emptyList(),
+    loadContinuousSources: (suspend () -> List<ContinuousComicReaderSource>)? = null,
     onProgress: (BookSummary, Int, Int, Float?) -> Unit,
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestOnProgress by rememberUpdatedState(onProgress)
+    val latestLoadContinuousSources by rememberUpdatedState(loadContinuousSources)
+    val sourceLoaderToken = remember(readerKey, launchMode) { UUID.randomUUID().toString() }
+    var resolvedContinuousSources by remember(readerKey) { mutableStateOf(continuousSources) }
     var launchState by rememberSaveable(stateSaver = ReaderLaunchStateSaver) {
         mutableStateOf(ReaderLaunchState())
     }
@@ -146,9 +228,10 @@ internal fun ReadiumComicReaderLauncher(
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        ContinuousComicSourceLoaderRegistry.unregister(sourceLoaderToken)
         continuousComicProgressUpdates(
             progressResults = ReadiumComicReaderActivity.readProgressResults(result.data),
-            continuousSources = continuousSources,
+            continuousSources = resolvedContinuousSources,
             fallbackBook = book
         ).forEach { progress ->
             latestOnProgress(progress.book, progress.pageIndex, progress.pageCount, progress.percent)
@@ -157,6 +240,12 @@ internal fun ReadiumComicReaderLauncher(
             result.data?.getStringExtra(EXTRA_READER_COMPLETION_REASON)
         )
         if (shouldCloseReader(reason)) latestOnFinished()
+    }
+    LaunchedEffect(continuousSources) {
+        val currentKeys = continuousSources.map { it.book.id to it.book.fileId }.toSet()
+        resolvedContinuousSources = (continuousSources + resolvedContinuousSources.filterNot {
+            (it.book.id to it.book.fileId) !in currentKeys
+        }).distinctBy { it.book.id to it.book.fileId }
     }
     LaunchedEffect(book, file, pagesUrl) {
         preparation = prepareReadiumComic(
@@ -167,56 +256,18 @@ internal fun ReadiumComicReaderLauncher(
             pageLoader = pageLoader
         )
     }
-    LaunchedEffect(preparation, title, readerKey, launchMode, continuousSources) {
-        val sourceDescriptors = continuousSources.mapNotNull { source ->
-            val isCurrent = source.book.id == book.id && source.book.fileId == book.fileId
-            val sourcePreparation = when {
-                isCurrent -> preparation
-                else -> try {
-                    prepareReadiumComic(
-                        book = source.book,
-                        localFile = source.localFile,
-                        pagesUrl = source.pagesUrl,
-                        providedPageCount = source.pageCount,
-                        pageLoader = pageLoader
-                    )
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Throwable) {
-                    null
-                }
-            }
-            when (sourcePreparation) {
-                is ReadiumComicPreparationResult.Local -> ContinuousComicSourceDescriptor(
-                    bookId = source.book.id,
-                    fileId = source.book.fileId,
-                    libraryId = source.book.libraryId,
-                    title = source.book.title,
-                    author = source.book.author,
-                    readerKey = listOf(source.book.id, source.book.fileId.orEmpty()).joinToString("|"),
-                    localFilePath = sourcePreparation.file.absolutePath,
-                    pagesUrl = null,
-                    pageCount = source.pageCount ?: 0,
-                    pageMediaType = null,
-                    initialPage = source.initialPage
-                )
-                is ReadiumComicPreparationResult.Remote -> ContinuousComicSourceDescriptor(
-                    bookId = source.book.id,
-                    fileId = source.book.fileId,
-                    libraryId = source.book.libraryId,
-                    title = source.book.title,
-                    author = source.book.author,
-                    readerKey = listOf(source.book.id, source.book.fileId.orEmpty()).joinToString("|"),
-                    localFilePath = null,
-                    pagesUrl = sourcePreparation.pagesUrl,
-                    pageCount = sourcePreparation.pageCount,
-                    pageMediaType = sourcePreparation.pageMediaType.toString(),
-                    initialPage = source.initialPage
-                )
-                else -> null
-            }
-        }
+    LaunchedEffect(preparation, title, readerKey, launchMode, continuousSources, loadContinuousSources != null) {
+        val sourceDescriptors = preparation?.let { ready ->
+            continuousComicSourceDescriptors(
+                sources = continuousSources,
+                currentBook = book,
+                currentPreparation = ready
+            )
+        }.orEmpty()
         val encodedSources = encodeContinuousComicSourceDescriptors(sourceDescriptors)
+        val continuousSourceLoaderToken = sourceLoaderToken.takeIf {
+            launchMode != ReaderLaunchMode.PREVIEW && loadContinuousSources != null
+        }
         val intent = when (val ready = preparation) {
             is ReadiumComicPreparationResult.Local ->
                 ReadiumComicReaderActivity.createIntent(
@@ -229,7 +280,8 @@ internal fun ReadiumComicReaderLauncher(
                     libraryId = book.libraryId,
                     launchMode = launchMode,
                     initialPage = initialPage,
-                    continuousSourcePayload = encodedSources
+                    continuousSourcePayload = encodedSources,
+                    continuousSourceLoaderToken = continuousSourceLoaderToken
                 )
             is ReadiumComicPreparationResult.Remote ->
                 ReadiumComicReaderActivity.createRemoteIntent(
@@ -244,7 +296,8 @@ internal fun ReadiumComicReaderLauncher(
                     libraryId = book.libraryId,
                     launchMode = launchMode,
                     initialPage = initialPage,
-                    continuousSourcePayload = encodedSources
+                    continuousSourcePayload = encodedSources,
+                    continuousSourceLoaderToken = continuousSourceLoaderToken
                 )
             else -> null
         } ?: return@LaunchedEffect
@@ -253,7 +306,20 @@ internal fun ReadiumComicReaderLauncher(
         val claim = claimReaderLaunch(launchState, token)
         if (claim.shouldLaunch) {
             launchState = claim.state
-            launcher.launch(intent)
+            if (continuousSourceLoaderToken != null && latestLoadContinuousSources != null) {
+                ContinuousComicSourceLoaderRegistry.register(continuousSourceLoaderToken) {
+                    val loadedSources = latestLoadContinuousSources?.invoke().orEmpty()
+                    resolvedContinuousSources = (resolvedContinuousSources + loadedSources)
+                        .distinctBy { it.book.id to it.book.fileId }
+                    loadedSources
+                }
+            }
+            try {
+                launcher.launch(intent)
+            } catch (error: Exception) {
+                continuousSourceLoaderToken?.let(ContinuousComicSourceLoaderRegistry::unregister)
+                throw error
+            }
         }
     }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

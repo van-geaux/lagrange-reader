@@ -3000,7 +3000,7 @@ class AppCoordinatorTest {
         coordinator.setScreenForTest(AppScreen.Reader(ReaderState(book = activeBook)))
 
         updates.forEach { progress ->
-            coordinator.onProgress(
+            coordinator.onContinuousComicProgress(
                 progress.book,
                 position = 0L,
                 pageIndex = progress.pageIndex,
@@ -3017,6 +3017,20 @@ class AppCoordinatorTest {
         assertEquals(BookReadStatus.READING, booksById.getValue(activeBook.id).readStatus)
         assertEquals(1, booksById.getValue(activeBook.id).progressPageIndex)
         advanceUntilIdle()
+        assertEquals(listOf(completedBook.id), repository.markedReadBooks.map { it.id })
+    }
+
+    @Test
+    fun `regular comic progress does not auto mark read`() = runTest {
+        val comic = book.copy(format = "CBZ", mediaKind = MediaKind.COMIC)
+        val repository = FakeBookOrbitDataSource()
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.setScreenForTest(AppScreen.Reader(ReaderState(book = comic)))
+
+        coordinator.onProgress(comic, position = 0L, pageIndex = 4, progressPercent = 100f)
+        advanceUntilIdle()
+
+        assertTrue(repository.markedReadBooks.isEmpty())
     }
 
     @Test

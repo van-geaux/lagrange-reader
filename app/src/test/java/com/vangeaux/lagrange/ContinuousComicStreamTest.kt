@@ -43,6 +43,114 @@ class ContinuousComicStreamTest {
         assertEquals(listOf("previous", "next"), built)
     }
 
+    @Test
+    fun `failed online series discovery propagates when cached catalog has no adjacent source`() = runTest {
+        val current = book(id = "current", index = 2.0)
+        var failure: Throwable? = null
+
+        try {
+            continuousComicSeriesReaderStates(
+                current = ReaderState(book = current, localFile = File("current.cbz")),
+                offline = false,
+                loadSeriesBooks = { throw IllegalStateException("temporary catalog failure") },
+                loadCachedBooks = { emptyList() },
+                buildState = { candidate, _ -> ReaderState(book = candidate, localFile = File("${candidate.id}.cbz")) }
+            )
+        } catch (error: Throwable) {
+            failure = error
+        }
+
+        assertEquals(IllegalStateException::class.java, failure?.javaClass)
+    }
+
+    @Test
+    fun `failed online series discovery still returns readable cached neighbors`() = runTest {
+        val current = book(id = "current", index = 2.0)
+        val previous = book(id = "previous", index = 1.0)
+
+        val states = continuousComicSeriesReaderStates(
+            current = ReaderState(book = current, localFile = File("current.cbz")),
+            offline = false,
+            loadSeriesBooks = { throw IllegalStateException("temporary catalog failure") },
+            loadCachedBooks = { listOf(previous) },
+            buildState = { candidate, _ -> ReaderState(book = candidate, localFile = File("${candidate.id}.cbz")) }
+        )
+
+        assertEquals(listOf("previous", "current"), states.map { it.book.id })
+    }
+
+    @Test
+    fun `restoration chooses the saved adjacent source and local page`() {
+        val selected = descriptor(bookId = "selected", fileId = "selected-file")
+        val adjacent = descriptor(bookId = "adjacent", fileId = "adjacent-file")
+
+        val target = continuousComicRestorationTarget(
+            descriptors = listOf(selected, adjacent),
+            bookId = "adjacent",
+            fileId = "adjacent-file",
+            pageIndex = 7
+        )
+
+        assertEquals(ContinuousComicRestorationTarget(adjacent, 7), target)
+    }
+
+    @Test
+    fun `restoration does not guess when saved file identity is absent`() {
+        val descriptor = descriptor(bookId = "book", fileId = "file")
+
+        assertNull(
+            continuousComicRestorationTarget(
+                descriptors = listOf(descriptor),
+                bookId = "book",
+                fileId = null,
+                pageIndex = 4
+            )
+        )
+    }
+
+    private fun descriptor(bookId: String, fileId: String) = ContinuousComicSourceDescriptor(
+        bookId = bookId,
+        fileId = fileId,
+        libraryId = "library",
+        title = bookId,
+        author = null,
+        readerKey = "$bookId|$fileId",
+        localFilePath = "/books/$bookId.cbz",
+        pagesUrl = null,
+        archiveExtension = "cbz",
+        pageCount = 10,
+        pageMediaType = null,
+        initialPage = 0
+    )
+
+    @Test
+    fun `lazy source descriptors preserve current local book without preparing remote neighbors`() {
+        val current = book(id = "current", index = 1.0)
+        val adjacent = book(id = "adjacent", index = 2.0)
+        val descriptors = continuousComicSourceDescriptors(
+            sources = listOf(
+                ContinuousComicReaderSource(current, File("/local/current.cbz"), null, null, 0),
+                ContinuousComicReaderSource(adjacent, null, "https://server/adjacent/pages", null, 0)
+            ),
+            currentBook = current,
+            currentPreparation = ReadiumComicPreparationResult.Local(File("/local/current.cbz"))
+        )
+
+        assertEquals(listOf("current", "adjacent"), descriptors.map { it.bookId })
+        assertEquals("/local/current.cbz", descriptors.first().localFilePath)
+        assertEquals("https://server/adjacent/pages", descriptors.last().pagesUrl)
+        assertEquals(0, descriptors.last().pageCount)
+        assertNull(descriptors.last().pageMediaType)
+    }
+
+    @Test
+    fun `adjacent source selection walks nearest unattempted source in each direction`() {
+        assertEquals(2, continuousComicAdjacentSourceIndex(setOf(3), setOf(3), 5, -1))
+        assertEquals(5, continuousComicAdjacentSourceIndex(setOf(3), setOf(3, 4), 6, 1))
+        assertNull(continuousComicAdjacentSourceIndex(setOf(0), setOf(0), 3, -1))
+        assertNull(continuousComicAdjacentSourceIndex(setOf(1), setOf(1), 3, 0))
+    }
+
     private fun book(id: String, index: Double) = BookSummary(
         libraryId = "library",
         id = id,
@@ -66,6 +174,7 @@ class ContinuousComicStreamTest {
                 readerKey = "book/one|file-one",
                 localFilePath = "/books/one.cbz",
                 pagesUrl = null,
+                archiveExtension = "cbz",
                 pageCount = 4,
                 pageMediaType = null,
                 initialPage = 2
@@ -79,6 +188,7 @@ class ContinuousComicStreamTest {
                 readerKey = "book-two|file-two",
                 localFilePath = null,
                 pagesUrl = "https://server/pages?token=x",
+                archiveExtension = "cbz",
                 pageCount = 7,
                 pageMediaType = "image/png",
                 initialPage = 0
@@ -87,6 +197,29 @@ class ContinuousComicStreamTest {
 
         assertEquals(expected, decodeContinuousComicSourceDescriptors(encodeContinuousComicSourceDescriptors(expected)))
         assertEquals(emptyList<ContinuousComicSourceDescriptor>(), decodeContinuousComicSourceDescriptors("not-json"))
+    }
+
+    @Test
+    fun `lazy remote descriptor round trips before page metadata is fetched`() {
+        val descriptor = ContinuousComicSourceDescriptor(
+            bookId = "remote-book",
+            fileId = "remote-file",
+            libraryId = "library",
+            title = "Remote",
+            author = null,
+            readerKey = "remote-book|remote-file",
+            localFilePath = null,
+            pagesUrl = "https://server/remote/pages",
+            archiveExtension = "cbz",
+            pageCount = 0,
+            pageMediaType = null,
+            initialPage = 0
+        )
+
+        assertEquals(
+            listOf(descriptor),
+            decodeContinuousComicSourceDescriptors(encodeContinuousComicSourceDescriptors(listOf(descriptor)))
+        )
     }
 
     @Test
@@ -105,6 +238,24 @@ class ContinuousComicStreamTest {
                     ContinuousComicStreamBook("book-b", "file-b", 3)
                 )
             )
+        )
+    }
+
+    @Test
+    fun `page keys remain stable when earlier sources are inserted`() {
+        val before = continuousComicStreamPages(
+            listOf(ContinuousComicStreamBook("book-b", "file-b", 2))
+        )
+        val after = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("book-a", "file-a", 3),
+                ContinuousComicStreamBook("book-b", "file-b", 2)
+            )
+        )
+
+        assertEquals(
+            continuousComicPageKey(before[1]),
+            continuousComicPageKey(after[4])
         )
     }
 
@@ -235,6 +386,94 @@ class ContinuousComicStreamTest {
     }
 
     @Test
+    fun `adding a previous source keeps active page identity and does not complete the active book`() {
+        val currentPages = continuousComicStreamPages(
+            listOf(ContinuousComicStreamBook("book-b", "file-b", 3))
+        )
+        val tracker = ContinuousComicProgressTracker(currentPages, initialStreamIndex = 1)
+        tracker.recordPage(1)
+        val expandedPages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("book-a", "file-a", 2),
+                ContinuousComicStreamBook("book-b", "file-b", 3)
+            )
+        )
+
+        tracker.updatePages(expandedPages)
+        tracker.recordPage(1)
+
+        assertEquals(
+            listOf(
+                ContinuousComicStreamPage("book-b", "file-b", 1, 3),
+                ContinuousComicStreamPage("book-a", "file-a", 1, 2)
+            ),
+            tracker.progressPages()
+        )
+    }
+
+    @Test
+    fun `recreated tracker retains earlier adjacent progress while that source is unloaded`() {
+        val saved = ReadiumComicProgressResult(
+            pageIndex = 2,
+            pageCount = 4,
+            percent = 66.7f,
+            bookId = "book-a",
+            fileId = "file-a"
+        )
+        val currentPages = continuousComicStreamPages(
+            listOf(ContinuousComicStreamBook("book-b", "file-b", 3))
+        )
+        val tracker = ContinuousComicProgressTracker(
+            initialPages = currentPages,
+            restoredProgress = listOf(saved),
+            initialStreamIndex = 0
+        )
+
+        tracker.recordPage(0)
+
+        assertEquals(
+            listOf(
+                ContinuousComicStreamPage("book-a", "file-a", 2, 4),
+                ContinuousComicStreamPage("book-b", "file-b", 0, 3)
+            ),
+            tracker.progressPages()
+        )
+    }
+
+    @Test
+    fun `lazy source insertion restores saved progress for a neighbor when it becomes available`() {
+        val saved = ReadiumComicProgressResult(
+            pageIndex = 2,
+            pageCount = 4,
+            percent = 66.7f,
+            bookId = "book-a",
+            fileId = "file-a"
+        )
+        val currentPages = continuousComicStreamPages(
+            listOf(ContinuousComicStreamBook("book-b", "file-b", 3))
+        )
+        val tracker = ContinuousComicProgressTracker(
+            initialPages = currentPages,
+            restoredProgress = listOf(saved),
+            initialStreamIndex = 0
+        )
+
+        tracker.updatePages(
+            continuousComicStreamPages(
+                listOf(
+                    ContinuousComicStreamBook("book-a", "file-a", 4),
+                    ContinuousComicStreamBook("book-b", "file-b", 3)
+                )
+            )
+        )
+
+        assertEquals(
+            listOf(ContinuousComicStreamPage("book-a", "file-a", 2, 4)),
+            tracker.progressPages()
+        )
+    }
+
+    @Test
     fun `restored tracker keeps earlier completions across activity recreation`() {
         val pages = continuousComicStreamPages(
             listOf(
@@ -249,7 +488,7 @@ class ContinuousComicStreamTest {
         val savedResults = continuousComicProgressResultPayload(beforeRecreation.progressPages())
         val restoredResults = continuousComicProgressResultsFromPayload(savedResults, fallback = null)
         val afterRecreation = ContinuousComicProgressTracker(
-            pages = pages,
+            initialPages = pages,
             restoredProgress = restoredResults,
             initialStreamIndex = 3
         )

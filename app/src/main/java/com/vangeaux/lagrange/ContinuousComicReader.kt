@@ -168,6 +168,7 @@ private sealed interface ContinuousComicPageState {
 @Composable
 internal fun ContinuousComicReader(
     pageIndexes: List<Int>,
+    pageKey: (Int) -> String,
     initialPage: Int,
     pageGapDp: Float,
     readingDirection: LibraryReadingDirection,
@@ -226,7 +227,7 @@ internal fun ContinuousComicReader(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(pageGapDp.coerceIn(0f, MAX_READER_PAGE_GAP_DP).dp)
         ) {
-            items(pageIndexes, key = { it }) { pageIndex ->
+            items(pageIndexes, key = pageKey) { pageIndex ->
                 ContinuousComicPage(
                     pageIndex = pageIndex,
                     targetWidthPx = targetWidthPx,
