@@ -3,6 +3,7 @@ package com.vangeaux.lagrange
 
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -15,6 +16,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewConfiguration
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -54,6 +56,7 @@ import androidx.viewpager.widget.ViewPager
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -239,6 +242,9 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private lateinit var displayAuthor: String
     private lateinit var readingSessionReporter: ReadingSessionReporter
     private var isPreview: Boolean = false
+    private var adjacentVolumeDialog: AlertDialog? = null
+    private var adjacentVolumePreparation: Job? = null
+    private var swipeStartPageIndex: Int? = null
     private var readingDirection by mutableStateOf(LibraryReadingDirection.LEFT_TO_RIGHT)
     private var readerPreferences by mutableStateOf(LibraryReaderPreferences())
     private var showTapZoneTutorialAfterChanges by mutableStateOf(true)
@@ -792,7 +798,10 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                 readingDirection = { readingDirection },
                 tapZoneLayout = { readerPreferences.tapZoneLayout },
                 tapZoneInvertMode = { readerPreferences.tapZoneInvertMode },
-                onMenu = ::toggleChrome
+                onMenu = ::toggleChrome,
+                onBoundaryTurnCancelled = ::requestAdjacentVolume,
+                onSwipeStarted = { swipeStartPageIndex = currentPage },
+                onSwipeFinished = ::handlePaginatedSwipeFinished
             )
         )
         installPaginatedComicLongPress(fragment, openedPublication)
@@ -981,6 +990,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                             loadContinuousComicPage(openedPublication, pageIndex, targetWidthPx)
                         },
                         onSpreadChanged = { spread -> updateSpread(spread, openedPublication) },
+                        onBoundarySwipe = ::requestAdjacentVolume,
+                        pagingTouchSlop = ViewConfiguration.get(this@ReadiumComicReaderActivity).scaledTouchSlop,
                         onTap = ::handleSpreadTap,
                         onLongPress = { pageIndex, bitmap -> comicPageViewer = pageIndex to bitmap },
                         onNavigatorAvailable = { spreadNavigator = it },
@@ -1011,8 +1022,14 @@ class ReadiumComicReaderActivity : FragmentActivity() {
 
     private fun handleSpreadTap(action: ContinuousComicTapAction) {
         when (action) {
-            ContinuousComicTapAction.PREVIOUS -> spreadNavigator?.step(-1)
-            ContinuousComicTapAction.NEXT -> spreadNavigator?.step(1)
+            ContinuousComicTapAction.PREVIOUS -> {
+                if (resumePageIndex() == 0) requestAdjacentVolume(ComicPageTurnDirection.PREVIOUS)
+                else spreadNavigator?.step(-1)
+            }
+            ContinuousComicTapAction.NEXT -> {
+                if (currentPage >= currentPageCount - 1) requestAdjacentVolume(ComicPageTurnDirection.NEXT)
+                else spreadNavigator?.step(1)
+            }
             ContinuousComicTapAction.MENU -> toggleChrome()
         }
     }
@@ -1131,6 +1148,62 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             ?: currentPage
         currentPage = index.coerceIn(0, openedPublication.readingOrder.lastIndex)
         persistLocation(locator)
+    }
+
+    private fun handlePaginatedSwipeFinished(horizontalOffset: Float) {
+        val startPage = swipeStartPageIndex
+        swipeStartPageIndex = null
+        val pageTurn = comicPageTurnDirectionForSwipe(
+            horizontalOffset = horizontalOffset,
+            readingDirection = readingDirection,
+            pagingTouchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        ) ?: return
+        startPage?.let { comicVolumeNavigationDirectionAtBoundary(it, currentPageCount, pageTurn) }
+            ?: return
+        requestAdjacentVolume(pageTurn)
+    }
+
+    private fun requestAdjacentVolume(pageTurn: ComicPageTurnDirection) {
+        if (
+            isPreview || adjacentVolumeDialog?.isShowing == true ||
+            adjacentVolumePreparation?.isActive == true
+        ) return
+        val direction = when (pageTurn) {
+            ComicPageTurnDirection.PREVIOUS -> ComicVolumeNavigationDirection.PREVIOUS
+            ComicPageTurnDirection.NEXT -> ComicVolumeNavigationDirection.NEXT
+        }
+        adjacentVolumePreparation = lifecycleScope.launch {
+            val request = try {
+                paginatedComicVolumeHandoffs.prepare(readerKey, direction)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            if (isFinishing || isDestroyed) {
+                paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
+                return@launch
+            }
+            val dialog = AlertDialog.Builder(this@ReadiumComicReaderActivity)
+                .setTitle(R.string.browse_continue_reading)
+                .setMessage(request.title)
+                .setNegativeButton(R.string.common_cancel) { _, _ ->
+                    paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
+                    adjacentVolumeDialog = null
+                }
+                .setPositiveButton(R.string.common_continue) { _, _ ->
+                    endReadingSession()
+                    updateResult(ReaderCompletionReason.ADJACENT_VOLUME, request.token)
+                    finish()
+                }
+                .create()
+            adjacentVolumeDialog = dialog
+            dialog.setOnCancelListener {
+                paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
+                adjacentVolumeDialog = null
+            }
+            dialog.show()
+        }
     }
 
     private fun updatePaginatedPage(position: Int, openedPublication: Publication) {
@@ -1357,7 +1430,10 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     internal fun isComicSpreadReaderVisible(): Boolean =
         comicSpreadView?.isAttachedToWindow == true
 
-    private fun updateResult(reason: ReaderCompletionReason? = null) {
+    private fun updateResult(
+        reason: ReaderCompletionReason? = null,
+        handoffToken: String? = null
+    ) {
         val percent = if (currentPageCount <= 1) {
             100f
         } else {
@@ -1365,6 +1441,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         }
         val data = Intent().apply {
             reason?.let { putExtra(EXTRA_READER_COMPLETION_REASON, it.name) }
+            handoffToken?.let { putExtra(EXTRA_PAGINATED_VOLUME_HANDOFF_TOKEN, it) }
             if (!isPreview) {
                 putExtra(EXTRA_RESULT_PAGE, currentPage)
                 putExtra(EXTRA_RESULT_PAGE_COUNT, currentPageCount)

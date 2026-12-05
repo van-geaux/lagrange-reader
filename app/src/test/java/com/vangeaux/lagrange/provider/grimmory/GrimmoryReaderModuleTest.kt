@@ -2,6 +2,7 @@ package com.vangeaux.lagrange.provider.grimmory
 
 import com.vangeaux.lagrange.BookSummary
 import com.vangeaux.lagrange.BookFileOption
+import com.vangeaux.lagrange.ComicReaderSourcePreference
 import com.vangeaux.lagrange.EpubReaderScope
 import com.vangeaux.lagrange.MediaKind
 import com.vangeaux.lagrange.PROVIDER_GRIMMORY
@@ -20,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -56,6 +58,34 @@ class GrimmoryReaderModuleTest {
             assertEquals(1, state.pageIndex)
             assertEquals("${server.url("/mount/").toString().trimEnd('/')}/api/v1/media/book/42/cbx/pages/1", comicPageUrl(state.comicPagesUrl!!, 0))
             assertEquals("${server.url("/mount/").toString().trimEnd('/')}/api/v1/media/book/42/cbx/pages/3", comicPageUrl(state.comicPagesUrl!!, 2))
+        }
+    }
+
+    @Test
+    fun `adjacent remote-only comic ignores an available local copy`() = runBlocking {
+        val cacheDirectory = Files.createTempDirectory("grimmory-comic-remote-source").toFile()
+        val localFile = Files.createTempFile("grimmory-existing-comic", ".cbz").toFile()
+        MockWebServer().use { server ->
+            server.start()
+            val scope = readerScope(server.url("/mount/").toString())
+            val module = readerModule(
+                server,
+                scope,
+                cacheDirectory,
+                comicPageNumbersProvider = { listOf(1, 2, 3) }
+            )
+            val book = comicBook().copy(localPath = localFile.absolutePath)
+
+            val state = module.buildComicReaderState(
+                book = book,
+                localOnly = false,
+                sourcePreference = ComicReaderSourcePreference.REMOTE_ONLY
+            )
+
+            assertNull(state.localFile)
+            assertNull(state.book.localPath)
+            assertEquals(3, state.comicPageCount)
+            assertTrue(state.comicPagesUrl.orEmpty().contains("/api/v1/media/book/42/cbx/pages/"))
         }
     }
 
