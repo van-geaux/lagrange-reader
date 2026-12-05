@@ -4669,6 +4669,7 @@ class AppCoordinatorTest {
         }
         val coordinator = AppCoordinator(
             repository = repository,
+            dispatcher = StandardTestDispatcher(),
             savedLoginCredentialsStore = credentials,
             activeProfileIdProvider = { "profile-a" }
         )
@@ -4686,6 +4687,7 @@ class AppCoordinatorTest {
         }
         val coordinator = AppCoordinator(
             repository = FakeBookOrbitDataSource(),
+            dispatcher = StandardTestDispatcher(),
             savedLoginCredentialsStore = credentials
         )
 
@@ -4701,6 +4703,7 @@ class AppCoordinatorTest {
         }
         val coordinator = AppCoordinator(
             repository = FakeBookOrbitDataSource(),
+            dispatcher = StandardTestDispatcher(),
             savedLoginCredentialsStore = credentials,
             activeProfileIdProvider = { "profile-a" }
         )

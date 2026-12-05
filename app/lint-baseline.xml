@@ -1,0 +1,105 @@
+<?xml version='1.0' encoding='utf-8'?>
+<issues format="6" by="lint 9.3.1" type="baseline" client="gradle" dependencies="false" name="AGP (9.3.1)" variant="all" version="9.3.1">
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                                                            context.getString(R.string.secondary_annotations_clip_label)," errorLine2="                                                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/AnnotationsScreen.kt" line="320" column="77" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                                                        context.getString(R.string.secondary_annotations_copied)," errorLine2="                                                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/AnnotationsScreen.kt" line="326" column="73" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                                                            actionMessage = context.getString(" errorLine2="                                                                                            ^">
+    <location file="src/main/java/com/vangeaux/lagrange/AnnotationsScreen.kt" line="340" column="93" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                actionMessage = context.getString(" errorLine2="                                                ^">
+    <location file="src/main/java/com/vangeaux/lagrange/AnnotationsScreen.kt" line="411" column="49" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                        actionMessage = context.getString(" errorLine2="                                                        ^">
+    <location file="src/main/java/com/vangeaux/lagrange/AnnotationsScreen.kt" line="437" column="57" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                actionMessage = context.getString(" errorLine2="                                                ^">
+    <location file="src/main/java/com/vangeaux/lagrange/AnnotationsScreen.kt" line="465" column="49" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                actionMessage = context.getString(" errorLine2="                                                ^">
+    <location file="src/main/java/com/vangeaux/lagrange/AnnotationsScreen.kt" line="490" column="49" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                    downloadStorageMessage = context.getString(" errorLine2="                                             ^">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="4105" column="46" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                            ?: context.getString(R.string.settings_download_location_selected_folder)" errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="4108" column="32" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                        ?: context.getString(R.string.settings_download_location_select_failed)" errorLine2="                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="4113" column="28" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="            storageMessage = context.getString(R.string.settings_profile_changed)" errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="4170" column="30" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                    downloadStorageMessage = context.getString(" errorLine2="                                                             ^">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="4631" column="62" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                context.getString(R.string.settings_offline_cache_scope_required)" errorLine2="                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="4705" column="33" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                        context.getString(R.string.settings_cache_cleared)" errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="5005" column="41" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                        context.getString(R.string.settings_cache_clear_failed)" errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="5010" column="41" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                    context.getString(" errorLine2="                                    ^">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="5071" column="37" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                        context.getString(" errorLine2="                                        ^">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="5079" column="41" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                        context.getString(" errorLine2="                                        ^">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="5087" column="41" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="            activationError = context.getString(R.string.settings_profile_changed)" errorLine2="                              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="5163" column="31" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                                activationError = context.getString(" errorLine2="                                                  ^">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="5206" column="51" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                    errors += error.message ?: context.getString(R.string.browse_collections_load_failed)" errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="8981" column="48" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                    errors += error.message ?: context.getString(R.string.browse_collections_load_failed)" errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="9002" column="48" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                        errors += error.message ?: context.getString(R.string.browse_collections_load_failed)" errorLine2="                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="9036" column="52" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="            loadError = error.message ?: context.getString(R.string.browse_collection_load_failed)" errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="9210" column="42" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="            loadError = context.getString(R.string.browse_select_library_for_genre)" errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="9725" column="25" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                ?: context.getString(R.string.browse_genre_load_failed)" errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="9738" column="20" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                    context.getString(R.string.browse_epub_prepare_failed)" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="11105" column="21" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                            context.getString(R.string.browse_epub_inspect_failed)" errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="11124" column="29" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                        epubImageLibraryMessage = context.getString(" errorLine2="                                                  ^">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="11126" column="51" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                            context.getString(R.string.browse_epub_not_downloaded_offline)" errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="11139" column="29" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                        context.getString(R.string.browse_epub_not_local)" errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="11146" column="25" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                    context.getString(R.string.browse_cover_export_permission)" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="13370" column="21" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                    context.getString(R.string.browse_cover_export_unavailable)" errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/BookOrbitHomeScreen.kt" line="13381" column="21" />
+  </issue>
+  <issue id="LocalContextGetResourceValueCall" message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes" errorLine1="                            context.getString(R.string.epub_page_position, index + 1)" errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+    <location file="src/main/java/com/vangeaux/lagrange/ReadiumEpubReaderActivity.kt" line="3053" column="29" />
+  </issue>
+</issues>
