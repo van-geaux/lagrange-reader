@@ -7,6 +7,10 @@
     <string name="chrome_progress_a11y_summary_without_overall">Book completion %1$d percent; chapter %2$d of %3$d; chapter page %4$d of %5$d</string>
     <string name="chrome_progress_a11y_continuous_summary">Book completion %1$d percent; chapter %2$d of %3$d; %4$s</string>
     <string name="chrome_progress_a11y_continuous_summary_without_overall">Book completion %1$d percent; chapter %2$d of %3$d</string>
+    <string name="chrome_progress_compact_summary">%1$d%% · Page %2$d/%3$d · Chapter %4$d/%5$d</string>
+    <string name="chrome_progress_compact_summary_chapter_only">%1$d%% · Chapter %2$d/%3$d</string>
+    <string name="chrome_progress_a11y_compact_summary">Book completion %1$d percent; page %2$d of %3$d; chapter %4$d of %5$d</string>
+    <string name="chrome_progress_a11y_compact_summary_chapter_only">Book completion %1$d percent; chapter %2$d of %3$d</string>
     <string name="epub_reader_preparing">Preparing EPUB reader…</string>
     <string name="epub_continuous_chapter_loading">Loading next chapter</string>
     <string name="epub_open_error_file_changed">The EPUB file changed while it was being opened. Please try again.</string>

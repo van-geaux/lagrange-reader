@@ -5715,7 +5715,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         completionPercent = currentDisplayPercent,
         overallPositionNumber = currentRenderedOverallPosition?.number,
         overallPositionCount = currentRenderedOverallPosition?.count,
-        layoutMode = epubLayoutMode
+        layoutMode = epubLayoutMode,
+        chapterTitle = chapterTitles.getOrNull(currentChapter)
     ).let { confirmed -> restoredDisplayProgress ?: confirmed }
 
     private fun confirmProgressDisplay() {

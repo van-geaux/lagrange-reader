@@ -29,12 +29,24 @@ class EpubReaderProgressStatusTest {
         assertEquals(narrow.completionPercent, wide.completionPercent, 0f)
         assertEquals(narrow.overallPositionNumber, wide.overallPositionNumber)
         assertEquals(narrow.overallPositionCount, wide.overallPositionCount)
-        assertEquals("23% · Chapter 3/10 · Page 4/12 · Overall 28/120", narrow.displayText())
+        assertEquals("23% · Page 28/120 · Chapter 3/10", narrow.displayText())
         assertEquals(
-            "Book completion 23 percent; chapter 3 of 10; chapter page 4 of 12; " +
-                "overall page 28 of 120",
+            "Book completion 23 percent; page 28 of 120; chapter 3 of 10",
             narrow.accessibilityText()
         )
+    }
+
+    @Test
+    fun `footer carries a nonblank chapter title`() {
+        val status = epubReaderProgressStatus(
+            chapterIndex = 0,
+            chapterCount = 1,
+            pageIndex = 0,
+            pageCount = 1,
+            chapterTitle = "  Chapter One  "
+        )
+
+        assertEquals("Chapter One", status.chapterTitle)
     }
 
     @Test
@@ -50,9 +62,9 @@ class EpubReaderProgressStatusTest {
             layoutMode = ReaderLayoutMode.CONTINUOUS
         )
 
-        assertEquals("40% · Chapter 2/3 · Overall 4/10", status.displayText())
+        assertEquals("40% · Page 4/10 · Chapter 2/3", status.displayText())
         assertEquals(
-            "Book completion 40 percent; chapter 2 of 3; overall page 4 of 10",
+            "Book completion 40 percent; page 4 of 10; chapter 2 of 3",
             status.accessibilityText()
         )
     }
@@ -69,7 +81,7 @@ class EpubReaderProgressStatusTest {
 
         assertNull(status.overallPositionNumber)
         assertNull(status.overallPositionCount)
-        assertEquals("0% · Chapter 1/3 · Page 1/2", status.displayText())
+        assertEquals("0% · Page 1/2 · Chapter 1/3", status.displayText())
     }
 
     @Test
