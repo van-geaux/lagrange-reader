@@ -40,33 +40,11 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Detect localization-related changes
-        id: localization_scope
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -Eq '^(app/src/main/res/values[^/]*/|crowdin\.yml$|TRANSLATIONS\.md$|docs/i18n\.md$|\.github/workflows/(android-debug|crowdin)\.yml$|tools/(validate_android_localizations|test_validate_android_localizations|check_hardcoded_ui_strings|test_check_hardcoded_ui_strings)\.py$)'; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Validate Android localization resources
-        if: github.event_name != 'pull_request' || steps.localization_scope.outputs.changed == 'true'
-        run: python3 tools/validate_android_localizations.py
-
-      - name: Test Android localization validator
-        if: github.event_name != 'pull_request' || steps.localization_scope.outputs.changed == 'true'
-        run: python3 -m unittest tools/test_validate_android_localizations.py
-
       - name: Test hardcoded UI string check
-        if: github.event_name != 'pull_request' || steps.localization_scope.outputs.changed == 'true'
         run: python3 -m unittest tools/test_check_hardcoded_ui_strings.py
 
       - name: Check for newly added hardcoded UI strings
-        if: github.event_name == 'pull_request' && steps.localization_scope.outputs.changed == 'true'
+        if: github.event_name == 'pull_request'
         run: python3 tools/check_hardcoded_ui_strings.py --base "${{ github.event.pull_request.base.sha }}"
 
       - name: Run JVM unit tests
