@@ -3,6 +3,7 @@
 build/
 **/build/
 local.properties
+android-sdk/
 
 # IDE
 .idea/
