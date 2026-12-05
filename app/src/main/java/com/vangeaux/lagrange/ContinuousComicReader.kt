@@ -434,6 +434,7 @@ internal fun ContinuousComicReader(
                         tapZoneLayout = tapZoneLayout,
                         tapZoneInvertMode = tapZoneInvertMode,
                         onTap = onTap,
+                        automaticNavigation = automaticNavigation,
                         modifier = Modifier.fillMaxWidth().testTag("comic-transition-row")
                     )
                 }
@@ -497,6 +498,7 @@ internal fun ContinuousComicTransitionPage(
     tapZoneLayout: ReaderTapZoneLayout,
     tapZoneInvertMode: ReaderTapZoneInvertMode,
     onTap: (ContinuousComicTapAction) -> Unit,
+    automaticNavigation: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val headings = continuousComicTransitionHeadings(previousTitle, nextTitle, direction)
@@ -516,7 +518,7 @@ internal fun ContinuousComicTransitionPage(
                 })
             }
             .background(Color(0xFF101010))
-            .padding(horizontal = 32.dp, vertical = 16.dp),
+            .padding(horizontal = 32.dp, vertical = if (automaticNavigation) 32.dp else 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {

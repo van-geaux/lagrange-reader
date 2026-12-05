@@ -142,6 +142,50 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
     }
 
     @Test
+    fun automaticNavigationAdds32DpToTransitionRowHeight() {
+        val automaticNavigation = mutableStateOf(true)
+        composeRule.setContent {
+            MaterialTheme {
+                ContinuousComicReader(
+                    readerItems = listOf(
+                        ContinuousComicReaderItem.Transition(
+                            previousBookId = "book-1",
+                            previousFileId = "file-1",
+                            nextBookId = "book-2",
+                            nextFileId = "file-2",
+                            previousTitle = "Chapter 1",
+                            nextTitle = "Chapter 2"
+                        )
+                    ),
+                    initialPage = 0,
+                    pageGapDp = 0f,
+                    readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                    cachedPage = { _, _ -> null },
+                    cachedPageAspectRatio = { _, _ -> null },
+                    loadPage = { _, _ -> null },
+                    onPageChanged = {},
+                    onTap = {},
+                    onLongPress = { _, _ -> },
+                    onListStateAvailable = {},
+                    automaticNavigation = automaticNavigation.value,
+                    modifier = Modifier.size(width = 360.dp, height = 1000.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val automaticHeight = composeRule.onNodeWithTag("comic-transition-row")
+            .fetchSemanticsNode().boundsInRoot.height
+
+        composeRule.runOnIdle { automaticNavigation.value = false }
+        composeRule.waitForIdle()
+        val manualHeight = composeRule.onNodeWithTag("comic-transition-row")
+            .fetchSemanticsNode().boundsInRoot.height
+        val expectedAddedHeight = with(composeRule.density) { 32.dp.toPx() }
+
+        assertEquals(expectedAddedHeight, automaticHeight - manualHeight, 1f)
+    }
+
+    @Test
     fun readerTransitionRowUsesContentHeightInsteadOfViewportHeight() {
         composeRule.setContent {
             MaterialTheme {
