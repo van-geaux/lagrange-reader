@@ -186,7 +186,7 @@ class ContinuousComicReaderTest {
     }
 
     @Test
-    fun `transition group gap is fourteen dp`() {
-        assertEquals(14f, CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP, 0f)
+    fun `transition group gap targets half the visible inter-heading space`() {
+        assertEquals(2f, CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP, 0f)
     }
 }

@@ -57,7 +57,7 @@ internal enum class ContinuousComicTapAction {
 
 internal const val MAX_CONTINUOUS_COMIC_BITMAP_PIXELS = 16_000_000L
 internal const val CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT = 2
-internal const val CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP = 14f
+internal const val CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP = 2f
 internal data class ContinuousComicVisibleItem(
     val index: Int,
     val offset: Int,
