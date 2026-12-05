@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,10 +56,9 @@ internal enum class ContinuousComicTapAction {
 
 internal const val MAX_CONTINUOUS_COMIC_BITMAP_PIXELS = 16_000_000L
 internal const val CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT = 2
-internal const val CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP = 2f
-internal const val CONTINUOUS_COMIC_TRANSITION_CONTENT_TOP_FRACTION = 0.12f
-internal fun continuousComicTransitionTopOffsetDp(viewportHeightDp: Float): Float =
-    viewportHeightDp.coerceAtLeast(0f) * CONTINUOUS_COMIC_TRANSITION_CONTENT_TOP_FRACTION
+internal const val CONTINUOUS_COMIC_TRANSITION_CONTENT_EDGE_INSET_FRACTION = 0.12f
+internal fun continuousComicTransitionEdgeInsetDp(viewportHeightDp: Float): Float =
+    viewportHeightDp.coerceAtLeast(0f) * CONTINUOUS_COMIC_TRANSITION_CONTENT_EDGE_INSET_FRACTION
 internal data class ContinuousComicVisibleItem(
     val index: Int,
     val offset: Int,
@@ -331,7 +329,7 @@ internal fun ContinuousComicReader(
                         tapZoneLayout = tapZoneLayout,
                         tapZoneInvertMode = tapZoneInvertMode,
                         onTap = onTap,
-                        contentTopOffsetDp = continuousComicTransitionTopOffsetDp(maxHeight.value),
+                        contentEdgeInsetDp = continuousComicTransitionEdgeInsetDp(maxHeight.value),
                         modifier = Modifier.fillMaxWidth().height(maxHeight)
                     )
                 }
@@ -341,7 +339,7 @@ internal fun ContinuousComicReader(
 }
 
 @Composable
-private fun ContinuousComicTransitionPage(
+internal fun ContinuousComicTransitionPage(
     previousTitle: String,
     nextTitle: String,
     direction: ContinuousComicScrollDirection,
@@ -349,7 +347,7 @@ private fun ContinuousComicTransitionPage(
     tapZoneLayout: ReaderTapZoneLayout,
     tapZoneInvertMode: ReaderTapZoneInvertMode,
     onTap: (ContinuousComicTapAction) -> Unit,
-    contentTopOffsetDp: Float,
+    contentEdgeInsetDp: Float,
     modifier: Modifier = Modifier
 ) {
     val headings = continuousComicTransitionHeadings(previousTitle, nextTitle, direction)
@@ -369,29 +367,29 @@ private fun ContinuousComicTransitionPage(
                 })
             }
             .background(Color(0xFF101010))
-            .padding(horizontal = 32.dp),
+            .padding(horizontal = 32.dp, vertical = contentEdgeInsetDp.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Spacer(Modifier.height(contentTopOffsetDp.dp))
-        headings.forEachIndexed { index, heading ->
-            if (index > 0) Spacer(Modifier.height(CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP.dp))
-            val label = when (heading.label) {
-                ContinuousComicTransitionHeadingLabel.FINISHED -> R.string.comic_transition_finished
-                ContinuousComicTransitionHeadingLabel.NEXT -> R.string.comic_transition_next
-                ContinuousComicTransitionHeadingLabel.PREVIOUS -> R.string.comic_transition_previous
-                ContinuousComicTransitionHeadingLabel.CURRENT -> R.string.comic_transition_current
+        headings.forEach { heading ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val label = when (heading.label) {
+                    ContinuousComicTransitionHeadingLabel.FINISHED -> R.string.comic_transition_finished
+                    ContinuousComicTransitionHeadingLabel.NEXT -> R.string.comic_transition_next
+                    ContinuousComicTransitionHeadingLabel.PREVIOUS -> R.string.comic_transition_previous
+                    ContinuousComicTransitionHeadingLabel.CURRENT -> R.string.comic_transition_current
+                }
+                Text(
+                    text = stringResource(label),
+                    color = Color(0xFFB0B0B0),
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = heading.title,
+                    color = Color.White,
+                    style = androidx.compose.material3.MaterialTheme.typography.headlineSmall
+                )
             }
-            Text(
-                text = stringResource(label),
-                color = Color(0xFFB0B0B0),
-                style = androidx.compose.material3.MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = heading.title,
-                color = Color.White,
-                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall
-            )
         }
     }
 }
