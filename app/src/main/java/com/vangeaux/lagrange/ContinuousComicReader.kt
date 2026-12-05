@@ -58,6 +58,9 @@ internal enum class ContinuousComicTapAction {
 internal const val MAX_CONTINUOUS_COMIC_BITMAP_PIXELS = 16_000_000L
 internal const val CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT = 2
 internal const val CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP = 2f
+internal const val CONTINUOUS_COMIC_TRANSITION_CONTENT_TOP_FRACTION = 0.12f
+internal fun continuousComicTransitionTopOffsetDp(viewportHeightDp: Float): Float =
+    viewportHeightDp.coerceAtLeast(0f) * CONTINUOUS_COMIC_TRANSITION_CONTENT_TOP_FRACTION
 internal data class ContinuousComicVisibleItem(
     val index: Int,
     val offset: Int,
@@ -328,6 +331,7 @@ internal fun ContinuousComicReader(
                         tapZoneLayout = tapZoneLayout,
                         tapZoneInvertMode = tapZoneInvertMode,
                         onTap = onTap,
+                        contentTopOffsetDp = continuousComicTransitionTopOffsetDp(maxHeight.value),
                         modifier = Modifier.fillMaxWidth().height(maxHeight)
                     )
                 }
@@ -345,6 +349,7 @@ private fun ContinuousComicTransitionPage(
     tapZoneLayout: ReaderTapZoneLayout,
     tapZoneInvertMode: ReaderTapZoneInvertMode,
     onTap: (ContinuousComicTapAction) -> Unit,
+    contentTopOffsetDp: Float,
     modifier: Modifier = Modifier
 ) {
     val headings = continuousComicTransitionHeadings(previousTitle, nextTitle, direction)
@@ -366,8 +371,9 @@ private fun ContinuousComicTransitionPage(
             .background(Color(0xFF101010))
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Top
     ) {
+        Spacer(Modifier.height(contentTopOffsetDp.dp))
         headings.forEachIndexed { index, heading ->
             if (index > 0) Spacer(Modifier.height(CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP.dp))
             val label = when (heading.label) {

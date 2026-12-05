@@ -189,4 +189,9 @@ class ContinuousComicReaderTest {
     fun `transition group gap targets half the visible inter-heading space`() {
         assertEquals(2f, CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP, 0f)
     }
+
+    @Test
+    fun `transition heading offset scales with the viewport`() {
+        assertEquals(120f, continuousComicTransitionTopOffsetDp(1000f), 0.001f)
+    }
 }
