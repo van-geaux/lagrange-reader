@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- English source strings. Crowdin supplies translated resource files after merge. -->
-    <string name="chrome_progress_summary_without_overall">%1$d%% · глава %2$d/%3$d · страница %4$d/%5$d</string>
-    <string name="chrome_progress_continuous_summary">%1$d%% · глава %2$d/%3$d · %4$s</string>
-    <string name="chrome_progress_continuous_summary_without_overall">%1$d%% · глава %2$d/%3$d</string>
-    <string name="chrome_progress_a11y_summary_without_overall">Процент прочтения: %1$d; глава %2$d из %3$d; страница главы %4$d из %5$d</string>
-    <string name="chrome_progress_a11y_continuous_summary">Процент прочтения: %1$d; глава %2$d из %3$d; %4$s</string>
-    <string name="chrome_progress_a11y_continuous_summary_without_overall">Процент прочтения: %1$d; глава %2$d из %3$d</string>
     <string name="chrome_progress_compact_summary">%1$d%% · страница %2$d/%3$d · глава %4$d/%5$d</string>
     <string name="chrome_progress_compact_summary_chapter_only">%1$d%% · глава %2$d/%3$d</string>
     <string name="chrome_progress_a11y_compact_summary">Процент прочтения: %1$d; страница %2$d из %3$d; глава %4$d из %5$d</string>

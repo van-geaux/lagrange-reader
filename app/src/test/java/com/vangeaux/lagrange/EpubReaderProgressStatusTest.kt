@@ -37,6 +37,31 @@ class EpubReaderProgressStatusTest {
     }
 
     @Test
+    fun `restored footer chapter metadata is replaced by live toc data`() {
+        val restored = epubReaderProgressStatus(
+            chapterIndex = 14,
+            chapterCount = 38,
+            pageIndex = 2,
+            pageCount = 13,
+            completionPercent = 16f,
+            overallPositionNumber = 10,
+            overallPositionCount = 100,
+            chapterTitle = "Old chapter"
+        )
+
+        val live = restored.withLiveChapterMetadata(
+            chapterNumber = 3,
+            chapterCount = 12,
+            chapterTitle = "Chapter Three"
+        )
+
+        assertEquals(3, live.chapterNumber)
+        assertEquals(12, live.chapterCount)
+        assertEquals("Chapter Three", live.chapterTitle)
+        assertEquals(10, live.overallPositionNumber)
+    }
+
+    @Test
     fun `footer carries a nonblank chapter title`() {
         val status = epubReaderProgressStatus(
             chapterIndex = 0,

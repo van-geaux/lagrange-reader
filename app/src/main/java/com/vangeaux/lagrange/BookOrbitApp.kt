@@ -137,6 +137,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -1305,6 +1307,12 @@ private fun AudioReader(
     }
 }
 
+private val EPUB_READER_FOOTER_TEXT_STYLE = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontSize = 13.sp,
+    lineHeight = 16.sp
+)
+
 @Composable
 internal fun EpubReaderProgressFooter(
     status: EpubReaderProgressStatus,
@@ -1386,7 +1394,7 @@ internal fun EpubReaderProgressFooter(
             Text(
                 text = centerText,
                 color = footerContent,
-                style = MaterialTheme.typography.labelSmall,
+                style = EPUB_READER_FOOTER_TEXT_STYLE,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1397,7 +1405,7 @@ internal fun EpubReaderProgressFooter(
                 Text(
                     text = status.chapterTitle.orEmpty(),
                     color = footerContent,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = EPUB_READER_FOOTER_TEXT_STYLE,
                     textAlign = TextAlign.End,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1437,13 +1445,13 @@ private fun ReaderDeviceStatus(
         Text(
             text = batteryLevel?.let { "$it%" } ?: "--",
             color = contentColor,
-            style = MaterialTheme.typography.labelSmall,
+            style = EPUB_READER_FOOTER_TEXT_STYLE,
             maxLines = 1
         )
         Text(
             text = clockText,
             color = contentColor,
-            style = MaterialTheme.typography.labelSmall,
+            style = EPUB_READER_FOOTER_TEXT_STYLE,
             maxLines = 1
         )
     }

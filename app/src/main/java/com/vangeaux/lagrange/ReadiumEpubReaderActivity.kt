@@ -54,6 +54,7 @@ import androidx.compose.material3.CircularProgressIndicator
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1635,6 +1636,16 @@ internal const val DEFAULT_HIGHLIGHT_COLOR = "yellow"
 internal const val DEFAULT_HIGHLIGHT_STYLE = "highlight"
 internal const val HIGHLIGHT_DECORATION_GROUP = "bookorbit-highlights"
 
+internal fun EpubReaderProgressStatus.withLiveChapterMetadata(
+    chapterNumber: Int,
+    chapterCount: Int,
+    chapterTitle: String?
+): EpubReaderProgressStatus = copy(
+    chapterNumber = chapterNumber,
+    chapterCount = chapterCount,
+    chapterTitle = chapterTitle
+)
+
 internal data class EpubNavigationChapter(
     val title: String,
     val link: Link,
@@ -2443,6 +2454,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private var confirmedProgressDisplay by mutableStateOf(false)
     private var restoredDisplayProgress by mutableStateOf<EpubReaderProgressStatus?>(null)
     private var restoredDisplayPosition: EpubReaderPosition? = null
+    private var footerRefreshTick by mutableStateOf(0)
     private var pendingRestoredDisplayPosition: EpubReaderPosition? = null
     private var pendingRendererPagination: PendingEpubPagination? = null
     private var pendingRendererLocator: Locator? = null
@@ -3094,19 +3106,21 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             visibility = View.GONE
             setContent {
                 EpubReaderMaterialTheme(selectedTheme) {
-                    if (confirmedProgressDisplay || restoredDisplayProgress != null) {
-                        EpubReaderProgressFooter(
-                            status = currentProgressStatus(),
-                            theme = selectedBackgroundTheme,
-                            modifier = Modifier.fillMaxSize(),
-                            customBackgroundColor = if (selectedUseCustomBackground) {
-                                selectedCustomBackgroundColor
-                            } else {
-                                null
-                            },
-                            showBorder = readerPreferences.showHeaderFooterBorders &&
-                                readerPreferences.showPageProgress
-                        )
+                    key(footerRefreshTick) {
+                        if (confirmedProgressDisplay || restoredDisplayProgress != null) {
+                            EpubReaderProgressFooter(
+                                status = currentProgressStatus(),
+                                theme = selectedBackgroundTheme,
+                                modifier = Modifier.fillMaxSize(),
+                                customBackgroundColor = if (selectedUseCustomBackground) {
+                                    selectedCustomBackgroundColor
+                                } else {
+                                    null
+                                },
+                                showBorder = readerPreferences.showHeaderFooterBorders &&
+                                    readerPreferences.showPageProgress
+                            )
+                        }
                     }
                 }
             }
@@ -5813,17 +5827,39 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         return if (protected != null) protected.progressPercent else currentPercent
     }
 
-    private fun currentProgressStatus(): EpubReaderProgressStatus = epubReaderProgressStatus(
-        chapterIndex = currentNavigationChapter,
-        chapterCount = chapterTitles.size.coerceAtLeast(1),
-        pageIndex = currentPage,
-        pageCount = currentPageCount,
-        completionPercent = currentDisplayPercent,
-        overallPositionNumber = currentRenderedOverallPosition?.number,
-        overallPositionCount = currentRenderedOverallPosition?.count,
-        layoutMode = epubLayoutMode,
-        chapterTitle = chapterTitles.getOrNull(currentNavigationChapter)
-    ).let { confirmed -> restoredDisplayProgress ?: confirmed }
+    private fun currentProgressStatus(): EpubReaderProgressStatus {
+        val live = epubReaderProgressStatus(
+            chapterIndex = currentNavigationChapter,
+            chapterCount = chapterTitles.size.coerceAtLeast(1),
+            pageIndex = currentPage,
+            pageCount = currentPageCount,
+            completionPercent = currentDisplayPercent,
+            overallPositionNumber = currentRenderedOverallPosition?.number,
+            overallPositionCount = currentRenderedOverallPosition?.count,
+            layoutMode = epubLayoutMode,
+            chapterTitle = chapterTitles.getOrNull(currentNavigationChapter)
+        )
+        // A restored footer may describe a saved page, but chapter metadata must always come
+        // from the live TOC. Otherwise returning from the background can resurrect old chapter
+        // numbering until the next page turn clears the restored snapshot.
+        return restoredDisplayProgress?.withLiveChapterMetadata(
+            chapterNumber = live.chapterNumber,
+            chapterCount = live.chapterCount,
+            chapterTitle = live.chapterTitle
+        ) ?: live
+    }
+
+    private fun refreshRestoredChapterMetadata() {
+        val restored = restoredDisplayProgress ?: return
+        val synced = restored.withLiveChapterMetadata(
+            chapterNumber = currentNavigationChapter + 1,
+            chapterCount = chapterTitles.size.coerceAtLeast(1),
+            chapterTitle = chapterTitles.getOrNull(currentNavigationChapter)
+        )
+        if (synced != restored) {
+            restoredDisplayProgress = synced
+        }
+    }
 
     private fun confirmProgressDisplay() {
         val changed = !confirmedProgressDisplay || restoredDisplayProgress != null
@@ -7002,6 +7038,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         if (stoppedSinceLastStart) {
             stoppedSinceLastStart = false
             syncToPositionSavedWhileStopped()
+            refreshRestoredChapterMetadata()
+            footerRefreshTick += 1
+            if (::footerView.isInitialized) footerView.invalidate()
         }
         if (!rendererHealthConfirmed) {
             val fragment = navigator
@@ -7168,6 +7207,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshRestoredChapterMetadata()
+        footerRefreshTick += 1
+        syncProgressFooter()
         ttsServiceBinder?.state?.value?.let(::maybeShowTtsVoiceCompatibilityWarning)
         if (::readingSessionReporter.isInitialized && publication != null && !isFinishing) {
             readingSessionReporter.resume(progressPercentForReporting())
