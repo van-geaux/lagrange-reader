@@ -511,7 +511,7 @@ internal fun ContinuousComicTransitionPage(
     modifier: Modifier = Modifier
 ) {
     val headings = continuousComicTransitionHeadings(previousTitle, nextTitle, direction)
-    val automaticVerticalPadding = 50.dp + 50.dp
+    val automaticVerticalPadding = 100.dp + 50.dp
     Column(
         modifier = modifier
             .pointerInput(readingDirection, tapZoneLayout, tapZoneInvertMode) {

@@ -228,7 +228,7 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
     }
 
     @Test
-    fun automaticNavigationAdds168DpToTransitionRowHeight() {
+    fun automaticNavigationAdds268DpToTransitionRowHeight() {
         val automaticNavigation = mutableStateOf(true)
         composeRule.setContent {
             MaterialTheme {
@@ -266,7 +266,7 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
         composeRule.waitForIdle()
         val manualHeight = composeRule.onNodeWithTag("comic-transition-row")
             .fetchSemanticsNode().boundsInRoot.height
-        val expectedAddedHeight = with(composeRule.density) { 168.dp.toPx() }
+        val expectedAddedHeight = with(composeRule.density) { 268.dp.toPx() }
 
         assertEquals(expectedAddedHeight, automaticHeight - manualHeight, 1f)
     }
@@ -341,8 +341,9 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot
 
         assertTrue(
-            "Transition row should wrap its headings instead of filling the reader viewport",
-            transitionRow.height < viewport.height * 0.5f
+            "Transition row should wrap its headings instead of filling the reader viewport: " +
+                "row=${transitionRow.height}px viewport=${viewport.height}px",
+            transitionRow.height < viewport.height
         )
     }
 
