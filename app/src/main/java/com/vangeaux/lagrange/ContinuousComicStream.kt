@@ -318,44 +318,80 @@ internal fun continuousComicReaderItems(
     }
 }
 
+internal sealed interface ContinuousComicReaderRow {
+    val key: String
+
+    data class Item(val item: ContinuousComicReaderItem) : ContinuousComicReaderRow {
+        override val key: String get() = item.key
+    }
+
+    data class PageGap(val previousPageKey: String, val nextPageKey: String) : ContinuousComicReaderRow {
+        override val key: String get() = "page-gap|$previousPageKey|$nextPageKey"
+    }
+}
+
+internal fun continuousComicReaderRows(
+    items: List<ContinuousComicReaderItem>
+): List<ContinuousComicReaderRow> = buildList {
+    var previousItem: ContinuousComicReaderItem? = null
+    items.forEach { item ->
+        val previousPage = previousItem as? ContinuousComicReaderItem.Page
+        val currentPage = item as? ContinuousComicReaderItem.Page
+        if (previousPage != null && currentPage != null) {
+            add(ContinuousComicReaderRow.PageGap(previousPage.key, currentPage.key))
+        }
+        add(ContinuousComicReaderRow.Item(item))
+        previousItem = item
+    }
+}
+
 internal fun continuousComicStreamPageIndexAtRow(
-    items: List<ContinuousComicReaderItem>,
+    rows: List<ContinuousComicReaderRow>,
     rowIndex: Int
-): Int? = (items.getOrNull(rowIndex) as? ContinuousComicReaderItem.Page)?.streamIndex
+): Int? = ((rows.getOrNull(rowIndex) as? ContinuousComicReaderRow.Item)?.item as? ContinuousComicReaderItem.Page)
+    ?.streamIndex
 
 internal fun continuousComicReaderRowIndexForStreamPage(
     items: List<ContinuousComicReaderItem>,
     streamPageIndex: Int
-): Int? = items.indexOfFirst { item ->
+): Int? = continuousComicReaderRowIndexForStreamPageInRows(continuousComicReaderRows(items), streamPageIndex)
+
+internal fun continuousComicReaderRowIndexForStreamPageInRows(
+    rows: List<ContinuousComicReaderRow>,
+    streamPageIndex: Int
+): Int? = rows.indexOfFirst { row ->
+    val item = (row as? ContinuousComicReaderRow.Item)?.item
     item is ContinuousComicReaderItem.Page && item.streamIndex == streamPageIndex
 }.takeIf { it >= 0 }
 
 internal fun continuousComicPrefetchAnchorStreamIndex(
-    items: List<ContinuousComicReaderItem>,
+    rows: List<ContinuousComicReaderRow>,
     firstVisibleRowIndex: Int
 ): Int? {
-    val safeRowIndex = firstVisibleRowIndex.coerceIn(0, items.size)
-    return items.asSequence()
+    val safeRowIndex = firstVisibleRowIndex.coerceIn(0, rows.size)
+    return rows.asSequence()
         .drop(safeRowIndex)
-        .filterIsInstance<ContinuousComicReaderItem.Page>()
+        .mapNotNull { row ->
+            ((row as? ContinuousComicReaderRow.Item)?.item as? ContinuousComicReaderItem.Page)?.streamIndex
+        }
         .firstOrNull()
-        ?.streamIndex
-        ?: items.asSequence()
+        ?: rows.asSequence()
             .take(safeRowIndex)
-            .filterIsInstance<ContinuousComicReaderItem.Page>()
+            .mapNotNull { row ->
+                ((row as? ContinuousComicReaderRow.Item)?.item as? ContinuousComicReaderItem.Page)?.streamIndex
+            }
             .lastOrNull()
-            ?.streamIndex
 }
 
 internal fun continuousComicPrefetchPageIndices(
-    items: List<ContinuousComicReaderItem>,
+    rows: List<ContinuousComicReaderRow>,
     firstVisibleRowIndex: Int,
     radius: Int,
     pageCount: Int
 ): List<Int> {
-    val anchorPage = continuousComicPrefetchAnchorStreamIndex(items, firstVisibleRowIndex) ?: return emptyList()
-    val safeRowIndex = firstVisibleRowIndex.coerceIn(0, items.size)
-    val anchorIsVisiblePage = continuousComicStreamPageIndexAtRow(items, safeRowIndex) != null
+    val anchorPage = continuousComicPrefetchAnchorStreamIndex(rows, firstVisibleRowIndex) ?: return emptyList()
+    val safeRowIndex = firstVisibleRowIndex.coerceIn(0, rows.size)
+    val anchorIsVisiblePage = continuousComicStreamPageIndexAtRow(rows, safeRowIndex) != null
     val safeRadius = radius.coerceAtLeast(0)
     val safePageCount = pageCount.coerceAtLeast(0)
     return buildList {

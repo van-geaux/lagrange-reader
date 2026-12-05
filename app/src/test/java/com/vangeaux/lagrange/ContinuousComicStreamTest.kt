@@ -432,19 +432,22 @@ class ContinuousComicStreamTest {
                 ContinuousComicStreamBook("book-b", "file-b", 1)
             )
         )
-        val rows = continuousComicReaderItems(
+        val items = continuousComicReaderItems(
             pages,
             mapOf(("book-a" to "file-a") to "Book A", ("book-b" to "file-b") to "Book B")
         )
+        val rows = continuousComicReaderRows(items)
 
         assertEquals(0, continuousComicStreamPageIndexAtRow(rows, 0))
-        assertEquals(1, continuousComicStreamPageIndexAtRow(rows, 1))
-        assertNull(continuousComicStreamPageIndexAtRow(rows, 2))
-        assertEquals(2, continuousComicStreamPageIndexAtRow(rows, 3))
-        assertEquals(3, continuousComicReaderRowIndexForStreamPage(rows, 2))
-        assertEquals(2, continuousComicPrefetchAnchorStreamIndex(rows, 2))
+        assertNull(continuousComicStreamPageIndexAtRow(rows, 1))
+        assertEquals(1, continuousComicStreamPageIndexAtRow(rows, 2))
+        assertNull(continuousComicStreamPageIndexAtRow(rows, 3))
+        assertEquals(2, continuousComicStreamPageIndexAtRow(rows, 4))
+        assertEquals(4, continuousComicReaderRowIndexForStreamPage(items, 2))
+        assertEquals(1, continuousComicPrefetchAnchorStreamIndex(rows, 2))
         assertEquals(listOf(1, 2), continuousComicPrefetchPageIndices(rows, 0, 2, pages.size))
-        assertEquals(listOf(0, 1, 2), continuousComicPrefetchPageIndices(rows, 2, 2, pages.size))
+        assertEquals(listOf(0, 1, 2), continuousComicPrefetchPageIndices(rows, 1, 2, pages.size))
+        assertEquals(listOf(0, 2), continuousComicPrefetchPageIndices(rows, 2, 2, pages.size))
     }
 
     @Test

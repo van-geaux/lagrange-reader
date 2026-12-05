@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
@@ -7,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -136,13 +138,97 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
         composeRule.waitForIdle()
 
         composeRule.runOnIdle {
-            scrollToRow?.invoke(8, true)
+            val targetRow = requireNotNull(
+                continuousComicReaderRowIndexForStreamPage(comicPageItems(pageCount = 12), 8)
+            )
+            scrollToRow?.invoke(targetRow, true)
         }
         composeRule.waitUntil(timeoutMillis = 5_000) { visiblePage.value == 8 }
     }
 
     @Test
-    fun automaticNavigationAdds32DpToTransitionRowHeight() {
+    fun automaticNavigationDoublesVisiblePageToLabelGaps() {
+        val automaticNavigation = mutableStateOf(true)
+        val bitmap = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888)
+        val readerItems = listOf(
+            ContinuousComicReaderItem.Page(
+                streamIndex = 0,
+                page = ContinuousComicStreamPage("book-1", "file-1", pageIndex = 0, pageCount = 1)
+            ),
+            ContinuousComicReaderItem.Transition(
+                previousBookId = "book-1",
+                previousFileId = "file-1",
+                nextBookId = "book-2",
+                nextFileId = "file-2",
+                previousTitle = "Chapter 1",
+                nextTitle = "Chapter 2"
+            ),
+            ContinuousComicReaderItem.Page(
+                streamIndex = 1,
+                page = ContinuousComicStreamPage("book-2", "file-2", pageIndex = 1, pageCount = 2)
+            )
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                ContinuousComicReader(
+                    readerItems = readerItems,
+                    initialPage = 0,
+                    pageGapDp = 16f,
+                    readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                    cachedPage = { _, _ -> bitmap },
+                    cachedPageAspectRatio = { _, _ -> 1.5f },
+                    loadPage = { _, _ -> bitmap },
+                    onPageChanged = {},
+                    onTap = {},
+                    onLongPress = { _, _ -> },
+                    onListStateAvailable = {},
+                    automaticNavigation = automaticNavigation.value,
+                    modifier = Modifier.size(width = 360.dp, height = 700.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun measureVisibleGaps(): Pair<Float, Float> {
+            val firstPageBottom = composeRule.onNodeWithContentDescription("Page 1")
+                .fetchSemanticsNode().boundsInRoot.bottom
+            val firstLabelTop = composeRule.onNodeWithText("Finished")
+                .fetchSemanticsNode().boundsInRoot.top
+            val lastLabelBottom = composeRule.onNodeWithText("Chapter 2")
+                .fetchSemanticsNode().boundsInRoot.bottom
+            val nextPageTop = composeRule.onNodeWithContentDescription("Page 2")
+                .fetchSemanticsNode().boundsInRoot.top
+            return (firstLabelTop - firstPageBottom) to (nextPageTop - lastLabelBottom)
+        }
+
+        val automaticGaps = measureVisibleGaps()
+        val firstPageBounds = composeRule.onNodeWithContentDescription("Page 1")
+            .fetchSemanticsNode().boundsInRoot
+        val transitionBounds = composeRule.onNodeWithTag("comic-transition-row")
+            .fetchSemanticsNode().boundsInRoot
+        val nextPageBounds = composeRule.onNodeWithContentDescription("Page 2")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(0f, transitionBounds.top - firstPageBounds.bottom, 1f)
+        assertEquals(0f, nextPageBounds.top - transitionBounds.bottom, 1f)
+
+        composeRule.runOnIdle { automaticNavigation.value = false }
+        composeRule.waitForIdle()
+        val manualGaps = measureVisibleGaps()
+
+        assertTrue(
+            "Automatic top page-to-label gap should be about twice the manual gap: " +
+                "automatic=${automaticGaps.first}px manual=${manualGaps.first}px",
+            automaticGaps.first >= manualGaps.first * 1.9f
+        )
+        assertTrue(
+            "Automatic bottom label-to-page gap should be about twice the manual gap: " +
+                "automatic=${automaticGaps.second}px manual=${manualGaps.second}px",
+            automaticGaps.second >= manualGaps.second * 1.9f
+        )
+    }
+
+    @Test
+    fun automaticNavigationAdds168DpToTransitionRowHeight() {
         val automaticNavigation = mutableStateOf(true)
         composeRule.setContent {
             MaterialTheme {
@@ -180,9 +266,41 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
         composeRule.waitForIdle()
         val manualHeight = composeRule.onNodeWithTag("comic-transition-row")
             .fetchSemanticsNode().boundsInRoot.height
-        val expectedAddedHeight = with(composeRule.density) { 32.dp.toPx() }
+        val expectedAddedHeight = with(composeRule.density) { 168.dp.toPx() }
 
         assertEquals(expectedAddedHeight, automaticHeight - manualHeight, 1f)
+    }
+
+    @Test
+    fun configuredPageGapRemainsBetweenConsecutiveComicPages() {
+        val bitmap = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888)
+        composeRule.setContent {
+            MaterialTheme {
+                ContinuousComicReader(
+                    readerItems = comicPageItems(pageCount = 2),
+                    initialPage = 0,
+                    pageGapDp = 16f,
+                    readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                    cachedPage = { _, _ -> bitmap },
+                    cachedPageAspectRatio = { _, _ -> 1.5f },
+                    loadPage = { _, _ -> bitmap },
+                    onPageChanged = {},
+                    onTap = {},
+                    onLongPress = { _, _ -> },
+                    onListStateAvailable = {},
+                    modifier = Modifier.size(width = 360.dp, height = 700.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstPageBottom = composeRule.onNodeWithContentDescription("Page 1")
+            .fetchSemanticsNode().boundsInRoot.bottom
+        val secondPageTop = composeRule.onNodeWithContentDescription("Page 2")
+            .fetchSemanticsNode().boundsInRoot.top
+        val expectedGap = with(composeRule.density) { 16.dp.toPx() }
+
+        assertEquals(expectedGap, secondPageTop - firstPageBottom, 1f)
     }
 
     @Test

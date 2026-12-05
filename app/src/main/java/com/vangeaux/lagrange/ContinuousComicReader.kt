@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -253,7 +255,8 @@ internal fun ContinuousComicReader(
     onBookChangeDismissed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val initialRowIndex = continuousComicReaderRowIndexForStreamPage(readerItems, initialPage) ?: 0
+    val readerRows = remember(readerItems) { continuousComicReaderRows(readerItems) }
+    val initialRowIndex = continuousComicReaderRowIndexForStreamPageInRows(readerRows, initialPage) ?: 0
     val streamPageCount = remember(readerItems) {
         readerItems.count { it is ContinuousComicReaderItem.Page }
     }
@@ -368,7 +371,7 @@ internal fun ContinuousComicReader(
                         index = item.index,
                         offset = item.offset,
                         size = item.size,
-                        streamPageIndex = continuousComicStreamPageIndexAtRow(readerItems, item.index)
+                        streamPageIndex = continuousComicStreamPageIndexAtRow(readerRows, item.index)
                     )
                 },
                 viewportStart = layout.viewportStartOffset,
@@ -385,7 +388,7 @@ internal fun ContinuousComicReader(
                 .distinctUntilChanged()
                 .collectLatest { firstVisibleRow ->
                     val prefetchPages = continuousComicPrefetchPageIndices(
-                        readerItems,
+                        readerRows,
                         firstVisibleRow,
                         CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT,
                         streamPageCount
@@ -399,44 +402,50 @@ internal fun ContinuousComicReader(
                     }
                 }
         }
+        val pageGap = pageGapDp.coerceIn(0f, MAX_READER_PAGE_GAP_DP).dp
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().nestedScroll(bookBoundaryPullConnection),
-            verticalArrangement = Arrangement.spacedBy(pageGapDp.coerceIn(0f, MAX_READER_PAGE_GAP_DP).dp)
+            verticalArrangement = Arrangement.Top
         ) {
-            items(readerItems, key = ContinuousComicReaderItem::key) { item ->
-                when (item) {
-                    is ContinuousComicReaderItem.Page -> ContinuousComicPage(
-                        pageIndex = item.streamIndex,
-                        targetWidthPx = targetWidthPx,
-                        cachedPage = cachedPage,
-                        cachedPageAspectRatio = cachedPageAspectRatio,
-                        loadPage = loadPage,
-                        onTap = { position, size ->
-                            onTap(
-                                continuousComicTapAction(
-                                    position = position,
-                                    size = size,
-                                    readingDirection = readingDirection,
-                                    layout = tapZoneLayout,
-                                    invertMode = tapZoneInvertMode
+            items(readerRows, key = ContinuousComicReaderRow::key) { row ->
+                when (row) {
+                    is ContinuousComicReaderRow.PageGap -> Spacer(
+                        modifier = Modifier.fillMaxWidth().height(pageGap)
+                    )
+                    is ContinuousComicReaderRow.Item -> when (val item = row.item) {
+                        is ContinuousComicReaderItem.Page -> ContinuousComicPage(
+                            pageIndex = item.streamIndex,
+                            targetWidthPx = targetWidthPx,
+                            cachedPage = cachedPage,
+                            cachedPageAspectRatio = cachedPageAspectRatio,
+                            loadPage = loadPage,
+                            onTap = { position, size ->
+                                onTap(
+                                    continuousComicTapAction(
+                                        position = position,
+                                        size = size,
+                                        readingDirection = readingDirection,
+                                        layout = tapZoneLayout,
+                                        invertMode = tapZoneInvertMode
+                                    )
                                 )
-                            )
-                        },
-                        onLongPress = { bitmap -> onLongPress(item.streamIndex, bitmap) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    is ContinuousComicReaderItem.Transition -> ContinuousComicTransitionPage(
-                        previousTitle = item.previousTitle,
-                        nextTitle = item.nextTitle,
-                        direction = scrollDirection,
-                        readingDirection = readingDirection,
-                        tapZoneLayout = tapZoneLayout,
-                        tapZoneInvertMode = tapZoneInvertMode,
-                        onTap = onTap,
-                        automaticNavigation = automaticNavigation,
-                        modifier = Modifier.fillMaxWidth().testTag("comic-transition-row")
-                    )
+                            },
+                            onLongPress = { bitmap -> onLongPress(item.streamIndex, bitmap) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        is ContinuousComicReaderItem.Transition -> ContinuousComicTransitionPage(
+                            previousTitle = item.previousTitle,
+                            nextTitle = item.nextTitle,
+                            direction = scrollDirection,
+                            readingDirection = readingDirection,
+                            tapZoneLayout = tapZoneLayout,
+                            tapZoneInvertMode = tapZoneInvertMode,
+                            onTap = onTap,
+                            automaticNavigation = automaticNavigation,
+                            modifier = Modifier.fillMaxWidth().testTag("comic-transition-row")
+                        )
+                    }
                 }
             }
         }
@@ -502,6 +511,7 @@ internal fun ContinuousComicTransitionPage(
     modifier: Modifier = Modifier
 ) {
     val headings = continuousComicTransitionHeadings(previousTitle, nextTitle, direction)
+    val automaticVerticalPadding = 50.dp + 50.dp
     Column(
         modifier = modifier
             .pointerInput(readingDirection, tapZoneLayout, tapZoneInvertMode) {
@@ -518,7 +528,10 @@ internal fun ContinuousComicTransitionPage(
                 })
             }
             .background(Color(0xFF101010))
-            .padding(horizontal = 32.dp, vertical = if (automaticNavigation) 32.dp else 16.dp),
+            .padding(
+                horizontal = 32.dp,
+                vertical = if (automaticNavigation) automaticVerticalPadding else 16.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
