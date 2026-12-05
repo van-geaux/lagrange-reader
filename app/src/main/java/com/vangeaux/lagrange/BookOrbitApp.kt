@@ -523,6 +523,10 @@ private fun BookOrbitDestination(
             onProgress = coordinator::onProgress,
             onPreviewProgress = coordinator::onPreviewProgress,
             comicPageLoader = coordinator::loadCatalogImage,
+            onPrepareAdjacentVolume = { direction ->
+                coordinator.prepareAdjacentPaginatedComicVolume(screen.readerState, direction)
+            },
+            onAdjacentVolumeConfirmed = coordinator::openPreparedAdjacentComicReaderState,
             audioPlaybackController = audioPlaybackController,
             onAudioReady = coordinator::minimizeAudioReader,
             onAudioFailure = coordinator::onAudioPlaybackFailed
@@ -836,6 +840,8 @@ private fun ReaderScreen(
     onProgress: (BookSummary, Long, Int, Float?) -> Unit,
     onPreviewProgress: (BookSummary, Long, Int, Float?) -> Unit,
     comicPageLoader: suspend (String) -> ByteArray?,
+    onPrepareAdjacentVolume: suspend (ComicVolumeNavigationDirection) -> ReaderState?,
+    onAdjacentVolumeConfirmed: (ReaderState) -> Unit,
     audioPlaybackController: ReadiumAudioPlaybackController?,
     onAudioReady: () -> Unit,
     onAudioFailure: (BookSummary, String) -> Unit
@@ -948,7 +954,9 @@ private fun ReaderScreen(
             onProgress = { pageIndex, _, percent ->
                 readerProgress(state.book, 0L, pageIndex, percent)
             },
-            onFinished = onBack
+            onFinished = onBack,
+            onPrepareAdjacentVolume = onPrepareAdjacentVolume,
+            onAdjacentVolumeConfirmed = onAdjacentVolumeConfirmed
         )
         return
     }

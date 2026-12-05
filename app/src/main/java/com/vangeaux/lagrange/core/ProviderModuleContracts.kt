@@ -86,9 +86,29 @@ interface BookCoverModule {
     suspend fun loadCatalogImage(url: String): ByteArray?
 }
 
+interface ComicReaderSourcePreferenceModule {
+    suspend fun buildComicReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        sourcePreference: ComicReaderSourcePreference
+    ): ReaderState
+}
+
 interface ReaderModule {
     suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption> = emptyList()): BookSummary
     suspend fun buildReaderState(book: BookSummary, localOnly: Boolean = false): ReaderState
+    /** Builds a comic state without changing the source selected by adjacent-volume navigation. */
+    suspend fun buildComicReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        sourcePreference: ComicReaderSourcePreference
+    ): ReaderState = when (sourcePreference) {
+        ComicReaderSourcePreference.AUTOMATIC -> buildReaderState(book, localOnly)
+        ComicReaderSourcePreference.LOCAL_ONLY,
+        ComicReaderSourcePreference.REMOTE_ONLY -> throw UserFacingException(
+            "This provider cannot preserve the selected comic source."
+        )
+    }
     suspend fun prepareEpubImageLibrarySource(book: BookSummary, allowRemoteCache: Boolean): EpubImageLibrarySourceResult
     suspend fun restoreActiveReaderState(session: ActiveReaderSession, localOnly: Boolean = false): ReaderState?
 }

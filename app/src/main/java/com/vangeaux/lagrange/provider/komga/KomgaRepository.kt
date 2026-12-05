@@ -513,6 +513,30 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
         )
     }
 
+    suspend fun buildComicReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        sourcePreference: ComicReaderSourcePreference
+    ): ReaderState = when (sourcePreference) {
+        ComicReaderSourcePreference.AUTOMATIC -> buildReaderState(book, localOnly)
+        ComicReaderSourcePreference.LOCAL_ONLY -> buildReaderState(book, localOnly = true)
+        ComicReaderSourcePreference.REMOTE_ONLY -> {
+            if (localOnly) throw UserFacingException("The selected comic source is not available offline.")
+            val resolvedBook = loadBookDetail(book).book.copy(localPath = null)
+            if (resolvedBook.mediaKind != MediaKind.COMIC) {
+                throw UserFacingException("The adjacent book is not a readable comic.")
+            }
+            ReaderState(
+                book = resolvedBook,
+                comicPagesUrl = "${getServerUrl().orEmpty().trimEnd('/')}/api/v1/books/${resolvedBook.id}/pages?zero_based=true",
+                pageIndex = komgaReaderPageIndex(resolvedBook),
+                progressPercent = resolvedBook.progressPercent,
+                serverProgressAuthoritative = true,
+                initialLocatorJson = resolvedBook.readerLocatorJson
+            )
+        }
+    }
+
     override suspend fun saveActiveReader(book: BookSummary, launchMode: ReaderLaunchMode) {
         preferences.edit()
             .putString(ACTIVE_READER_BOOK_ID_KEY, book.id)
