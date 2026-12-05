@@ -75,8 +75,14 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Battery0Bar
+import androidx.compose.material.icons.outlined.Battery1Bar
+import androidx.compose.material.icons.outlined.Battery2Bar
+import androidx.compose.material.icons.outlined.Battery3Bar
+import androidx.compose.material.icons.outlined.Battery4Bar
+import androidx.compose.material.icons.outlined.Battery5Bar
+import androidx.compose.material.icons.outlined.Battery6Bar
 import androidx.compose.material.icons.outlined.BatteryFull
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -117,6 +123,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1422,22 +1429,16 @@ private fun ReaderDeviceStatus(
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(
-            imageVector = Icons.Outlined.BatteryFull,
+            imageVector = readerBatteryIcon(batteryLevel),
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(12.dp)
+            modifier = Modifier.size(14.dp)
         )
         Text(
             text = batteryLevel?.let { "$it%" } ?: "--",
             color = contentColor,
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1
-        )
-        Icon(
-            imageVector = Icons.Outlined.Schedule,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(12.dp)
         )
         Text(
             text = clockText,
@@ -1452,6 +1453,18 @@ private fun readReaderBatteryLevel(context: Context): Int? =
     context.getSystemService(BatteryManager::class.java)
         ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         ?.takeIf { it in 0..100 }
+
+private fun readerBatteryIcon(level: Int?): ImageVector = when {
+    level == null -> Icons.Outlined.Battery0Bar
+    level >= 95 -> Icons.Outlined.BatteryFull
+    level >= 80 -> Icons.Outlined.Battery6Bar
+    level >= 65 -> Icons.Outlined.Battery5Bar
+    level >= 50 -> Icons.Outlined.Battery4Bar
+    level >= 35 -> Icons.Outlined.Battery3Bar
+    level >= 20 -> Icons.Outlined.Battery2Bar
+    level >= 5 -> Icons.Outlined.Battery1Bar
+    else -> Icons.Outlined.Battery0Bar
+}
 
 private fun currentReaderClockText(): String = DateTimeFormatter
     .ofPattern("HH:mm", Locale.getDefault())
