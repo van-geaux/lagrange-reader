@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -38,6 +37,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -56,9 +56,6 @@ internal enum class ContinuousComicTapAction {
 
 internal const val MAX_CONTINUOUS_COMIC_BITMAP_PIXELS = 16_000_000L
 internal const val CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT = 2
-internal const val CONTINUOUS_COMIC_TRANSITION_CONTENT_EDGE_INSET_FRACTION = 0.12f
-internal fun continuousComicTransitionEdgeInsetDp(viewportHeightDp: Float): Float =
-    viewportHeightDp.coerceAtLeast(0f) * CONTINUOUS_COMIC_TRANSITION_CONTENT_EDGE_INSET_FRACTION
 internal data class ContinuousComicVisibleItem(
     val index: Int,
     val offset: Int,
@@ -329,8 +326,7 @@ internal fun ContinuousComicReader(
                         tapZoneLayout = tapZoneLayout,
                         tapZoneInvertMode = tapZoneInvertMode,
                         onTap = onTap,
-                        contentEdgeInsetDp = continuousComicTransitionEdgeInsetDp(maxHeight.value),
-                        modifier = Modifier.fillMaxWidth().height(maxHeight)
+                        modifier = Modifier.fillMaxWidth().testTag("comic-transition-row")
                     )
                 }
             }
@@ -347,7 +343,6 @@ internal fun ContinuousComicTransitionPage(
     tapZoneLayout: ReaderTapZoneLayout,
     tapZoneInvertMode: ReaderTapZoneInvertMode,
     onTap: (ContinuousComicTapAction) -> Unit,
-    contentEdgeInsetDp: Float,
     modifier: Modifier = Modifier
 ) {
     val headings = continuousComicTransitionHeadings(previousTitle, nextTitle, direction)
@@ -367,9 +362,9 @@ internal fun ContinuousComicTransitionPage(
                 })
             }
             .background(Color(0xFF101010))
-            .padding(horizontal = 32.dp, vertical = contentEdgeInsetDp.dp),
+            .padding(horizontal = 32.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         headings.forEach { heading ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -17,16 +17,59 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun forwardTransitionPlacesOutgoingAndIncomingTitlesAtOppositeEdges() {
-        assertTitlesAtOppositeEdges(ContinuousComicScrollDirection.FORWARD)
+    fun forwardTransitionKeepsHeadingGroupsTogether() {
+        assertHeadingGroupsTogether(ContinuousComicScrollDirection.FORWARD)
     }
 
     @Test
-    fun backwardTransitionPlacesOutgoingAndIncomingTitlesAtOppositeEdges() {
-        assertTitlesAtOppositeEdges(ContinuousComicScrollDirection.BACKWARD)
+    fun backwardTransitionKeepsHeadingGroupsTogether() {
+        assertHeadingGroupsTogether(ContinuousComicScrollDirection.BACKWARD)
     }
 
-    private fun assertTitlesAtOppositeEdges(direction: ContinuousComicScrollDirection) {
+    @Test
+    fun readerTransitionRowUsesContentHeightInsteadOfViewportHeight() {
+        composeRule.setContent {
+            MaterialTheme {
+                ContinuousComicReader(
+                    readerItems = listOf(
+                        ContinuousComicReaderItem.Transition(
+                            previousBookId = "book-1",
+                            previousFileId = "file-1",
+                            nextBookId = "book-2",
+                            nextFileId = "file-2",
+                            previousTitle = "Chapter 1",
+                            nextTitle = "Chapter 2"
+                        )
+                    ),
+                    initialPage = 0,
+                    pageGapDp = 0f,
+                    readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                    cachedPage = { _, _ -> null },
+                    cachedPageAspectRatio = { _, _ -> null },
+                    loadPage = { _, _ -> null },
+                    onPageChanged = {},
+                    onTap = {},
+                    onLongPress = { _, _ -> },
+                    onListStateAvailable = {},
+                    modifier = Modifier.size(width = 360.dp, height = 1000.dp)
+                        .testTag("comic-reader")
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val viewport = composeRule.onNodeWithTag("comic-reader")
+            .fetchSemanticsNode().boundsInRoot
+        val transitionRow = composeRule.onNodeWithTag("comic-transition-row")
+            .fetchSemanticsNode().boundsInRoot
+
+        assertTrue(
+            "Transition row should wrap its headings instead of filling the reader viewport",
+            transitionRow.height < viewport.height * 0.5f
+        )
+    }
+
+    private fun assertHeadingGroupsTogether(direction: ContinuousComicScrollDirection) {
         composeRule.setContent {
             MaterialTheme {
                 ContinuousComicTransitionPage(
@@ -37,7 +80,6 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
                     tapZoneLayout = ReaderTapZoneLayout.CURRENT_EDGES,
                     tapZoneInvertMode = ReaderTapZoneInvertMode.NONE,
                     onTap = {},
-                    contentEdgeInsetDp = 120f,
                     modifier = Modifier.size(width = 360.dp, height = 1000.dp)
                         .testTag("comic-transition-page")
                 )
@@ -53,12 +95,8 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot
 
         assertTrue(
-            "Outgoing title should stay near the preceding book",
-            outgoingTitle.top < root.top + root.height * 0.25f
-        )
-        assertTrue(
-            "Incoming title should stay near the following book",
-            incomingTitle.top > root.top + root.height * 0.65f
+            "Outgoing and incoming title groups should be stacked close together",
+            incomingTitle.top - outgoingTitle.bottom < root.height * 0.25f
         )
     }
 }

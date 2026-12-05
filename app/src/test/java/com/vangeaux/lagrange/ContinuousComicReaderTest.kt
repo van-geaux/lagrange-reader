@@ -185,8 +185,4 @@ class ContinuousComicReaderTest {
         )
     }
 
-    @Test
-    fun `transition edge inset scales with the viewport`() {
-        assertEquals(120f, continuousComicTransitionEdgeInsetDp(1000f), 0.001f)
-    }
 }
