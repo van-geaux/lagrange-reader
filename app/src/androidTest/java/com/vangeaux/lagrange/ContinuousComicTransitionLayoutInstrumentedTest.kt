@@ -183,7 +183,7 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
                     onLongPress = { _, _ -> },
                     onListStateAvailable = {},
                     automaticNavigation = automaticNavigation.value,
-                    modifier = Modifier.size(width = 360.dp, height = 700.dp)
+                    modifier = Modifier.size(width = 360.dp, height = 1000.dp)
                 )
             }
         }
@@ -228,8 +228,9 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
     }
 
     @Test
-    fun automaticNavigationAdds268DpToTransitionRowHeight() {
+    fun automaticTransitionPaddingScalesWithMeasuredReaderViewport() {
         val automaticNavigation = mutableStateOf(true)
+        val viewportHeight = mutableStateOf(1000.dp)
         composeRule.setContent {
             MaterialTheme {
                 ContinuousComicReader(
@@ -254,21 +255,45 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
                     onLongPress = { _, _ -> },
                     onListStateAvailable = {},
                     automaticNavigation = automaticNavigation.value,
-                    modifier = Modifier.size(width = 360.dp, height = 1000.dp)
+                    modifier = Modifier.size(width = 360.dp, height = viewportHeight.value)
+                        .testTag("responsive-transition-reader")
                 )
             }
         }
         composeRule.waitForIdle()
-        val automaticHeight = composeRule.onNodeWithTag("comic-transition-row")
+        fun measuredRowHeight(): Float = composeRule.onNodeWithTag("comic-transition-row")
             .fetchSemanticsNode().boundsInRoot.height
+        fun measuredViewportHeight(): androidx.compose.ui.unit.Dp = with(composeRule.density) {
+            composeRule.onNodeWithTag("responsive-transition-reader")
+                .fetchSemanticsNode().boundsInRoot.height.toDp()
+        }
+
+        val tallAutomaticHeight = measuredRowHeight()
+        val tallViewportHeight = measuredViewportHeight()
+        composeRule.runOnIdle { viewportHeight.value = 600.dp }
+        composeRule.waitForIdle()
+        val shorterAutomaticHeight = measuredRowHeight()
+        val shorterViewportHeight = measuredViewportHeight()
 
         composeRule.runOnIdle { automaticNavigation.value = false }
         composeRule.waitForIdle()
-        val manualHeight = composeRule.onNodeWithTag("comic-transition-row")
-            .fetchSemanticsNode().boundsInRoot.height
-        val expectedAddedHeight = with(composeRule.density) { 268.dp.toPx() }
+        val manualHeight = measuredRowHeight()
 
-        assertEquals(expectedAddedHeight, automaticHeight - manualHeight, 1f)
+        val expectedManualToAutomaticIncrease = with(composeRule.density) {
+            ((continuousComicAutomaticTransitionPadding(shorterViewportHeight) - 16.dp) * 2f).toPx()
+        }
+        val expectedHeightReductionWhenViewportShrinks = with(composeRule.density) {
+            ((continuousComicAutomaticTransitionPadding(tallViewportHeight) -
+                continuousComicAutomaticTransitionPadding(shorterViewportHeight)) * 2f).toPx()
+        }
+        assertTrue("Fixture must provide distinct tall and shorter viewports", tallViewportHeight > shorterViewportHeight)
+        assertTrue(
+            "Automatic padding should grow between the measured viewports",
+            continuousComicAutomaticTransitionPadding(tallViewportHeight) >
+                continuousComicAutomaticTransitionPadding(shorterViewportHeight)
+        )
+        assertEquals(expectedManualToAutomaticIncrease, shorterAutomaticHeight - manualHeight, 1f)
+        assertEquals(expectedHeightReductionWhenViewportShrinks, tallAutomaticHeight - shorterAutomaticHeight, 1f)
     }
 
     @Test
@@ -389,6 +414,7 @@ class ContinuousComicTransitionLayoutInstrumentedTest {
                     tapZoneLayout = ReaderTapZoneLayout.CURRENT_EDGES,
                     tapZoneInvertMode = ReaderTapZoneInvertMode.NONE,
                     onTap = {},
+                    readerViewportHeight = 1000.dp,
                     modifier = Modifier.size(width = 360.dp, height = 1000.dp)
                         .testTag("comic-transition-page")
                 )

@@ -47,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,9 @@ internal enum class ContinuousComicTapAction {
 internal const val MAX_CONTINUOUS_COMIC_BITMAP_PIXELS = 16_000_000L
 internal const val CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT = 2
 internal const val CONTINUOUS_COMIC_BOOK_PULL_THRESHOLD_DP = 96f
+internal fun continuousComicAutomaticTransitionPadding(viewportHeight: Dp): Dp =
+    maxOf(50.dp, viewportHeight / 4f)
+
 internal data class ContinuousComicVisibleItem(
     val index: Int,
     val offset: Int,
@@ -443,6 +447,7 @@ internal fun ContinuousComicReader(
                             tapZoneInvertMode = tapZoneInvertMode,
                             onTap = onTap,
                             automaticNavigation = automaticNavigation,
+                            readerViewportHeight = maxHeight,
                             modifier = Modifier.fillMaxWidth().testTag("comic-transition-row")
                         )
                     }
@@ -508,10 +513,11 @@ internal fun ContinuousComicTransitionPage(
     tapZoneInvertMode: ReaderTapZoneInvertMode,
     onTap: (ContinuousComicTapAction) -> Unit,
     automaticNavigation: Boolean = true,
+    readerViewportHeight: Dp,
     modifier: Modifier = Modifier
 ) {
     val headings = continuousComicTransitionHeadings(previousTitle, nextTitle, direction)
-    val automaticVerticalPadding = 100.dp + 50.dp
+    val automaticVerticalPadding = continuousComicAutomaticTransitionPadding(readerViewportHeight)
     Column(
         modifier = modifier
             .pointerInput(readingDirection, tapZoneLayout, tapZoneInvertMode) {
