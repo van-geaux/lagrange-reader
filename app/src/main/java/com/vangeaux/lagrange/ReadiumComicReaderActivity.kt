@@ -1080,13 +1080,16 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         continuousComicView = ComposeView(this).apply {
             setContent {
                 BookOrbitTheme(themeMode = appThemeMode) {
+                    val readerItems = remember(continuousStreamPages, continuousSourceDescriptors) {
+                        continuousComicReaderItems(
+                            pages = continuousStreamPages,
+                            titlesBySource = continuousSourceDescriptors.associate { descriptor ->
+                                (descriptor.bookId to descriptor.fileId) to descriptor.title
+                            }
+                        )
+                    }
                     ContinuousComicReader(
-                        pageIndexes = continuousStreamPages.indices.toList(),
-                        pageKey = { streamIndex ->
-                            continuousComicPageAt(continuousStreamPages, streamIndex)
-                                ?.let(::continuousComicPageKey)
-                                ?: streamIndex.toString()
-                        },
+                        readerItems = readerItems,
                         initialPage = initialPage,
                         pageGapDp = readerPreferences.comicPageGapDp,
                         readingDirection = readingDirection,
@@ -1585,11 +1588,15 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         }
         continuousListState?.let { listState ->
             lifecycleScope.launch {
-                val target = index.coerceIn(0, continuousStreamPages.lastIndex.coerceAtLeast(0))
+                val targetStreamPage = index.coerceIn(0, continuousStreamPages.lastIndex.coerceAtLeast(0))
+                val targetRow = continuousComicReaderRowIndexForStreamPage(
+                    continuousComicReaderItems(continuousStreamPages, emptyMap()),
+                    targetStreamPage
+                ) ?: return@launch
                 if (AppPreferencesStore(this@ReadiumComicReaderActivity).read().reduceMotion) {
-                    listState.scrollToItem(target)
+                    listState.scrollToItem(targetRow)
                 } else {
-                    listState.animateScrollToItem(target)
+                    listState.animateScrollToItem(targetRow)
                 }
             }
             return

@@ -244,6 +244,108 @@ internal fun continuousComicPageAt(
 internal fun continuousComicPageKey(page: ContinuousComicStreamPage): String =
     "${page.bookId}|${page.fileId.orEmpty()}|${page.pageIndex}"
 
+internal sealed interface ContinuousComicReaderItem {
+    val key: String
+
+    data class Page(
+        val streamIndex: Int,
+        val page: ContinuousComicStreamPage
+    ) : ContinuousComicReaderItem {
+        override val key: String get() = continuousComicPageKey(page)
+    }
+
+    data class Transition(
+        val previousBookId: String,
+        val previousFileId: String?,
+        val nextBookId: String,
+        val nextFileId: String?,
+        val previousTitle: String,
+        val nextTitle: String
+    ) : ContinuousComicReaderItem {
+        override val key: String
+            get() = "transition|$previousBookId|${previousFileId.orEmpty()}|$nextBookId|${nextFileId.orEmpty()}"
+    }
+}
+
+/** Convert stream pages to stable reader rows. */
+internal fun continuousComicReaderItems(
+    pages: List<ContinuousComicStreamPage>,
+    titlesBySource: Map<Pair<String, String?>, String>
+): List<ContinuousComicReaderItem> = buildList {
+    var previousPage: ContinuousComicStreamPage? = null
+    pages.forEachIndexed { streamIndex, page ->
+        previousPage?.takeIf { previous -> previous.bookId != page.bookId }?.let { previous ->
+            add(
+                ContinuousComicReaderItem.Transition(
+                    previousBookId = previous.bookId,
+                    previousFileId = previous.fileId,
+                    nextBookId = page.bookId,
+                    nextFileId = page.fileId,
+                    previousTitle = titlesBySource[previous.bookId to previous.fileId]
+                        ?.takeIf(String::isNotBlank) ?: previous.bookId,
+                    nextTitle = titlesBySource[page.bookId to page.fileId]
+                        ?.takeIf(String::isNotBlank) ?: page.bookId
+                )
+            )
+        }
+        add(ContinuousComicReaderItem.Page(streamIndex, page))
+        previousPage = page
+    }
+}
+
+internal fun continuousComicStreamPageIndexAtRow(
+    items: List<ContinuousComicReaderItem>,
+    rowIndex: Int
+): Int? = (items.getOrNull(rowIndex) as? ContinuousComicReaderItem.Page)?.streamIndex
+
+internal fun continuousComicReaderRowIndexForStreamPage(
+    items: List<ContinuousComicReaderItem>,
+    streamPageIndex: Int
+): Int? = items.indexOfFirst { item ->
+    item is ContinuousComicReaderItem.Page && item.streamIndex == streamPageIndex
+}.takeIf { it >= 0 }
+
+internal fun continuousComicPrefetchAnchorStreamIndex(
+    items: List<ContinuousComicReaderItem>,
+    firstVisibleRowIndex: Int
+): Int? {
+    val safeRowIndex = firstVisibleRowIndex.coerceIn(0, items.size)
+    return items.asSequence()
+        .drop(safeRowIndex)
+        .filterIsInstance<ContinuousComicReaderItem.Page>()
+        .firstOrNull()
+        ?.streamIndex
+        ?: items.asSequence()
+            .take(safeRowIndex)
+            .filterIsInstance<ContinuousComicReaderItem.Page>()
+            .lastOrNull()
+            ?.streamIndex
+}
+
+internal fun continuousComicPrefetchPageIndices(
+    items: List<ContinuousComicReaderItem>,
+    firstVisibleRowIndex: Int,
+    radius: Int,
+    pageCount: Int
+): List<Int> {
+    val anchorPage = continuousComicPrefetchAnchorStreamIndex(items, firstVisibleRowIndex) ?: return emptyList()
+    val safeRowIndex = firstVisibleRowIndex.coerceIn(0, items.size)
+    val anchorIsVisiblePage = continuousComicStreamPageIndexAtRow(items, safeRowIndex) != null
+    val safeRadius = radius.coerceAtLeast(0)
+    val safePageCount = pageCount.coerceAtLeast(0)
+    return buildList {
+        for (offset in -safeRadius..safeRadius) {
+            val pageIndex = anchorPage + offset
+            if (
+                pageIndex in 0 until safePageCount &&
+                (!anchorIsVisiblePage || pageIndex != anchorPage)
+            ) {
+                add(pageIndex)
+            }
+        }
+    }
+}
+
 internal fun continuousComicAdjacentSourceIndex(
     loadedIndices: Set<Int>,
     attemptedIndices: Set<Int>,

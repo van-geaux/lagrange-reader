@@ -117,4 +117,76 @@ class ContinuousComicReaderTest {
             )
         )
     }
+
+    @Test
+    fun `visible comic page selection ignores transition rows and returns stream page index`() {
+        assertEquals(
+            7,
+            continuousComicVisiblePageIndex(
+                visibleItems = listOf(
+                    ContinuousComicVisibleItem(index = 4, offset = -100, size = 500, streamPageIndex = null),
+                    ContinuousComicVisibleItem(index = 5, offset = 400, size = 900, streamPageIndex = 7)
+                ),
+                viewportStart = 0,
+                viewportEnd = 1000
+            )
+        )
+    }
+
+    @Test
+    fun `transition-only viewport does not report a page`() {
+        assertEquals(
+            null,
+            continuousComicVisiblePageIndex(
+                visibleItems = listOf(
+                    ContinuousComicVisibleItem(index = 2, offset = 0, size = 1000, streamPageIndex = null)
+                ),
+                viewportStart = 0,
+                viewportEnd = 1000
+            )
+        )
+    }
+
+    @Test
+    fun `transition headings follow forward and backward scroll direction`() {
+        assertEquals(
+            listOf(
+                ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.FINISHED, "Book A"),
+                ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.NEXT, "Book B")
+            ),
+            continuousComicTransitionHeadings("Book A", "Book B", ContinuousComicScrollDirection.FORWARD)
+        )
+        assertEquals(
+            listOf(
+                ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.PREVIOUS, "Book A"),
+                ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.CURRENT, "Book B")
+            ),
+            continuousComicTransitionHeadings("Book A", "Book B", ContinuousComicScrollDirection.BACKWARD)
+        )
+    }
+
+    @Test
+    fun `scroll direction follows row and offset movement`() {
+        assertEquals(
+            ContinuousComicScrollDirection.FORWARD,
+            continuousComicScrollDirection(2, 200, 3, 0)
+        )
+        assertEquals(
+            ContinuousComicScrollDirection.BACKWARD,
+            continuousComicScrollDirection(3, 0, 2, 200)
+        )
+        assertEquals(
+            ContinuousComicScrollDirection.FORWARD,
+            continuousComicScrollDirection(2, 100, 2, 180)
+        )
+        assertEquals(
+            ContinuousComicScrollDirection.BACKWARD,
+            continuousComicScrollDirection(2, 180, 2, 100)
+        )
+    }
+
+    @Test
+    fun `transition group gap is fourteen dp`() {
+        assertEquals(14f, CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP, 0f)
+    }
 }

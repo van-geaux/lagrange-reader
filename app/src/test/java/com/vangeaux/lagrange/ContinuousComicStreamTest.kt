@@ -289,6 +289,106 @@ class ContinuousComicStreamTest {
     }
 
     @Test
+    fun `display rows insert a full-height transition between adjacent books`() {
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("book-a", "file-a", 2),
+                ContinuousComicStreamBook("book-b", "file-b", 1)
+            )
+        )
+
+        assertEquals(
+            listOf(
+                ContinuousComicReaderItem.Page(0, pages[0]),
+                ContinuousComicReaderItem.Page(1, pages[1]),
+                ContinuousComicReaderItem.Transition(
+                    previousBookId = "book-a",
+                    previousFileId = "file-a",
+                    nextBookId = "book-b",
+                    nextFileId = "file-b",
+                    previousTitle = "Book A",
+                    nextTitle = "Book B"
+                ),
+                ContinuousComicReaderItem.Page(2, pages[2])
+            ),
+            continuousComicReaderItems(
+                pages,
+                mapOf(("book-a" to "file-a") to "Book A", ("book-b" to "file-b") to "Book B")
+            )
+        )
+    }
+
+    @Test
+    fun `display rows omit a leading transition and preserve stable page keys`() {
+        val before = continuousComicStreamPages(
+            listOf(ContinuousComicStreamBook("book-b", "file-b", 1))
+        )
+        val after = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("book-a", "file-a", 1),
+                ContinuousComicStreamBook("book-b", "file-b", 1)
+            )
+        )
+        val beforeRows = continuousComicReaderItems(before, mapOf(("book-b" to "file-b") to "Book B"))
+        val afterRows = continuousComicReaderItems(
+            after,
+            mapOf(("book-a" to "file-a") to "Book A", ("book-b" to "file-b") to "Book B")
+        )
+
+        assertEquals(ContinuousComicReaderItem.Page(0, before[0]).key, beforeRows.first().key)
+        assertEquals(ContinuousComicReaderItem.Page(1, after[1]).key, afterRows.last().key)
+        assertEquals(1, afterRows.count { it is ContinuousComicReaderItem.Transition })
+    }
+
+    @Test
+    fun `single book display rows contain no transition`() {
+        val pages = continuousComicStreamPages(listOf(ContinuousComicStreamBook("book-a", "file-a", 2)))
+
+        assertEquals(
+            listOf(ContinuousComicReaderItem.Page(0, pages[0]), ContinuousComicReaderItem.Page(1, pages[1])),
+            continuousComicReaderItems(pages, mapOf(("book-a" to "file-a") to "Book A"))
+        )
+    }
+
+    @Test
+    fun `lazy row mapping keeps transitions outside page progress indices`() {
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("book-a", "file-a", 2),
+                ContinuousComicStreamBook("book-b", "file-b", 1)
+            )
+        )
+        val rows = continuousComicReaderItems(
+            pages,
+            mapOf(("book-a" to "file-a") to "Book A", ("book-b" to "file-b") to "Book B")
+        )
+
+        assertEquals(0, continuousComicStreamPageIndexAtRow(rows, 0))
+        assertEquals(1, continuousComicStreamPageIndexAtRow(rows, 1))
+        assertNull(continuousComicStreamPageIndexAtRow(rows, 2))
+        assertEquals(2, continuousComicStreamPageIndexAtRow(rows, 3))
+        assertEquals(3, continuousComicReaderRowIndexForStreamPage(rows, 2))
+        assertEquals(2, continuousComicPrefetchAnchorStreamIndex(rows, 2))
+        assertEquals(listOf(1, 2), continuousComicPrefetchPageIndices(rows, 0, 2, pages.size))
+        assertEquals(listOf(0, 1, 2), continuousComicPrefetchPageIndices(rows, 2, 2, pages.size))
+    }
+
+    @Test
+    fun `same book file boundaries do not create a book transition`() {
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("book-a", "file-a", 2),
+                ContinuousComicStreamBook("book-a", "file-b", 1)
+            )
+        )
+
+        val items = continuousComicReaderItems(pages, emptyMap())
+
+        assertEquals(3, items.size)
+        assertEquals(listOf(0, 1, 2), items.filterIsInstance<ContinuousComicReaderItem.Page>().map { it.streamIndex })
+    }
+
+    @Test
     fun `stream boundary resolves the next page to its owning book`() {
         val pages = continuousComicStreamPages(
             listOf(

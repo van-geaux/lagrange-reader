@@ -5,14 +5,17 @@ import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -25,6 +28,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -53,11 +57,50 @@ internal enum class ContinuousComicTapAction {
 
 internal const val MAX_CONTINUOUS_COMIC_BITMAP_PIXELS = 16_000_000L
 internal const val CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT = 2
+internal const val CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP = 14f
 internal data class ContinuousComicVisibleItem(
     val index: Int,
     val offset: Int,
-    val size: Int
+    val size: Int,
+    val streamPageIndex: Int? = index
 )
+
+internal enum class ContinuousComicScrollDirection { FORWARD, BACKWARD }
+
+internal enum class ContinuousComicTransitionHeadingLabel { FINISHED, NEXT, PREVIOUS, CURRENT }
+
+internal data class ContinuousComicTransitionHeading(
+    val label: ContinuousComicTransitionHeadingLabel,
+    val title: String
+)
+
+internal fun continuousComicTransitionHeadings(
+    previousTitle: String,
+    nextTitle: String,
+    direction: ContinuousComicScrollDirection
+): List<ContinuousComicTransitionHeading> = when (direction) {
+    ContinuousComicScrollDirection.FORWARD -> listOf(
+        ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.FINISHED, previousTitle),
+        ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.NEXT, nextTitle)
+    )
+    ContinuousComicScrollDirection.BACKWARD -> listOf(
+        ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.PREVIOUS, previousTitle),
+        ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.CURRENT, nextTitle)
+    )
+}
+
+internal fun continuousComicScrollDirection(
+    previousRowIndex: Int,
+    previousScrollOffset: Int,
+    currentRowIndex: Int,
+    currentScrollOffset: Int
+): ContinuousComicScrollDirection? = when {
+    currentRowIndex > previousRowIndex -> ContinuousComicScrollDirection.FORWARD
+    currentRowIndex < previousRowIndex -> ContinuousComicScrollDirection.BACKWARD
+    currentScrollOffset > previousScrollOffset -> ContinuousComicScrollDirection.FORWARD
+    currentScrollOffset < previousScrollOffset -> ContinuousComicScrollDirection.BACKWARD
+    else -> null
+}
 
 internal fun continuousComicVisiblePageIndex(
     visibleItems: List<ContinuousComicVisibleItem>,
@@ -69,13 +112,13 @@ internal fun continuousComicVisiblePageIndex(
         val visibleEnd = minOf(item.offset + item.size, viewportEnd)
         item to (visibleEnd - visibleStart).coerceAtLeast(0)
     }
-    .filter { (_, visiblePixels) -> visiblePixels > 0 }
+    .filter { (item, visiblePixels) -> item.streamPageIndex != null && visiblePixels > 0 }
     .maxWithOrNull(
         compareBy<Pair<ContinuousComicVisibleItem, Int>> { it.second }
             .thenByDescending { it.first.index }
     )
     ?.first
-    ?.index
+    ?.streamPageIndex
 
 internal fun continuousComicTapAction(
     x: Float,
@@ -167,8 +210,7 @@ private sealed interface ContinuousComicPageState {
 
 @Composable
 internal fun ContinuousComicReader(
-    pageIndexes: List<Int>,
-    pageKey: (Int) -> String,
+    readerItems: List<ContinuousComicReaderItem>,
     initialPage: Int,
     pageGapDp: Float,
     readingDirection: LibraryReadingDirection,
@@ -183,40 +225,69 @@ internal fun ContinuousComicReader(
     onListStateAvailable: (LazyListState?) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = initialPage.coerceIn(0, pageIndexes.lastIndex.coerceAtLeast(0))
-    )
+    val initialRowIndex = continuousComicReaderRowIndexForStreamPage(readerItems, initialPage) ?: 0
+    val streamPageCount = remember(readerItems) {
+        readerItems.count { it is ContinuousComicReaderItem.Page }
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialRowIndex)
+    var scrollDirection by remember {
+        androidx.compose.runtime.mutableStateOf(ContinuousComicScrollDirection.FORWARD)
+    }
     DisposableEffect(listState) {
         onListStateAvailable(listState)
         onDispose { onListStateAvailable(null) }
     }
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, readerItems) {
+        var previousRowIndex = listState.firstVisibleItemIndex
+        var previousScrollOffset = listState.firstVisibleItemScrollOffset
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (currentRowIndex, currentScrollOffset) ->
+                continuousComicScrollDirection(
+                    previousRowIndex,
+                    previousScrollOffset,
+                    currentRowIndex,
+                    currentScrollOffset
+                )?.let { scrollDirection = it }
+                previousRowIndex = currentRowIndex
+                previousScrollOffset = currentScrollOffset
+            }
+    }
+    LaunchedEffect(listState, readerItems) {
         snapshotFlow {
             val layout = listState.layoutInfo
             continuousComicVisiblePageIndex(
                 visibleItems = layout.visibleItemsInfo.map { item ->
-                    ContinuousComicVisibleItem(item.index, item.offset, item.size)
+                    ContinuousComicVisibleItem(
+                        index = item.index,
+                        offset = item.offset,
+                        size = item.size,
+                        streamPageIndex = continuousComicStreamPageIndexAtRow(readerItems, item.index)
+                    )
                 },
                 viewportStart = layout.viewportStartOffset,
                 viewportEnd = layout.viewportEndOffset
-            ) ?: listState.firstVisibleItemIndex
+            )
         }
             .distinctUntilChanged()
-            .collect(onPageChanged)
+            .collect { streamPageIndex -> streamPageIndex?.let(onPageChanged) }
     }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val targetWidthPx = with(LocalDensity.current) { maxWidth.roundToPx() }
-        LaunchedEffect(listState, targetWidthPx, pageIndexes) {
+        LaunchedEffect(listState, targetWidthPx, readerItems) {
             snapshotFlow { listState.firstVisibleItemIndex }
                 .distinctUntilChanged()
-                .collectLatest { firstVisiblePage ->
-                    val prefetchPages = (-CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT..CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT)
-                        .map { firstVisiblePage + it }
-                        .filter { it in pageIndexes.indices && it != firstVisiblePage }
+                .collectLatest { firstVisibleRow ->
+                    val prefetchPages = continuousComicPrefetchPageIndices(
+                        readerItems,
+                        firstVisibleRow,
+                        CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT,
+                        streamPageCount
+                    )
                     coroutineScope {
-                        prefetchPages.map { pageIndex ->
+                        prefetchPages.distinct().map { pageIndex ->
                             async(Dispatchers.IO) {
-                                runCatching { loadPage(pageIndexes[pageIndex], targetWidthPx) }
+                                runCatching { loadPage(pageIndex, targetWidthPx) }
                             }
                         }.awaitAll()
                     }
@@ -227,28 +298,94 @@ internal fun ContinuousComicReader(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(pageGapDp.coerceIn(0f, MAX_READER_PAGE_GAP_DP).dp)
         ) {
-            items(pageIndexes, key = pageKey) { pageIndex ->
-                ContinuousComicPage(
-                    pageIndex = pageIndex,
-                    targetWidthPx = targetWidthPx,
-                    cachedPage = cachedPage,
-                    cachedPageAspectRatio = cachedPageAspectRatio,
-                    loadPage = loadPage,
-                    onTap = { position, size ->
-                        onTap(
-                            continuousComicTapAction(
-                                position = position,
-                                size = size,
-                                readingDirection = readingDirection,
-                                layout = tapZoneLayout,
-                                invertMode = tapZoneInvertMode
+            items(readerItems, key = ContinuousComicReaderItem::key) { item ->
+                when (item) {
+                    is ContinuousComicReaderItem.Page -> ContinuousComicPage(
+                        pageIndex = item.streamIndex,
+                        targetWidthPx = targetWidthPx,
+                        cachedPage = cachedPage,
+                        cachedPageAspectRatio = cachedPageAspectRatio,
+                        loadPage = loadPage,
+                        onTap = { position, size ->
+                            onTap(
+                                continuousComicTapAction(
+                                    position = position,
+                                    size = size,
+                                    readingDirection = readingDirection,
+                                    layout = tapZoneLayout,
+                                    invertMode = tapZoneInvertMode
+                                )
                             )
-                        )
-                    },
-                    onLongPress = { bitmap -> onLongPress(pageIndex, bitmap) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                        },
+                        onLongPress = { bitmap -> onLongPress(item.streamIndex, bitmap) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    is ContinuousComicReaderItem.Transition -> ContinuousComicTransitionPage(
+                        previousTitle = item.previousTitle,
+                        nextTitle = item.nextTitle,
+                        direction = scrollDirection,
+                        readingDirection = readingDirection,
+                        tapZoneLayout = tapZoneLayout,
+                        tapZoneInvertMode = tapZoneInvertMode,
+                        onTap = onTap,
+                        modifier = Modifier.fillMaxWidth().height(maxHeight)
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun ContinuousComicTransitionPage(
+    previousTitle: String,
+    nextTitle: String,
+    direction: ContinuousComicScrollDirection,
+    readingDirection: LibraryReadingDirection,
+    tapZoneLayout: ReaderTapZoneLayout,
+    tapZoneInvertMode: ReaderTapZoneInvertMode,
+    onTap: (ContinuousComicTapAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val headings = continuousComicTransitionHeadings(previousTitle, nextTitle, direction)
+    Column(
+        modifier = modifier
+            .pointerInput(readingDirection, tapZoneLayout, tapZoneInvertMode) {
+                detectTapGestures(onTap = { position ->
+                    onTap(
+                        continuousComicTapAction(
+                            position = position,
+                            size = size,
+                            readingDirection = readingDirection,
+                            layout = tapZoneLayout,
+                            invertMode = tapZoneInvertMode
+                        )
+                    )
+                })
+            }
+            .background(Color(0xFF101010))
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        headings.forEachIndexed { index, heading ->
+            if (index > 0) Spacer(Modifier.height(CONTINUOUS_COMIC_TRANSITION_GROUP_GAP_DP.dp))
+            val label = when (heading.label) {
+                ContinuousComicTransitionHeadingLabel.FINISHED -> R.string.comic_transition_finished
+                ContinuousComicTransitionHeadingLabel.NEXT -> R.string.comic_transition_next
+                ContinuousComicTransitionHeadingLabel.PREVIOUS -> R.string.comic_transition_previous
+                ContinuousComicTransitionHeadingLabel.CURRENT -> R.string.comic_transition_current
+            }
+            Text(
+                text = stringResource(label),
+                color = Color(0xFFB0B0B0),
+                style = androidx.compose.material3.MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = heading.title,
+                color = Color.White,
+                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall
+            )
         }
     }
 }
