@@ -364,6 +364,30 @@ class AppCoordinator internal constructor(
         seriesCatalogModule()?.loadSeriesDetail(seriesId) ?: repository.loadSeriesDetail(seriesId)
     }
 
+    suspend fun loadContinuousComicReaderSources(current: ReaderState): List<ContinuousComicReaderSource> {
+        val offline = lastBrowserState?.isOfflineSnapshot == true
+        val libraryId = current.book.libraryId
+        val readerStates = continuousComicSeriesReaderStates(
+            current = current,
+            offline = offline,
+            loadSeriesBooks = {
+                current.book.seriesId?.let { loadSeriesDetail(it)?.books }.orEmpty()
+            },
+            loadCachedBooks = {
+                val cachedCatalog = bookCatalogModule()?.loadCachedLibraryCatalog(libraryId)
+                    ?: repository.loadCachedLibraryCatalog(libraryId)
+                val visibleBooks = lastBrowserState?.books.orEmpty()
+                    .filter { it.libraryId == libraryId }
+                cachedCatalog?.items.orEmpty() + visibleBooks
+            },
+            buildState = { candidate, localOnly ->
+                readerModule()?.buildReaderState(candidate, localOnly)
+                    ?: repository.buildReaderState(candidate, localOnly)
+            }
+        )
+        return continuousComicReaderSources(readerStates)
+    }
+
     suspend fun loadSeriesCatalog(query: String?, page: Int): SeriesCatalogPage =
         loadWithSessionRecovery(SeriesCatalogPage()) {
             seriesCatalogModule()?.loadSeriesCatalog(SeriesCatalogFilter(query = query), page)
@@ -2978,6 +3002,20 @@ class AppCoordinator internal constructor(
     }
 
     fun onProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
+        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = false)
+    }
+
+    fun onContinuousComicProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
+        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = true)
+    }
+
+    private fun recordProgress(
+        book: BookSummary,
+        position: Long,
+        pageIndex: Int,
+        progressPercent: Float?,
+        markCompletedComicAsRead: Boolean
+    ) {
         val isEpub = book.mediaKind == MediaKind.EPUB
         if (isEpub) {
             ProgressSyncDiagnostics.log(
@@ -3048,12 +3086,31 @@ class AppCoordinator internal constructor(
                         "should_queue=$shouldQueueProgress"
                 )
             }
+            var completionProgressReady = !shouldQueueProgress
             if (shouldQueueProgress) {
                 if (!activityServerUrl.isNullOrBlank()) {
                     persistReadingActivitySafely(activityServerUrl, progress)
                 }
-                runCatching { queueProgress(key, progress) }
-                    .onFailure { error -> logProgressWarning("Unable to queue reading progress", error) }
+                try {
+                    queueProgress(key, progress)
+                    completionProgressReady = true
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    logProgressWarning("Unable to queue reading progress", error)
+                }
+            }
+            val isCompletedComic = markCompletedComicAsRead && book.mediaKind == MediaKind.COMIC &&
+                progressPercent?.let { it >= 99.5f } == true
+            if (completionProgressReady && isCompletedComic) {
+                try {
+                    val syncResult = readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress()
+                    if (syncResult == SyncAttemptResult.Success) markBookAsRead(book)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    logProgressWarning("Unable to sync completed comic before marking it read", error)
+                }
             }
         }
     }

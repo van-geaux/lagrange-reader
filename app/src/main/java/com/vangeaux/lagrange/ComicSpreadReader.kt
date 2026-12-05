@@ -224,7 +224,7 @@ internal fun ComicSpreadReader(
                 // Right-to-left books advance leftwards, like a printed manga.
                 reverseLayout = readingDirection == LibraryReadingDirection.RIGHT_TO_LEFT,
                 userScrollEnabled = zoomScale <= 1.01f,
-                beyondBoundsPageCount = 1,
+                beyondViewportPageCount = 1,
                 key = { index -> spreads.getOrNull(index)?.firstPage ?: index }
             ) { index ->
                 val spread = spreads.getOrNull(index) ?: return@HorizontalPager

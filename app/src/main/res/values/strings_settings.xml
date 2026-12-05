@@ -188,6 +188,14 @@
     <string name="settings_volume_page_navigation_summary">Use Volume Up and Volume Down for reader navigation instead of changing volume.</string>
     <string name="settings_swap_volume_buttons">Swap volume button actions</string>
     <string name="settings_swap_volume_buttons_summary">Use Volume Down for previous and Volume Up for next</string>
+    <string name="settings_continuous_auto_navigation">Automatic continuous navigation</string>
+    <string name="settings_continuous_auto_navigation_summary">Continue through EPUB sections and comic books automatically. When off, pull at boundaries and confirm before changing comic books.</string>
+    <string name="comic_pull_to_open_previous_book">Pull down to open the previous book</string>
+    <string name="comic_pull_to_open_next_book">Pull up to open the next book</string>
+    <string name="comic_change_book_dialog_title">Open another book?</string>
+    <string name="comic_change_book_dialog_message">Continue to &quot;%1$s&quot;?</string>
+    <string name="comic_change_book_dialog_confirm">Open book</string>
+    <string name="comic_no_adjacent_book">No adjacent book is available.</string>
     <string name="settings_show_header">Show header</string>
     <string name="settings_show_header_summary">Show the book\'s author and title at the top of the page.</string>
     <string name="settings_show_header_footer_borders">Show header/footer borders</string>
