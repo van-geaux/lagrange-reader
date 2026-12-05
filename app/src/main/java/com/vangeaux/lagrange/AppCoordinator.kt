@@ -364,6 +364,92 @@ class AppCoordinator internal constructor(
         seriesCatalogModule()?.loadSeriesDetail(seriesId) ?: repository.loadSeriesDetail(seriesId)
     }
 
+    internal fun openPreparedAdjacentComicReaderState(readerState: ReaderState) {
+        scope.launch {
+            try {
+                saveActiveReader(readerState.book)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Unit
+            }
+            _screen.value = AppScreen.Reader(readerState)
+        }
+    }
+
+    internal suspend fun prepareAdjacentPaginatedComicVolume(
+        current: ReaderState,
+        direction: ComicVolumeNavigationDirection
+    ): ReaderState? {
+        if (current.launchMode == ReaderLaunchMode.PREVIEW || current.book.mediaKind != MediaKind.COMIC) return null
+        val browser = lastBrowserState
+        val offlineOpen = browser?.isOfflineSnapshot == true
+        val sourcePreference = comicReaderSourcePreferenceFor(current.localFile != null)
+        if (!offlineOpen) {
+            try {
+                readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Unit
+            }
+        }
+        val localCandidates = if (offlineOpen || sourcePreference == ComicReaderSourcePreference.LOCAL_ONLY) {
+            loadLocalBooks()
+        } else {
+            emptyList()
+        }
+        val cachedCandidates = try {
+            bookCatalogModule()?.loadCachedLibraryCatalog(current.book.libraryId)
+                ?: repository.loadCachedLibraryCatalog(current.book.libraryId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }?.items.orEmpty()
+        val liveSeriesCandidates = if (!offlineOpen) {
+            current.book.seriesId?.takeIf(String::isNotBlank)?.let { loadSeriesDetail(it)?.books }.orEmpty()
+        } else {
+            emptyList()
+        }
+        val browserCandidates = browser?.let { state ->
+            state.books + state.homeBooks +
+                state.homeShelves.booksBySection.values.flatten() +
+                state.homeShelves.seriesBySection.values.flatten()
+        }.orEmpty()
+        val candidates = if (sourcePreference == ComicReaderSourcePreference.LOCAL_ONLY) {
+            (localCandidates + cachedCandidates + browserCandidates + liveSeriesCandidates).distinctBy { it.id }
+        } else {
+            (liveSeriesCandidates + browserCandidates + cachedCandidates + localCandidates).distinctBy { it.id }
+        }
+        return prepareAdjacentPaginatedComicReaderState(
+            current = current,
+            candidates = candidates,
+            direction = direction,
+            localOnly = offlineOpen
+        ) { book, localOnly, preference ->
+            val module = readerModule() ?: return@prepareAdjacentPaginatedComicReaderState null
+            val progressBook = if (localOnly) {
+                book
+            } else {
+                try {
+                    module.loadReaderProgress(book, emptyList())
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    book
+                }
+            }
+            try {
+                module.buildComicReaderState(progressBook, localOnly, preference)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
     suspend fun loadSeriesCatalog(query: String?, page: Int): SeriesCatalogPage =
         loadWithSessionRecovery(SeriesCatalogPage()) {
             seriesCatalogModule()?.loadSeriesCatalog(SeriesCatalogFilter(query = query), page)

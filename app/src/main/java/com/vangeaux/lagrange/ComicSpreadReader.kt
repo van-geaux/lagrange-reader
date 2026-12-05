@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -128,6 +129,8 @@ internal fun ComicSpreadReader(
     cachedPage: (pageIndex: Int, targetWidthPx: Int) -> Bitmap?,
     loadPage: suspend (pageIndex: Int, targetWidthPx: Int) -> Bitmap?,
     onSpreadChanged: (ComicSpread) -> Unit,
+    onBoundarySwipe: (ComicPageTurnDirection) -> Unit,
+    pagingTouchSlop: Int,
     onTap: (ContinuousComicTapAction) -> Unit,
     onLongPress: (pageIndex: Int, bitmap: Bitmap) -> Unit,
     onNavigatorAvailable: (ComicSpreadNavigator?) -> Unit,
@@ -146,6 +149,7 @@ internal fun ComicSpreadReader(
     ) { spreads.size }
     val currentSpreads by rememberUpdatedState(spreads)
     val currentOnSpreadChanged by rememberUpdatedState(onSpreadChanged)
+    val currentOnBoundarySwipe by rememberUpdatedState(onBoundarySwipe)
     val scope = rememberCoroutineScope()
     var zoomScale by remember { mutableFloatStateOf(1f) }
 
@@ -220,7 +224,35 @@ internal fun ComicSpreadReader(
 
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().pointerInput(
+                    pagerState, spreads, pageCount, readingDirection, pagingTouchSlop, zoomScale
+                ) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val startSpread = spreads.getOrNull(pagerState.currentPage)
+                        var horizontalOffset = 0f
+                        var ended = false
+                        var multiplePointers = false
+                        while (!ended) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.count { it.pressed } > 1) multiplePointers = true
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            horizontalOffset = change.position.x - down.position.x
+                            ended = event.changes.none { it.pressed }
+                        }
+                        if (!multiplePointers && ended && zoomScale <= 1.01f) {
+                            val pageTurn = comicPageTurnDirectionForSwipe(
+                                horizontalOffset, readingDirection, pagingTouchSlop
+                            )
+                            val atBoundary = when (pageTurn) {
+                                ComicPageTurnDirection.PREVIOUS -> startSpread?.firstPage == 0
+                                ComicPageTurnDirection.NEXT -> startSpread?.lastPage == pageCount - 1
+                                null -> false
+                            }
+                            if (atBoundary && pageTurn != null) currentOnBoundarySwipe(pageTurn)
+                        }
+                    }
+                },
                 // Right-to-left books advance leftwards, like a printed manga.
                 reverseLayout = readingDirection == LibraryReadingDirection.RIGHT_TO_LEFT,
                 userScrollEnabled = zoomScale <= 1.01f,

@@ -12,6 +12,7 @@ import org.readium.r2.shared.publication.Publication
 
 enum class ReaderCompletionReason {
     USER_CLOSED,
+    ADJACENT_VOLUME,
     LIFECYCLE_RECOVERY,
     OPEN_FAILED
 }
@@ -24,6 +25,7 @@ internal fun readerCompletionReason(saved: String?): ReaderCompletionReason =
         ?: ReaderCompletionReason.LIFECYCLE_RECOVERY
 
 internal const val EXTRA_READER_COMPLETION_REASON = "reader_completion_reason"
+internal const val EXTRA_PAGINATED_VOLUME_HANDOFF_TOKEN = "paginated_volume_handoff_token"
 internal const val STATE_READER_LOCATOR = "reader_saved_locator"
 internal const val STATE_READER_CHROME_VISIBLE = "reader_chrome_visible"
 internal const val STATE_READER_OPTIONS_VISIBLE = "reader_options_visible"
