@@ -135,6 +135,8 @@ data class LibraryReaderPreferences(
     val joinPdfFacingPages: Boolean = false,
     val invertPdfColors: Boolean = false,
     val comicLayoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
+    /** Controls automatic transitions in continuous EPUB and comic readers. */
+    val continuousAutoNavigation: Boolean = true,
     val comicPageGapDp: Float = DEFAULT_READER_PAGE_GAP_DP,
     val twoPageSpread: ReaderSpreadMode = ReaderSpreadMode.AUTO,
     val comicSpreadCoverAlone: Boolean = true,
@@ -178,6 +180,8 @@ internal fun epubLayoutChangeRequiresRelayout(
         (previous.epubLayoutMode == ReaderLayoutMode.PAGINATED &&
             next.epubLayoutMode == ReaderLayoutMode.PAGINATED &&
             previous.padding != next.padding) ||
+        (previous.epubLayoutMode == ReaderLayoutMode.CONTINUOUS &&
+            previous.continuousAutoNavigation != next.continuousAutoNavigation) ||
         previous.epubLayoutMode != next.epubLayoutMode
 
 internal data class ReaderSystemBarsPolicy(
@@ -612,6 +616,7 @@ private fun libraryReaderPreferenceStorageValue(value: LibraryReaderPreferences)
             put("joinPdfFacingPages", normalized.joinPdfFacingPages)
             put("invertPdfColors", normalized.invertPdfColors)
             put("comicLayout", readerLayoutModeStorageValue(normalized.comicLayoutMode))
+            put("continuousAutoNavigation", normalized.continuousAutoNavigation)
             put("comicPageGapDp", normalized.comicPageGapDp.toDouble())
             put("twoPageSpread", readerSpreadModeStorageValue(normalized.twoPageSpread))
             put("comicSpreadCoverAlone", normalized.comicSpreadCoverAlone)
@@ -713,6 +718,7 @@ internal fun readerPreferencesStorageFromStorage(value: String?): ReaderPreferen
                             item.optString("comicLayout"),
                             ReaderLayoutMode.PAGINATED
                         ),
+                        continuousAutoNavigation = item.optBoolean("continuousAutoNavigation", true),
                         comicPageGapDp = item.optDouble(
                             "comicPageGapDp",
                             DEFAULT_READER_PAGE_GAP_DP.toDouble()

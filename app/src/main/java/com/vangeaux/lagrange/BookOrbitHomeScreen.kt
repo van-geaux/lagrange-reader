@@ -6860,6 +6860,22 @@ internal fun ReaderConfigurationControls(
             onLayoutModeChange = { onPreferencesChange(value.copy(comicLayoutMode = it)) }
         )
     }
+    val continuousLayoutMode = when (format) {
+        ReaderConfigurationFormat.EPUB -> value.epubLayoutMode
+        ReaderConfigurationFormat.PDF -> null
+        ReaderConfigurationFormat.COMIC -> value.comicLayoutMode
+    }
+    if (continuousLayoutMode == ReaderLayoutMode.CONTINUOUS) {
+        AppPreferenceSwitchRow(
+            title = stringResource(R.string.settings_continuous_auto_navigation),
+            summary = stringResource(R.string.settings_continuous_auto_navigation_summary),
+            checked = value.continuousAutoNavigation,
+            testTag = "$testTagPrefix-continuous-auto-navigation",
+            onCheckedChange = { enabled ->
+                onPreferencesChange(value.copy(continuousAutoNavigation = enabled))
+            }
+        )
+    }
     ReaderTapZoneSettings(
         value = value,
         onPreferencesChange = onPreferencesChange,

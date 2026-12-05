@@ -36,6 +36,24 @@ class ContinuousReadiumEpubNavigatorTest {
     }
 
     @Test
+    fun `automatic continuous navigation requires the web rendition route`() {
+        assertTrue(
+            shouldUseContinuousReadiumEpubRoute(
+                layoutMode = ReaderLayoutMode.CONTINUOUS,
+                publicationLayout = Layout.REFLOWABLE,
+                continuousAutoNavigation = true
+            )
+        )
+        assertFalse(
+            shouldUseContinuousReadiumEpubRoute(
+                layoutMode = ReaderLayoutMode.CONTINUOUS,
+                publicationLayout = Layout.REFLOWABLE,
+                continuousAutoNavigation = false
+            )
+        )
+    }
+
+    @Test
     fun `continuous rendition disables additional Readium margins`() {
         assertEquals(0.0, continuousEpubMinMargins(), 0.0)
     }

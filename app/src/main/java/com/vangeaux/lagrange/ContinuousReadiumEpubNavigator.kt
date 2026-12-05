@@ -22,7 +22,9 @@ import org.readium.r2.shared.publication.Locator
 internal fun shouldUseContinuousReadiumEpubRoute(
     layoutMode: ReaderLayoutMode,
     publicationLayout: Layout?,
-): Boolean = layoutMode == ReaderLayoutMode.CONTINUOUS && publicationLayout != Layout.FIXED
+    continuousAutoNavigation: Boolean = true
+): Boolean =
+    continuousAutoNavigation && layoutMode == ReaderLayoutMode.CONTINUOUS && publicationLayout != Layout.FIXED
 
 /** The app applies its saved padding to the reader container, so Readium must not add a second margin. */
 internal fun continuousEpubMinMargins(): Double = 0.0

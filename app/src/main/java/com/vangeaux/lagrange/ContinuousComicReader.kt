@@ -19,14 +19,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -34,19 +38,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.abs
 
 internal enum class ContinuousComicTapAction {
     PREVIOUS,
@@ -56,6 +66,7 @@ internal enum class ContinuousComicTapAction {
 
 internal const val MAX_CONTINUOUS_COMIC_BITMAP_PIXELS = 16_000_000L
 internal const val CONTINUOUS_COMIC_PREFETCH_PAGE_COUNT = 2
+internal const val CONTINUOUS_COMIC_BOOK_PULL_THRESHOLD_DP = 96f
 internal data class ContinuousComicVisibleItem(
     val index: Int,
     val offset: Int,
@@ -97,6 +108,19 @@ internal fun continuousComicScrollDirection(
     currentRowIndex < previousRowIndex -> ContinuousComicScrollDirection.BACKWARD
     currentScrollOffset > previousScrollOffset -> ContinuousComicScrollDirection.FORWARD
     currentScrollOffset < previousScrollOffset -> ContinuousComicScrollDirection.BACKWARD
+    else -> null
+}
+
+internal fun continuousComicBoundaryPullDirection(
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int,
+    lastVisibleItemIndex: Int,
+    totalItemsCount: Int,
+    availableScrollY: Float
+): Int? = when {
+    totalItemsCount <= 0 || !availableScrollY.isFinite() -> null
+    availableScrollY > 0f && firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0 -> -1
+    availableScrollY < 0f && lastVisibleItemIndex == totalItemsCount - 1 -> 1
     else -> null
 }
 
@@ -221,6 +245,12 @@ internal fun ContinuousComicReader(
     onTap: (ContinuousComicTapAction) -> Unit,
     onLongPress: (pageIndex: Int, bitmap: Bitmap) -> Unit,
     onListStateAvailable: (LazyListState?) -> Unit,
+    onScrollToRowAvailable: (((Int, Boolean) -> Unit)?) -> Unit = {},
+    automaticNavigation: Boolean = true,
+    bookChangeRequest: ContinuousComicBookChangeRequest? = null,
+    onBookBoundaryPull: (Int) -> Unit = {},
+    onBookChangeConfirmed: () -> Unit = {},
+    onBookChangeDismissed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val initialRowIndex = continuousComicReaderRowIndexForStreamPage(readerItems, initialPage) ?: 0
@@ -228,12 +258,90 @@ internal fun ContinuousComicReader(
         readerItems.count { it is ContinuousComicReaderItem.Page }
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialRowIndex)
+    val scrollScope = rememberCoroutineScope()
+    val scrollToRow: (Int, Boolean) -> Unit = remember(listState, scrollScope) {
+        { rowIndex, animated ->
+            scrollScope.launch {
+                if (animated) listState.animateScrollToItem(rowIndex)
+                else listState.scrollToItem(rowIndex)
+            }
+        }
+    }
+    val currentOnListStateAvailable = rememberUpdatedState(onListStateAvailable)
+    val currentOnScrollToRowAvailable = rememberUpdatedState(onScrollToRowAvailable)
     var scrollDirection by remember {
         androidx.compose.runtime.mutableStateOf(ContinuousComicScrollDirection.FORWARD)
     }
-    DisposableEffect(listState) {
-        onListStateAvailable(listState)
-        onDispose { onListStateAvailable(null) }
+    var bookBoundaryPullProgress by remember { androidx.compose.runtime.mutableStateOf(0f) }
+    var bookBoundaryPullDirection by remember { androidx.compose.runtime.mutableStateOf(0) }
+    val currentOnBookBoundaryPull = rememberUpdatedState(onBookBoundaryPull)
+    val bookBoundaryPullThresholdPx = with(LocalDensity.current) {
+        CONTINUOUS_COMIC_BOOK_PULL_THRESHOLD_DP.dp.toPx()
+    }
+    val bookBoundaryPullConnection = remember(listState, automaticNavigation, bookBoundaryPullThresholdPx) {
+        object : NestedScrollConnection {
+            private var activeDirection: Int? = null
+            private var pullDistancePx = 0f
+
+            private fun resetPull() {
+                activeDirection = null
+                pullDistancePx = 0f
+                bookBoundaryPullDirection = 0
+                bookBoundaryPullProgress = 0f
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (automaticNavigation) {
+                    resetPull()
+                    return Offset.Zero
+                }
+                val layout = listState.layoutInfo
+                val direction = continuousComicBoundaryPullDirection(
+                    firstVisibleItemIndex = listState.firstVisibleItemIndex,
+                    firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+                    lastVisibleItemIndex = layout.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                    totalItemsCount = layout.totalItemsCount,
+                    availableScrollY = available.y
+                ) ?: run {
+                    resetPull()
+                    return Offset.Zero
+                }
+                if (activeDirection != direction) {
+                    activeDirection = direction
+                    pullDistancePx = 0f
+                }
+                pullDistancePx += abs(available.y)
+                bookBoundaryPullDirection = direction
+                bookBoundaryPullProgress = (pullDistancePx / bookBoundaryPullThresholdPx).coerceIn(0f, 1f)
+                return Offset(x = 0f, y = available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val direction = activeDirection
+                val shouldCommit = direction != null && pullDistancePx >= bookBoundaryPullThresholdPx
+                val shouldConsumeFling = direction != null
+                resetPull()
+                if (shouldCommit) currentOnBookBoundaryPull.value(direction)
+                return if (shouldConsumeFling) available else Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                resetPull()
+                return Velocity.Zero
+            }
+        }
+    }
+    DisposableEffect(listState, scrollToRow) {
+        currentOnListStateAvailable.value(listState)
+        currentOnScrollToRowAvailable.value(scrollToRow)
+        onDispose {
+            currentOnListStateAvailable.value(null)
+            currentOnScrollToRowAvailable.value(null)
+        }
     }
     LaunchedEffect(listState, readerItems) {
         var previousRowIndex = listState.firstVisibleItemIndex
@@ -293,7 +401,7 @@ internal fun ContinuousComicReader(
         }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().nestedScroll(bookBoundaryPullConnection),
             verticalArrangement = Arrangement.spacedBy(pageGapDp.coerceIn(0f, MAX_READER_PAGE_GAP_DP).dp)
         ) {
             items(readerItems, key = ContinuousComicReaderItem::key) { item ->
@@ -331,7 +439,53 @@ internal fun ContinuousComicReader(
                 }
             }
         }
+        if (!automaticNavigation && bookBoundaryPullProgress > 0f) {
+            val hintRes = if (bookBoundaryPullDirection < 0) {
+                R.string.comic_pull_to_open_previous_book
+            } else {
+                R.string.comic_pull_to_open_next_book
+            }
+            Text(
+                text = stringResource(hintRes),
+                color = Color.White,
+                modifier = Modifier
+                    .align(if (bookBoundaryPullDirection < 0) Alignment.TopCenter else Alignment.BottomCenter)
+                    .background(Color.Black.copy(alpha = 0.8f))
+                    .padding(12.dp)
+                    .testTag("comic-book-boundary-pull-hint")
+            )
+        }
+        ContinuousComicBookChangeDialog(
+            request = bookChangeRequest,
+            onConfirm = onBookChangeConfirmed,
+            onDismiss = onBookChangeDismissed
+        )
     }
+}
+
+@Composable
+internal fun ContinuousComicBookChangeDialog(
+    request: ContinuousComicBookChangeRequest?,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    request ?: return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("comic-book-change-confirmation"),
+        title = { Text(stringResource(R.string.comic_change_book_dialog_title)) },
+        text = { Text(stringResource(R.string.comic_change_book_dialog_message, request.title)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.comic_change_book_dialog_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable

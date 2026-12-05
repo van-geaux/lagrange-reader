@@ -151,6 +151,80 @@ class ContinuousComicStreamTest {
         assertNull(continuousComicAdjacentSourceIndex(setOf(1), setOf(1), 3, 0))
     }
 
+    @Test
+    fun `comic boundary actions distinguish automatic loading from confirmed manual changes`() {
+        assertEquals(
+            ContinuousComicBoundaryAction.LOAD_AUTOMATICALLY,
+            continuousComicBoundaryAction(automaticNavigation = true, manualPull = false, hasAdjacentSource = true)
+        )
+        assertEquals(
+            ContinuousComicBoundaryAction.CONFIRM_MANUAL_CHANGE,
+            continuousComicBoundaryAction(automaticNavigation = false, manualPull = true, hasAdjacentSource = true)
+        )
+        assertEquals(
+            ContinuousComicBoundaryAction.NONE,
+            continuousComicBoundaryAction(automaticNavigation = false, manualPull = false, hasAdjacentSource = true)
+        )
+        assertEquals(
+            ContinuousComicBoundaryAction.NONE,
+            continuousComicBoundaryAction(automaticNavigation = true, manualPull = false, hasAdjacentSource = false)
+        )
+        assertEquals(
+            ContinuousComicBoundaryAction.NONE,
+            continuousComicBoundaryAction(automaticNavigation = false, manualPull = true, hasAdjacentSource = false)
+        )
+    }
+
+    @Test
+    fun `manual comic book changes require confirmation and resolve the named adjacent source`() {
+        val descriptors = listOf(
+            descriptor("first", "first-file"),
+            descriptor("current", "current-file"),
+            descriptor("next", "next-file").copy(title = "Next Volume")
+        )
+        val request = continuousComicBookChangeRequest(
+            automaticNavigation = false,
+            manualPull = true,
+            descriptors = descriptors,
+            currentSourceIndex = 1,
+            direction = 1
+        )
+
+        assertEquals(ContinuousComicBookChangeRequest(direction = 1, sourceIndex = 2, title = "Next Volume"), request)
+        assertEquals(2, confirmedContinuousComicBookChange(request, confirmed = true))
+        assertEquals(null, confirmedContinuousComicBookChange(request, confirmed = false))
+        assertEquals(
+            ContinuousComicBookChangeRequest(direction = -1, sourceIndex = 0, title = "first"),
+            continuousComicBookChangeRequest(
+                automaticNavigation = false,
+                manualPull = true,
+                descriptors = descriptors,
+                currentSourceIndex = 1,
+                direction = -1
+            )
+        )
+        assertEquals(
+            null,
+            continuousComicBookChangeRequest(
+                automaticNavigation = true,
+                manualPull = true,
+                descriptors = descriptors,
+                currentSourceIndex = 1,
+                direction = 1
+            )
+        )
+        assertEquals(
+            null,
+            continuousComicBookChangeRequest(
+                automaticNavigation = false,
+                manualPull = true,
+                descriptors = descriptors,
+                currentSourceIndex = 2,
+                direction = 1
+            )
+        )
+    }
+
     private fun book(id: String, index: Double) = BookSummary(
         libraryId = "library",
         id = id,
@@ -651,6 +725,82 @@ class ContinuousComicStreamTest {
                 updates.first().book.fileId,
                 updates.first().pageIndex
             )
+        )
+    }
+
+    @Test
+    fun `manual comic stream isolates active book while automatic stream keeps loaded books`() {
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("previous", "previous-file", 2),
+                ContinuousComicStreamBook("current", "current-file", 3)
+            )
+        )
+
+        assertEquals(
+            pages.filter { it.bookId == "current" },
+            continuousComicVisibleStreamPages(
+                pages = pages,
+                automaticNavigation = false,
+                activeSource = "current" to "current-file"
+            )
+        )
+        assertEquals(
+            pages,
+            continuousComicVisibleStreamPages(
+                pages = pages,
+                automaticNavigation = true,
+                activeSource = "current" to "current-file"
+            )
+        )
+        assertEquals(
+            emptyList<ContinuousComicStreamPage>(),
+            continuousComicVisibleStreamPages(
+                pages = pages,
+                automaticNavigation = false,
+                activeSource = null
+            )
+        )
+    }
+
+    @Test
+    fun `manual source switch direction follows series order not reset page index`() {
+        assertEquals(false, continuousComicSourceSwitchIsForward(previousSourceIndex = 2, currentSourceIndex = 1))
+        assertEquals(true, continuousComicSourceSwitchIsForward(previousSourceIndex = 1, currentSourceIndex = 2))
+    }
+
+    @Test
+    fun `active page resolves reader title from matching comic source`() {
+        val page = ContinuousComicStreamPage("volume-3", "file-3", 0, 12)
+        val descriptors = listOf(
+            descriptor("volume-2", "file-2").copy(title = "Volume 2"),
+            descriptor("volume-3", "file-3").copy(title = "Volume 3")
+        )
+
+        assertEquals("Volume 3", continuousComicDisplayTitle(page, descriptors, fallbackTitle = "Volume 2"))
+    }
+
+    @Test
+    fun `isolating the visible comic retains progress for previously opened books`() {
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook("previous", "previous-file", 2),
+                ContinuousComicStreamBook("current", "current-file", 3)
+            )
+        )
+        val tracker = ContinuousComicProgressTracker(pages)
+        tracker.recordPage(1)
+        val currentBookPages = pages.filter { it.bookId == "current" }
+
+        tracker.updatePages(currentBookPages)
+        tracker.recordPage(0)
+
+        assertEquals(
+            listOf(
+                ContinuousComicStreamPage("previous", "previous-file", 1, 2),
+                ContinuousComicStreamPage("current", "current-file", 0, 3)
+            ),
+            tracker.progressPages()
         )
     }
 }

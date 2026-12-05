@@ -201,6 +201,31 @@ internal fun continuousComicStreamPages(
     }
 }
 
+internal fun continuousComicDisplayTitle(
+    page: ContinuousComicStreamPage,
+    descriptors: List<ContinuousComicSourceDescriptor>,
+    fallbackTitle: String
+): String = descriptors.firstOrNull { descriptor ->
+    descriptor.bookId == page.bookId && descriptor.fileId == page.fileId
+}?.let { descriptor -> descriptor.title.ifBlank { descriptor.bookId } } ?: fallbackTitle
+
+internal fun continuousComicVisibleStreamPages(
+    pages: List<ContinuousComicStreamPage>,
+    automaticNavigation: Boolean,
+    activeSource: Pair<String, String?>?
+): List<ContinuousComicStreamPage> = if (automaticNavigation) {
+    pages
+} else {
+    activeSource?.let { source ->
+        pages.filter { page -> page.bookId == source.first && page.fileId == source.second }
+    }.orEmpty()
+}
+
+internal fun continuousComicSourceSwitchIsForward(
+    previousSourceIndex: Int,
+    currentSourceIndex: Int
+): Boolean = previousSourceIndex < currentSourceIndex
+
 /** Keep the catalog's series order while replacing the current entry with its opened page count. */
 internal fun continuousComicOrderedBooks(
     orderedBooks: List<ContinuousComicStreamBook>,
@@ -345,6 +370,69 @@ internal fun continuousComicPrefetchPageIndices(
         }
     }
 }
+
+internal enum class ContinuousComicBoundaryAction {
+    NONE,
+    LOAD_AUTOMATICALLY,
+    CONFIRM_MANUAL_CHANGE
+}
+
+internal fun continuousComicBoundaryAction(
+    automaticNavigation: Boolean,
+    manualPull: Boolean,
+    hasAdjacentSource: Boolean
+): ContinuousComicBoundaryAction = when {
+    !hasAdjacentSource -> ContinuousComicBoundaryAction.NONE
+    automaticNavigation -> ContinuousComicBoundaryAction.LOAD_AUTOMATICALLY
+    manualPull -> ContinuousComicBoundaryAction.CONFIRM_MANUAL_CHANGE
+    else -> ContinuousComicBoundaryAction.NONE
+}
+
+internal data class ContinuousComicBookChangeRequest(
+    val direction: Int,
+    val sourceIndex: Int,
+    val title: String
+)
+
+internal fun continuousComicAdjacentBookIndex(
+    currentSourceIndex: Int,
+    sourceCount: Int,
+    direction: Int
+): Int? {
+    if (direction != -1 && direction != 1 || currentSourceIndex !in 0 until sourceCount) return null
+    return (currentSourceIndex + direction).takeIf { it in 0 until sourceCount }
+}
+
+internal fun continuousComicBookChangeRequest(
+    automaticNavigation: Boolean,
+    manualPull: Boolean,
+    descriptors: List<ContinuousComicSourceDescriptor>,
+    currentSourceIndex: Int,
+    direction: Int
+): ContinuousComicBookChangeRequest? {
+    val sourceIndex = continuousComicAdjacentBookIndex(
+        currentSourceIndex = currentSourceIndex,
+        sourceCount = descriptors.size,
+        direction = direction
+    )
+    val action = continuousComicBoundaryAction(
+        automaticNavigation = automaticNavigation,
+        manualPull = manualPull,
+        hasAdjacentSource = sourceIndex != null
+    )
+    if (action != ContinuousComicBoundaryAction.CONFIRM_MANUAL_CHANGE) return null
+    val descriptor = descriptors.getOrNull(sourceIndex ?: return null) ?: return null
+    return ContinuousComicBookChangeRequest(
+        direction = direction,
+        sourceIndex = sourceIndex,
+        title = descriptor.title.ifBlank { descriptor.bookId }
+    )
+}
+
+internal fun confirmedContinuousComicBookChange(
+    request: ContinuousComicBookChangeRequest?,
+    confirmed: Boolean
+): Int? = request?.takeIf { confirmed }?.sourceIndex
 
 internal fun continuousComicAdjacentSourceIndex(
     loadedIndices: Set<Int>,

@@ -7,6 +7,50 @@ import org.junit.Test
 
 class ContinuousComicReaderTest {
     @Test
+    fun `manual book pulls are recognized only from the appropriate list boundary`() {
+        assertEquals(
+            -1,
+            continuousComicBoundaryPullDirection(
+                firstVisibleItemIndex = 0,
+                firstVisibleItemScrollOffset = 0,
+                lastVisibleItemIndex = 2,
+                totalItemsCount = 3,
+                availableScrollY = 24f
+            )
+        )
+        assertEquals(
+            1,
+            continuousComicBoundaryPullDirection(
+                firstVisibleItemIndex = 2,
+                firstVisibleItemScrollOffset = 0,
+                lastVisibleItemIndex = 4,
+                totalItemsCount = 5,
+                availableScrollY = -24f
+            )
+        )
+        assertEquals(
+            null,
+            continuousComicBoundaryPullDirection(
+                firstVisibleItemIndex = 0,
+                firstVisibleItemScrollOffset = 1,
+                lastVisibleItemIndex = 2,
+                totalItemsCount = 3,
+                availableScrollY = 24f
+            )
+        )
+        assertEquals(
+            null,
+            continuousComicBoundaryPullDirection(
+                firstVisibleItemIndex = 1,
+                firstVisibleItemScrollOffset = 0,
+                lastVisibleItemIndex = 3,
+                totalItemsCount = 5,
+                availableScrollY = -24f
+            )
+        )
+    }
+
+    @Test
     fun cacheBudgetUsesHalfTheAppHeapWithoutTheLegacyCeiling() {
         val mebibyte = 1024L * 1024L
 

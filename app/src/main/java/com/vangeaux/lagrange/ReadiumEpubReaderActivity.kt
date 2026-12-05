@@ -3439,7 +3439,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             navigatorFactory.createPreferencesEditor(EpubPreferences()).layout == Layout.FIXED
         continuousWebRouteActive = shouldUseContinuousReadiumEpubRoute(
             layoutMode = epubLayoutMode,
-            publicationLayout = if (fixedLayoutPublication) Layout.FIXED else Layout.REFLOWABLE
+            publicationLayout = if (fixedLayoutPublication) Layout.FIXED else Layout.REFLOWABLE,
+            continuousAutoNavigation = readerPreferences.continuousAutoNavigation
         )
         if (continuousWebRouteActive) {
             showContinuousPublication(openedPublication, initialLocator)

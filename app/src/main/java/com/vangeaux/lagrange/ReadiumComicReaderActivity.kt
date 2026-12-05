@@ -243,7 +243,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private lateinit var readerKey: String
     private lateinit var libraryId: String
     private val readerPreferenceOwner by lazy { resolveReaderPreferenceOwner(this) }
-    private lateinit var displayTitle: String
+    private var displayTitle by mutableStateOf("")
     private lateinit var displayAuthor: String
     private lateinit var readingSessionReporter: ReadingSessionReporter
     private var isPreview: Boolean = false
@@ -259,6 +259,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private val continuousComicPageAspectRatios = mutableMapOf<String, Float>()
     private val continuousComicPageLoadLocks = ConcurrentHashMap<String, Mutex>()
     private var continuousListState: LazyListState? = null
+    private var continuousComicRowScroller: ((Int, Boolean) -> Unit)? = null
     private var continuousComicView: ComposeView? = null
     private val continuousPublications = mutableMapOf<String, Publication>()
     private var continuousSourceDescriptors = emptyList<ContinuousComicSourceDescriptor>()
@@ -270,6 +271,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var continuousStreamPages by mutableStateOf(emptyList<ContinuousComicStreamPage>())
     private var continuousProgressTracker: ContinuousComicProgressTracker? = null
     private var currentStreamPageIndex = 0
+    private var pendingContinuousBookChange by mutableStateOf<ContinuousComicBookChangeRequest?>(null)
+    private var pendingContinuousBookPullDirection: Int? = null
     private var restoredContinuousPage: Triple<String, String?, Int>? = null
     private var restoredContinuousSourceDescriptors = emptyList<ContinuousComicSourceDescriptor>()
     private var restoredInitialSourceDescriptor: ContinuousComicSourceDescriptor? = null
@@ -1102,6 +1105,12 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                         onTap = ::handleContinuousTap,
                         onLongPress = { streamIndex, bitmap -> comicPageViewer = streamIndex to bitmap },
                         onListStateAvailable = { continuousListState = it },
+                        onScrollToRowAvailable = { continuousComicRowScroller = it },
+                        automaticNavigation = readerPreferences.continuousAutoNavigation || isPreview,
+                        bookChangeRequest = pendingContinuousBookChange,
+                        onBookBoundaryPull = ::handleContinuousComicBookPull,
+                        onBookChangeConfirmed = ::confirmContinuousComicBookChange,
+                        onBookChangeDismissed = ::dismissContinuousComicBookChange,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1123,8 +1132,40 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             loadContinuousSourceList(loaderToken)
             return
         }
-        if (needsPrevious) loadAdjacentContinuousSource(direction = -1)
-        if (needsNext) loadAdjacentContinuousSource(direction = 1)
+        if (needsPrevious) {
+            val hasPreviousSource = continuousComicAdjacentSourceIndex(
+                loadedIndices = continuousLoadedSourceIndices,
+                attemptedIndices = continuousAttemptedSourceIndices,
+                sourceCount = continuousSourceDescriptors.size,
+                direction = -1
+            ) != null
+            if (
+                continuousComicBoundaryAction(
+                    automaticNavigation = readerPreferences.continuousAutoNavigation,
+                    manualPull = false,
+                    hasAdjacentSource = hasPreviousSource
+                ) == ContinuousComicBoundaryAction.LOAD_AUTOMATICALLY
+            ) {
+                loadAdjacentContinuousSource(direction = -1)
+            }
+        }
+        if (needsNext) {
+            val hasNextSource = continuousComicAdjacentSourceIndex(
+                loadedIndices = continuousLoadedSourceIndices,
+                attemptedIndices = continuousAttemptedSourceIndices,
+                sourceCount = continuousSourceDescriptors.size,
+                direction = 1
+            ) != null
+            if (
+                continuousComicBoundaryAction(
+                    automaticNavigation = readerPreferences.continuousAutoNavigation,
+                    manualPull = false,
+                    hasAdjacentSource = hasNextSource
+                ) == ContinuousComicBoundaryAction.LOAD_AUTOMATICALLY
+            ) {
+                loadAdjacentContinuousSource(direction = 1)
+            }
+        }
     }
 
     private fun loadContinuousSourceList(loaderToken: String) {
@@ -1185,6 +1226,10 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                     if (key in attemptedKeys) continuousAttemptedSourceIndices += index
                 }
                 continuousSourceListLoaded = true
+                pendingContinuousBookPullDirection?.let { direction ->
+                    pendingContinuousBookPullDirection = null
+                    requestContinuousComicBookChange(direction)
+                }
                 continuousComicPageAt(continuousStreamPages, currentStreamPageIndex)
                     ?.let(::requestAdjacentContinuousSources)
             } catch (error: kotlinx.coroutines.CancellationException) {
@@ -1197,17 +1242,82 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         }
     }
 
-    private fun loadAdjacentContinuousSource(direction: Int) {
+    private fun handleContinuousComicBookPull(direction: Int) {
+        if (isPreview || readerPreferences.continuousAutoNavigation) return
+        if (!continuousSourceListLoaded) {
+            val loaderToken = intent.getStringExtra(EXTRA_CONTINUOUS_SOURCE_LOADER_TOKEN)
+            if (loaderToken.isNullOrBlank()) {
+                Toast.makeText(this, R.string.comic_no_adjacent_book, Toast.LENGTH_SHORT).show()
+            } else {
+                pendingContinuousBookPullDirection = direction
+                loadContinuousSourceList(loaderToken)
+            }
+            return
+        }
+        requestContinuousComicBookChange(direction)
+    }
+
+    private fun requestContinuousComicBookChange(direction: Int) {
+        if (isPreview || readerPreferences.continuousAutoNavigation) return
+        val activePage = continuousComicPageAt(continuousStreamPages, currentStreamPageIndex) ?: return
+        val currentSourceIndex = continuousSourceDescriptors.indexOfFirst { descriptor ->
+            descriptor.bookId == activePage.bookId && descriptor.fileId == activePage.fileId
+        }
+        val request = continuousComicBookChangeRequest(
+            automaticNavigation = readerPreferences.continuousAutoNavigation,
+            manualPull = true,
+            descriptors = continuousSourceDescriptors,
+            currentSourceIndex = currentSourceIndex,
+            direction = direction
+        )
+        if (request == null) {
+            Toast.makeText(this, R.string.comic_no_adjacent_book, Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingContinuousBookChange = request
+    }
+
+    private fun confirmContinuousComicBookChange() {
+        val request = pendingContinuousBookChange ?: return
+        val targetIndex = confirmedContinuousComicBookChange(request, confirmed = true) ?: return
+        pendingContinuousBookChange = null
+        loadAdjacentContinuousSource(
+            direction = request.direction,
+            requestedSourceIndex = targetIndex,
+            scrollOnOpen = true
+        )
+    }
+
+    private fun dismissContinuousComicBookChange() {
+        pendingContinuousBookChange?.let { confirmedContinuousComicBookChange(it, confirmed = false) }
+        pendingContinuousBookChange = null
+    }
+
+    private fun loadAdjacentContinuousSource(
+        direction: Int,
+        requestedSourceIndex: Int? = null,
+        scrollOnOpen: Boolean = false
+    ) {
         if (!continuousLoadingDirections.add(direction)) return
         lifecycleScope.launch {
             try {
                 while (!isFinishing && !isDestroyed) {
-                    val sourceIndex = continuousComicAdjacentSourceIndex(
+                    val sourceIndex = requestedSourceIndex ?: continuousComicAdjacentSourceIndex(
                         loadedIndices = continuousLoadedSourceIndices,
                         attemptedIndices = continuousAttemptedSourceIndices,
                         sourceCount = continuousSourceDescriptors.size,
                         direction = direction
                     ) ?: break
+                    if (sourceIndex !in continuousSourceDescriptors.indices) break
+                    if (sourceIndex in continuousLoadedSourceIndices) {
+                        if (scrollOnOpen && !readerPreferences.continuousAutoNavigation && !isPreview) {
+                            rebuildContinuousStreamPages(focusedSourceIndex = sourceIndex)
+                            showManualContinuousSourceBoundary(sourceIndex, direction)
+                        } else if (scrollOnOpen) {
+                            scrollToContinuousSourceBoundary(sourceIndex, direction)
+                        }
+                        break
+                    }
                     continuousAttemptedSourceIndices += sourceIndex
                     val descriptor = continuousSourceDescriptors[sourceIndex]
                     val key = continuousComicSourceKey(descriptor.bookId, descriptor.fileId)
@@ -1222,10 +1332,19 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                             null
                         }
                     }
-                    if (opened == null) continue
+                    if (opened == null) {
+                        if (requestedSourceIndex != null) break
+                        continue
+                    }
                     continuousPublications[key] = opened
                     continuousLoadedSourceIndices += sourceIndex
-                    rebuildContinuousStreamPages()
+                    if (scrollOnOpen && !readerPreferences.continuousAutoNavigation && !isPreview) {
+                        rebuildContinuousStreamPages(focusedSourceIndex = sourceIndex)
+                        showManualContinuousSourceBoundary(sourceIndex, direction)
+                    } else {
+                        rebuildContinuousStreamPages()
+                        if (scrollOnOpen) scrollToContinuousSourceBoundary(sourceIndex, direction)
+                    }
                     break
                 }
             } finally {
@@ -1234,7 +1353,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         }
     }
 
-    private fun rebuildContinuousStreamPages() {
+    private fun rebuildContinuousStreamPages(focusedSourceIndex: Int? = null) {
         val activePage = continuousComicPageAt(continuousStreamPages, currentStreamPageIndex)
         val loadedBooks = continuousLoadedSourceIndices.sorted().mapNotNull { sourceIndex ->
             val descriptor = continuousSourceDescriptors.getOrNull(sourceIndex) ?: return@mapNotNull null
@@ -1242,14 +1361,80 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             val source = continuousPublications[key] ?: return@mapNotNull null
             ContinuousComicStreamBook(descriptor.bookId, descriptor.fileId, source.readingOrder.size)
         }
-        val updatedPages = continuousComicStreamPages(loadedBooks)
+        val allPages = continuousComicStreamPages(loadedBooks)
+        val shouldIsolateSource = !readerPreferences.continuousAutoNavigation && !isPreview
+        val visibleSourceIndex = if (shouldIsolateSource) {
+            focusedSourceIndex ?: activePage?.let { page ->
+                continuousSourceDescriptors.indexOfFirst { descriptor ->
+                    descriptor.bookId == page.bookId && descriptor.fileId == page.fileId
+                }.takeIf { it >= 0 }
+            } ?: continuousActiveSourceKey?.let { activeKey ->
+                continuousSourceDescriptors.indexOfFirst { descriptor ->
+                    continuousComicSourceKey(descriptor.bookId, descriptor.fileId) == activeKey
+                }.takeIf { it >= 0 }
+            }
+        } else {
+            null
+        }
+        val visibleSource = visibleSourceIndex?.let { index ->
+            continuousSourceDescriptors.getOrNull(index)?.let { descriptor ->
+                descriptor.bookId to descriptor.fileId
+            }
+        }
+        val updatedPages = continuousComicVisibleStreamPages(
+            pages = allPages,
+            automaticNavigation = !shouldIsolateSource,
+            activeSource = visibleSource
+        )
         continuousProgressTracker?.updatePages(updatedPages)
         continuousStreamPages = updatedPages
         activePage?.let { page ->
-            currentStreamPageIndex = updatedPages.indexOfFirst { candidate ->
+            val activeIndex = updatedPages.indexOfFirst { candidate ->
                 candidate.bookId == page.bookId && candidate.fileId == page.fileId &&
                     candidate.pageIndex == page.pageIndex
-            }.takeIf { it >= 0 } ?: currentStreamPageIndex
+            }
+            if (activeIndex >= 0) {
+                currentStreamPageIndex = activeIndex
+            } else if (focusedSourceIndex != null) {
+                currentStreamPageIndex = 0
+            }
+        }
+    }
+
+    private fun showManualContinuousSourceBoundary(sourceIndex: Int, direction: Int) {
+        val descriptor = continuousSourceDescriptors.getOrNull(sourceIndex) ?: return
+        val source = continuousPublications[continuousComicSourceKey(descriptor.bookId, descriptor.fileId)]
+            ?: return
+        val pageIndex = if (direction > 0) 0 else source.readingOrder.lastIndex
+        val streamIndex = continuousComicInitialPage(
+            pages = continuousStreamPages,
+            bookId = descriptor.bookId,
+            fileId = descriptor.fileId,
+            pageIndex = pageIndex
+        ) ?: return
+        currentStreamPageIndex = streamIndex
+        showContinuousStream(streamIndex)
+        updateContinuousStreamPage(streamIndex, requestAdjacent = false)
+    }
+
+    private fun scrollToContinuousSourceBoundary(sourceIndex: Int, direction: Int) {
+        val descriptor = continuousSourceDescriptors.getOrNull(sourceIndex) ?: return
+        val publication = continuousPublications[continuousComicSourceKey(descriptor.bookId, descriptor.fileId)]
+            ?: return
+        val localPageIndex = if (direction > 0) 0 else publication.readingOrder.lastIndex
+        val streamPageIndex = continuousComicInitialPage(
+            pages = continuousStreamPages,
+            bookId = descriptor.bookId,
+            fileId = descriptor.fileId,
+            pageIndex = localPageIndex
+        ) ?: return
+        val readerItems = continuousComicReaderItems(
+            pages = continuousStreamPages,
+            titlesBySource = continuousSourceDescriptors.associate { (it.bookId to it.fileId) to it.title }
+        )
+        val rowIndex = continuousComicReaderRowIndexForStreamPage(readerItems, streamPageIndex) ?: return
+        continuousComicView?.post {
+            continuousComicRowScroller?.invoke(rowIndex, true)
         }
     }
 
@@ -1291,9 +1476,22 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         currentStreamPageIndex = streamIndex
         currentPage = page.pageIndex
         currentPageCount = page.pageCount.coerceAtLeast(1)
+        displayTitle = continuousComicDisplayTitle(page, continuousSourceDescriptors, displayTitle)
         val pagePercent = page.progressPercent()
         val switchedSource = continuousActiveSourceKey != key
-        val advancedToNextSource = streamIndex > previousStreamIndex
+        val previousSourceIndex = continuousActiveSourceKey?.let { activeKey ->
+            continuousSourceDescriptors.indexOfFirst { descriptor ->
+                continuousComicSourceKey(descriptor.bookId, descriptor.fileId) == activeKey
+            }.takeIf { it >= 0 }
+        }
+        val currentSourceIndex = continuousSourceDescriptors.indexOfFirst { descriptor ->
+            continuousComicSourceKey(descriptor.bookId, descriptor.fileId) == key
+        }.takeIf { it >= 0 }
+        val advancedToNextSource = if (switchedSource && previousSourceIndex != null && currentSourceIndex != null) {
+            continuousComicSourceSwitchIsForward(previousSourceIndex, currentSourceIndex)
+        } else {
+            streamIndex > previousStreamIndex
+        }
         if (switchedSource) {
             continuousActiveSourceKey?.let { previousKey ->
                 if (advancedToNextSource) continuousSessionProgress[previousKey] = 100f
@@ -1586,19 +1784,14 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             navigator.goToPage(index.coerceIn(0, currentPageCount - 1))
             return
         }
-        continuousListState?.let { listState ->
-            lifecycleScope.launch {
-                val targetStreamPage = index.coerceIn(0, continuousStreamPages.lastIndex.coerceAtLeast(0))
-                val targetRow = continuousComicReaderRowIndexForStreamPage(
-                    continuousComicReaderItems(continuousStreamPages, emptyMap()),
-                    targetStreamPage
-                ) ?: return@launch
-                if (AppPreferencesStore(this@ReadiumComicReaderActivity).read().reduceMotion) {
-                    listState.scrollToItem(targetRow)
-                } else {
-                    listState.animateScrollToItem(targetRow)
-                }
-            }
+        continuousListState?.let {
+            val targetStreamPage = index.coerceIn(0, continuousStreamPages.lastIndex.coerceAtLeast(0))
+            val targetRow = continuousComicReaderRowIndexForStreamPage(
+                continuousComicReaderItems(continuousStreamPages, emptyMap()),
+                targetStreamPage
+            ) ?: return
+            val animate = !AppPreferencesStore(this).read().reduceMotion
+            continuousComicRowScroller?.invoke(targetRow, animate)
             return
         }
         val link = publication?.readingOrder?.getOrNull(
@@ -1645,6 +1838,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                     normalized.comicSpreadShift != readerPreferences.comicSpreadShift
                 ))
         val tapZoneChanged = readerTapZonePreferencesChanged(readerPreferences, normalized)
+        val continuousNavigationChanged =
+            normalized.continuousAutoNavigation != readerPreferences.continuousAutoNavigation
         readerPreferences = normalized
         readingDirection = normalized.readingDirection
         syncProgressFooter()
@@ -1659,6 +1854,15 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             navigator?.publicationView?.layoutDirection = if (
                 normalized.readingDirection == LibraryReadingDirection.RIGHT_TO_LEFT
             ) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            if (
+                continuousNavigationChanged &&
+                normalized.comicLayoutMode == ReaderLayoutMode.CONTINUOUS &&
+                continuousStreamPages.isNotEmpty()
+            ) {
+                rebuildContinuousStreamPages()
+                showContinuousStream(currentStreamPageIndex)
+                updateContinuousStreamPage(currentStreamPageIndex, requestAdjacent = false)
+            }
         }
         if (tapZoneChanged && showTapZoneTutorialAfterChanges) {
             showTapZoneTutorial(continuous = normalized.comicLayoutMode == ReaderLayoutMode.CONTINUOUS)
