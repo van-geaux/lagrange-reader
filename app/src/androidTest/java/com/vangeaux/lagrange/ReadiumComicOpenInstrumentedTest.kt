@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -12,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CompletableDeferred
@@ -76,6 +78,81 @@ class ReadiumComicOpenInstrumentedTest {
                 horizontalOffset = 500f,
                 expectedDirection = ComicVolumeNavigationDirection.PREVIOUS,
                 targetTitle = "Volume 0"
+            )
+        }
+    }
+
+    @Test
+    fun paginatedVolumeButtonsShowConfirmationAtEitherBoundary() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        withSinglePageComicProfile(context, volumeButtonPageNavigation = true) { libraryId ->
+            verifyBoundaryVolumeButton(
+                context = context,
+                libraryId = libraryId,
+                initialPage = 2,
+                keyCode = KeyEvent.KEYCODE_VOLUME_DOWN,
+                expectedDirection = ComicVolumeNavigationDirection.NEXT,
+                targetTitle = "Volume 3"
+            )
+        }
+        withSinglePageComicProfile(
+            context,
+            volumeButtonPageNavigation = true,
+            reverseVolumeButtonNavigation = true
+        ) { libraryId ->
+            verifyBoundaryVolumeButton(
+                context = context,
+                libraryId = libraryId,
+                initialPage = 0,
+                keyCode = KeyEvent.KEYCODE_VOLUME_DOWN,
+                expectedDirection = ComicVolumeNavigationDirection.PREVIOUS,
+                targetTitle = "Volume 0"
+            )
+        }
+    }
+
+    @Test
+    fun paginatedVolumeButtonsKeepInteriorTurnsAndRespectDisabledOrMissingNeighbors() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        withSinglePageComicProfile(context, volumeButtonPageNavigation = true) { libraryId ->
+            verifyVolumeButtonBehavior(
+                context = context,
+                libraryId = libraryId,
+                initialPage = 1,
+                keyCode = KeyEvent.KEYCODE_VOLUME_DOWN,
+                expectedPage = 2,
+                expectedHandoffs = 0
+            )
+        }
+        withSinglePageComicProfile(context) { libraryId ->
+            verifyVolumeButtonBehavior(
+                context = context,
+                libraryId = libraryId,
+                initialPage = 2,
+                keyCode = KeyEvent.KEYCODE_VOLUME_DOWN,
+                expectedPage = 2,
+                expectedHandoffs = 0
+            )
+        }
+        withSinglePageComicProfile(context, volumeButtonPageNavigation = true) { libraryId ->
+            verifyVolumeButtonBehavior(
+                context = context,
+                libraryId = libraryId,
+                initialPage = 2,
+                keyCode = KeyEvent.KEYCODE_VOLUME_DOWN,
+                expectedPage = 2,
+                expectedHandoffs = 1
+            )
+        }
+        withSinglePageComicProfile(context, volumeButtonPageNavigation = true) { libraryId ->
+            verifyVolumeButtonBehavior(
+                context = context,
+                libraryId = libraryId,
+                initialPage = 0,
+                keyCode = KeyEvent.KEYCODE_VOLUME_UP,
+                expectedPage = 0,
+                expectedHandoffs = 0,
+                launchMode = ReaderLaunchMode.PREVIEW
             )
         }
     }
@@ -336,6 +413,125 @@ class ReadiumComicOpenInstrumentedTest {
                     if (!destinationVisible) SystemClock.sleep(100)
                 }
                 assertTrue("Boundary swipe did not show adjacent-volume confirmation for $targetTitle", destinationVisible)
+            }
+        } finally {
+            paginatedComicVolumeHandoffs.unregister(readerKey)
+            cbz.delete()
+        }
+    }
+
+    private fun verifyBoundaryVolumeButton(
+        context: android.content.Context,
+        libraryId: String,
+        initialPage: Int,
+        keyCode: Int,
+        expectedDirection: ComicVolumeNavigationDirection,
+        targetTitle: String
+    ) {
+        val cbz = File(context.cacheDir, "readium-comic-volume-key-${System.nanoTime()}.cbz")
+        val readerKey = "instrumented-comic-volume-key-${System.nanoTime()}"
+        val target = ReaderState(
+            book = BookSummary(
+                libraryId = "instrumented",
+                id = "volume-key-${expectedDirection.name.lowercase()}",
+                fileId = "volume-key-file-${expectedDirection.name.lowercase()}",
+                title = targetTitle,
+                format = "cbz",
+                mediaKind = MediaKind.COMIC
+            )
+        )
+        writeCbz(cbz, pageBytes(Color.RED), pageBytes(Color.GREEN), pageBytes(Color.BLUE))
+        paginatedComicVolumeHandoffs.register(readerKey) { direction ->
+            assertEquals(expectedDirection, direction)
+            target
+        }
+        try {
+            ActivityScenario.launch<ReadiumComicReaderActivity>(
+                ReadiumComicReaderActivity.createIntent(
+                    context = context,
+                    file = cbz,
+                    title = "Current volume",
+                    readerKey = readerKey,
+                    libraryId = libraryId,
+                    launchMode = ReaderLaunchMode.NORMAL,
+                    initialPage = initialPage
+                )
+            ).use { scenario ->
+                awaitComicLocator(scenario, context, readerKey)
+                SystemClock.sleep(READER_TAP_ZONE_TUTORIAL_DURATION_MILLIS + 250L)
+                scenario.onActivity { activity ->
+                    assertEquals(initialPage, activity.currentPageIndexForTest())
+                }
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(keyCode)
+                val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                var destinationVisible = false
+                repeat(30) {
+                    destinationVisible = automation.rootInActiveWindow
+                        ?.findAccessibilityNodeInfosByText(targetTitle)
+                        ?.isNotEmpty() == true
+                    if (!destinationVisible) SystemClock.sleep(100)
+                }
+                assertTrue("Volume key did not show confirmation for $targetTitle", destinationVisible)
+            }
+        } finally {
+            paginatedComicVolumeHandoffs.unregister(readerKey)
+            cbz.delete()
+        }
+    }
+
+    private fun verifyVolumeButtonBehavior(
+        context: android.content.Context,
+        libraryId: String,
+        initialPage: Int,
+        keyCode: Int,
+        expectedPage: Int,
+        expectedHandoffs: Int,
+        launchMode: ReaderLaunchMode = ReaderLaunchMode.NORMAL
+    ) {
+        val cbz = File(context.cacheDir, "readium-comic-volume-behavior-${System.nanoTime()}.cbz")
+        val readerKey = "instrumented-comic-volume-behavior-${System.nanoTime()}"
+        val handoffs = AtomicInteger()
+        writeCbz(cbz, pageBytes(Color.RED), pageBytes(Color.GREEN), pageBytes(Color.BLUE))
+        paginatedComicVolumeHandoffs.register(readerKey) {
+            handoffs.incrementAndGet()
+            null
+        }
+        try {
+            ActivityScenario.launch<ReadiumComicReaderActivity>(
+                ReadiumComicReaderActivity.createIntent(
+                    context = context,
+                    file = cbz,
+                    title = "Current volume",
+                    readerKey = readerKey,
+                    libraryId = libraryId,
+                    launchMode = launchMode,
+                    initialPage = initialPage
+                )
+            ).use { scenario ->
+                if (launchMode == ReaderLaunchMode.PREVIEW) {
+                    awaitComicNavigator(scenario)
+                } else {
+                    awaitComicLocator(scenario, context, readerKey)
+                }
+                SystemClock.sleep(READER_TAP_ZONE_TUTORIAL_DURATION_MILLIS + 250L)
+                scenario.onActivity { activity ->
+                    assertEquals(initialPage, activity.currentPageIndexForTest())
+                }
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(keyCode)
+                var observedPage = initialPage
+                for (attempt in 0 until 50) {
+                    scenario.onActivity { activity ->
+                        observedPage = activity.currentPageIndexForTest()
+                    }
+                    if (observedPage == expectedPage && handoffs.get() == expectedHandoffs) break
+                    SystemClock.sleep(100)
+                }
+                SystemClock.sleep(500L)
+                scenario.onActivity { activity ->
+                    observedPage = activity.currentPageIndexForTest()
+                }
+                assertEquals(expectedPage, observedPage)
+                assertEquals(expectedHandoffs, handoffs.get())
             }
         } finally {
             paginatedComicVolumeHandoffs.unregister(readerKey)
@@ -694,22 +890,49 @@ class ReadiumComicOpenInstrumentedTest {
     /** Pins the Readium single-page image navigator regardless of device window size. */
     private fun withSinglePageComicProfile(
         context: android.content.Context,
+        volumeButtonPageNavigation: Boolean = false,
+        reverseVolumeButtonNavigation: Boolean = false,
         block: (libraryId: String) -> Unit
     ) {
         val store = AppPreferencesStore(context)
         val original = store.read()
+        val owner = requireNotNull(resolveReaderPreferenceOwner(context))
         val libraryId = "instrumented-comic-single-${System.nanoTime()}"
         store.save(
             original.withReaderPreferences(
+                owner,
                 libraryId,
-                LibraryReaderPreferences(twoPageSpread = ReaderSpreadMode.OFF)
+                LibraryReaderPreferences(
+                    twoPageSpread = ReaderSpreadMode.OFF,
+                    volumeButtonPageNavigation = volumeButtonPageNavigation,
+                    reverseVolumeButtonNavigation = reverseVolumeButtonNavigation
+                )
             )
+        )
+        assertEquals(
+            volumeButtonPageNavigation,
+            store.read().readerPreferencesFor(owner, libraryId).volumeButtonPageNavigation
         )
         try {
             block(libraryId)
         } finally {
             store.save(original)
         }
+    }
+
+    private fun awaitComicNavigator(
+        scenario: ActivityScenario<ReadiumComicReaderActivity>
+    ) {
+        repeat(40) {
+            var ready = false
+            scenario.onActivity { activity ->
+                ready = activity.supportFragmentManager
+                    .findFragmentByTag("readium_comic_navigator") is ImageNavigatorFragment
+            }
+            if (ready) return
+            SystemClock.sleep(250)
+        }
+        error("Comic navigator did not become ready")
     }
 
     private fun awaitComicLocator(
