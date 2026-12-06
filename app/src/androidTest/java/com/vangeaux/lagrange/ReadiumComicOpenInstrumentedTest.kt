@@ -11,9 +11,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -52,6 +55,336 @@ class ReadiumComicOpenInstrumentedTest {
             cbz.delete()
         }
         Unit
+    }
+
+    @Test
+    fun paginatedBoundarySwipesShowConfirmationAtEitherEnd() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        withSinglePageComicProfile(context) { libraryId ->
+            verifyBoundarySwipe(
+                context = context,
+                libraryId = libraryId,
+                initialPage = 2,
+                horizontalOffset = -500f,
+                expectedDirection = ComicVolumeNavigationDirection.NEXT,
+                targetTitle = "Volume 3"
+            )
+            verifyBoundarySwipe(
+                context = context,
+                libraryId = libraryId,
+                initialPage = 0,
+                horizontalOffset = 500f,
+                expectedDirection = ComicVolumeNavigationDirection.PREVIOUS,
+                targetTitle = "Volume 0"
+            )
+        }
+    }
+
+    @Test
+    fun paginatedBoundarySwipeShowsLoadingUntilAdjacentVolumeIsPrepared() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val cbz = File(context.cacheDir, "readium-comic-boundary-loading-${System.nanoTime()}.cbz")
+        val readerKey = "instrumented-comic-boundary-loading-${System.nanoTime()}"
+        val target = ReaderState(
+            book = BookSummary(
+                libraryId = "instrumented",
+                id = "loading-target",
+                fileId = "loading-target-file",
+                title = "Loading target volume",
+                format = "cbz",
+                mediaKind = MediaKind.COMIC
+            )
+        )
+        val preparationStarted = CompletableDeferred<Unit>()
+        val releasePreparation = CompletableDeferred<Unit>()
+        writeCbz(cbz, pageBytes(Color.RED), pageBytes(Color.GREEN), pageBytes(Color.BLUE))
+        paginatedComicVolumeHandoffs.register(readerKey) { direction ->
+            assertEquals(ComicVolumeNavigationDirection.NEXT, direction)
+            preparationStarted.complete(Unit)
+            releasePreparation.await()
+            target
+        }
+        try {
+            withSinglePageComicProfile(context) { libraryId ->
+                ActivityScenario.launch<ReadiumComicReaderActivity>(
+                    ReadiumComicReaderActivity.createIntent(
+                        context = context,
+                        file = cbz,
+                        title = "Volume 1",
+                        readerKey = readerKey,
+                        libraryId = libraryId,
+                        launchMode = ReaderLaunchMode.NORMAL,
+                        initialPage = 2
+                    )
+                ).use { scenario ->
+                    awaitComicLocator(scenario, context, readerKey)
+                    SystemClock.sleep(READER_TAP_ZONE_TUTORIAL_DURATION_MILLIS + 250L)
+                    injectHorizontalSwipe(scenario, -500f)
+                    runBlocking { withTimeout(5_000L) { preparationStarted.await() } }
+                    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                    assertTrue(
+                        "Loading feedback should remain visible while adjacent-volume preparation is suspended",
+                        automation.rootInActiveWindow
+                            ?.findAccessibilityNodeInfosByText(context.getString(R.string.comic_volume_loading))
+                            ?.isNotEmpty() == true
+                    )
+                    releasePreparation.complete(Unit)
+                    var confirmationVisible = false
+                    repeat(50) {
+                        confirmationVisible = automation.rootInActiveWindow
+                            ?.findAccessibilityNodeInfosByText("Loading target volume")
+                            ?.isNotEmpty() == true
+                        if (!confirmationVisible) SystemClock.sleep(100)
+                    }
+                    assertTrue("Adjacent-volume confirmation did not appear", confirmationVisible)
+                    assertTrue(
+                        "Loading feedback should be removed when confirmation is shown",
+                        automation.rootInActiveWindow
+                            ?.findAccessibilityNodeInfosByText(context.getString(R.string.comic_volume_loading))
+                            ?.isEmpty() == true
+                    )
+                }
+            }
+        } finally {
+            releasePreparation.complete(Unit)
+            paginatedComicVolumeHandoffs.unregister(readerKey)
+            cbz.delete()
+        }
+    }
+
+    @Test
+    fun paginatedBoundaryTapShowsLoadingUntilAdjacentVolumeIsPrepared() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val cbz = File(context.cacheDir, "readium-comic-boundary-tap-loading-${System.nanoTime()}.cbz")
+        val readerKey = "instrumented-comic-boundary-tap-loading-${System.nanoTime()}"
+        val target = ReaderState(
+            book = BookSummary(
+                libraryId = "instrumented",
+                id = "tap-loading-target",
+                fileId = "tap-loading-target-file",
+                title = "Tap loading target volume",
+                format = "cbz",
+                mediaKind = MediaKind.COMIC
+            )
+        )
+        val preparationStarted = CompletableDeferred<Unit>()
+        val releasePreparation = CompletableDeferred<Unit>()
+        writeCbz(cbz, pageBytes(Color.RED), pageBytes(Color.GREEN), pageBytes(Color.BLUE))
+        paginatedComicVolumeHandoffs.register(readerKey) { direction ->
+            assertEquals(ComicVolumeNavigationDirection.NEXT, direction)
+            preparationStarted.complete(Unit)
+            releasePreparation.await()
+            target
+        }
+        try {
+            withSinglePageComicProfile(context) { libraryId ->
+                ActivityScenario.launch<ReadiumComicReaderActivity>(
+                    ReadiumComicReaderActivity.createIntent(
+                        context = context,
+                        file = cbz,
+                        title = "Volume 1",
+                        readerKey = readerKey,
+                        libraryId = libraryId,
+                        launchMode = ReaderLaunchMode.NORMAL,
+                        initialPage = 2
+                    )
+                ).use { scenario ->
+                    awaitComicLocator(scenario, context, readerKey)
+                    SystemClock.sleep(READER_TAP_ZONE_TUTORIAL_DURATION_MILLIS + 250L)
+                    injectNextBoundaryTap(scenario)
+                    runBlocking { withTimeout(5_000L) { preparationStarted.await() } }
+                    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                    assertTrue(
+                        "Boundary tap should show loading feedback while adjacent-volume preparation is suspended",
+                        automation.rootInActiveWindow
+                            ?.findAccessibilityNodeInfosByText(context.getString(R.string.comic_volume_loading))
+                            ?.isNotEmpty() == true
+                    )
+                    releasePreparation.complete(Unit)
+                    var confirmationVisible = false
+                    repeat(50) {
+                        confirmationVisible = automation.rootInActiveWindow
+                            ?.findAccessibilityNodeInfosByText("Tap loading target volume")
+                            ?.isNotEmpty() == true
+                        if (!confirmationVisible) SystemClock.sleep(100)
+                    }
+                    assertTrue("Adjacent-volume confirmation did not appear after boundary tap", confirmationVisible)
+                }
+            }
+        } finally {
+            releasePreparation.complete(Unit)
+            paginatedComicVolumeHandoffs.unregister(readerKey)
+            cbz.delete()
+        }
+    }
+
+    @Test
+    fun paginatedInteriorSwipeStillTurnsPageWithoutAdjacentVolumeConfirmation() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val cbz = File(context.cacheDir, "readium-comic-interior-swipe.cbz")
+        val readerKey = "instrumented-comic-interior-swipe-${System.nanoTime()}"
+        val unexpectedTarget = ReaderState(
+            book = BookSummary(
+                libraryId = "instrumented",
+                id = "unexpected-volume",
+                fileId = "unexpected-volume-file",
+                title = "Unexpected adjacent volume",
+                format = "cbz",
+                mediaKind = MediaKind.COMIC
+            )
+        )
+        writeCbz(cbz, pageBytes(Color.RED), pageBytes(Color.GREEN), pageBytes(Color.BLUE))
+        paginatedComicVolumeHandoffs.register(readerKey) { direction ->
+            assertEquals(ComicVolumeNavigationDirection.NEXT, direction)
+            unexpectedTarget
+        }
+        try {
+            withSinglePageComicProfile(context) { libraryId ->
+                ActivityScenario.launch<ReadiumComicReaderActivity>(
+                    ReadiumComicReaderActivity.createIntent(
+                        context = context,
+                        file = cbz,
+                        title = "Volume 1",
+                        readerKey = readerKey,
+                        libraryId = libraryId,
+                        launchMode = ReaderLaunchMode.NORMAL,
+                        initialPage = 1
+                    )
+                ).use { scenario ->
+                    awaitComicLocator(scenario, context, readerKey)
+                    SystemClock.sleep(READER_TAP_ZONE_TUTORIAL_DURATION_MILLIS + 250L)
+                    scenario.onActivity { activity ->
+                        assertEquals(1, activity.currentPageIndexForTest())
+                    }
+                    injectHorizontalSwipe(scenario, -500f)
+                    var movedToNextPage = false
+                    var observedPageIndex = -1
+                    repeat(20) {
+                        scenario.onActivity { activity ->
+                            observedPageIndex = activity.currentPageIndexForTest()
+                            movedToNextPage = observedPageIndex == 2
+                        }
+                        if (!movedToNextPage) SystemClock.sleep(100)
+                    }
+                    assertTrue(
+                        "Native paginated swipe did not advance to the next page; current page=$observedPageIndex",
+                        movedToNextPage
+                    )
+                    assertTrue(
+                        "An interior-page swipe must not show adjacent-volume confirmation",
+                        InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+                            ?.findAccessibilityNodeInfosByText("Unexpected adjacent volume")
+                            ?.isEmpty() == true
+                    )
+                }
+            }
+        } finally {
+            paginatedComicVolumeHandoffs.unregister(readerKey)
+            cbz.delete()
+        }
+    }
+
+    private fun verifyBoundarySwipe(
+        context: android.content.Context,
+        libraryId: String,
+        initialPage: Int,
+        horizontalOffset: Float,
+        expectedDirection: ComicVolumeNavigationDirection,
+        targetTitle: String
+    ) {
+        val cbz = File(context.cacheDir, "readium-comic-boundary-swipe-${System.nanoTime()}.cbz")
+        val readerKey = "instrumented-comic-boundary-swipe-${System.nanoTime()}"
+        val target = ReaderState(
+            book = BookSummary(
+                libraryId = "instrumented",
+                id = "target-${expectedDirection.name.lowercase()}",
+                fileId = "target-file-${expectedDirection.name.lowercase()}",
+                title = targetTitle,
+                format = "cbz",
+                mediaKind = MediaKind.COMIC
+            )
+        )
+        writeCbz(cbz, pageBytes(Color.RED), pageBytes(Color.GREEN), pageBytes(Color.BLUE))
+        paginatedComicVolumeHandoffs.register(readerKey) { direction ->
+            assertEquals(expectedDirection, direction)
+            target
+        }
+        try {
+            ActivityScenario.launch<ReadiumComicReaderActivity>(
+                ReadiumComicReaderActivity.createIntent(
+                    context = context,
+                    file = cbz,
+                    title = "Volume 1",
+                    readerKey = readerKey,
+                    libraryId = libraryId,
+                    launchMode = ReaderLaunchMode.NORMAL,
+                    initialPage = initialPage
+                )
+            ).use { scenario ->
+                awaitComicLocator(scenario, context, readerKey)
+                SystemClock.sleep(READER_TAP_ZONE_TUTORIAL_DURATION_MILLIS + 250L)
+                scenario.onActivity { activity ->
+                    assertEquals(initialPage, activity.currentPageIndexForTest())
+                }
+                injectHorizontalSwipe(scenario, horizontalOffset)
+                val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                var destinationVisible = false
+                repeat(20) {
+                    destinationVisible = automation.rootInActiveWindow
+                        ?.findAccessibilityNodeInfosByText(targetTitle)
+                        ?.isNotEmpty() == true
+                    if (!destinationVisible) SystemClock.sleep(100)
+                }
+                assertTrue("Boundary swipe did not show adjacent-volume confirmation for $targetTitle", destinationVisible)
+            }
+        } finally {
+            paginatedComicVolumeHandoffs.unregister(readerKey)
+            cbz.delete()
+        }
+    }
+
+    private fun injectNextBoundaryTap(scenario: ActivityScenario<ReadiumComicReaderActivity>) {
+        var tapX = 0f
+        var tapY = 0f
+        scenario.onActivity { activity ->
+            val decor = activity.window.decorView
+            val location = IntArray(2)
+            decor.getLocationOnScreen(location)
+            tapX = location[0] + decor.width * 0.85f
+            tapY = location[1] + decor.height * 0.5f
+        }
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("input tap ${tapX.toInt()} ${tapY.toInt()}")
+            .use { descriptor ->
+                FileInputStream(descriptor.fileDescriptor).use { stream ->
+                    stream.copyTo(ByteArrayOutputStream())
+                }
+            }
+    }
+
+    private fun injectHorizontalSwipe(
+        scenario: ActivityScenario<ReadiumComicReaderActivity>,
+        horizontalOffset: Float
+    ) {
+        var startX = 0f
+        var startY = 0f
+        var distance = 0f
+        scenario.onActivity { activity ->
+            val decor = activity.window.decorView
+            val location = IntArray(2)
+            decor.getLocationOnScreen(location)
+            distance = minOf(500f, decor.width * 0.45f)
+            startX = location[0] + decor.width * 0.5f
+            startY = location[1] + decor.height * 0.5f
+        }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val endX = startX + if (horizontalOffset < 0f) -distance else distance
+        val command = "input swipe ${startX.toInt()} ${startY.toInt()} ${endX.toInt()} ${startY.toInt()} 250"
+        automation.executeShellCommand(command).use { descriptor ->
+            FileInputStream(descriptor.fileDescriptor).use { stream ->
+                stream.copyTo(ByteArrayOutputStream())
+            }
+        }
     }
 
     @Test

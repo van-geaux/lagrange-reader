@@ -4,6 +4,7 @@ import com.vangeaux.lagrange.core.ActiveReaderSession
 import com.vangeaux.lagrange.core.BookCatalogModule
 import com.vangeaux.lagrange.core.ProviderSessionModule
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
+import com.vangeaux.lagrange.core.ReaderModule
 import com.vangeaux.lagrange.provider.resolveProviderHomeShelfModule
 import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
 import com.vangeaux.lagrange.provider.kavita.KavitaRepository
@@ -15,6 +16,7 @@ import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -2956,6 +2958,100 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `adjacent comic preparation does not wait for pending progress sync`() = runTest {
+        val current = book.copy(
+            mediaKind = MediaKind.COMIC,
+            format = "cbz",
+            seriesId = "series-1",
+            seriesName = "Series",
+            seriesIndex = 1.0
+        )
+        val next = current.copy(id = "book-2", fileId = "file-2", title = "Volume 2", seriesIndex = 2.0)
+        val repository = FakeBookOrbitDataSource()
+        val syncStarted = CompletableDeferred<Unit>()
+        val syncGate = CompletableDeferred<Unit>()
+        repository.syncPendingProgressStarted = syncStarted
+        repository.syncPendingProgressGate = syncGate
+        val readerModule = object : ReaderModule {
+            override suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption>) = book
+            override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean) = ReaderState(book)
+            override suspend fun buildComicReaderState(
+                book: BookSummary,
+                localOnly: Boolean,
+                sourcePreference: ComicReaderSourcePreference
+            ) = ReaderState(book, comicPageCount = 57)
+            override suspend fun prepareEpubImageLibrarySource(
+                book: BookSummary,
+                allowRemoteCache: Boolean
+            ) = EpubImageLibrarySourceResult.Unavailable("not used")
+            override suspend fun restoreActiveReaderState(
+                session: ActiveReaderSession,
+                localOnly: Boolean
+            ): ReaderState? = null
+        }
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            readerModuleResolver = { readerModule }
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(current, next)
+            )
+        )
+
+        val preparation = async {
+            coordinator.prepareAdjacentPaginatedComicVolume(
+                ReaderState(current, comicPageCount = 57),
+                ComicVolumeNavigationDirection.NEXT
+            )
+        }
+        runCurrent()
+
+        assertTrue(syncStarted.isCompleted)
+        assertTrue("neighbor preparation should finish while upload is pending", preparation.isCompleted)
+        assertEquals(next.id, preparation.await()?.book?.id)
+        assertFalse(syncGate.isCompleted)
+
+        syncGate.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `audio close clears active reader without waiting for pending progress sync`() = runTest {
+        val audiobook = book.copy(mediaKind = MediaKind.AUDIO, format = "m4b")
+        val repository = FakeBookOrbitDataSource()
+        val syncStarted = CompletableDeferred<Unit>()
+        val syncGate = CompletableDeferred<Unit>()
+        repository.syncPendingProgressStarted = syncStarted
+        repository.syncPendingProgressGate = syncGate
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(audiobook)
+            )
+        )
+
+        coordinator.onAudioPlaybackProgress(audiobook, position = 90_000L, progressPercent = 50f, launchMode = ReaderLaunchMode.NORMAL)
+        runCurrent()
+        coordinator.onAudioPlaybackClosed(audiobook, ReaderLaunchMode.NORMAL)
+        runCurrent()
+
+        assertTrue(syncStarted.isCompleted)
+        assertEquals(1, repository.clearActiveReaderCalls)
+        assertFalse(syncGate.isCompleted)
+
+        syncGate.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    @Test
     fun `close reader still cleans up when final progress queueing fails`() = runTest {
         val epub = book.copy(format = "EPUB", mediaKind = MediaKind.EPUB)
         val repository = FakeBookOrbitDataSource(
@@ -4823,6 +4919,8 @@ private class FakeBookOrbitDataSource(
     var clearServerCalls = 0
     var clearActiveReaderCalls = 0
     var syncPendingProgressCalls = 0
+    var syncPendingProgressStarted: CompletableDeferred<Unit>? = null
+    var syncPendingProgressGate: CompletableDeferred<Unit>? = null
     var sessionStateRequested = false
     var cachedBrowserStateCalls = 0
     var sessionStateCalls = 0
@@ -5020,6 +5118,8 @@ private class FakeBookOrbitDataSource(
 
     override suspend fun syncPendingProgress(): SyncAttemptResult {
         syncPendingProgressCalls += 1
+        syncPendingProgressStarted?.complete(Unit)
+        syncPendingProgressGate?.await()
         return syncPendingProgressResult
     }
 

@@ -14,12 +14,14 @@ import android.os.Bundle
 import android.util.LruCache
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewConfiguration
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -216,6 +218,12 @@ internal suspend fun readContinuousComicPageBytes(resource: Resource): ByteArray
         ?.takeIf { bytes -> bytes.isNotEmpty() && bytes.size.toLong() <= MAX_CONTINUOUS_COMIC_PAGE_BYTES }
 }
 
+private data class PaginatedComicSwipeStart(
+    val x: Float,
+    val y: Float,
+    val pageIndex: Int
+)
+
 class ReadiumComicReaderActivity : FragmentActivity() {
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -224,6 +232,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var publication: Publication? = null
     private var navigator: ImageNavigatorFragment? = null
     private var progressView: ProgressBar? = null
+    private var adjacentVolumeLoadingView: FrameLayout? = null
     private val readerContainerId: Int = R.id.readium_reader_container
     private lateinit var rootView: FrameLayout
     private lateinit var readerViewport: FrameLayout
@@ -264,6 +273,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var spreadActive = false
     private var spreadFirstPage by mutableStateOf<Int?>(null)
     private var wideComicPages by mutableStateOf(emptySet<Int>())
+    private var observedPaginatedSwipeStart: PaginatedComicSwipeStart? = null
     private var navigatorLocationJob: Job? = null
     private var currentPage by mutableStateOf(0)
     private var currentPageCount by mutableStateOf(1)
@@ -310,6 +320,65 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             readerContainer.isShown &&
             !areReaderControlsVisible() &&
             !isTapZoneTutorialVisible()
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                observedPaginatedSwipeStart = if (canObservePaginatedBoundarySwipe()) {
+                    val visibleBounds = Rect()
+                    if (readerContainer.getGlobalVisibleRect(visibleBounds) &&
+                        visibleBounds.contains(event.rawX.toInt(), event.rawY.toInt())
+                    ) {
+                        PaginatedComicSwipeStart(
+                            x = event.rawX,
+                            y = event.rawY,
+                            pageIndex = currentPage
+                        )
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+            }
+            MotionEvent.ACTION_POINTER_DOWN,
+            MotionEvent.ACTION_CANCEL -> observedPaginatedSwipeStart = null
+        }
+
+        val handled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            val start = observedPaginatedSwipeStart
+            observedPaginatedSwipeStart = null
+            if (start != null && canObservePaginatedBoundarySwipe()) {
+                val boundaryDirection = paginatedComicBoundarySwipeDirection(
+                    startPageIndex = start.pageIndex,
+                    pageCount = currentPageCount,
+                    horizontalOffset = event.rawX - start.x,
+                    verticalOffset = event.rawY - start.y,
+                    readingDirection = readingDirection,
+                    pagingTouchSlop = ViewConfiguration.get(this).scaledTouchSlop
+                )
+                boundaryDirection?.let { direction ->
+                    requestAdjacentVolume(
+                        when (direction) {
+                            ComicVolumeNavigationDirection.PREVIOUS -> ComicPageTurnDirection.PREVIOUS
+                            ComicVolumeNavigationDirection.NEXT -> ComicPageTurnDirection.NEXT
+                        }
+                    )
+                }
+            }
+        }
+        return handled
+    }
+
+    private fun canObservePaginatedBoundarySwipe(): Boolean =
+        !isPreview && !isFinishing && !isDestroyed &&
+            publication != null && navigator != null && !spreadActive &&
+            spreadNavigator == null && continuousListState == null &&
+            ::readerContainer.isInitialized && readerContainer.isShown &&
+            !areReaderControlsVisible() && !isTapZoneTutorialVisible() &&
+            adjacentVolumeDialog?.isShowing != true &&
+            adjacentVolumePreparation?.isActive != true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -607,6 +676,51 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         readerViewport.addView(comicPageViewerView, FrameLayout.LayoutParams(1, 1))
         optionsView.bringToFront()
         addReadiumAudioPlayerOverlay(rootView, readerViewport)
+        adjacentVolumeLoadingView = FrameLayout(this).apply {
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            setBackgroundColor(Color.argb(178, 0, 0, 0))
+            val loadingContent = LinearLayout(this@ReadiumComicReaderActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                addView(
+                    ProgressBar(this@ReadiumComicReaderActivity).apply {
+                        isIndeterminate = true
+                    },
+                    LinearLayout.LayoutParams(dpToPx(40), dpToPx(40))
+                )
+                addView(
+                    TextView(this@ReadiumComicReaderActivity).apply {
+                        text = getString(R.string.comic_volume_loading)
+                        textSize = 16f
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                        setPadding(0, dpToPx(16), 0, 0)
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+            addView(
+                loadingContent,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            )
+        }
+        rootView.addView(
+            adjacentVolumeLoadingView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
         setContentView(rootView)
         syncProgressFooter()
         syncReaderHeader()
@@ -1172,37 +1286,49 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             ComicPageTurnDirection.PREVIOUS -> ComicVolumeNavigationDirection.PREVIOUS
             ComicPageTurnDirection.NEXT -> ComicVolumeNavigationDirection.NEXT
         }
+        showAdjacentVolumeLoading(true)
         adjacentVolumePreparation = lifecycleScope.launch {
-            val request = try {
-                paginatedComicVolumeHandoffs.prepare(readerKey, direction)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            } ?: return@launch
-            if (isFinishing || isDestroyed) {
-                paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
-                return@launch
-            }
-            val dialog = AlertDialog.Builder(this@ReadiumComicReaderActivity)
-                .setTitle(R.string.browse_continue_reading)
-                .setMessage(request.title)
-                .setNegativeButton(R.string.common_cancel) { _, _ ->
+            try {
+                val request = try {
+                    paginatedComicVolumeHandoffs.prepare(readerKey, direction)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                } ?: return@launch
+                if (isFinishing || isDestroyed) {
+                    paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
+                    return@launch
+                }
+                val dialog = AlertDialog.Builder(this@ReadiumComicReaderActivity)
+                    .setTitle(R.string.browse_continue_reading)
+                    .setMessage(request.title)
+                    .setNegativeButton(R.string.common_cancel) { _, _ ->
+                        paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
+                        adjacentVolumeDialog = null
+                    }
+                    .setPositiveButton(R.string.common_continue) { _, _ ->
+                        endReadingSession()
+                        updateResult(ReaderCompletionReason.ADJACENT_VOLUME, request.token)
+                        finish()
+                    }
+                    .create()
+                adjacentVolumeDialog = dialog
+                dialog.setOnCancelListener {
                     paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
                     adjacentVolumeDialog = null
                 }
-                .setPositiveButton(R.string.common_continue) { _, _ ->
-                    endReadingSession()
-                    updateResult(ReaderCompletionReason.ADJACENT_VOLUME, request.token)
-                    finish()
-                }
-                .create()
-            adjacentVolumeDialog = dialog
-            dialog.setOnCancelListener {
-                paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
-                adjacentVolumeDialog = null
+                dialog.show()
+            } finally {
+                showAdjacentVolumeLoading(false)
             }
-            dialog.show()
+        }
+    }
+
+    private fun showAdjacentVolumeLoading(visible: Boolean) {
+        adjacentVolumeLoadingView?.let { view ->
+            view.visibility = if (visible) View.VISIBLE else View.GONE
+            if (visible) view.bringToFront()
         }
     }
 
@@ -1410,6 +1536,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         ::tapZoneTutorialView.isInitialized && tapZoneTutorialView.visibility == View.VISIBLE
 
     internal fun hasShownTapZoneTutorial(): Boolean = tapZoneTutorialHasShown
+
+    internal fun currentPageIndexForTest(): Int = currentPage
 
     internal fun isProgressFooterVisible(): Boolean =
         ::footerView.isInitialized && footerView.visibility == View.VISIBLE

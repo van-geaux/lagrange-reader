@@ -15,6 +15,7 @@
     <string name="pdf_no_readable_pages">此 PDF 没有可读取的页面。</string>
     <string name="pdf_no_app_for_link">没有可打开此链接的应用。</string>
     <!-- Comic reader -->
+    <string name="comic_volume_loading">正在查找下一卷…</string>
     <string name="comic_error_file_unavailable">无法读取此漫画文件。</string>
     <string name="comic_error_requires_cbz">Readium 需要 CBZ 图片压缩包。</string>
     <string name="comic_could_not_read">Readium 无法读取此漫画文件。</string>
