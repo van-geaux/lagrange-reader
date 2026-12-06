@@ -13615,6 +13615,45 @@ internal data class SeriesBookSection(
     val books: List<BookSummary>
 )
 
+@Composable
+internal fun SeriesBookSectionHeader(
+    sectionKey: String,
+    label: String,
+    collapsible: Boolean,
+    collapsed: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .testTag("series-section-$sectionKey"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        HorizontalDivider(
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .weight(1f)
+                .testTag("series-section-divider-$sectionKey")
+        )
+        if (collapsible) {
+            IconButton(
+                onClick = onToggle,
+                modifier = Modifier.testTag("series-section-toggle-$sectionKey")
+            ) {
+                Icon(
+                    imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                    contentDescription = stringResource(
+                        if (collapsed) R.string.browse_expand_title_arg else R.string.browse_collapse_title,
+                        label
+                    )
+                )
+            }
+        }
+    }
+}
+
 internal data class SeriesReadAction(val label: Int, val book: BookSummary)
 
 internal fun seriesReadAction(books: List<BookSummary>): SeriesReadAction? {
@@ -13658,6 +13697,11 @@ internal fun toggledSeriesGroupingMode(
     current: SeriesGroupingMode,
     requested: SeriesGroupingMode
 ): SeriesGroupingMode = if (current == requested) SeriesGroupingMode.NONE else requested
+
+internal fun toggledSeriesSectionKeys(
+    collapsedKeys: Set<String>,
+    sectionKey: String
+): Set<String> = if (sectionKey in collapsedKeys) collapsedKeys - sectionKey else collapsedKeys + sectionKey
 
 internal fun seriesBookSections(
     books: List<BookSummary>,
@@ -13822,6 +13866,9 @@ private fun SeriesDetails(
         }
     }
     val bookSections = seriesBookSections(displayedDetail.books, libraries, groupingMode)
+    var collapsedBookSectionKeys by remember(seriesKey, groupingMode) {
+        mutableStateOf(emptySet<String>())
+    }
     val readAction = seriesReadAction(displayedDetail.books)
     val completion = if (displayedDetail.bookCount > 0) displayedDetail.readCount.toFloat() / displayedDetail.bookCount else 0f
     val seriesDownloadCandidates = seriesSelectableFiles(
@@ -14084,37 +14131,38 @@ private fun SeriesDetails(
                     } else {
                         title
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                            .testTag("series-section-${section.key}"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(sectionLabel, style = MaterialTheme.typography.titleMedium)
-                        HorizontalDivider(
-                            modifier = Modifier
-                                .padding(start = 12.dp)
-                                .weight(1f)
-                                .testTag("series-section-divider-${section.key}")
-                        )
-                    }
+                    val canCollapse = bookSections.size > 1
+                    val isCollapsed = section.key in collapsedBookSectionKeys
+                    SeriesBookSectionHeader(
+                        sectionKey = section.key,
+                        label = sectionLabel,
+                        collapsible = canCollapse,
+                        collapsed = isCollapsed,
+                        onToggle = {
+                            collapsedBookSectionKeys = toggledSeriesSectionKeys(
+                                collapsedBookSectionKeys,
+                                section.key
+                            )
+                        }
+                    )
                 }
             }
-            gridItems(section.books, key = { "series-detail-${it.id}" }) { book ->
-                BookPosterCard(
-                    book = book,
-                    coverLoader = coverLoader,
-                    onClick = { onBookSelected(book) },
-                    downloadState = downloadState,
-                    onDownload = onDownload?.let { download -> { download(book) } },
-                    onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
-                    onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
-                    onDeleteLocalCopy = { onDeleteLocalCopy(book) },
-                    showSeriesIndex = true,
-                    onMarkAsRead = { onMarkAsRead(book) },
-                    onMarkAsUnread = { onMarkAsUnread(book) }
-                )
+            if (section.key !in collapsedBookSectionKeys) {
+                gridItems(section.books, key = { "series-detail-${it.id}" }) { book ->
+                    BookPosterCard(
+                        book = book,
+                        coverLoader = coverLoader,
+                        onClick = { onBookSelected(book) },
+                        downloadState = downloadState,
+                        onDownload = onDownload?.let { download -> { download(book) } },
+                        onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
+                        onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
+                        onDeleteLocalCopy = { onDeleteLocalCopy(book) },
+                        showSeriesIndex = true,
+                        onMarkAsRead = { onMarkAsRead(book) },
+                        onMarkAsUnread = { onMarkAsUnread(book) }
+                    )
+                }
             }
         }
     }
