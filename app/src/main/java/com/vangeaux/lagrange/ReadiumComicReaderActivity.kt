@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.util.LruCache
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewConfiguration
@@ -216,6 +217,12 @@ internal suspend fun readContinuousComicPageBytes(resource: Resource): ByteArray
         ?.takeIf { bytes -> bytes.isNotEmpty() && bytes.size.toLong() <= MAX_CONTINUOUS_COMIC_PAGE_BYTES }
 }
 
+private data class PaginatedComicSwipeStart(
+    val x: Float,
+    val y: Float,
+    val pageIndex: Int
+)
+
 class ReadiumComicReaderActivity : FragmentActivity() {
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -264,6 +271,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var spreadActive = false
     private var spreadFirstPage by mutableStateOf<Int?>(null)
     private var wideComicPages by mutableStateOf(emptySet<Int>())
+    private var observedPaginatedSwipeStart: PaginatedComicSwipeStart? = null
     private var navigatorLocationJob: Job? = null
     private var currentPage by mutableStateOf(0)
     private var currentPageCount by mutableStateOf(1)
@@ -310,6 +318,65 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             readerContainer.isShown &&
             !areReaderControlsVisible() &&
             !isTapZoneTutorialVisible()
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                observedPaginatedSwipeStart = if (canObservePaginatedBoundarySwipe()) {
+                    val visibleBounds = Rect()
+                    if (readerContainer.getGlobalVisibleRect(visibleBounds) &&
+                        visibleBounds.contains(event.rawX.toInt(), event.rawY.toInt())
+                    ) {
+                        PaginatedComicSwipeStart(
+                            x = event.rawX,
+                            y = event.rawY,
+                            pageIndex = currentPage
+                        )
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+            }
+            MotionEvent.ACTION_POINTER_DOWN,
+            MotionEvent.ACTION_CANCEL -> observedPaginatedSwipeStart = null
+        }
+
+        val handled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            val start = observedPaginatedSwipeStart
+            observedPaginatedSwipeStart = null
+            if (start != null && canObservePaginatedBoundarySwipe()) {
+                val boundaryDirection = paginatedComicBoundarySwipeDirection(
+                    startPageIndex = start.pageIndex,
+                    pageCount = currentPageCount,
+                    horizontalOffset = event.rawX - start.x,
+                    verticalOffset = event.rawY - start.y,
+                    readingDirection = readingDirection,
+                    pagingTouchSlop = ViewConfiguration.get(this).scaledTouchSlop
+                )
+                boundaryDirection?.let { direction ->
+                    requestAdjacentVolume(
+                        when (direction) {
+                            ComicVolumeNavigationDirection.PREVIOUS -> ComicPageTurnDirection.PREVIOUS
+                            ComicVolumeNavigationDirection.NEXT -> ComicPageTurnDirection.NEXT
+                        }
+                    )
+                }
+            }
+        }
+        return handled
+    }
+
+    private fun canObservePaginatedBoundarySwipe(): Boolean =
+        !isPreview && !isFinishing && !isDestroyed &&
+            publication != null && navigator != null && !spreadActive &&
+            spreadNavigator == null && continuousListState == null &&
+            ::readerContainer.isInitialized && readerContainer.isShown &&
+            !areReaderControlsVisible() && !isTapZoneTutorialVisible() &&
+            adjacentVolumeDialog?.isShowing != true &&
+            adjacentVolumePreparation?.isActive != true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -1410,6 +1477,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         ::tapZoneTutorialView.isInitialized && tapZoneTutorialView.visibility == View.VISIBLE
 
     internal fun hasShownTapZoneTutorial(): Boolean = tapZoneTutorialHasShown
+
+    internal fun currentPageIndexForTest(): Int = currentPage
 
     internal fun isProgressFooterVisible(): Boolean =
         ::footerView.isInitialized && footerView.visibility == View.VISIBLE

@@ -84,6 +84,94 @@ class PaginatedComicVolumeNavigationTest {
     }
 
     @Test
+    fun `boundary swipe detects only outward horizontal gestures on first and last pages`() {
+        assertEquals(
+            ComicVolumeNavigationDirection.NEXT,
+            paginatedComicBoundarySwipeDirection(
+                startPageIndex = 56,
+                pageCount = 57,
+                horizontalOffset = -40f,
+                verticalOffset = 2f,
+                readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                pagingTouchSlop = 8
+            )
+        )
+        assertEquals(
+            ComicVolumeNavigationDirection.PREVIOUS,
+            paginatedComicBoundarySwipeDirection(
+                startPageIndex = 0,
+                pageCount = 57,
+                horizontalOffset = 40f,
+                verticalOffset = 2f,
+                readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                pagingTouchSlop = 8
+            )
+        )
+        assertEquals(
+            ComicVolumeNavigationDirection.NEXT,
+            paginatedComicBoundarySwipeDirection(
+                startPageIndex = 56,
+                pageCount = 57,
+                horizontalOffset = 40f,
+                verticalOffset = 2f,
+                readingDirection = LibraryReadingDirection.RIGHT_TO_LEFT,
+                pagingTouchSlop = 8
+            )
+        )
+        assertEquals(
+            ComicVolumeNavigationDirection.PREVIOUS,
+            paginatedComicBoundarySwipeDirection(
+                startPageIndex = 0,
+                pageCount = 57,
+                horizontalOffset = -40f,
+                verticalOffset = 2f,
+                readingDirection = LibraryReadingDirection.RIGHT_TO_LEFT,
+                pagingTouchSlop = 8
+            )
+        )
+        assertNull(
+            paginatedComicBoundarySwipeDirection(
+                startPageIndex = 56,
+                pageCount = 57,
+                horizontalOffset = 40f,
+                verticalOffset = 2f,
+                readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                pagingTouchSlop = 8
+            )
+        )
+        assertNull(
+            paginatedComicBoundarySwipeDirection(
+                startPageIndex = 30,
+                pageCount = 57,
+                horizontalOffset = -40f,
+                verticalOffset = 2f,
+                readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                pagingTouchSlop = 8
+            )
+        )
+        assertNull(
+            paginatedComicBoundarySwipeDirection(
+                startPageIndex = 56,
+                pageCount = 57,
+                horizontalOffset = -40f,
+                verticalOffset = 39f,
+                readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                pagingTouchSlop = 8
+            )
+        )
+        assertNull(
+            paginatedComicBoundarySwipeDirection(
+                startPageIndex = 56,
+                pageCount = 57,
+                horizontalOffset = -8f,
+                verticalOffset = 0f,
+                readingDirection = LibraryReadingDirection.LEFT_TO_RIGHT,
+                pagingTouchSlop = 8
+            )
+        )
+    }
+
+    @Test
     fun `adjacent comic resolver keeps series order and does not skip an unreadable neighbor`() {
         val current = comicBook("current", 2.0)
         val previous = comicBook("previous", 1.0)

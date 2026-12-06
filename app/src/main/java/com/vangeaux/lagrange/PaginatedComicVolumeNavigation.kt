@@ -50,6 +50,28 @@ internal fun comicBoundaryInitialPage(
     }
 }
 
+internal fun paginatedComicBoundarySwipeDirection(
+    startPageIndex: Int,
+    pageCount: Int,
+    horizontalOffset: Float,
+    verticalOffset: Float,
+    readingDirection: LibraryReadingDirection,
+    pagingTouchSlop: Int
+): ComicVolumeNavigationDirection? {
+    if (!horizontalOffset.isFinite() || !verticalOffset.isFinite()) return null
+    if (kotlin.math.abs(horizontalOffset) <= kotlin.math.abs(verticalOffset) * COMIC_BOUNDARY_HORIZONTAL_DOMINANCE) {
+        return null
+    }
+    val turn = comicPageTurnDirectionForSwipe(
+        horizontalOffset = horizontalOffset,
+        readingDirection = readingDirection,
+        pagingTouchSlop = pagingTouchSlop
+    ) ?: return null
+    return comicVolumeNavigationDirectionAtBoundary(startPageIndex, pageCount, turn)
+}
+
+private const val COMIC_BOUNDARY_HORIZONTAL_DOMINANCE = 1.2f
+
 internal fun comicPageTurnDirectionForSwipe(
     horizontalOffset: Float,
     readingDirection: LibraryReadingDirection,
