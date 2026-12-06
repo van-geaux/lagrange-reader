@@ -159,6 +159,20 @@ class AppCoordinator internal constructor(
     private fun localBooksModule(): LocalBooksModule? = localBooksModuleResolver?.invoke(repository)
     private fun readingStatusModule(): ReadingStatusModule? = readingStatusModuleResolver?.invoke(repository)
     private fun readingProgressModule(): ReadingProgressModule? = readingProgressModuleResolver?.invoke(repository)
+
+    private fun syncPendingProgressInBackground() {
+        val progressModule = readingProgressModule()
+        val progressRepository = repository
+        scope.launch {
+            try {
+                progressModule?.syncPendingProgress() ?: progressRepository.syncPendingProgress()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Unit
+            }
+        }
+    }
     private fun readingSessionModule(): ReadingSessionModule? = readingSessionModuleResolver?.invoke(repository)
     private fun annotationModule(): AnnotationModule? = annotationModuleResolver?.invoke(repository)
     private fun achievementModule(): AchievementModule? = achievementModuleResolver?.invoke(repository)
@@ -457,15 +471,7 @@ class AppCoordinator internal constructor(
         val browser = lastBrowserState
         val offlineOpen = browser?.isOfflineSnapshot == true
         val sourcePreference = comicReaderSourcePreferenceFor(current.localFile != null)
-        if (!offlineOpen) {
-            try {
-                readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                Unit
-            }
-        }
+        if (!offlineOpen) syncPendingProgressInBackground()
         val localCandidates = if (offlineOpen || sourcePreference == ComicReaderSourcePreference.LOCAL_ONLY) {
             loadLocalBooks()
         } else {
@@ -3329,7 +3335,7 @@ class AppCoordinator internal constructor(
                         queueProgress(key, progress)
                     }
                 }
-                runCatching { readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress() }
+                syncPendingProgressInBackground()
             }
             clearActiveReader()
         }

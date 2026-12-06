@@ -17,6 +17,7 @@
     <string name="pdf_no_app_for_link">No app is available to open this link.</string>
 
     <!-- Comic reader -->
+    <string name="comic_volume_loading">Checking next volume…</string>
     <string name="comic_transition_finished">Finished</string>
     <string name="comic_transition_next">Next</string>
     <string name="comic_transition_previous">Previous</string>
