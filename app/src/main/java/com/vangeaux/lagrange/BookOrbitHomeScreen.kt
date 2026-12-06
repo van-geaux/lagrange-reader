@@ -10947,7 +10947,7 @@ private fun LibraryBookCard(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun BookDetails(
+internal fun BookDetails(
     book: BookSummary,
     openSessionHistory: Boolean,
     state: BrowserState,
@@ -11791,7 +11791,9 @@ private fun BookDetails(
             item {
                 DetailLabelGroup(
                     title = stringResource(R.string.browse_tags),
-                    labels = detail.tags
+                    labels = detail.tags,
+                    collapsible = true,
+                    initiallyCollapsed = true
                 )
             }
         }
@@ -13210,39 +13212,64 @@ private fun BookDetailProviderLinks(providerIds: List<BookProviderId>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailLabelGroup(
+internal fun DetailLabelGroup(
     title: String,
     labels: List<String>,
-    onLabelClick: ((String) -> Unit)? = null
+    onLabelClick: ((String) -> Unit)? = null,
+    collapsible: Boolean = false,
+    initiallyCollapsed: Boolean = false
 ) {
     val distinctLabels = labels.filter { it.isNotBlank() }.distinct()
     if (distinctLabels.isEmpty()) return
+    var expanded by remember(title) { mutableStateOf(!initiallyCollapsed) }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            distinctLabels.forEach { label ->
-                val filterDescription = stringResource(R.string.browse_filter_by, title, label)
-                Card(
-                    modifier = if (onLabelClick != null) {
-                        Modifier
-                            .clickable { onLabelClick(label) }
-                            .semantics { contentDescription = filterDescription }
-                    } else {
-                        Modifier
-                    },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ),
-                    shape = MaterialTheme.shapes.extraSmall
-                ) {
-                    Text(
-                        text = label,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelMedium
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = if (collapsible) Modifier.weight(1f) else Modifier
+            )
+            if (collapsible) {
+                IconButton(onClick = { expanded = !expanded }) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = stringResource(
+                            if (expanded) R.string.browse_collapse_title else R.string.browse_expand_title_arg,
+                            title
+                        )
                     )
+                }
+            }
+        }
+        if (!collapsible || expanded) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                distinctLabels.forEach { label ->
+                    val filterDescription = stringResource(R.string.browse_filter_by, title, label)
+                    Card(
+                        modifier = if (onLabelClick != null) {
+                            Modifier
+                                .clickable { onLabelClick(label) }
+                                .semantics { contentDescription = filterDescription }
+                        } else {
+                            Modifier
+                        },
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        ),
+                        shape = MaterialTheme.shapes.extraSmall
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
         }
@@ -13615,6 +13642,45 @@ internal data class SeriesBookSection(
     val books: List<BookSummary>
 )
 
+@Composable
+internal fun SeriesBookSectionHeader(
+    sectionKey: String,
+    label: String,
+    collapsible: Boolean,
+    collapsed: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .testTag("series-section-$sectionKey"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        HorizontalDivider(
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .weight(1f)
+                .testTag("series-section-divider-$sectionKey")
+        )
+        if (collapsible) {
+            IconButton(
+                onClick = onToggle,
+                modifier = Modifier.testTag("series-section-toggle-$sectionKey")
+            ) {
+                Icon(
+                    imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                    contentDescription = stringResource(
+                        if (collapsed) R.string.browse_expand_title_arg else R.string.browse_collapse_title,
+                        label
+                    )
+                )
+            }
+        }
+    }
+}
+
 internal data class SeriesReadAction(val label: Int, val book: BookSummary)
 
 internal fun seriesReadAction(books: List<BookSummary>): SeriesReadAction? {
@@ -13658,6 +13724,11 @@ internal fun toggledSeriesGroupingMode(
     current: SeriesGroupingMode,
     requested: SeriesGroupingMode
 ): SeriesGroupingMode = if (current == requested) SeriesGroupingMode.NONE else requested
+
+internal fun toggledSeriesSectionKeys(
+    collapsedKeys: Set<String>,
+    sectionKey: String
+): Set<String> = if (sectionKey in collapsedKeys) collapsedKeys - sectionKey else collapsedKeys + sectionKey
 
 internal fun seriesBookSections(
     books: List<BookSummary>,
@@ -13822,6 +13893,9 @@ private fun SeriesDetails(
         }
     }
     val bookSections = seriesBookSections(displayedDetail.books, libraries, groupingMode)
+    var collapsedBookSectionKeys by remember(seriesKey, groupingMode) {
+        mutableStateOf(emptySet<String>())
+    }
     val readAction = seriesReadAction(displayedDetail.books)
     val completion = if (displayedDetail.bookCount > 0) displayedDetail.readCount.toFloat() / displayedDetail.bookCount else 0f
     val seriesDownloadCandidates = seriesSelectableFiles(
@@ -14066,7 +14140,12 @@ private fun SeriesDetails(
         detail.firstBook?.let { first ->
             if (first.tags.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    DetailLabelGroup(stringResource(R.string.browse_tags), first.tags)
+                    DetailLabelGroup(
+                        stringResource(R.string.browse_tags),
+                        first.tags,
+                        collapsible = true,
+                        initiallyCollapsed = true
+                    )
                 }
             }
         }
@@ -14084,37 +14163,38 @@ private fun SeriesDetails(
                     } else {
                         title
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                            .testTag("series-section-${section.key}"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(sectionLabel, style = MaterialTheme.typography.titleMedium)
-                        HorizontalDivider(
-                            modifier = Modifier
-                                .padding(start = 12.dp)
-                                .weight(1f)
-                                .testTag("series-section-divider-${section.key}")
-                        )
-                    }
+                    val canCollapse = bookSections.size > 1
+                    val isCollapsed = section.key in collapsedBookSectionKeys
+                    SeriesBookSectionHeader(
+                        sectionKey = section.key,
+                        label = sectionLabel,
+                        collapsible = canCollapse,
+                        collapsed = isCollapsed,
+                        onToggle = {
+                            collapsedBookSectionKeys = toggledSeriesSectionKeys(
+                                collapsedBookSectionKeys,
+                                section.key
+                            )
+                        }
+                    )
                 }
             }
-            gridItems(section.books, key = { "series-detail-${it.id}" }) { book ->
-                BookPosterCard(
-                    book = book,
-                    coverLoader = coverLoader,
-                    onClick = { onBookSelected(book) },
-                    downloadState = downloadState,
-                    onDownload = onDownload?.let { download -> { download(book) } },
-                    onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
-                    onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
-                    onDeleteLocalCopy = { onDeleteLocalCopy(book) },
-                    showSeriesIndex = true,
-                    onMarkAsRead = { onMarkAsRead(book) },
-                    onMarkAsUnread = { onMarkAsUnread(book) }
-                )
+            if (section.key !in collapsedBookSectionKeys) {
+                gridItems(section.books, key = { "series-detail-${it.id}" }) { book ->
+                    BookPosterCard(
+                        book = book,
+                        coverLoader = coverLoader,
+                        onClick = { onBookSelected(book) },
+                        downloadState = downloadState,
+                        onDownload = onDownload?.let { download -> { download(book) } },
+                        onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
+                        onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
+                        onDeleteLocalCopy = { onDeleteLocalCopy(book) },
+                        showSeriesIndex = true,
+                        onMarkAsRead = { onMarkAsRead(book) },
+                        onMarkAsUnread = { onMarkAsUnread(book) }
+                    )
+                }
             }
         }
     }
