@@ -10947,7 +10947,7 @@ private fun LibraryBookCard(
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun BookDetails(
+internal fun BookDetails(
     book: BookSummary,
     openSessionHistory: Boolean,
     state: BrowserState,
@@ -11791,7 +11791,9 @@ private fun BookDetails(
             item {
                 DetailLabelGroup(
                     title = stringResource(R.string.browse_tags),
-                    labels = detail.tags
+                    labels = detail.tags,
+                    collapsible = true,
+                    initiallyCollapsed = true
                 )
             }
         }
@@ -13210,39 +13212,64 @@ private fun BookDetailProviderLinks(providerIds: List<BookProviderId>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailLabelGroup(
+internal fun DetailLabelGroup(
     title: String,
     labels: List<String>,
-    onLabelClick: ((String) -> Unit)? = null
+    onLabelClick: ((String) -> Unit)? = null,
+    collapsible: Boolean = false,
+    initiallyCollapsed: Boolean = false
 ) {
     val distinctLabels = labels.filter { it.isNotBlank() }.distinct()
     if (distinctLabels.isEmpty()) return
+    var expanded by remember(title) { mutableStateOf(!initiallyCollapsed) }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            distinctLabels.forEach { label ->
-                val filterDescription = stringResource(R.string.browse_filter_by, title, label)
-                Card(
-                    modifier = if (onLabelClick != null) {
-                        Modifier
-                            .clickable { onLabelClick(label) }
-                            .semantics { contentDescription = filterDescription }
-                    } else {
-                        Modifier
-                    },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ),
-                    shape = MaterialTheme.shapes.extraSmall
-                ) {
-                    Text(
-                        text = label,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelMedium
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = if (collapsible) Modifier.weight(1f) else Modifier
+            )
+            if (collapsible) {
+                IconButton(onClick = { expanded = !expanded }) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = stringResource(
+                            if (expanded) R.string.browse_collapse_title else R.string.browse_expand_title_arg,
+                            title
+                        )
                     )
+                }
+            }
+        }
+        if (!collapsible || expanded) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                distinctLabels.forEach { label ->
+                    val filterDescription = stringResource(R.string.browse_filter_by, title, label)
+                    Card(
+                        modifier = if (onLabelClick != null) {
+                            Modifier
+                                .clickable { onLabelClick(label) }
+                                .semantics { contentDescription = filterDescription }
+                        } else {
+                            Modifier
+                        },
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        ),
+                        shape = MaterialTheme.shapes.extraSmall
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
         }
@@ -14113,7 +14140,12 @@ private fun SeriesDetails(
         detail.firstBook?.let { first ->
             if (first.tags.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    DetailLabelGroup(stringResource(R.string.browse_tags), first.tags)
+                    DetailLabelGroup(
+                        stringResource(R.string.browse_tags),
+                        first.tags,
+                        collapsible = true,
+                        initiallyCollapsed = true
+                    )
                 }
             }
         }

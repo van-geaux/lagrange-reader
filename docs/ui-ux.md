@@ -4,6 +4,7 @@ This document contains current interaction contracts, design rules, and unresolv
 
 - Series Detail presents a primary reading action when it has books: `Start reading` opens the earliest volume when no book has reading activity; `Resume reading` or `Resume listening` opens the most recently active in-progress volume (series order breaks ties); otherwise `Continue reading` opens the earliest available volume after the latest completed volume. The action uses the existing book-open flow.
 - In Series Detail, when books are separated by library or file format, each section remains independently collapsible only when grouping produces more than one section. A single section stays expanded with a static header; section ordering and book navigation are unchanged.
+- Book Detail and Series Detail tag groups are collapsed by default and have an accessible expand/collapse control for showing or hiding the full tag list. Genre groups and filtering behavior are unchanged.
 
 ## Current product direction
 

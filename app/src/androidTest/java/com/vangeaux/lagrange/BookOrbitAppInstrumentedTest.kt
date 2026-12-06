@@ -1069,6 +1069,103 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun bookDetailTagsStartCollapsedAndExpandToShowEveryTag() {
+        val book = BookSummary(
+            libraryId = "library",
+            id = "tagged-book",
+            fileId = "tagged-file",
+            title = "Tagged book",
+            format = "epub",
+            mediaKind = MediaKind.EPUB
+        )
+        val tags = listOf("First tag", "Second tag", "Third tag", "Fourth tag", "Fifth tag")
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookDetails(
+                    book = book,
+                    openSessionHistory = false,
+                    state = BrowserState(
+                        serverUrl = "https://books.example.test",
+                        libraries = listOf(LibrarySummary("library", "Library")),
+                        selectedLibraryId = "library",
+                        books = listOf(book)
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                    coverLoader = { null },
+                    detailLoader = { BookDetailInfo(book, tags = tags) },
+                    epubImageLibrarySourceLoader = { _, _ -> EpubImageLibrarySourceResult.Unavailable("") },
+                    onDownloadForEpubImageLibrary = { _, _ -> },
+                    appPreferences = AppPreferences(),
+                    sessionHistoryLoader = { emptyList() },
+                    onSessionHistoryEntryClick = { _, _ -> },
+                    onClearSessionHistory = {},
+                    serverReadingSessionsLoader = { BookReadingSessionsResult() },
+                    serverReadingAttemptsLoader = { ReadingAttemptsResult() },
+                    onBookUserRatingChange = { _, _ -> null },
+                    seriesDetailLoader = { null },
+                    onRead = {},
+                    onPreview = {},
+                    onDownload = {},
+                    onCancelDownload = {},
+                    onDeleteLocalCopy = {},
+                    onMarkAsStatus = null,
+                    onSeriesSelected = {},
+                    onAuthorSelected = {},
+                    onBookSelected = {},
+                    onGenreSelected = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Tags").performScrollTo().assertIsDisplayed()
+        tags.forEach { tag -> composeRule.onAllNodesWithText(tag).assertCountEquals(0) }
+        composeRule.onNodeWithContentDescription("Expand Tags").performClick()
+        tags.forEach { tag -> composeRule.onNodeWithText(tag).assertIsDisplayed() }
+        composeRule.onNodeWithContentDescription("Collapse Tags").performClick()
+        tags.forEach { tag -> composeRule.onAllNodesWithText(tag).assertCountEquals(0) }
+    }
+
+    @Test
+    fun collapsibleTagGroupStartsClosedAndTogglesAllTags() {
+        val tags = listOf("First tag", "Second tag", "Third tag", "Fourth tag", "Fifth tag")
+        composeRule.setContent {
+            BookOrbitTheme {
+                DetailLabelGroup(
+                    title = "Tags",
+                    labels = tags,
+                    collapsible = true,
+                    initiallyCollapsed = true
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Tags").assertIsDisplayed()
+        tags.forEach { tag -> composeRule.onAllNodesWithText(tag).assertCountEquals(0) }
+        composeRule.onNodeWithContentDescription("Expand Tags").performClick()
+        tags.forEach { tag -> composeRule.onNodeWithText(tag).assertIsDisplayed() }
+        composeRule.onNodeWithContentDescription("Collapse Tags").performClick()
+        tags.forEach { tag -> composeRule.onAllNodesWithText(tag).assertCountEquals(0) }
+    }
+
+    @Test
+    fun nonCollapsibleLabelGroupRemainsVisibleAndClickable() {
+        var selectedLabel: String? = null
+        composeRule.setContent {
+            BookOrbitTheme {
+                DetailLabelGroup(
+                    title = "Genres",
+                    labels = listOf("Science fiction"),
+                    onLabelClick = { selectedLabel = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Science fiction").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals("Science fiction", selectedLabel) }
+        composeRule.onAllNodesWithContentDescription("Expand Genres").assertCountEquals(0)
+    }
+
+    @Test
     fun seriesSectionHeadersToggleIndependentlyAndStayVisible() {
         val sections = listOf("books", "comics")
         val collapsedKeys = mutableStateOf(emptySet<String>())
@@ -1148,7 +1245,10 @@ class BookOrbitAppInstrumentedTest {
                 bookCount = 2,
                 readCount = 0,
                 books = listOf(first, second),
-                firstBook = BookDetailInfo(book = first)
+                firstBook = BookDetailInfo(
+                    book = first,
+                    tags = listOf("Series tag one", "Series tag two", "Series tag three", "Series tag four", "Series tag five")
+                )
             )
         }
         val preferences = mutableStateOf(AppPreferences())
@@ -1180,6 +1280,13 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("series-section-epub").performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithTag("series-section-toggle-epub").assertCountEquals(0)
         composeRule.onNodeWithText("Single Section Two").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Tags").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Series tag one").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Expand Tags").performClick()
+        listOf("Series tag one", "Series tag two", "Series tag three", "Series tag four", "Series tag five")
+            .forEach { tag -> composeRule.onNodeWithText(tag).assertIsDisplayed() }
+        composeRule.onNodeWithContentDescription("Collapse Tags").performClick()
+        composeRule.onAllNodesWithText("Series tag one").assertCountEquals(0)
     }
 
     @Test
