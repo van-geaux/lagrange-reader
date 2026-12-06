@@ -21,6 +21,7 @@ import android.view.ViewConfiguration
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -231,6 +232,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var publication: Publication? = null
     private var navigator: ImageNavigatorFragment? = null
     private var progressView: ProgressBar? = null
+    private var adjacentVolumeLoadingView: FrameLayout? = null
     private val readerContainerId: Int = R.id.readium_reader_container
     private lateinit var rootView: FrameLayout
     private lateinit var readerViewport: FrameLayout
@@ -674,6 +676,51 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         readerViewport.addView(comicPageViewerView, FrameLayout.LayoutParams(1, 1))
         optionsView.bringToFront()
         addReadiumAudioPlayerOverlay(rootView, readerViewport)
+        adjacentVolumeLoadingView = FrameLayout(this).apply {
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            setBackgroundColor(Color.argb(178, 0, 0, 0))
+            val loadingContent = LinearLayout(this@ReadiumComicReaderActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                addView(
+                    ProgressBar(this@ReadiumComicReaderActivity).apply {
+                        isIndeterminate = true
+                    },
+                    LinearLayout.LayoutParams(dpToPx(40), dpToPx(40))
+                )
+                addView(
+                    TextView(this@ReadiumComicReaderActivity).apply {
+                        text = getString(R.string.comic_volume_loading)
+                        textSize = 16f
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.WHITE)
+                        setPadding(0, dpToPx(16), 0, 0)
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+            addView(
+                loadingContent,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            )
+        }
+        rootView.addView(
+            adjacentVolumeLoadingView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
         setContentView(rootView)
         syncProgressFooter()
         syncReaderHeader()
@@ -1239,37 +1286,49 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             ComicPageTurnDirection.PREVIOUS -> ComicVolumeNavigationDirection.PREVIOUS
             ComicPageTurnDirection.NEXT -> ComicVolumeNavigationDirection.NEXT
         }
+        showAdjacentVolumeLoading(true)
         adjacentVolumePreparation = lifecycleScope.launch {
-            val request = try {
-                paginatedComicVolumeHandoffs.prepare(readerKey, direction)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            } ?: return@launch
-            if (isFinishing || isDestroyed) {
-                paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
-                return@launch
-            }
-            val dialog = AlertDialog.Builder(this@ReadiumComicReaderActivity)
-                .setTitle(R.string.browse_continue_reading)
-                .setMessage(request.title)
-                .setNegativeButton(R.string.common_cancel) { _, _ ->
+            try {
+                val request = try {
+                    paginatedComicVolumeHandoffs.prepare(readerKey, direction)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                } ?: return@launch
+                if (isFinishing || isDestroyed) {
+                    paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
+                    return@launch
+                }
+                val dialog = AlertDialog.Builder(this@ReadiumComicReaderActivity)
+                    .setTitle(R.string.browse_continue_reading)
+                    .setMessage(request.title)
+                    .setNegativeButton(R.string.common_cancel) { _, _ ->
+                        paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
+                        adjacentVolumeDialog = null
+                    }
+                    .setPositiveButton(R.string.common_continue) { _, _ ->
+                        endReadingSession()
+                        updateResult(ReaderCompletionReason.ADJACENT_VOLUME, request.token)
+                        finish()
+                    }
+                    .create()
+                adjacentVolumeDialog = dialog
+                dialog.setOnCancelListener {
                     paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
                     adjacentVolumeDialog = null
                 }
-                .setPositiveButton(R.string.common_continue) { _, _ ->
-                    endReadingSession()
-                    updateResult(ReaderCompletionReason.ADJACENT_VOLUME, request.token)
-                    finish()
-                }
-                .create()
-            adjacentVolumeDialog = dialog
-            dialog.setOnCancelListener {
-                paginatedComicVolumeHandoffs.dismiss(readerKey, request.token)
-                adjacentVolumeDialog = null
+                dialog.show()
+            } finally {
+                showAdjacentVolumeLoading(false)
             }
-            dialog.show()
+        }
+    }
+
+    private fun showAdjacentVolumeLoading(visible: Boolean) {
+        adjacentVolumeLoadingView?.let { view ->
+            view.visibility = if (visible) View.VISIBLE else View.GONE
+            if (visible) view.bringToFront()
         }
     }
 
