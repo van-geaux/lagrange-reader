@@ -20,6 +20,22 @@ import java.io.File
 internal fun shouldUseReadiumEpubReader(mediaKind: MediaKind): Boolean =
     mediaKind == MediaKind.EPUB
 
+internal fun dispatchReadiumEpubReaderResult(
+    progress: ReadiumEpubProgressResult?,
+    volumeDirection: EpubSeriesVolumeDirection?,
+    reason: ReaderCompletionReason,
+    onProgress: (ReadiumEpubProgressResult) -> Unit,
+    onAdjacentVolume: (EpubSeriesVolumeDirection) -> Unit,
+    onFinished: () -> Unit
+) {
+    progress?.let(onProgress)
+    if (volumeDirection != null) {
+        onAdjacentVolume(volumeDirection)
+        return
+    }
+    if (shouldCloseReader(reason)) onFinished()
+}
+
 @Composable
 internal fun ReadiumEpubReaderLauncher(
     file: File,
@@ -45,35 +61,46 @@ internal fun ReadiumEpubReaderLauncher(
     initialAnnotationId: String? = null,
     initialAnnotationColor: String? = null,
     initialAnnotationStyle: String? = null,
+    hasPreviousSeriesVolume: Boolean = false,
+    hasNextSeriesVolume: Boolean = false,
+    openAtPublicationEnd: Boolean = false,
+    onAdjacentVolume: (EpubSeriesVolumeDirection) -> Unit = {},
     onProgress: (chapterIndex: Int, pageIndex: Int, pageCount: Int, percent: Float?, locatorJson: String?) -> Unit,
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestOnProgress by rememberUpdatedState(onProgress)
+    val latestOnAdjacentVolume by rememberUpdatedState(onAdjacentVolume)
     var launchState by rememberSaveable(stateSaver = ReaderLaunchStateSaver) {
         mutableStateOf(ReaderLaunchState())
     }
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        ReadiumEpubReaderActivity.readProgressResult(result.data)?.let { progress ->
+        val progress = ReadiumEpubReaderActivity.readProgressResult(result.data)
+        progress?.let {
             ProgressSyncDiagnostics.log(
-                "launcher_result percent=${progress.percent ?: "missing"} " +
-                    "locator_cfi_present=${epubBookmarkCfiFromLocatorJson(progress.locatorJson.orEmpty()) != null}"
-            )
-            latestOnProgress(
-                progress.chapterIndex,
-                progress.pageIndex,
-                progress.pageCount,
-                progress.percent,
-                progress.locatorJson
+                "launcher_result percent=${it.percent ?: "missing"} " +
+                    "locator_cfi_present=${epubBookmarkCfiFromLocatorJson(it.locatorJson.orEmpty()) != null}"
             )
         }
-        val reason = readerCompletionReason(
-            result.data?.getStringExtra(EXTRA_READER_COMPLETION_REASON)
+        dispatchReadiumEpubReaderResult(
+            progress = progress,
+            volumeDirection = ReadiumEpubReaderActivity.readSeriesVolumeHandoffDirection(result.data),
+            reason = readerCompletionReason(result.data?.getStringExtra(EXTRA_READER_COMPLETION_REASON)),
+            onProgress = { update ->
+                latestOnProgress(
+                    update.chapterIndex,
+                    update.pageIndex,
+                    update.pageCount,
+                    update.percent,
+                    update.locatorJson
+                )
+            },
+            onAdjacentVolume = latestOnAdjacentVolume,
+            onFinished = latestOnFinished
         )
-        if (shouldCloseReader(reason)) latestOnFinished()
     }
     LaunchedEffect(file, title, readerKey, libraryId, launchMode) {
         val token = listOf(file.absolutePath, readerKey, launchMode.name).joinToString("|")
@@ -105,7 +132,10 @@ internal fun ReadiumEpubReaderLauncher(
                     initialAnnotationChapterIndex = initialAnnotationChapterIndex,
                     initialAnnotationId = initialAnnotationId,
                     initialAnnotationColor = initialAnnotationColor,
-                    initialAnnotationStyle = initialAnnotationStyle
+                    initialAnnotationStyle = initialAnnotationStyle,
+                    hasPreviousSeriesVolume = hasPreviousSeriesVolume,
+                    hasNextSeriesVolume = hasNextSeriesVolume,
+                    openAtPublicationEnd = openAtPublicationEnd
                 )
             )
         }

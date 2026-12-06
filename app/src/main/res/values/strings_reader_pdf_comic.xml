@@ -18,6 +18,10 @@
 
     <!-- Comic reader -->
     <string name="comic_volume_loading">Checking next volume…</string>
+    <string name="comic_transition_finished">Finished</string>
+    <string name="comic_transition_next">Next</string>
+    <string name="comic_transition_previous">Previous</string>
+    <string name="comic_transition_current">Current</string>
     <string name="comic_error_file_unavailable">The comic file is unavailable.</string>
     <string name="comic_error_requires_cbz">Readium requires a CBZ image archive.</string>
     <string name="comic_could_not_read">Readium could not read this comic file.</string>

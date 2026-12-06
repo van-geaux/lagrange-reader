@@ -520,8 +520,13 @@ private fun BookOrbitDestination(
         is AppScreen.Reader -> ReaderScreen(
             state = screen.readerState,
             onBack = coordinator::closeReader,
+            onAdjacentEpubVolume = { direction ->
+                coordinator.openAdjacentEpubVolume(screen.readerState, direction)
+            },
             onProgress = coordinator::onProgress,
             onPreviewProgress = coordinator::onPreviewProgress,
+            onContinuousComicProgress = coordinator::onContinuousComicProgress,
+            loadContinuousComicSources = coordinator::loadContinuousComicReaderSources,
             comicPageLoader = coordinator::loadCatalogImage,
             onPrepareAdjacentVolume = { direction ->
                 coordinator.prepareAdjacentPaginatedComicVolume(screen.readerState, direction)
@@ -837,8 +842,11 @@ private fun LoadingRow(text: String) {
 private fun ReaderScreen(
     state: ReaderState,
     onBack: () -> Unit,
+    onAdjacentEpubVolume: (EpubSeriesVolumeDirection) -> Unit,
     onProgress: (BookSummary, Long, Int, Float?) -> Unit,
     onPreviewProgress: (BookSummary, Long, Int, Float?) -> Unit,
+    onContinuousComicProgress: (BookSummary, Long, Int, Float?) -> Unit,
+    loadContinuousComicSources: suspend (ReaderState) -> List<ContinuousComicReaderSource>,
     comicPageLoader: suspend (String) -> ByteArray?,
     onPrepareAdjacentVolume: suspend (ComicVolumeNavigationDirection) -> ReaderState?,
     onAdjacentVolumeConfirmed: (ReaderState) -> Unit,
@@ -889,6 +897,16 @@ private fun ReaderScreen(
                 "unavailable-${UUID.randomUUID()}"
             }
             val resolvedFingerprint = publicationFingerprint
+            val hasPreviousSeriesVolume = !isPreview && adjacentEpubSeriesVolume(
+                state.book,
+                state.epubSeriesBooks,
+                EpubSeriesVolumeDirection.PREVIOUS
+            ) != null
+            val hasNextSeriesVolume = !isPreview && adjacentEpubSeriesVolume(
+                state.book,
+                state.epubSeriesBooks,
+                EpubSeriesVolumeDirection.NEXT
+            ) != null
             if (resolvedFingerprint == null) {
                 ReaderMessage(stringResource(R.string.epub_reader_preparing))
             } else ReadiumEpubReaderLauncher(
@@ -923,6 +941,10 @@ private fun ReaderScreen(
                 initialAnnotationId = state.annotationId,
                 initialAnnotationColor = state.annotationColor,
                 initialAnnotationStyle = state.annotationStyle,
+                hasPreviousSeriesVolume = hasPreviousSeriesVolume,
+                hasNextSeriesVolume = hasNextSeriesVolume,
+                openAtPublicationEnd = state.openAtPublicationEnd && !isPreview,
+                onAdjacentVolume = onAdjacentEpubVolume,
                 onProgress = { chapterIndex, pageIndex, pageCount, percent, locatorJson ->
                     readerProgress(
                         state.book.copy(
@@ -941,6 +963,25 @@ private fun ReaderScreen(
         return
     }
     if (shouldUseReadiumComicReader(state.book, state.localFile, state.comicPagesUrl)) {
+        val context = LocalContext.current
+        val preferenceOwner = remember(context) { resolveReaderPreferenceOwner(context) }
+        val readerPreferences = remember(context, preferenceOwner, state.book.libraryId) {
+            val appPreferences = AppPreferencesStore(context).read()
+            preferenceOwner?.let { appPreferences.readerPreferencesFor(it, state.book.libraryId) }
+                ?: LibraryReaderPreferences()
+        }
+        val comicProgress: (BookSummary, Long, Int, Float?) -> Unit = when {
+            isPreview -> onPreviewProgress
+            readerPreferences.comicLayoutMode == ReaderLayoutMode.CONTINUOUS -> onContinuousComicProgress
+            else -> onProgress
+        }
+        val currentContinuousSource = continuousComicReaderSources(listOf(state))
+        val deferredContinuousSources: (suspend () -> List<ContinuousComicReaderSource>)? =
+            if (!isPreview && readerPreferences.comicLayoutMode == ReaderLayoutMode.CONTINUOUS) {
+                { loadContinuousComicSources(state) }
+            } else {
+                null
+            }
         ReadiumComicReaderLauncher(
             book = state.book,
             file = state.localFile,
@@ -951,8 +992,10 @@ private fun ReaderScreen(
             readerKey = listOf(state.book.id, state.book.fileId.orEmpty()).joinToString("|"),
             launchMode = state.launchMode,
             initialPage = if (isPreview) 0 else state.pageIndex,
-            onProgress = { pageIndex, _, percent ->
-                readerProgress(state.book, 0L, pageIndex, percent)
+            continuousSources = currentContinuousSource,
+            loadContinuousSources = deferredContinuousSources,
+            onProgress = { book, pageIndex, _, percent ->
+                comicProgress(book, 0L, pageIndex, percent)
             },
             onFinished = onBack,
             onPrepareAdjacentVolume = onPrepareAdjacentVolume,

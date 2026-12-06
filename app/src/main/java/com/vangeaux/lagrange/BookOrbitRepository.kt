@@ -1650,6 +1650,7 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                     seriesIndex = snapshotBook.seriesIndex ?: cachedDetailBook?.seriesIndex
                 ) ?: cachedDetailBook
                 metadataBook?.copy(
+                    id = record.bookId,
                     fileId = record.fileId,
                     filename = record.filename ?: metadataBook.filename,
                     format = metadataBook.format.takeIf { metadataBook.fileId == record.fileId }
@@ -6100,8 +6101,11 @@ internal fun List<BookSummary>.withCurrentDownloads(
 internal fun selectLocalBookMetadata(
     books: List<BookSummary>,
     record: DownloadRecord
-): BookSummary? = books.firstOrNull { book -> book.fileId == record.fileId }
-    ?: books.firstOrNull { book -> book.id == record.bookId }
+): BookSummary? {
+    val selected = books.firstOrNull { book -> book.fileId == record.fileId }
+        ?: books.firstOrNull { book -> book.id == record.bookId }
+    return selected?.copy(id = record.bookId, fileId = record.fileId)
+}
 
 internal fun downloadUpdateAvailable(book: BookSummary, record: DownloadRecord): Boolean {
     val currentSourceVersion = book.updatedAtMillis ?: return false

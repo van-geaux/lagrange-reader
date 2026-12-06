@@ -885,6 +885,14 @@ enum class ReaderLaunchMode {
     PREVIEW
 }
 
+data class ContinuousComicReaderSource(
+    val book: BookSummary,
+    val localFile: File?,
+    val pagesUrl: String?,
+    val pageCount: Int?,
+    val initialPage: Int
+)
+
 data class ReaderState(
     val book: BookSummary,
     val localFile: File? = null,
@@ -907,7 +915,10 @@ data class ReaderState(
     val annotationChapterIndex: Int? = null,
     val annotationId: String? = null,
     val annotationColor: String? = null,
-    val annotationStyle: String? = null
+    val annotationStyle: String? = null,
+    val continuousComicSources: List<ContinuousComicReaderSource> = emptyList(),
+    val epubSeriesBooks: List<BookSummary> = emptyList(),
+    val openAtPublicationEnd: Boolean = false
 )
 
 data class ReaderOpenPosition(

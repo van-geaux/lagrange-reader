@@ -851,6 +851,28 @@ class HomeShelfTest {
     }
 
     @Test
+    fun `local download record identity wins over mismatched same-file catalog metadata`() {
+        val metadata = BookSummary(
+            "lib", "book-1091", "file-1090", "Action Comics 1090",
+            format = "CBZ", mediaKind = MediaKind.COMIC
+        )
+        val record = DownloadRecord(
+            serverUrl = "https://example.test",
+            fileId = "file-1090",
+            bookId = "book-1090",
+            title = "Action Comics 1090",
+            localPath = "/books/action-comics-1090.cbz",
+            mediaKind = MediaKind.COMIC,
+            mimeType = "application/vnd.comicbook+zip"
+        )
+
+        val selected = selectLocalBookMetadata(listOf(metadata), record)
+
+        assertEquals("book-1090", selected?.id)
+        assertEquals("file-1090", selected?.fileId)
+    }
+
+    @Test
     fun `series aggregation carries downloaded formats from member books`() {
         val series = aggregateBooksToSeriesCatalog(
             listOf(
