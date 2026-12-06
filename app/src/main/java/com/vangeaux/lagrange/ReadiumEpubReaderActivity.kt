@@ -3669,6 +3669,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     endForegroundSync()
                 },
                 onPageTurnCancelled = ::cancelExpectedReaderMovement,
+                animatedTransition = { readerPreferences.pageTurnAnimationEnabled },
                 onSwipeStarted = { pageSwipeActive = true },
                 onSwipeFinished = { horizontalOffset ->
                     pageSwipeActive = false
