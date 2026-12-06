@@ -1665,6 +1665,29 @@ internal fun readiumEpubImageLayoutScript(): String = """
       if (window[flag]) return 'already-installed';
       if (window.readium && window.readium.isFixedLayout) return 'fixed-layout';
       window[flag] = true;
+      const footnoteStyleId = 'bookorbit-readium-epub-footnote-markers';
+      if (!document.getElementById(footnoteStyleId)) {
+        const footnoteStyle = document.createElement('style');
+        footnoteStyle.id = footnoteStyleId;
+        footnoteStyle.textContent = `
+          sup img,
+          img.zhangyue-footnote,
+          img.duokan-footnote,
+          a.duokan-footnote img,
+          a.zhangyue-footnote img,
+          img[zy-footnote] {
+            display: inline !important;
+            width: auto !important;
+            height: 1.2em !important;
+            max-width: 2em !important;
+            max-height: 1.2em !important;
+            vertical-align: baseline !important;
+            margin: 0 !important;
+            object-fit: contain !important;
+          }
+        `;
+        document.head.appendChild(footnoteStyle);
+      }
       const normalize = () => {
         const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
         const columns = parseInt(window.getComputedStyle(document.documentElement).columnCount, 10) || 1;
@@ -1673,6 +1696,7 @@ internal fun readiumEpubImageLayoutScript(): String = """
         const pageHeight = Math.max(1, window.innerHeight * 0.95);
         if (!Number.isFinite(pageWidth) || pageWidth < 32 || !Number.isFinite(pageHeight)) return;
         document.querySelectorAll('img, svg').forEach((media) => {
+          if (media.closest('sup, .zhangyue-footnote, .duokan-footnote, img[zy-footnote]')) return;
           if ((media.naturalWidth || 0) < 512 && (media.naturalHeight || 0) < 512) return;
           media.style.setProperty('display', 'block', 'important');
           media.style.setProperty('width', 'auto', 'important');
