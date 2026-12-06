@@ -129,6 +129,8 @@ data class LibraryReaderPreferences(
     val epubLayoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
     val showHeader: Boolean = false,
     val showPageProgress: Boolean = true,
+    val showTimeAndBattery: Boolean = true,
+    val showChapterTitle: Boolean = true,
     val showHeaderFooterBorders: Boolean = false,
     val pdfLayoutMode: ReaderLayoutMode = ReaderLayoutMode.CONTINUOUS,
     val pdfPageGapDp: Float = DEFAULT_READER_PAGE_GAP_DP,
@@ -610,6 +612,8 @@ private fun libraryReaderPreferenceStorageValue(value: LibraryReaderPreferences)
             put("epubLayout", readerLayoutModeStorageValue(normalized.epubLayoutMode))
             put("showHeader", normalized.showHeader)
             put("showPageProgress", normalized.showPageProgress)
+            put("showTimeAndBattery", normalized.showTimeAndBattery)
+            put("showChapterTitle", normalized.showChapterTitle)
             put("showHeaderFooterBorders", normalized.showHeaderFooterBorders)
             put("pdfLayout", readerLayoutModeStorageValue(normalized.pdfLayoutMode))
             put("pdfPageGapDp", normalized.pdfPageGapDp.toDouble())
@@ -703,6 +707,8 @@ internal fun readerPreferencesStorageFromStorage(value: String?): ReaderPreferen
                         ),
                         showHeader = item.optBoolean("showHeader", false),
                         showPageProgress = item.optBoolean("showPageProgress", true),
+                        showTimeAndBattery = item.optBoolean("showTimeAndBattery", true),
+                        showChapterTitle = item.optBoolean("showChapterTitle", true),
                         showHeaderFooterBorders = item.optBoolean("showHeaderFooterBorders", false),
                         pdfLayoutMode = readerLayoutModeFromStorage(
                             item.optString("pdfLayout"),

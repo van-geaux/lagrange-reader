@@ -3118,7 +3118,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                                     null
                                 },
                                 showBorder = readerPreferences.showHeaderFooterBorders &&
-                                    readerPreferences.showPageProgress
+                                    readerPreferences.showPageProgress,
+                                showTimeAndBattery = readerPreferences.showTimeAndBattery,
+                                showChapterTitle = readerPreferences.showChapterTitle
                             )
                         }
                     }

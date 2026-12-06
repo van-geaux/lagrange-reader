@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -1319,7 +1320,9 @@ internal fun EpubReaderProgressFooter(
     theme: EpubReaderTheme,
     modifier: Modifier = Modifier,
     customBackgroundColor: Int? = null,
-    showBorder: Boolean = false
+    showBorder: Boolean = false,
+    showTimeAndBattery: Boolean = true,
+    showChapterTitle: Boolean = true
 ) {
     val footerBackground = customBackgroundColor ?: theme.backgroundColor
     val footerContent = if (customBackgroundColor != null) {
@@ -1387,30 +1390,38 @@ internal fun EpubReaderProgressFooter(
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-            ReaderDeviceStatus(
-                contentColor = footerContent,
-                modifier = Modifier.weight(1.3f)
-            )
-            Text(
-                text = centerText,
-                color = footerContent,
-                style = EPUB_READER_FOOTER_TEXT_STYLE,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(2.4f)
-                    .semantics { this.contentDescription = accessibilityText }
-            )
+                if (showTimeAndBattery) {
+                    ReaderDeviceStatus(
+                        contentColor = footerContent,
+                        modifier = Modifier.weight(1.3f)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1.3f))
+                }
                 Text(
-                    text = status.chapterTitle.orEmpty(),
+                    text = centerText,
                     color = footerContent,
                     style = EPUB_READER_FOOTER_TEXT_STYLE,
-                    textAlign = TextAlign.End,
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1.3f)
+                    modifier = Modifier
+                        .weight(2.4f)
+                        .semantics { this.contentDescription = accessibilityText }
                 )
+                if (showChapterTitle) {
+                    Text(
+                        text = status.chapterTitle.orEmpty(),
+                        color = footerContent,
+                        style = EPUB_READER_FOOTER_TEXT_STYLE,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1.3f)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1.3f))
+                }
             }
         }
     }

@@ -31,6 +31,8 @@ class LibraryReaderPreferencesTest {
     @Test
     fun `page progress is enabled by default and legacy profiles keep it enabled`() {
         assertTrue(LibraryReaderPreferences().showPageProgress)
+        assertTrue(LibraryReaderPreferences().showTimeAndBattery)
+        assertTrue(LibraryReaderPreferences().showChapterTitle)
         assertEquals(
             DEFAULT_READER_MARGIN_TAP_ZONE_EXCLUSION_PERCENT,
             LibraryReaderPreferences().marginTapZoneExclusionPercent
@@ -43,6 +45,8 @@ class LibraryReaderPreferencesTest {
         ).getValue("library")
 
         assertTrue(legacy.showPageProgress)
+        assertTrue(legacy.showTimeAndBattery)
+        assertTrue(legacy.showChapterTitle)
         assertEquals(
             DEFAULT_READER_MARGIN_TAP_ZONE_EXCLUSION_PERCENT,
             legacy.marginTapZoneExclusionPercent
@@ -73,6 +77,8 @@ class LibraryReaderPreferencesTest {
             padding = EpubPaddingPercentages(10f, 20f, 30f, 40f),
             epubLayoutMode = ReaderLayoutMode.CONTINUOUS,
             showHeader = true,
+            showTimeAndBattery = false,
+            showChapterTitle = false,
             pdfLayoutMode = ReaderLayoutMode.PAGINATED,
             pdfPageGapDp = 8f,
             invertPdfColors = true,
@@ -516,6 +522,8 @@ class LibraryReaderPreferencesTest {
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(padding = base.padding.copy(left = 30f))))
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(showHeader = true)))
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(showPageProgress = false)))
+        assertFalse(epubLayoutChangeRequiresRelayout(base, base.copy(showTimeAndBattery = false)))
+        assertFalse(epubLayoutChangeRequiresRelayout(base, base.copy(showChapterTitle = false)))
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(epubLayoutMode = ReaderLayoutMode.CONTINUOUS)))
         assertFalse(epubLayoutChangeRequiresRelayout(base, base.copy(continuousAutoNavigation = false)))
         val continuous = base.copy(epubLayoutMode = ReaderLayoutMode.CONTINUOUS)

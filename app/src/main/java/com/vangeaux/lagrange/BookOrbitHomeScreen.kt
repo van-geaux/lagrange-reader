@@ -6913,6 +6913,26 @@ internal fun ReaderConfigurationControls(
             }
         )
     }
+    if (format == ReaderConfigurationFormat.EPUB) {
+        AppPreferenceSwitchRow(
+            title = stringResource(R.string.settings_show_time_and_battery),
+            summary = stringResource(R.string.settings_show_time_and_battery_summary),
+            checked = value.showTimeAndBattery,
+            testTag = "$testTagPrefix-show-time-and-battery",
+            onCheckedChange = { enabled ->
+                onPreferencesChange(value.copy(showTimeAndBattery = enabled))
+            }
+        )
+        AppPreferenceSwitchRow(
+            title = stringResource(R.string.settings_show_chapter_title),
+            summary = stringResource(R.string.settings_show_chapter_title_summary),
+            checked = value.showChapterTitle,
+            testTag = "$testTagPrefix-show-chapter-title",
+            onCheckedChange = { enabled ->
+                onPreferencesChange(value.copy(showChapterTitle = enabled))
+            }
+        )
+    }
     AppPreferenceSwitchRow(
         title = stringResource(R.string.settings_show_header_footer_borders),
         summary = stringResource(R.string.settings_show_header_footer_borders_summary),

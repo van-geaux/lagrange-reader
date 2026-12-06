@@ -186,6 +186,10 @@
     <string name="settings_show_header_summary">Показывать автора и название книги вверху страницы.</string>
     <string name="settings_show_header_footer_borders">Показывать линии у колонтитулов</string>
     <string name="settings_show_header_footer_borders_summary">Проводить линию под верхним колонтитулом и над нижним, если они включены.</string>
+    <string name="settings_show_time_and_battery">Показывать время и заряд</string>
+    <string name="settings_show_time_and_battery_summary">Показывать время и уровень заряда устройства в строке прогресса.</string>
+    <string name="settings_show_chapter_title">Показывать текущую главу</string>
+    <string name="settings_show_chapter_title_summary">Показывать название текущей главы в строке прогресса.</string>
     <string name="settings_show_page_progress">Показывать номер страницы</string>
     <string name="settings_show_page_progress_summary">Показывать счётчик страниц при чтении и в панели управления читалкой.</string>
     <string name="settings_tap_zone_tutorial_epub">Показывать подсказку о зонах касания EPUB после изменений</string>
