@@ -96,6 +96,7 @@ android {
     lint {
         disable.add("MissingOnPlayFromSearch")
         baseline = file("lint-baseline.xml")
+        disable.add("MissingTranslation")
     }
     packaging {
         resources {

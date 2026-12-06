@@ -388,6 +388,92 @@ class AppCoordinator internal constructor(
         return continuousComicReaderSources(readerStates)
     }
 
+    internal fun openPreparedAdjacentComicReaderState(readerState: ReaderState) {
+        scope.launch {
+            try {
+                saveActiveReader(readerState.book)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Unit
+            }
+            _screen.value = AppScreen.Reader(readerState)
+        }
+    }
+
+    internal suspend fun prepareAdjacentPaginatedComicVolume(
+        current: ReaderState,
+        direction: ComicVolumeNavigationDirection
+    ): ReaderState? {
+        if (current.launchMode == ReaderLaunchMode.PREVIEW || current.book.mediaKind != MediaKind.COMIC) return null
+        val browser = lastBrowserState
+        val offlineOpen = browser?.isOfflineSnapshot == true
+        val sourcePreference = comicReaderSourcePreferenceFor(current.localFile != null)
+        if (!offlineOpen) {
+            try {
+                readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Unit
+            }
+        }
+        val localCandidates = if (offlineOpen || sourcePreference == ComicReaderSourcePreference.LOCAL_ONLY) {
+            loadLocalBooks()
+        } else {
+            emptyList()
+        }
+        val cachedCandidates = try {
+            bookCatalogModule()?.loadCachedLibraryCatalog(current.book.libraryId)
+                ?: repository.loadCachedLibraryCatalog(current.book.libraryId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }?.items.orEmpty()
+        val liveSeriesCandidates = if (!offlineOpen) {
+            current.book.seriesId?.takeIf(String::isNotBlank)?.let { loadSeriesDetail(it)?.books }.orEmpty()
+        } else {
+            emptyList()
+        }
+        val browserCandidates = browser?.let { state ->
+            state.books + state.homeBooks +
+                state.homeShelves.booksBySection.values.flatten() +
+                state.homeShelves.seriesBySection.values.flatten()
+        }.orEmpty()
+        val candidates = if (sourcePreference == ComicReaderSourcePreference.LOCAL_ONLY) {
+            (localCandidates + cachedCandidates + browserCandidates + liveSeriesCandidates).distinctBy { it.id }
+        } else {
+            (liveSeriesCandidates + browserCandidates + cachedCandidates + localCandidates).distinctBy { it.id }
+        }
+        return prepareAdjacentPaginatedComicReaderState(
+            current = current,
+            candidates = candidates,
+            direction = direction,
+            localOnly = offlineOpen
+        ) { book, localOnly, preference ->
+            val module = readerModule() ?: return@prepareAdjacentPaginatedComicReaderState null
+            val progressBook = if (localOnly) {
+                book
+            } else {
+                try {
+                    module.loadReaderProgress(book, emptyList())
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    book
+                }
+            }
+            try {
+                module.buildComicReaderState(progressBook, localOnly, preference)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
     suspend fun loadSeriesCatalog(query: String?, page: Int): SeriesCatalogPage =
         loadWithSessionRecovery(SeriesCatalogPage()) {
             seriesCatalogModule()?.loadSeriesCatalog(SeriesCatalogFilter(query = query), page)
@@ -3002,20 +3088,6 @@ class AppCoordinator internal constructor(
     }
 
     fun onProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
-        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = false)
-    }
-
-    fun onContinuousComicProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
-        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = true)
-    }
-
-    private fun recordProgress(
-        book: BookSummary,
-        position: Long,
-        pageIndex: Int,
-        progressPercent: Float?,
-        markCompletedComicAsRead: Boolean
-    ) {
         val isEpub = book.mediaKind == MediaKind.EPUB
         if (isEpub) {
             ProgressSyncDiagnostics.log(
@@ -3086,31 +3158,12 @@ class AppCoordinator internal constructor(
                         "should_queue=$shouldQueueProgress"
                 )
             }
-            var completionProgressReady = !shouldQueueProgress
             if (shouldQueueProgress) {
                 if (!activityServerUrl.isNullOrBlank()) {
                     persistReadingActivitySafely(activityServerUrl, progress)
                 }
-                try {
-                    queueProgress(key, progress)
-                    completionProgressReady = true
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Throwable) {
-                    logProgressWarning("Unable to queue reading progress", error)
-                }
-            }
-            val isCompletedComic = markCompletedComicAsRead && book.mediaKind == MediaKind.COMIC &&
-                progressPercent?.let { it >= 99.5f } == true
-            if (completionProgressReady && isCompletedComic) {
-                try {
-                    val syncResult = readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress()
-                    if (syncResult == SyncAttemptResult.Success) markBookAsRead(book)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Throwable) {
-                    logProgressWarning("Unable to sync completed comic before marking it read", error)
-                }
+                runCatching { queueProgress(key, progress) }
+                    .onFailure { error -> logProgressWarning("Unable to queue reading progress", error) }
             }
         }
     }

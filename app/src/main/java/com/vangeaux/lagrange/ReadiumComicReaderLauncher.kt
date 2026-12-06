@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -211,7 +212,9 @@ internal fun ReadiumComicReaderLauncher(
     continuousSources: List<ContinuousComicReaderSource> = emptyList(),
     loadContinuousSources: (suspend () -> List<ContinuousComicReaderSource>)? = null,
     onProgress: (BookSummary, Int, Int, Float?) -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    onPrepareAdjacentVolume: suspend (ComicVolumeNavigationDirection) -> ReaderState?,
+    onAdjacentVolumeConfirmed: (ReaderState) -> Unit
 ) {
     val context = LocalContext.current
     val latestOnFinished by rememberUpdatedState(onFinished)
@@ -219,6 +222,8 @@ internal fun ReadiumComicReaderLauncher(
     val latestLoadContinuousSources by rememberUpdatedState(loadContinuousSources)
     val sourceLoaderToken = remember(readerKey, launchMode) { UUID.randomUUID().toString() }
     var resolvedContinuousSources by remember(readerKey) { mutableStateOf(continuousSources) }
+    val latestOnAdjacentVolumeConfirmed by rememberUpdatedState(onAdjacentVolumeConfirmed)
+    val latestPrepareAdjacentVolume = rememberUpdatedState(onPrepareAdjacentVolume)
     var launchState by rememberSaveable(stateSaver = ReaderLaunchStateSaver) {
         mutableStateOf(ReaderLaunchState())
     }
@@ -239,7 +244,19 @@ internal fun ReadiumComicReaderLauncher(
         val reason = readerCompletionReason(
             result.data?.getStringExtra(EXTRA_READER_COMPLETION_REASON)
         )
-        if (shouldCloseReader(reason)) latestOnFinished()
+        if (reason == ReaderCompletionReason.ADJACENT_VOLUME) {
+            val token = result.data?.getStringExtra(EXTRA_PAGINATED_VOLUME_HANDOFF_TOKEN)
+            val target = token?.let { paginatedComicVolumeHandoffs.consume(readerKey, it) }
+            if (target != null) latestOnAdjacentVolumeConfirmed(target) else latestOnFinished()
+        } else if (shouldCloseReader(reason)) {
+            latestOnFinished()
+        }
+    }
+    DisposableEffect(readerKey) {
+        paginatedComicVolumeHandoffs.register(readerKey) { direction ->
+            latestPrepareAdjacentVolume.value(direction)
+        }
+        onDispose { paginatedComicVolumeHandoffs.unregister(readerKey) }
     }
     LaunchedEffect(continuousSources) {
         val currentKeys = continuousSources.map { it.book.id to it.book.fileId }.toSet()

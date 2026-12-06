@@ -29,6 +29,7 @@ This is the active completion and validation checklist. Historical work orders a
 - [ ] Validate native AppAuth/Custom Tabs only after deployed BookOrbit mobile-redirect support and provider registration are available. Do not describe the existing WebView flow as native AppAuth.
 - [ ] Validate issue [#118](https://github.com/van-geaux/lagrange-reader/issues/118) PDF internal navigation, HTTP/HTTPS and `mailto:` external-handler opening, and unsupported-scheme fallback on a connected device or emulator. Automated verification is complete; device execution remains unverified.
 - [ ] Re-run the applicable provider checklist when a provider-specific implementation or server contract changes. Keep automated evidence separate from user/device confirmation.
+- [x] Issue [#465](https://github.com/van-geaux/lagrange-reader/issues/465), paginated comic adjacent-volume navigation, user-confirmed working on Samsung SM-S931B (Android 17/API 37) with `Lagrange-debug-202612052337.apk` (SHA-256 `e1713b3419b5a951c7aec832fbeaa890da19c3b1b5abf0e410326191161ebd15`). Server/provider and sample-series details were not supplied.
 
 ## Active product follow-up
 

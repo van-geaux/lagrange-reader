@@ -25,7 +25,7 @@ A target language being present in Crowdin does not necessarily mean it is selec
 
 Crowdin exports approved translations to a generated branch and opens or updates a pull request against `main`. Do not open manual pull requests containing copied translation resource files.
 
-Maintainers review the generated resource changes, run the localization and Android build checks, and decide when a language is ready to merge. Technical validation confirms XML structure, resource keys, placeholders, and plural handling; it does not prove that wording is linguistically correct.
+Maintainers review the generated resource changes alongside the normal Android build checks. Translation completeness is not a pull-request gate; when translated keys are missing, open a GitHub issue with the language, resource key, and surrounding UI context. The optional technical validator can check XML structure, keys, placeholders, and plural handling, but does not establish linguistic correctness.
 
 ## For maintainers
 
@@ -33,6 +33,6 @@ Maintainers review the generated resource changes, run the localization and Andr
 - Do not add source keys only to translated resource directories.
 - Keep Crowdin credentials in GitHub Actions secrets. Never commit tokens.
 - Register a new app locale in `AppLocale.kt` and `locales_config.xml` only when the project is ready to expose it.
-- Use `python3 tools/validate_android_localizations.py` and the normal Android verification gate before merging a translation pull request.
+- Use `python3 tools/validate_android_localizations.py` when a maintainer wants an optional structural review; missing translations do not block a pull request. Track each gap in a GitHub issue with its language, resource key, and surrounding UI context.
 
 See [`docs/i18n.md`](docs/i18n.md) for the complete resource layout, locale-registration procedure, Crowdin configuration, and validation details.

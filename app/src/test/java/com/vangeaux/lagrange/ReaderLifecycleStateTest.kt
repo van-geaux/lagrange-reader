@@ -34,6 +34,14 @@ class ReaderLifecycleStateTest {
     }
 
     @Test
+    fun `adjacent volume handoff is not a user close`() {
+        val reason = readerCompletionReason("ADJACENT_VOLUME")
+
+        assertEquals("ADJACENT_VOLUME", reason.name)
+        assertFalse(shouldCloseReader(reason))
+    }
+
+    @Test
     fun `saved reader instance reopens instead of finishing`() {
         assertEquals(ReaderRestoreAction.OPEN, readerRestoreAction(hasSavedInstanceState = false))
         assertEquals(ReaderRestoreAction.REOPEN, readerRestoreAction(hasSavedInstanceState = true))

@@ -62,6 +62,19 @@ class BookOrbitModuleSet(private val source: BookOrbitDataSource) {
         reader = object : ReaderModule {
             override suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption>) = source.loadReaderProgress(book, availableFiles)
             override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean) = source.buildReaderState(book, localOnly)
+            override suspend fun buildComicReaderState(
+                book: BookSummary,
+                localOnly: Boolean,
+                sourcePreference: ComicReaderSourcePreference
+            ) = (source as? ComicReaderSourcePreferenceModule)?.buildComicReaderState(
+                book, localOnly, sourcePreference
+            ) ?: when (sourcePreference) {
+                ComicReaderSourcePreference.AUTOMATIC -> source.buildReaderState(book, localOnly)
+                ComicReaderSourcePreference.LOCAL_ONLY,
+                ComicReaderSourcePreference.REMOTE_ONLY -> throw UserFacingException(
+                    "This provider cannot preserve the selected comic source."
+                )
+            }
             override suspend fun prepareEpubImageLibrarySource(book: BookSummary, allowRemoteCache: Boolean) = source.prepareEpubImageLibrarySource(book, allowRemoteCache)
             override suspend fun restoreActiveReaderState(session: ActiveReaderSession, localOnly: Boolean) = source.restoreActiveReaderState(session, localOnly)
         },

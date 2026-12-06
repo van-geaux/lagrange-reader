@@ -14,6 +14,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import com.vangeaux.lagrange.core.ActiveReaderSession
+import com.vangeaux.lagrange.core.ComicReaderSourcePreferenceModule
 import com.vangeaux.lagrange.provider.bookorbit.BookOrbitAuthenticatedJsonRequestExecutor
 import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
@@ -619,7 +620,7 @@ internal fun bookOrbitAuthenticatedPrincipal(payload: String): AuthenticatedAcco
         )
     )
 
-class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, ProfileSessionAware, BookOrbitAuthenticatedJsonRequestExecutor {
+class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, ProfileSessionAware, BookOrbitAuthenticatedJsonRequestExecutor, ComicReaderSourcePreferenceModule {
     override val supportsLocalReadingActivity: Boolean = true
     /**
      * Feature modules are composed around the existing BookOrbit implementation.
@@ -2594,6 +2595,58 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
             progressPercent = restoredProgress.progressPercent,
             lastReportedProgressPercent = normalizeStoredProgressPercent(latestProgress?.progressPercent)
         )
+    }
+
+    override suspend fun buildComicReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        sourcePreference: ComicReaderSourcePreference
+    ): ReaderState = when (sourcePreference) {
+        ComicReaderSourcePreference.AUTOMATIC -> buildReaderState(book, localOnly)
+        ComicReaderSourcePreference.LOCAL_ONLY -> buildReaderState(book, localOnly = true)
+        ComicReaderSourcePreference.REMOTE_ONLY -> withContext(Dispatchers.IO) {
+            if (localOnly) {
+                throw UserFacingException("The selected comic source is not available offline.")
+            }
+            val remoteBook = book.copy(localPath = null)
+            val streamUrl = buildReaderStreamUrl(
+                fileId = remoteBook.fileId,
+                serverBase = serverBase(),
+                localOnly = false
+            )
+            val comicPagesUrl = buildComicPagesUrl(
+                fileId = remoteBook.fileId,
+                serverBase = serverBase(),
+                localOnly = false,
+                mediaKind = remoteBook.mediaKind
+            )
+            ensureReaderCanOpen(
+                book = remoteBook,
+                localFile = null,
+                streamUrl = streamUrl,
+                comicPagesUrl = comicPagesUrl
+            )
+            val latestProgress = latestKnownProgress(
+                getServerUrl().orEmpty(),
+                remoteBook.id,
+                remoteBook.fileId,
+                remoteBook.mediaKind
+            )
+            val restoredProgress = resolveRestoredReaderProgress(remoteBook, latestProgress)
+            ReaderState(
+                book = remoteBook,
+                streamUrl = streamUrl,
+                comicPagesUrl = comicPagesUrl,
+                comicPageCount = remoteBook.readerPageCount,
+                lastKnownPosition = restoredProgress.positionMs,
+                pageIndex = restoredProgress.pageIndex,
+                readerPageIndex = remoteBook.readerPageIndex ?: 0,
+                progressPercent = restoredProgress.progressPercent,
+                lastReportedProgressPercent = normalizeStoredProgressPercent(latestProgress?.progressPercent),
+                serverProgressAuthoritative = true,
+                initialLocatorJson = remoteBook.readerLocatorJson
+            )
+        }
     }
 
     override suspend fun prepareEpubImageLibrarySource(

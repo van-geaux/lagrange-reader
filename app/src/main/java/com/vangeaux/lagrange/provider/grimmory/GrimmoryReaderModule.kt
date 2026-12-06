@@ -116,6 +116,39 @@ internal class GrimmoryReaderModule(
         )
     }
 
+    override suspend fun buildComicReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        sourcePreference: ComicReaderSourcePreference
+    ): ReaderState = when (sourcePreference) {
+        ComicReaderSourcePreference.AUTOMATIC -> buildReaderState(book, localOnly)
+        ComicReaderSourcePreference.LOCAL_ONLY -> buildReaderState(book, localOnly = true)
+        ComicReaderSourcePreference.REMOTE_ONLY -> {
+            if (localOnly) throw UserFacingException("The selected comic source is not available offline.")
+            if (book.mediaKind != MediaKind.COMIC) {
+                throw UserFacingException("The adjacent book is not a readable comic.")
+            }
+            val base = normalizeServerUrl(serverUrlProvider().orEmpty())
+                ?: throw UserFacingException("Enter a valid Grimmory server URL.")
+            requireGrimmoryScope(base)
+            val id = book.id.toLongOrNull()?.takeIf { it >= 0L }?.toString()
+                ?: throw UserFacingException("Grimmory book identity is unavailable.")
+            val pageCount = comicPageNumbersProvider(id).size
+            if (pageCount <= 0) {
+                throw UserFacingException("Grimmory did not return any pages for this comic.")
+            }
+            ReaderState(
+                book = book.copy(localPath = null),
+                comicPagesUrl = grimmoryApiUrl(base, grimmoryCbxPageImageTemplatePath(id)),
+                comicPageCount = pageCount,
+                pageIndex = book.progressPageIndex ?: 0,
+                readerPageIndex = book.readerPageIndex ?: book.progressPageIndex ?: 0,
+                progressPercent = book.progressPercent,
+                serverProgressAuthoritative = book.serverProgressPercent != null
+            )
+        }
+    }
+
     override suspend fun prepareEpubImageLibrarySource(
         book: BookSummary,
         allowRemoteCache: Boolean
