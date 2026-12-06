@@ -25,7 +25,7 @@ This document contains current project direction only. Historical work orders an
 6. [ ] Treat broader offline archive extraction and optional device matrices as separately scoped follow-up.
 7. [ ] Continue investigating issue [#378](https://github.com/van-geaux/lagrange-reader/issues/378), BookOrbit PDF progress from the web reader not always appearing on reopen; it remains unresolved in 2.2.0.
 8. [ ] Investigate issue [#211](https://github.com/van-geaux/lagrange-reader/issues/211), an intermittent crash reported when starting a single-file BookOrbit download; obtain a reproducible case or logcat before fixing.
-9. [x] Issue [#465](https://github.com/van-geaux/lagrange-reader/issues/465), paginated comic adjacent-volume navigation, user-confirmed working on Samsung SM-S931B (Android 17/API 37) with `Lagrange-debug-202612052337.apk`; see [`CHECKLIST.md`](../CHECKLIST.md) for the artifact hash. Server/provider and sample-series details were not supplied.
+9. [ ] Issue [#465](https://github.com/van-geaux/lagrange-reader/issues/465) remains open. Tap-zone/swipe paginated comic boundary navigation was user-confirmed on Samsung SM-S931B (Android 17/API 37); the remaining enabled hardware volume-button boundary path is on branch `fix/issue-465-volume-button-boundary-navigation` with JVM and emulator instrumentation coverage, pending physical-device validation. See [`CHECKLIST.md`](../CHECKLIST.md).
 
 ## Decision and documentation rules
 

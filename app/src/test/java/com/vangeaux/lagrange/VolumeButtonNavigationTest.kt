@@ -52,6 +52,47 @@ class VolumeButtonNavigationTest {
     }
 
     @Test
+    fun `volume buttons request adjacent navigation only when turning outward at a boundary`() {
+        assertEquals(
+            ComicPageTurnDirection.PREVIOUS,
+            volumeButtonBoundaryTurn(
+                action = VolumeButtonNavigationAction.PREVIOUS,
+                currentIndex = 0,
+                pageCount = 3
+            )
+        )
+        assertEquals(
+            ComicPageTurnDirection.NEXT,
+            volumeButtonBoundaryTurn(
+                action = VolumeButtonNavigationAction.NEXT,
+                currentIndex = 2,
+                pageCount = 3
+            )
+        )
+        assertNull(
+            volumeButtonBoundaryTurn(
+                action = VolumeButtonNavigationAction.PREVIOUS,
+                currentIndex = 1,
+                pageCount = 3
+            )
+        )
+        assertNull(
+            volumeButtonBoundaryTurn(
+                action = VolumeButtonNavigationAction.NEXT,
+                currentIndex = 1,
+                pageCount = 3
+            )
+        )
+        assertNull(
+            volumeButtonBoundaryTurn(
+                action = VolumeButtonNavigationAction.NEXT,
+                currentIndex = 0,
+                pageCount = 0
+            )
+        )
+    }
+
+    @Test
     fun `navigation target clamps at reader boundaries`() {
         assertNull(
             volumeButtonNavigationTarget(

@@ -43,3 +43,17 @@ internal fun volumeButtonNavigationTarget(
     }
     return target.takeIf { it in 0..lastIndex }
 }
+
+internal fun volumeButtonBoundaryTurn(
+    action: VolumeButtonNavigationAction,
+    currentIndex: Int,
+    pageCount: Int
+): ComicPageTurnDirection? {
+    val pageTurn = when (action) {
+        VolumeButtonNavigationAction.PREVIOUS -> ComicPageTurnDirection.PREVIOUS
+        VolumeButtonNavigationAction.NEXT -> ComicPageTurnDirection.NEXT
+    }
+    return pageTurn.takeIf {
+        comicVolumeNavigationDirectionAtBoundary(currentIndex, pageCount, it) != null
+    }
+}

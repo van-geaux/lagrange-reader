@@ -332,13 +332,29 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         if (!canNavigateWithVolumeButtons()) return super.dispatchKeyEvent(event)
         if (event.action != KeyEvent.ACTION_DOWN) return true
         if (event.repeatCount > 0) return true
+        if (spreadNavigator != null) {
+            if (isPreview) {
+                val step = if (action == VolumeButtonNavigationAction.PREVIOUS) -1 else 1
+                spreadNavigator?.step(step)
+            } else {
+                val spreadTapAction = when (action) {
+                    VolumeButtonNavigationAction.PREVIOUS -> ContinuousComicTapAction.PREVIOUS
+                    VolumeButtonNavigationAction.NEXT -> ContinuousComicTapAction.NEXT
+                }
+                handleSpreadTap(spreadTapAction)
+            }
+            return true
+        }
         val navigationIndex = if (continuousListState != null) currentStreamPageIndex else currentPage
         val navigationCount = if (continuousListState != null) continuousStreamPages.size else currentPageCount
-        when (action) {
-            VolumeButtonNavigationAction.PREVIOUS -> spreadNavigator?.step(-1)
-                ?: volumeButtonNavigationTarget(action, navigationIndex, navigationCount)?.let(::goToPage)
-            VolumeButtonNavigationAction.NEXT -> spreadNavigator?.step(1)
-                ?: volumeButtonNavigationTarget(action, navigationIndex, navigationCount)?.let(::goToPage)
+        val target = volumeButtonNavigationTarget(action, navigationIndex, navigationCount)
+        if (target != null) {
+            goToPage(target)
+        } else if (
+            continuousListState == null && !isPreview && !spreadActive && navigator != null
+        ) {
+            volumeButtonBoundaryTurn(action, currentPage, currentPageCount)
+                ?.let(::requestAdjacentVolume)
         }
         return true
     }
