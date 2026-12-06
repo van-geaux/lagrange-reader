@@ -4680,6 +4680,107 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `previous epub series volume opens at publication end`() = runTest {
+        val previous = BookSummary(
+            libraryId = "lib-1",
+            id = "previous",
+            fileId = "file-previous",
+            title = "Previous volume",
+            mediaKind = MediaKind.EPUB,
+            seriesId = "series-1",
+            seriesIndex = 1.0
+        )
+        val current = previous.copy(
+            id = "current",
+            fileId = "file-current",
+            title = "Current volume",
+            seriesIndex = 2.0
+        )
+        val repository = FakeBookOrbitDataSource().apply {
+            buildReaderResult = ReaderState(book = previous)
+        }
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+
+        coordinator.openAdjacentEpubVolume(
+            ReaderState(book = current, epubSeriesBooks = listOf(previous, current)),
+            EpubSeriesVolumeDirection.PREVIOUS
+        )
+        advanceUntilIdle()
+
+        val opened = (coordinator.screen.value as AppScreen.Reader).readerState
+        assertEquals(previous.id, opened.book.id)
+        assertTrue(opened.openAtPublicationEnd)
+        assertTrue(opened.epubSeriesBooks.any { it.id == current.id })
+    }
+
+    @Test
+    fun `next epub series volume opens at publication start`() = runTest {
+        val current = BookSummary(
+            libraryId = "lib-1",
+            id = "current",
+            fileId = "file-current",
+            title = "Current volume",
+            mediaKind = MediaKind.EPUB,
+            seriesId = "series-1",
+            seriesIndex = 2.0
+        )
+        val next = current.copy(
+            id = "next",
+            fileId = "file-next",
+            title = "Next volume",
+            seriesIndex = 3.0
+        )
+        val repository = FakeBookOrbitDataSource().apply {
+            buildReaderResult = ReaderState(book = next)
+        }
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+
+        coordinator.setScreenForTest(
+            AppScreen.Reader(ReaderState(book = current, epubSeriesBooks = listOf(current, next)))
+        )
+        coordinator.onProgress(current, position = 1_000L, pageIndex = 12, progressPercent = 100f)
+        coordinator.openAdjacentEpubVolume(
+            ReaderState(book = current, epubSeriesBooks = listOf(current, next)),
+            EpubSeriesVolumeDirection.NEXT
+        )
+        advanceUntilIdle()
+
+        val opened = (coordinator.screen.value as AppScreen.Reader).readerState
+        assertEquals(next.id, opened.book.id)
+        assertFalse(opened.openAtPublicationEnd)
+        assertTrue(opened.epubSeriesBooks.any { it.id == current.id })
+        assertTrue(repository.queuedProgress.any { it.id == current.id })
+    }
+
+    @Test
+    fun `offline EPUB handoff does not open an unavailable adjacent volume`() = runTest {
+        val current = BookSummary(
+            libraryId = "lib-1",
+            id = "current",
+            fileId = "current-file",
+            title = "Current volume",
+            mediaKind = MediaKind.EPUB,
+            localPath = "current.epub",
+            seriesId = "series-1",
+            seriesIndex = 1.0
+        )
+        val state = ReaderState(
+            book = current,
+            localFile = File("current.epub"),
+            epubSeriesBooks = listOf(current)
+        )
+        val repository = FakeBookOrbitDataSource()
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.setScreenForTest(AppScreen.Reader(state))
+
+        coordinator.openAdjacentEpubVolume(state, EpubSeriesVolumeDirection.NEXT)
+        advanceUntilIdle()
+
+        assertEquals(state, (coordinator.screen.value as AppScreen.Reader).readerState)
+        assertTrue(repository.buildReaderBooks.isEmpty())
+    }
+
+    @Test
     fun `forget saved credentials clears every stored profile`() {
         val credentials = FakeSavedLoginCredentialsStore().apply {
             values["profile-a"] = SavedLoginCredentials("reader-a", "secret-a")

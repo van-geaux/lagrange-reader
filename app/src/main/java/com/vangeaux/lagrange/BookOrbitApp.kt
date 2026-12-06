@@ -520,6 +520,9 @@ private fun BookOrbitDestination(
         is AppScreen.Reader -> ReaderScreen(
             state = screen.readerState,
             onBack = coordinator::closeReader,
+            onAdjacentEpubVolume = { direction ->
+                coordinator.openAdjacentEpubVolume(screen.readerState, direction)
+            },
             onProgress = coordinator::onProgress,
             onPreviewProgress = coordinator::onPreviewProgress,
             onContinuousComicProgress = coordinator::onContinuousComicProgress,
@@ -839,6 +842,7 @@ private fun LoadingRow(text: String) {
 private fun ReaderScreen(
     state: ReaderState,
     onBack: () -> Unit,
+    onAdjacentEpubVolume: (EpubSeriesVolumeDirection) -> Unit,
     onProgress: (BookSummary, Long, Int, Float?) -> Unit,
     onPreviewProgress: (BookSummary, Long, Int, Float?) -> Unit,
     onContinuousComicProgress: (BookSummary, Long, Int, Float?) -> Unit,
@@ -893,6 +897,16 @@ private fun ReaderScreen(
                 "unavailable-${UUID.randomUUID()}"
             }
             val resolvedFingerprint = publicationFingerprint
+            val hasPreviousSeriesVolume = !isPreview && adjacentEpubSeriesVolume(
+                state.book,
+                state.epubSeriesBooks,
+                EpubSeriesVolumeDirection.PREVIOUS
+            ) != null
+            val hasNextSeriesVolume = !isPreview && adjacentEpubSeriesVolume(
+                state.book,
+                state.epubSeriesBooks,
+                EpubSeriesVolumeDirection.NEXT
+            ) != null
             if (resolvedFingerprint == null) {
                 ReaderMessage(stringResource(R.string.epub_reader_preparing))
             } else ReadiumEpubReaderLauncher(
@@ -927,6 +941,10 @@ private fun ReaderScreen(
                 initialAnnotationId = state.annotationId,
                 initialAnnotationColor = state.annotationColor,
                 initialAnnotationStyle = state.annotationStyle,
+                hasPreviousSeriesVolume = hasPreviousSeriesVolume,
+                hasNextSeriesVolume = hasNextSeriesVolume,
+                openAtPublicationEnd = state.openAtPublicationEnd && !isPreview,
+                onAdjacentVolume = onAdjacentEpubVolume,
                 onProgress = { chapterIndex, pageIndex, pageCount, percent, locatorJson ->
                     readerProgress(
                         state.book.copy(

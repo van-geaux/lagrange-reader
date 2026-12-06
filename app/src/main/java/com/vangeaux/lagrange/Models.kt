@@ -916,7 +916,9 @@ data class ReaderState(
     val annotationId: String? = null,
     val annotationColor: String? = null,
     val annotationStyle: String? = null,
-    val continuousComicSources: List<ContinuousComicReaderSource> = emptyList()
+    val continuousComicSources: List<ContinuousComicReaderSource> = emptyList(),
+    val epubSeriesBooks: List<BookSummary> = emptyList(),
+    val openAtPublicationEnd: Boolean = false
 )
 
 data class ReaderOpenPosition(
