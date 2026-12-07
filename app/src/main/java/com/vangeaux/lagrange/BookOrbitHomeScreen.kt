@@ -4315,6 +4315,17 @@ internal fun OptionsScreen(
                 }
             )
         }
+        if (selectedCategory == OptionsCategory.GENERAL) item(key = "show-publisher-script-notice") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_show_publisher_script_notice),
+                summary = stringResource(R.string.settings_show_publisher_script_notice_summary),
+                checked = preferences.showPublisherScriptBlockedNotice,
+                testTag = "options-show-publisher-script-notice",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(showPublisherScriptBlockedNotice = it))
+                }
+            )
+        }
         if (selectedCategory == OptionsCategory.GENERAL) item(key = "language") {
             AppPreferenceSelectionRow(
                 title = stringResource(R.string.settings_language),

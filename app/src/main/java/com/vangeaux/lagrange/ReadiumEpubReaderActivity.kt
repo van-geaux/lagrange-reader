@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -80,6 +81,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -186,6 +188,8 @@ internal sealed interface ReadiumEpubOpenResult {
 
 @Composable
 internal fun PublisherScriptBlockedNotice(
+    backgroundColor: ComposeColor,
+    contentColor: ComposeColor,
     onDismiss: () -> Unit,
     onDontShowAgain: () -> Unit,
     modifier: Modifier = Modifier
@@ -197,30 +201,38 @@ internal fun PublisherScriptBlockedNotice(
             .testTag("publisher-scripts-blocked-notice")
             .semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        tonalElevation = 6.dp,
+        color = backgroundColor,
+        contentColor = contentColor,
+        tonalElevation = 0.dp,
         shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.48f))
     ) {
         Column(modifier = Modifier.padding(start = 14.dp, top = 12.dp, end = 10.dp, bottom = 6.dp)) {
             Text(
                 text = stringResource(R.string.epub_publisher_scripts_blocked_title),
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.titleSmall,
+                color = contentColor
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.epub_publisher_scripts_blocked_message),
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                color = contentColor
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(contentColor = contentColor)
+                ) {
                     Text(stringResource(R.string.epub_publisher_scripts_blocked_dismiss))
                 }
-                TextButton(onClick = onDontShowAgain) {
+                TextButton(
+                    onClick = onDontShowAgain,
+                    colors = ButtonDefaults.textButtonColors(contentColor = contentColor)
+                ) {
                     Text(stringResource(R.string.epub_publisher_scripts_blocked_dont_show_again))
                 }
             }
@@ -3182,7 +3194,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             setContent {
                 EpubReaderMaterialTheme(selectedTheme) {
                     if (publisherScriptNoticeVisible) {
+                        val background = readerContentBackgroundColor(readerPreferences)
                         PublisherScriptBlockedNotice(
+                            backgroundColor = ComposeColor(background),
+                            contentColor = ComposeColor(readerOverlayTextColor(background)),
                             onDismiss = { dismissPublisherScriptBlockedNotice(false) },
                             onDontShowAgain = { dismissPublisherScriptBlockedNotice(true) }
                         )
@@ -5513,12 +5528,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             getSpans(0, length, BackgroundColorSpan::class.java).forEach(::removeSpan)
         }
         val background = readerContentBackgroundColor(readerPreferences)
-        val textColor = when {
-            readerPreferences.useCustomTextColor -> readerPreferences.customTextColor
-                ?: customReaderBackgroundTextColor(background)
-            readerPreferences.useCustomBackground -> customReaderBackgroundTextColor(background)
-            else -> android.graphics.Color.parseColor(selectedBackgroundTheme.foregroundCss)
-        }
+        val textColor = readerOverlayTextColor(background)
         val note = TextView(this).apply {
             text = content
             setTextColor(textColor)
@@ -5555,6 +5565,16 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             (resources.displayMetrics.widthPixels * 0.86f).toInt(),
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         )
+    }
+
+    private fun readerOverlayTextColor(background: Int): Int {
+        val preferred = when {
+            readerPreferences.useCustomTextColor -> readerPreferences.customTextColor
+                ?: customReaderBackgroundTextColor(background)
+            readerPreferences.useCustomBackground -> customReaderBackgroundTextColor(background)
+            else -> android.graphics.Color.parseColor(selectedBackgroundTheme.foregroundCss)
+        }
+        return readableReaderOverlayTextColor(preferred, background)
     }
 
     private fun showHighlightActionsDialog(annotation: BookAnnotation) {

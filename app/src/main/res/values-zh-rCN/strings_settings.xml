@@ -16,6 +16,8 @@
     <string name="settings_immersive_hide_status_summary">让 EPUB、PDF 和漫画阅读器延伸至状态栏区域。默认关闭。</string>
     <string name="settings_allow_publisher_scripts">允许出版方脚本</string>
     <string name="settings_allow_publisher_scripts_summary">允许 EPUB 出版方运行 JavaScript。默认拦截脚本，以保证正文和脚注显示一致；更改会在下次打开图书时生效。</string>
+    <string name="settings_show_publisher_script_notice">显示脚本拦截提示</string>
+    <string name="settings_show_publisher_script_notice_summary">当出版方脚本被拦截时显示提示。若之前选择了“不再提示”，可在这里重新开启。</string>
     <string name="settings_theme">主题</string>
     <string name="settings_opening_screen">默认启动页</string>
     <string name="settings_opening_screen_summary">下次启动应用时生效</string>

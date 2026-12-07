@@ -16,6 +16,8 @@
     <string name="settings_immersive_hide_status_summary">Читалки EPUB, PDF и комиксов займут область строки состояния. По умолчанию отключено.</string>
     <string name="settings_allow_publisher_scripts">Разрешить скрипты издателя</string>
     <string name="settings_allow_publisher_scripts_summary">Разрешить JavaScript издателя EPUB. Скрипты по умолчанию блокируются, чтобы сохранять корректное отображение текста и сносок. Изменение вступит в силу при следующем открытии книги.</string>
+    <string name="settings_show_publisher_script_notice">Показывать уведомление о блокировке скриптов</string>
+    <string name="settings_show_publisher_script_notice_summary">Показывать напоминание, когда скрипты издателя отключены. Включите снова, если ранее выбрали «Больше не показывать».</string>
     <string name="settings_theme">Тема</string>
     <string name="settings_opening_screen">Экран при запуске</string>
     <string name="settings_opening_screen_summary">Откроется при следующем запуске приложения</string>
