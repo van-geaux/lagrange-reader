@@ -14,6 +14,8 @@
     <string name="settings_immersive_hide_nav_summary">此设置将应用于所有书库中的 EPUB、PDF 和漫画阅读器。</string>
     <string name="settings_immersive_hide_status">沉浸阅读：隐藏状态栏</string>
     <string name="settings_immersive_hide_status_summary">让 EPUB、PDF 和漫画阅读器延伸至状态栏区域。默认关闭。</string>
+    <string name="settings_allow_publisher_scripts">允许出版方脚本</string>
+    <string name="settings_allow_publisher_scripts_summary">允许 EPUB 出版方运行 JavaScript。默认拦截脚本，以保证正文和脚注显示一致；更改会在下次打开图书时生效。</string>
     <string name="settings_theme">主题</string>
     <string name="settings_opening_screen">默认启动页</string>
     <string name="settings_opening_screen_summary">下次启动应用时生效</string>

@@ -4304,6 +4304,17 @@ internal fun OptionsScreen(
                 }
             )
         }
+        if (selectedCategory == OptionsCategory.GENERAL) item(key = "allow-publisher-scripts") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_allow_publisher_scripts),
+                summary = stringResource(R.string.settings_allow_publisher_scripts_summary),
+                checked = preferences.allowPublisherScripts,
+                testTag = "options-allow-publisher-scripts",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(allowPublisherScripts = it))
+                }
+            )
+        }
         if (selectedCategory == OptionsCategory.GENERAL) item(key = "language") {
             AppPreferenceSelectionRow(
                 title = stringResource(R.string.settings_language),

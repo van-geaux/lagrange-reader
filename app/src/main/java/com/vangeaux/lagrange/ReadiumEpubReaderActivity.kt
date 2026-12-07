@@ -50,11 +50,23 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,6 +81,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
@@ -96,6 +110,7 @@ import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 import java.util.zip.ZipEntry
 import kotlin.math.abs
@@ -167,6 +182,50 @@ import org.readium.r2.streamer.parser.DefaultPublicationParser
 internal sealed interface ReadiumEpubOpenResult {
     data class Opened(val publication: Publication) : ReadiumEpubOpenResult
     data class Error(val message: String) : ReadiumEpubOpenResult
+}
+
+@Composable
+internal fun PublisherScriptBlockedNotice(
+    onDismiss: () -> Unit,
+    onDontShowAgain: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .widthIn(max = 230.dp)
+            .testTag("publisher-scripts-blocked-notice")
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(modifier = Modifier.padding(start = 14.dp, top = 12.dp, end = 10.dp, bottom = 6.dp)) {
+            Text(
+                text = stringResource(R.string.epub_publisher_scripts_blocked_title),
+                style = MaterialTheme.typography.titleSmall
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.epub_publisher_scripts_blocked_message),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.epub_publisher_scripts_blocked_dismiss))
+                }
+                TextButton(onClick = onDontShowAgain) {
+                    Text(stringResource(R.string.epub_publisher_scripts_blocked_dont_show_again))
+                }
+            }
+        }
+    }
 }
 
 internal data class EpubOverallPosition(val number: Int, val count: Int)
@@ -778,7 +837,9 @@ internal suspend fun <T> loadEpubPositionsSafely(
 internal suspend fun openReadiumEpub(
     context: Context,
     file: File,
-    ttsImageSettings: EpubTtsImageSettings? = null
+    ttsImageSettings: EpubTtsImageSettings? = null,
+    allowPublisherScripts: Boolean = false,
+    onPublisherScriptsBlocked: (() -> Unit)? = null
 ): ReadiumEpubOpenResult = withContext(Dispatchers.IO) {
     if (!file.isFile || file.length() <= 0L) {
         return@withContext ReadiumEpubOpenResult.Error(
@@ -804,6 +865,14 @@ internal suspend fun openReadiumEpub(
         asset = asset,
         allowUserInteraction = false,
         onCreatePublication = {
+            if (!allowPublisherScripts) {
+                val noticeSent = AtomicBoolean(false)
+                container = publisherScriptSafeContainer(container) {
+                    if (noticeSent.compareAndSet(false, true)) {
+                        onPublisherScriptsBlocked?.invoke()
+                    }
+                }
+            }
             ttsImageSettings?.let { imageSettings ->
                 val currentFactory = servicesBuilder[ContentService::class]
                 if (currentFactory !is EpubTtsImageContentServiceFactory) {
@@ -2481,6 +2550,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private lateinit var readerViewport: FrameLayout
     private lateinit var readerContainer: FrameLayout
     private lateinit var viewOnlyBannerView: ComposeView
+    private lateinit var publisherScriptNoticeView: ComposeView
     private lateinit var chromeView: ComposeView
     private lateinit var optionsView: ComposeView
     private lateinit var footerView: ComposeView
@@ -2494,6 +2564,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     private lateinit var readerKey: String
     private var publicationFingerprint: String? = null
+    private var publisherScriptNoticeVisible by mutableStateOf(false)
     private lateinit var ttsOwnerToken: String
     private lateinit var libraryId: String
     private val readerPreferenceOwner by lazy { resolveReaderPreferenceOwner(this) }
@@ -2970,7 +3041,16 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     return@launch
                 }
             }
-            when (val result = openReadiumEpub(this@ReadiumEpubReaderActivity, readerFile)) {
+            when (
+                val result = openReadiumEpub(
+                    context = this@ReadiumEpubReaderActivity,
+                    file = readerFile,
+                    allowPublisherScripts = appPreferences.allowPublisherScripts,
+                    onPublisherScriptsBlocked = {
+                        runOnUiThread(::showPublisherScriptBlockedNotice)
+                    }
+                )
+            ) {
                 is ReadiumEpubOpenResult.Error -> showError(result.message)
                 is ReadiumEpubOpenResult.Opened -> {
                     val fingerprintAfterOpen = withContext(Dispatchers.IO) {
@@ -3005,6 +3085,28 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun showPublisherScriptBlockedNotice() {
+        if (isFinishing || isDestroyed || isPreview) return
+        if (!appPreferencesStore.read().showPublisherScriptBlockedNotice) return
+        if (!::publisherScriptNoticeView.isInitialized) return
+        publisherScriptNoticeVisible = true
+        publisherScriptNoticeView.visibility = View.VISIBLE
+        publisherScriptNoticeView.bringToFront()
+    }
+
+    private fun dismissPublisherScriptBlockedNotice(dontShowAgain: Boolean) {
+        if (dontShowAgain) {
+            val preferences = appPreferencesStore.read()
+            appPreferencesStore.save(
+                preferences.copy(showPublisherScriptBlockedNotice = false)
+            )
+        }
+        publisherScriptNoticeVisible = false
+        if (::publisherScriptNoticeView.isInitialized) {
+            publisherScriptNoticeView.visibility = View.GONE
         }
     }
 
@@ -3074,6 +3176,39 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP
         ))
+        publisherScriptNoticeView = ComposeView(this).apply {
+            visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            setContent {
+                EpubReaderMaterialTheme(selectedTheme) {
+                    if (publisherScriptNoticeVisible) {
+                        PublisherScriptBlockedNotice(
+                            onDismiss = { dismissPublisherScriptBlockedNotice(false) },
+                            onDontShowAgain = { dismissPublisherScriptBlockedNotice(true) }
+                        )
+                    }
+                }
+            }
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val statusBarTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                    val topMargin = statusBarTop + dpToPx(4)
+                    if (params.topMargin != topMargin) {
+                        params.topMargin = topMargin
+                        view.layoutParams = params
+                    }
+                }
+                insets
+            }
+        }
+        readerViewport.addView(
+            publisherScriptNoticeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START
+            )
+        )
         progressView = ProgressBar(this).also { progress ->
             readerViewport.addView(
                 progress,

@@ -16,6 +16,8 @@
     <string name="settings_immersive_hide_nav_summary">Apply this setting to EPUB, PDF, and comic readers across all libraries.</string>
     <string name="settings_immersive_hide_status">Immersive reading: hide status bar</string>
     <string name="settings_immersive_hide_status_summary">Expand EPUB, PDF, and comic readers into the status-bar area. Off by default.</string>
+    <string name="settings_allow_publisher_scripts">Allow publisher scripts</string>
+    <string name="settings_allow_publisher_scripts_summary">Let EPUB publisher JavaScript run. Scripts are blocked by default to keep reading and footnotes consistent. Changes apply the next time the book is opened.</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_opening_screen">Default opening screen</string>
     <string name="settings_opening_screen_summary">Used the next time the app starts</string>
