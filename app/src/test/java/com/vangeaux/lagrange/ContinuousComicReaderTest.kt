@@ -7,6 +7,50 @@ import org.junit.Test
 
 class ContinuousComicReaderTest {
     @Test
+    fun `manual book pulls are recognized only from the appropriate list boundary`() {
+        assertEquals(
+            -1,
+            continuousComicBoundaryPullDirection(
+                firstVisibleItemIndex = 0,
+                firstVisibleItemScrollOffset = 0,
+                lastVisibleItemIndex = 2,
+                totalItemsCount = 3,
+                availableScrollY = 24f
+            )
+        )
+        assertEquals(
+            1,
+            continuousComicBoundaryPullDirection(
+                firstVisibleItemIndex = 2,
+                firstVisibleItemScrollOffset = 0,
+                lastVisibleItemIndex = 4,
+                totalItemsCount = 5,
+                availableScrollY = -24f
+            )
+        )
+        assertEquals(
+            null,
+            continuousComicBoundaryPullDirection(
+                firstVisibleItemIndex = 0,
+                firstVisibleItemScrollOffset = 1,
+                lastVisibleItemIndex = 2,
+                totalItemsCount = 3,
+                availableScrollY = 24f
+            )
+        )
+        assertEquals(
+            null,
+            continuousComicBoundaryPullDirection(
+                firstVisibleItemIndex = 1,
+                firstVisibleItemScrollOffset = 0,
+                lastVisibleItemIndex = 3,
+                totalItemsCount = 5,
+                availableScrollY = -24f
+            )
+        )
+    }
+
+    @Test
     fun cacheBudgetUsesHalfTheAppHeapWithoutTheLegacyCeiling() {
         val mebibyte = 1024L * 1024L
 
@@ -117,4 +161,72 @@ class ContinuousComicReaderTest {
             )
         )
     }
+
+    @Test
+    fun `visible comic page selection ignores transition rows and returns stream page index`() {
+        assertEquals(
+            7,
+            continuousComicVisiblePageIndex(
+                visibleItems = listOf(
+                    ContinuousComicVisibleItem(index = 4, offset = -100, size = 500, streamPageIndex = null),
+                    ContinuousComicVisibleItem(index = 5, offset = 400, size = 900, streamPageIndex = 7)
+                ),
+                viewportStart = 0,
+                viewportEnd = 1000
+            )
+        )
+    }
+
+    @Test
+    fun `transition-only viewport does not report a page`() {
+        assertEquals(
+            null,
+            continuousComicVisiblePageIndex(
+                visibleItems = listOf(
+                    ContinuousComicVisibleItem(index = 2, offset = 0, size = 1000, streamPageIndex = null)
+                ),
+                viewportStart = 0,
+                viewportEnd = 1000
+            )
+        )
+    }
+
+    @Test
+    fun `transition headings follow forward and backward scroll direction`() {
+        assertEquals(
+            listOf(
+                ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.FINISHED, "Book A"),
+                ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.NEXT, "Book B")
+            ),
+            continuousComicTransitionHeadings("Book A", "Book B", ContinuousComicScrollDirection.FORWARD)
+        )
+        assertEquals(
+            listOf(
+                ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.PREVIOUS, "Book A"),
+                ContinuousComicTransitionHeading(ContinuousComicTransitionHeadingLabel.CURRENT, "Book B")
+            ),
+            continuousComicTransitionHeadings("Book A", "Book B", ContinuousComicScrollDirection.BACKWARD)
+        )
+    }
+
+    @Test
+    fun `scroll direction follows row and offset movement`() {
+        assertEquals(
+            ContinuousComicScrollDirection.FORWARD,
+            continuousComicScrollDirection(2, 200, 3, 0)
+        )
+        assertEquals(
+            ContinuousComicScrollDirection.BACKWARD,
+            continuousComicScrollDirection(3, 0, 2, 200)
+        )
+        assertEquals(
+            ContinuousComicScrollDirection.FORWARD,
+            continuousComicScrollDirection(2, 100, 2, 180)
+        )
+        assertEquals(
+            ContinuousComicScrollDirection.BACKWARD,
+            continuousComicScrollDirection(2, 180, 2, 100)
+        )
+    }
+
 }

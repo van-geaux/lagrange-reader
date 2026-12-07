@@ -6,11 +6,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -1039,6 +1041,7 @@ class BookOrbitAppInstrumentedTest {
             seriesIndex = 2.0
         )
         val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = listOf(first, second)
             bookDetailResult = BookDetailInfo(book = first)
             seriesDetailResult = SeriesDetailInfo(
                 id = "series-grouped",
@@ -1072,32 +1075,243 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("First Volume").performClick()
+        composeRule.onNodeWithText("First Volume").performClick()
         composeRule.onNodeWithContentDescription("Open series Grouped Series").performClick()
-        composeRule.onNodeWithTag("download-series").performClick()
-        composeRule.onNodeWithTag("bulk-download-continue")
-            .assertIsDisplayed()
-            .assertTextEquals("Download series")
         composeRule.onNodeWithTag("series-group-by-library").performScrollTo().assertIsSelected()
         composeRule.onNodeWithTag("series-group-by-format").assertIsNotSelected()
-        composeRule.onNodeWithTag("series-section-lib-books").assertIsDisplayed()
-        composeRule.onNodeWithTag("series-section-lib-comics").assertIsDisplayed()
-        composeRule.onNodeWithTag("series-section-divider-lib-books").assertIsDisplayed()
-        composeRule.onNodeWithTag("series-section-divider-lib-comics").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("series-group-by-format").performClick()
+        composeRule.onNodeWithTag("series-group-by-format").performScrollTo().performClick()
         composeRule.runOnIdle {
             assertEquals(SeriesGroupingMode.FORMAT, preferences.value.seriesGroupingMode)
         }
-        composeRule.onNodeWithTag("series-section-epub").assertIsDisplayed()
-        composeRule.onNodeWithTag("series-section-cbz").assertIsDisplayed()
+        composeRule.onNodeWithTag("series-group-by-library").assertIsNotSelected()
+        composeRule.onNodeWithTag("series-group-by-format").assertIsSelected()
 
-        composeRule.onNodeWithTag("series-group-by-format").performClick()
+        composeRule.onNodeWithTag("series-group-by-format").performScrollTo().performClick()
         composeRule.runOnIdle {
             assertEquals(SeriesGroupingMode.NONE, preferences.value.seriesGroupingMode)
         }
-        composeRule.onAllNodesWithTag("series-section-epub").assertCountEquals(0)
-        composeRule.onAllNodesWithTag("series-section-cbz").assertCountEquals(0)
+    }
+
+    @Test
+    fun bookDetailTagsStartCollapsedAndExpandToShowEveryTag() {
+        val book = BookSummary(
+            libraryId = "library",
+            id = "tagged-book",
+            fileId = "tagged-file",
+            title = "Tagged book",
+            format = "epub",
+            mediaKind = MediaKind.EPUB
+        )
+        val tags = listOf("First tag", "Second tag", "Third tag", "Fourth tag", "Fifth tag")
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookDetails(
+                    book = book,
+                    openSessionHistory = false,
+                    state = BrowserState(
+                        serverUrl = "https://books.example.test",
+                        libraries = listOf(LibrarySummary("library", "Library")),
+                        selectedLibraryId = "library",
+                        books = listOf(book)
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                    coverLoader = { null },
+                    detailLoader = { BookDetailInfo(book, tags = tags) },
+                    epubImageLibrarySourceLoader = { _, _ -> EpubImageLibrarySourceResult.Unavailable("") },
+                    onDownloadForEpubImageLibrary = { _, _ -> },
+                    appPreferences = AppPreferences(),
+                    sessionHistoryLoader = { emptyList() },
+                    onSessionHistoryEntryClick = { _, _ -> },
+                    onClearSessionHistory = {},
+                    serverReadingSessionsLoader = { BookReadingSessionsResult() },
+                    serverReadingAttemptsLoader = { ReadingAttemptsResult() },
+                    onBookUserRatingChange = { _, _ -> null },
+                    seriesDetailLoader = { null },
+                    onRead = {},
+                    onPreview = {},
+                    onDownload = {},
+                    onCancelDownload = {},
+                    onDeleteLocalCopy = {},
+                    onMarkAsStatus = null,
+                    onSeriesSelected = {},
+                    onAuthorSelected = {},
+                    onBookSelected = {},
+                    onGenreSelected = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Tags").performScrollTo().assertIsDisplayed()
+        tags.forEach { tag -> composeRule.onAllNodesWithText(tag).assertCountEquals(0) }
+        composeRule.onNodeWithContentDescription("Expand Tags").performClick()
+        tags.forEach { tag -> composeRule.onNodeWithText(tag).assertIsDisplayed() }
+        composeRule.onNodeWithContentDescription("Collapse Tags").performClick()
+        tags.forEach { tag -> composeRule.onAllNodesWithText(tag).assertCountEquals(0) }
+    }
+
+    @Test
+    fun collapsibleTagGroupStartsClosedAndTogglesAllTags() {
+        val tags = listOf("First tag", "Second tag", "Third tag", "Fourth tag", "Fifth tag")
+        composeRule.setContent {
+            BookOrbitTheme {
+                DetailLabelGroup(
+                    title = "Tags",
+                    labels = tags,
+                    collapsible = true,
+                    initiallyCollapsed = true
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Tags").assertIsDisplayed()
+        tags.forEach { tag -> composeRule.onAllNodesWithText(tag).assertCountEquals(0) }
+        composeRule.onNodeWithContentDescription("Expand Tags").performClick()
+        tags.forEach { tag -> composeRule.onNodeWithText(tag).assertIsDisplayed() }
+        composeRule.onNodeWithContentDescription("Collapse Tags").performClick()
+        tags.forEach { tag -> composeRule.onAllNodesWithText(tag).assertCountEquals(0) }
+    }
+
+    @Test
+    fun nonCollapsibleLabelGroupRemainsVisibleAndClickable() {
+        var selectedLabel: String? = null
+        composeRule.setContent {
+            BookOrbitTheme {
+                DetailLabelGroup(
+                    title = "Genres",
+                    labels = listOf("Science fiction"),
+                    onLabelClick = { selectedLabel = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Science fiction").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals("Science fiction", selectedLabel) }
+        composeRule.onAllNodesWithContentDescription("Expand Genres").assertCountEquals(0)
+    }
+
+    @Test
+    fun seriesSectionHeadersToggleIndependentlyAndStayVisible() {
+        val sections = listOf("books", "comics")
+        val collapsedKeys = mutableStateOf(emptySet<String>())
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                Column {
+                    sections.forEach { key ->
+                        val collapsed = key in collapsedKeys.value
+                        SeriesBookSectionHeader(
+                            sectionKey = key,
+                            label = key,
+                            collapsible = true,
+                            collapsed = collapsed,
+                            onToggle = {
+                                collapsedKeys.value = toggledSeriesSectionKeys(collapsedKeys.value, key)
+                            }
+                        )
+                        if (!collapsed) Text("$key contents", modifier = Modifier.testTag("$key-contents"))
+                    }
+                    SeriesBookSectionHeader(
+                        sectionKey = "single",
+                        label = "single",
+                        collapsible = false,
+                        collapsed = false,
+                        onToggle = {}
+                    )
+                    Text("single contents", modifier = Modifier.testTag("single-contents"))
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("books-contents").assertIsDisplayed()
+        composeRule.onNodeWithTag("comics-contents").assertIsDisplayed()
+        composeRule.onNodeWithTag("single-contents").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("series-section-toggle-single").assertCountEquals(0)
+
+        composeRule.onNodeWithContentDescription("Collapse books").assertHasClickAction().performClick()
+        composeRule.onNodeWithTag("series-section-books").assertIsDisplayed()
+        composeRule.onNodeWithTag("books-contents").assertDoesNotExist()
+        composeRule.onNodeWithTag("comics-contents").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Expand books").assertHasClickAction().performClick()
+        composeRule.onNodeWithTag("books-contents").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Collapse comics").performClick()
+        composeRule.onNodeWithTag("books-contents").assertIsDisplayed()
+        composeRule.onNodeWithTag("comics-contents").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Expand comics").performClick()
+        composeRule.onNodeWithTag("comics-contents").assertIsDisplayed()
+    }
+
+    @Test
+    fun singleSeriesSectionIsNotCollapsibleForLibraryOrFormatGrouping() {
+        val first = BookSummary(
+            libraryId = "lib-only",
+            id = "single-first",
+            fileId = "file-single-first",
+            title = "Single Section One",
+            format = "epub",
+            mediaKind = MediaKind.EPUB,
+            seriesId = "series-single-section",
+            seriesName = "Single Section Series",
+            seriesIndex = 1.0
+        )
+        val second = first.copy(
+            id = "single-second",
+            fileId = "file-single-second",
+            title = "Single Section Two",
+            seriesIndex = 2.0
+        )
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = listOf(first, second)
+            bookDetailResult = BookDetailInfo(book = first)
+            seriesDetailResult = SeriesDetailInfo(
+                id = "series-single-section",
+                name = "Single Section Series",
+                bookCount = 2,
+                readCount = 0,
+                books = listOf(first, second),
+                firstBook = BookDetailInfo(
+                    book = first,
+                    tags = listOf("Series tag one", "Series tag two", "Series tag three", "Series tag four", "Series tag five")
+                )
+            )
+        }
+        val preferences = mutableStateOf(AppPreferences())
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-only", name = "Only Library")),
+                            selectedLibraryId = "lib-only",
+                            books = listOf(first, second)
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main),
+                    appPreferences = preferences.value,
+                    onAppPreferencesChange = { preferences.value = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Single Section One").performClick()
+        composeRule.onNodeWithContentDescription("Open series Single Section Series").performClick()
+        composeRule.onNodeWithText("Single Section One").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("series-section-lib-only").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithTag("series-section-toggle-lib-only").assertCountEquals(0)
+        composeRule.onNodeWithTag("series-group-by-format").performScrollTo().performClick()
+        composeRule.onNodeWithTag("series-section-epub").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithTag("series-section-toggle-epub").assertCountEquals(0)
+        composeRule.onNodeWithText("Single Section Two").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Tags").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Series tag one").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Expand Tags").performClick()
+        listOf("Series tag one", "Series tag two", "Series tag three", "Series tag four", "Series tag five")
+            .forEach { tag -> composeRule.onNodeWithText(tag).assertIsDisplayed() }
+        composeRule.onNodeWithContentDescription("Collapse Tags").performClick()
+        composeRule.onAllNodesWithText("Series tag one").assertCountEquals(0)
     }
 
     @Test

@@ -158,6 +158,20 @@ class AppCoordinator internal constructor(
     private fun localBooksModule(): LocalBooksModule? = localBooksModuleResolver?.invoke(repository)
     private fun readingStatusModule(): ReadingStatusModule? = readingStatusModuleResolver?.invoke(repository)
     private fun readingProgressModule(): ReadingProgressModule? = readingProgressModuleResolver?.invoke(repository)
+
+    private fun syncPendingProgressInBackground() {
+        val progressModule = readingProgressModule()
+        val progressRepository = repository
+        scope.launch {
+            try {
+                progressModule?.syncPendingProgress() ?: progressRepository.syncPendingProgress()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Unit
+            }
+        }
+    }
     private fun readingSessionModule(): ReadingSessionModule? = readingSessionModuleResolver?.invoke(repository)
     private fun annotationModule(): AnnotationModule? = annotationModuleResolver?.invoke(repository)
     private fun achievementModule(): AchievementModule? = achievementModuleResolver?.invoke(repository)
@@ -461,6 +475,156 @@ class AppCoordinator internal constructor(
 
     suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo? = loadWithSessionRecovery(null) {
         seriesCatalogModule()?.loadSeriesDetail(seriesId) ?: repository.loadSeriesDetail(seriesId)
+    }
+
+    private suspend fun loadEpubSeriesBooks(current: BookSummary, offline: Boolean): List<BookSummary> {
+        val seriesId = current.seriesId?.takeIf(String::isNotBlank) ?: return emptyList()
+        if (current.mediaKind != MediaKind.EPUB || current.seriesIndex?.isFinite() != true) return emptyList()
+        val localBooks = if (offline) loadLocalBooks() else emptyList()
+        val cachedBooks = if (offline) {
+            emptyList()
+        } else {
+            try {
+                (bookCatalogModule()?.loadCachedLibraryCatalog(current.libraryId)
+                    ?: repository.loadCachedLibraryCatalog(current.libraryId))?.items.orEmpty()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        val onlineBooks = if (offline) {
+            emptyList()
+        } else {
+            try {
+                loadSeriesDetail(seriesId)?.books.orEmpty()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        val visibleBooks = if (offline) emptyList() else lastBrowserState?.let { browser ->
+            browser.books + browser.homeBooks +
+                browser.homeShelves.booksBySection.values.flatten() +
+                browser.homeShelves.seriesBySection.values.flatten()
+        }.orEmpty()
+        return (listOf(current) + onlineBooks + visibleBooks + cachedBooks + localBooks)
+            .distinctBy { Triple(it.id, it.fileId, it.libraryId) }
+    }
+
+    internal fun openAdjacentEpubVolume(current: ReaderState, direction: EpubSeriesVolumeDirection) {
+        if (current.launchMode == ReaderLaunchMode.PREVIEW || current.book.mediaKind != MediaKind.EPUB) return
+        val adjacent = adjacentEpubSeriesVolume(current.book, current.epubSeriesBooks, direction)
+            ?: return
+        openBook(
+            adjacent,
+            ReaderLaunchMode.NORMAL,
+            openAtPublicationEnd = direction == EpubSeriesVolumeDirection.PREVIOUS,
+            seriesBooksSeed = current.epubSeriesBooks
+        )
+    }
+
+    suspend fun loadContinuousComicReaderSources(current: ReaderState): List<ContinuousComicReaderSource> {
+        val offline = lastBrowserState?.isOfflineSnapshot == true
+        val libraryId = current.book.libraryId
+        val readerStates = continuousComicSeriesReaderStates(
+            current = current,
+            offline = offline,
+            loadSeriesBooks = {
+                current.book.seriesId?.let { loadSeriesDetail(it)?.books }.orEmpty()
+            },
+            loadCachedBooks = {
+                val cachedCatalog = bookCatalogModule()?.loadCachedLibraryCatalog(libraryId)
+                    ?: repository.loadCachedLibraryCatalog(libraryId)
+                val visibleBooks = lastBrowserState?.books.orEmpty()
+                    .filter { it.libraryId == libraryId }
+                cachedCatalog?.items.orEmpty() + visibleBooks
+            },
+            buildState = { candidate, localOnly ->
+                readerModule()?.buildReaderState(candidate, localOnly)
+                    ?: repository.buildReaderState(candidate, localOnly)
+            }
+        )
+        return continuousComicReaderSources(readerStates)
+    }
+
+    internal fun openPreparedAdjacentComicReaderState(readerState: ReaderState) {
+        scope.launch {
+            try {
+                saveActiveReader(readerState.book)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Unit
+            }
+            _screen.value = AppScreen.Reader(readerState)
+        }
+    }
+
+    internal suspend fun prepareAdjacentPaginatedComicVolume(
+        current: ReaderState,
+        direction: ComicVolumeNavigationDirection
+    ): ReaderState? {
+        if (current.launchMode == ReaderLaunchMode.PREVIEW || current.book.mediaKind != MediaKind.COMIC) return null
+        val browser = lastBrowserState
+        val offlineOpen = browser?.isOfflineSnapshot == true
+        val sourcePreference = comicReaderSourcePreferenceFor(current.localFile != null)
+        if (!offlineOpen) syncPendingProgressInBackground()
+        val localCandidates = if (offlineOpen || sourcePreference == ComicReaderSourcePreference.LOCAL_ONLY) {
+            loadLocalBooks()
+        } else {
+            emptyList()
+        }
+        val cachedCandidates = try {
+            bookCatalogModule()?.loadCachedLibraryCatalog(current.book.libraryId)
+                ?: repository.loadCachedLibraryCatalog(current.book.libraryId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }?.items.orEmpty()
+        val liveSeriesCandidates = if (!offlineOpen) {
+            current.book.seriesId?.takeIf(String::isNotBlank)?.let { loadSeriesDetail(it)?.books }.orEmpty()
+        } else {
+            emptyList()
+        }
+        val browserCandidates = browser?.let { state ->
+            state.books + state.homeBooks +
+                state.homeShelves.booksBySection.values.flatten() +
+                state.homeShelves.seriesBySection.values.flatten()
+        }.orEmpty()
+        val candidates = if (sourcePreference == ComicReaderSourcePreference.LOCAL_ONLY) {
+            (localCandidates + cachedCandidates + browserCandidates + liveSeriesCandidates).distinctBy { it.id }
+        } else {
+            (liveSeriesCandidates + browserCandidates + cachedCandidates + localCandidates).distinctBy { it.id }
+        }
+        return prepareAdjacentPaginatedComicReaderState(
+            current = current,
+            candidates = candidates,
+            direction = direction,
+            localOnly = offlineOpen
+        ) { book, localOnly, preference ->
+            val module = readerModule() ?: return@prepareAdjacentPaginatedComicReaderState null
+            val progressBook = if (localOnly) {
+                book
+            } else {
+                try {
+                    module.loadReaderProgress(book, emptyList())
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    book
+                }
+            }
+            try {
+                module.buildComicReaderState(progressBook, localOnly, preference)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     suspend fun loadSeriesCatalog(query: String?, page: Int): SeriesCatalogPage =
@@ -2121,14 +2285,20 @@ class AppCoordinator internal constructor(
     private fun openBook(
         book: BookSummary,
         launchMode: ReaderLaunchMode,
-        position: ReaderOpenPosition? = null
+        position: ReaderOpenPosition? = null,
+        openAtPublicationEnd: Boolean = false,
+        seriesBooksSeed: List<BookSummary>? = null
     ) {
         scope.launch {
             if (book.mediaKind != MediaKind.AUDIO) {
                 _screen.value = AppScreen.ReaderLoading(book, launchMode)
             }
             var presentationStarted = false
-            suspend fun presentReaderState(preparedState: ReaderState, audioFiles: List<BookFileOption>) {
+            suspend fun presentReaderState(
+                preparedState: ReaderState,
+                audioFiles: List<BookFileOption>,
+                epubSeriesBooks: List<BookSummary> = emptyList()
+            ) {
                 val readerState = if (launchMode == ReaderLaunchMode.PREVIEW) {
                     preparedState.copy(
                         lastKnownPosition = 0L,
@@ -2141,12 +2311,16 @@ class AppCoordinator internal constructor(
                         annotationStyle = position?.style,
                         progressPercent = null,
                         audioFiles = audioFiles,
-                        launchMode = ReaderLaunchMode.PREVIEW
+                        launchMode = ReaderLaunchMode.PREVIEW,
+                        epubSeriesBooks = emptyList(),
+                        openAtPublicationEnd = false
                     )
                 } else {
                     preparedState.copy(
                         launchMode = ReaderLaunchMode.NORMAL,
-                        audioFiles = audioFiles
+                        audioFiles = audioFiles,
+                        epubSeriesBooks = epubSeriesBooks.takeIf { book.mediaKind == MediaKind.EPUB }.orEmpty(),
+                        openAtPublicationEnd = openAtPublicationEnd && book.mediaKind == MediaKind.EPUB
                     )
                 }
                 if (book.mediaKind == MediaKind.AUDIO) {
@@ -2202,6 +2376,12 @@ class AppCoordinator internal constructor(
                         localPath = book.localPath ?: detailForOpen.book.localPath
                     ) ?: book
                 }
+                val epubSeriesBooks = if (launchMode == ReaderLaunchMode.NORMAL && book.mediaKind == MediaKind.EPUB) {
+                    (listOf(readerBook) + seriesBooksSeed.orEmpty() + loadEpubSeriesBooks(readerBook, offlineOpen))
+                        .distinctBy { Triple(it.id, it.fileId, it.libraryId) }
+                } else {
+                    emptyList()
+                }
                 val audioFiles = if (book.mediaKind == MediaKind.AUDIO) {
                     if (offlineOpen) {
                         AudiobookTimeline.selectedLocalPlaybackAudioFiles(
@@ -2244,7 +2424,8 @@ class AppCoordinator internal constructor(
                 presentationStarted = true
                 presentReaderState(
                     sharedState.copy(audioTotalDurationMs = audioTotalDurationMs),
-                    audioFiles
+                    audioFiles,
+                    epubSeriesBooks
                 )
             }.onFailure { error ->
                 if (error.message == AUDIO_OPEN_CANCELLED_MESSAGE) {
@@ -2257,7 +2438,7 @@ class AppCoordinator internal constructor(
                             "Your session expired. Sign in again to reopen ${book.title}.",
                             book.title
                         ),
-                        destination = PostLoginDestination.OpenBook(book, launchMode)
+                        destination = PostLoginDestination.OpenBook(book, launchMode, openAtPublicationEnd, seriesBooksSeed)
                     )
                     return@onFailure
                 }
@@ -2270,7 +2451,11 @@ class AppCoordinator internal constructor(
                             localOnly = true
                         )
                         val sharedState = restoreSharedReaderPosition(state)
-                        presentReaderState(sharedState, emptyList())
+                        presentReaderState(
+                            sharedState,
+                            emptyList(),
+                            loadEpubSeriesBooks(book, offline = true)
+                        )
                         Result.success(Unit)
                     } catch (error: Throwable) {
                         Result.failure(error)
@@ -2291,7 +2476,7 @@ class AppCoordinator internal constructor(
                             "Your session expired. Sign in again to reopen ${book.title}.",
                             book.title
                         ),
-                        destination = PostLoginDestination.OpenBook(book, launchMode)
+                        destination = PostLoginDestination.OpenBook(book, launchMode, openAtPublicationEnd, seriesBooksSeed)
                     )
                     return@onFailure
                 }
@@ -3097,6 +3282,20 @@ class AppCoordinator internal constructor(
     }
 
     fun onProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
+        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = false)
+    }
+
+    fun onContinuousComicProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
+        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = true)
+    }
+
+    private fun recordProgress(
+        book: BookSummary,
+        position: Long,
+        pageIndex: Int,
+        progressPercent: Float?,
+        markCompletedComicAsRead: Boolean
+    ) {
         val isEpub = book.mediaKind == MediaKind.EPUB
         if (isEpub) {
             ProgressSyncDiagnostics.log(
@@ -3167,12 +3366,31 @@ class AppCoordinator internal constructor(
                         "should_queue=$shouldQueueProgress"
                 )
             }
+            var completionProgressReady = !shouldQueueProgress
             if (shouldQueueProgress) {
                 if (!activityServerUrl.isNullOrBlank()) {
                     persistReadingActivitySafely(activityServerUrl, progress)
                 }
-                runCatching { queueProgress(key, progress) }
-                    .onFailure { error -> logProgressWarning("Unable to queue reading progress", error) }
+                try {
+                    queueProgress(key, progress)
+                    completionProgressReady = true
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    logProgressWarning("Unable to queue reading progress", error)
+                }
+            }
+            val isCompletedComic = markCompletedComicAsRead && book.mediaKind == MediaKind.COMIC &&
+                progressPercent?.let { it >= 99.5f } == true
+            if (completionProgressReady && isCompletedComic) {
+                try {
+                    val syncResult = readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress()
+                    if (syncResult == SyncAttemptResult.Success) markBookAsRead(book)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    logProgressWarning("Unable to sync completed comic before marking it read", error)
+                }
             }
         }
     }
@@ -3236,7 +3454,7 @@ class AppCoordinator internal constructor(
                         queueProgress(key, progress)
                     }
                 }
-                runCatching { readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress() }
+                syncPendingProgressInBackground()
             }
             clearActiveReader()
         }
@@ -3680,7 +3898,12 @@ class AppCoordinator internal constructor(
         when (destination) {
             PostLoginDestination.Browser, null -> loadBrowser()
             is PostLoginDestination.SelectLibrary -> selectLibrary(destination.libraryId)
-            is PostLoginDestination.OpenBook -> openBook(destination.book, destination.launchMode)
+            is PostLoginDestination.OpenBook -> openBook(
+                destination.book,
+                destination.launchMode,
+                openAtPublicationEnd = destination.openAtPublicationEnd,
+                seriesBooksSeed = destination.seriesBooksSeed
+            )
             is PostLoginDestination.DownloadBook -> downloadBook(destination.book)
         }
     }
@@ -3917,7 +4140,9 @@ class AppCoordinator internal constructor(
         data class SelectLibrary(val libraryId: String) : PostLoginDestination
         data class OpenBook(
             val book: BookSummary,
-            val launchMode: ReaderLaunchMode = ReaderLaunchMode.NORMAL
+            val launchMode: ReaderLaunchMode = ReaderLaunchMode.NORMAL,
+            val openAtPublicationEnd: Boolean = false,
+            val seriesBooksSeed: List<BookSummary>? = null
         ) : PostLoginDestination
         data class DownloadBook(val book: BookSummary) : PostLoginDestination
     }

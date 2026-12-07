@@ -5,6 +5,7 @@ import com.vangeaux.lagrange.core.BookCatalogModule
 import com.vangeaux.lagrange.core.ProviderSessionModule
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
 import com.vangeaux.lagrange.core.ReadingProgressModule
+import com.vangeaux.lagrange.core.ReaderModule
 import com.vangeaux.lagrange.provider.resolveProviderHomeShelfModule
 import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
 import com.vangeaux.lagrange.provider.kavita.KavitaRepository
@@ -16,6 +17,7 @@ import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -2957,6 +2959,178 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `adjacent comic preparation does not wait for pending progress sync`() = runTest {
+        val current = book.copy(
+            mediaKind = MediaKind.COMIC,
+            format = "cbz",
+            seriesId = "series-1",
+            seriesName = "Series",
+            seriesIndex = 1.0
+        )
+        val next = current.copy(id = "book-2", fileId = "file-2", title = "Volume 2", seriesIndex = 2.0)
+        val repository = FakeBookOrbitDataSource()
+        val syncStarted = CompletableDeferred<Unit>()
+        val syncGate = CompletableDeferred<Unit>()
+        repository.syncPendingProgressStarted = syncStarted
+        repository.syncPendingProgressGate = syncGate
+        val readerModule = object : ReaderModule {
+            override suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption>) = book
+            override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean) = ReaderState(book)
+            override suspend fun buildComicReaderState(
+                book: BookSummary,
+                localOnly: Boolean,
+                sourcePreference: ComicReaderSourcePreference
+            ) = ReaderState(book, comicPageCount = 57)
+            override suspend fun prepareEpubImageLibrarySource(
+                book: BookSummary,
+                allowRemoteCache: Boolean
+            ) = EpubImageLibrarySourceResult.Unavailable("not used")
+            override suspend fun restoreActiveReaderState(
+                session: ActiveReaderSession,
+                localOnly: Boolean
+            ): ReaderState? = null
+        }
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            readerModuleResolver = { readerModule }
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(current, next)
+            )
+        )
+
+        val preparation = async {
+            coordinator.prepareAdjacentPaginatedComicVolume(
+                ReaderState(current, comicPageCount = 57),
+                ComicVolumeNavigationDirection.NEXT
+            )
+        }
+        runCurrent()
+
+        assertTrue(syncStarted.isCompleted)
+        assertTrue("neighbor preparation should finish while upload is pending", preparation.isCompleted)
+        assertEquals(next.id, preparation.await()?.book?.id)
+        assertFalse(syncGate.isCompleted)
+
+        syncGate.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `audio close clears active reader without waiting for pending progress sync`() = runTest {
+        val audiobook = book.copy(mediaKind = MediaKind.AUDIO, format = "m4b")
+        val repository = FakeBookOrbitDataSource()
+        val syncStarted = CompletableDeferred<Unit>()
+        val syncGate = CompletableDeferred<Unit>()
+        repository.syncPendingProgressStarted = syncStarted
+        repository.syncPendingProgressGate = syncGate
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(audiobook)
+            )
+        )
+
+        coordinator.onAudioPlaybackProgress(audiobook, position = 90_000L, progressPercent = 50f, launchMode = ReaderLaunchMode.NORMAL)
+        runCurrent()
+        coordinator.onAudioPlaybackClosed(audiobook, ReaderLaunchMode.NORMAL)
+        runCurrent()
+
+        assertTrue(syncStarted.isCompleted)
+        assertEquals(1, repository.clearActiveReaderCalls)
+        assertFalse(syncGate.isCompleted)
+
+        syncGate.complete(Unit)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `continuous comic results complete outgoing book and persist active page`() = runTest {
+        val completedBook = book.copy(
+            id = "comic-a",
+            fileId = "file-a",
+            format = "CBZ",
+            mediaKind = MediaKind.COMIC
+        )
+        val activeBook = book.copy(
+            id = "comic-b",
+            fileId = "file-b",
+            format = "CBZ",
+            mediaKind = MediaKind.COMIC
+        )
+        val pages = continuousComicStreamPages(
+            listOf(
+                ContinuousComicStreamBook(completedBook.id, completedBook.fileId, 3),
+                ContinuousComicStreamBook(activeBook.id, activeBook.fileId, 3)
+            )
+        )
+        val tracker = ContinuousComicProgressTracker(pages)
+        tracker.recordPage(0)
+        tracker.recordPage(3)
+        tracker.recordPage(4)
+        val updates = continuousComicProgressUpdates(
+            progressResults = continuousComicProgressResultPayload(tracker.progressPages()),
+            continuousSources = listOf(
+                ContinuousComicReaderSource(completedBook, null, null, 3, 0),
+                ContinuousComicReaderSource(activeBook, null, null, 3, 0)
+            ),
+            fallbackBook = activeBook
+        )
+        val repository = FakeBookOrbitDataSource()
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(completedBook, activeBook)
+            )
+        )
+        coordinator.setScreenForTest(AppScreen.Reader(ReaderState(book = activeBook)))
+
+        updates.forEach { progress ->
+            coordinator.onContinuousComicProgress(
+                progress.book,
+                position = 0L,
+                pageIndex = progress.pageIndex,
+                progressPercent = progress.percent
+            )
+        }
+        coordinator.closeReader()
+
+        val booksById = (coordinator.screen.value as AppScreen.Browser).browserState.books.associateBy { it.id }
+        assertEquals(100f, booksById.getValue(completedBook.id).progressPercent)
+        assertEquals(BookReadStatus.READ, booksById.getValue(completedBook.id).readStatus)
+        assertEquals(2, booksById.getValue(completedBook.id).progressPageIndex)
+        assertEquals(50f, booksById.getValue(activeBook.id).progressPercent)
+        assertEquals(BookReadStatus.READING, booksById.getValue(activeBook.id).readStatus)
+        assertEquals(1, booksById.getValue(activeBook.id).progressPageIndex)
+        advanceUntilIdle()
+        assertEquals(listOf(completedBook.id), repository.markedReadBooks.map { it.id })
+    }
+
+    @Test
+    fun `regular comic progress does not auto mark read`() = runTest {
+        val comic = book.copy(format = "CBZ", mediaKind = MediaKind.COMIC)
+        val repository = FakeBookOrbitDataSource()
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.setScreenForTest(AppScreen.Reader(ReaderState(book = comic)))
+
+        coordinator.onProgress(comic, position = 0L, pageIndex = 4, progressPercent = 100f)
+        advanceUntilIdle()
+
+        assertTrue(repository.markedReadBooks.isEmpty())
+    }
+
+    @Test
     fun `provider local progress refreshes local-books Home while browsing`() = runTest {
         val epub = book.copy(format = "EPUB", mediaKind = MediaKind.EPUB)
         val repository = FakeBookOrbitDataSource()
@@ -4655,6 +4829,7 @@ class AppCoordinatorTest {
         }
         val coordinator = AppCoordinator(
             repository = repository,
+            dispatcher = StandardTestDispatcher(),
             savedLoginCredentialsStore = credentials,
             activeProfileIdProvider = { "profile-a" }
         )
@@ -4665,6 +4840,107 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `previous epub series volume opens at publication end`() = runTest {
+        val previous = BookSummary(
+            libraryId = "lib-1",
+            id = "previous",
+            fileId = "file-previous",
+            title = "Previous volume",
+            mediaKind = MediaKind.EPUB,
+            seriesId = "series-1",
+            seriesIndex = 1.0
+        )
+        val current = previous.copy(
+            id = "current",
+            fileId = "file-current",
+            title = "Current volume",
+            seriesIndex = 2.0
+        )
+        val repository = FakeBookOrbitDataSource().apply {
+            buildReaderResult = ReaderState(book = previous)
+        }
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+
+        coordinator.openAdjacentEpubVolume(
+            ReaderState(book = current, epubSeriesBooks = listOf(previous, current)),
+            EpubSeriesVolumeDirection.PREVIOUS
+        )
+        advanceUntilIdle()
+
+        val opened = (coordinator.screen.value as AppScreen.Reader).readerState
+        assertEquals(previous.id, opened.book.id)
+        assertTrue(opened.openAtPublicationEnd)
+        assertTrue(opened.epubSeriesBooks.any { it.id == current.id })
+    }
+
+    @Test
+    fun `next epub series volume opens at publication start`() = runTest {
+        val current = BookSummary(
+            libraryId = "lib-1",
+            id = "current",
+            fileId = "file-current",
+            title = "Current volume",
+            mediaKind = MediaKind.EPUB,
+            seriesId = "series-1",
+            seriesIndex = 2.0
+        )
+        val next = current.copy(
+            id = "next",
+            fileId = "file-next",
+            title = "Next volume",
+            seriesIndex = 3.0
+        )
+        val repository = FakeBookOrbitDataSource().apply {
+            buildReaderResult = ReaderState(book = next)
+        }
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+
+        coordinator.setScreenForTest(
+            AppScreen.Reader(ReaderState(book = current, epubSeriesBooks = listOf(current, next)))
+        )
+        coordinator.onProgress(current, position = 1_000L, pageIndex = 12, progressPercent = 100f)
+        coordinator.openAdjacentEpubVolume(
+            ReaderState(book = current, epubSeriesBooks = listOf(current, next)),
+            EpubSeriesVolumeDirection.NEXT
+        )
+        advanceUntilIdle()
+
+        val opened = (coordinator.screen.value as AppScreen.Reader).readerState
+        assertEquals(next.id, opened.book.id)
+        assertFalse(opened.openAtPublicationEnd)
+        assertTrue(opened.epubSeriesBooks.any { it.id == current.id })
+        assertTrue(repository.queuedProgress.any { it.id == current.id })
+    }
+
+    @Test
+    fun `offline EPUB handoff does not open an unavailable adjacent volume`() = runTest {
+        val current = BookSummary(
+            libraryId = "lib-1",
+            id = "current",
+            fileId = "current-file",
+            title = "Current volume",
+            mediaKind = MediaKind.EPUB,
+            localPath = "current.epub",
+            seriesId = "series-1",
+            seriesIndex = 1.0
+        )
+        val state = ReaderState(
+            book = current,
+            localFile = File("current.epub"),
+            epubSeriesBooks = listOf(current)
+        )
+        val repository = FakeBookOrbitDataSource()
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.setScreenForTest(AppScreen.Reader(state))
+
+        coordinator.openAdjacentEpubVolume(state, EpubSeriesVolumeDirection.NEXT)
+        advanceUntilIdle()
+
+        assertEquals(state, (coordinator.screen.value as AppScreen.Reader).readerState)
+        assertTrue(repository.buildReaderBooks.isEmpty())
+    }
+
+    @Test
     fun `forget saved credentials clears every stored profile`() {
         val credentials = FakeSavedLoginCredentialsStore().apply {
             values["profile-a"] = SavedLoginCredentials("reader-a", "secret-a")
@@ -4672,6 +4948,7 @@ class AppCoordinatorTest {
         }
         val coordinator = AppCoordinator(
             repository = FakeBookOrbitDataSource(),
+            dispatcher = StandardTestDispatcher(),
             savedLoginCredentialsStore = credentials
         )
 
@@ -4687,6 +4964,7 @@ class AppCoordinatorTest {
         }
         val coordinator = AppCoordinator(
             repository = FakeBookOrbitDataSource(),
+            dispatcher = StandardTestDispatcher(),
             savedLoginCredentialsStore = credentials,
             activeProfileIdProvider = { "profile-a" }
         )
@@ -5064,6 +5342,8 @@ private class FakeBookOrbitDataSource(
     var clearServerCalls = 0
     var clearActiveReaderCalls = 0
     var syncPendingProgressCalls = 0
+    var syncPendingProgressStarted: CompletableDeferred<Unit>? = null
+    var syncPendingProgressGate: CompletableDeferred<Unit>? = null
     var sessionStateRequested = false
     var cachedBrowserStateCalls = 0
     var sessionStateCalls = 0
@@ -5261,6 +5541,8 @@ private class FakeBookOrbitDataSource(
 
     override suspend fun syncPendingProgress(): SyncAttemptResult {
         syncPendingProgressCalls += 1
+        syncPendingProgressStarted?.complete(Unit)
+        syncPendingProgressGate?.await()
         return syncPendingProgressResult
     }
 

@@ -111,6 +111,33 @@ internal class KavitaReaderModuleImpl(
             }
         }
 
+    override suspend fun buildComicReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        sourcePreference: ComicReaderSourcePreference
+    ): ReaderState = when (sourcePreference) {
+        ComicReaderSourcePreference.AUTOMATIC -> buildReaderState(book, localOnly)
+        ComicReaderSourcePreference.LOCAL_ONLY -> withContext(Dispatchers.IO) {
+            val localFile = kavitaLocalFile(book)
+                ?: throw UserFacingException(
+                    "This Kavita comic is not available from the selected local source.",
+                    UserFacingReason.LOCAL_READER_UNAVAILABLE
+                )
+            val localBook = book.copy(localPath = localFile.absolutePath)
+            ReaderState(
+                book = localBook,
+                localFile = localFile,
+                pageIndex = 0,
+                readerPageIndex = localBook.progressPageIndex ?: 0,
+                progressPercent = localBook.progressPercent,
+                serverProgressAuthoritative = !localOnly
+            )
+        }
+        ComicReaderSourcePreference.REMOTE_ONLY -> throw UserFacingException(
+            "Kavita comics do not have a remote page source, so no download was started."
+        )
+    }
+
     private suspend fun kavitaLocalFile(book: BookSummary): File? {
         val record = downloadStore.find(auth.serverUrl().orEmpty(), book.fileId ?: book.id)
             ?.takeIf { it.status == DownloadRecordStatus.COMPLETE }

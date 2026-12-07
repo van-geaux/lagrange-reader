@@ -15,6 +15,11 @@
     <string name="pdf_no_readable_pages">В этом PDF-файле нет читаемых страниц.</string>
     <string name="pdf_no_app_for_link">Нет доступного приложения для открытия этой ссылки.</string>
     <!-- Comic reader -->
+    <string name="comic_volume_loading">Проверяем следующий том…</string>
+    <string name="comic_transition_finished">Завершено</string>
+    <string name="comic_transition_next">Далее</string>
+    <string name="comic_transition_previous">Предыдущая</string>
+    <string name="comic_transition_current">Текущая</string>
     <string name="comic_error_file_unavailable">Файл комикса недоступен.</string>
     <string name="comic_error_requires_cbz">Для работы Readium требуется архив изображений в формате CBZ.</string>
     <string name="comic_could_not_read">Readium не смог прочитать этот файл комикса.</string>

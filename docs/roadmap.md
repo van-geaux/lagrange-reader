@@ -25,6 +25,7 @@ This document contains current project direction only. Historical work orders an
 6. [ ] Treat broader offline archive extraction and optional device matrices as separately scoped follow-up.
 7. [ ] Continue investigating issue [#378](https://github.com/van-geaux/lagrange-reader/issues/378), BookOrbit PDF progress from the web reader not always appearing on reopen; it remains unresolved in 2.2.0.
 8. [ ] Investigate issue [#211](https://github.com/van-geaux/lagrange-reader/issues/211), an intermittent crash reported when starting a single-file BookOrbit download; obtain a reproducible case or logcat before fixing.
+9. [x] Issue [#465](https://github.com/van-geaux/lagrange-reader/issues/465) is complete through [PR #475](https://github.com/van-geaux/lagrange-reader/pull/475). Tap-zone/swipe boundary navigation was user-confirmed on Samsung SM-S931B (Android 17/API 37); the enabled hardware volume-button boundary path was also user-confirmed working after the handoff, but device/build identifiers were not supplied. See [`CHECKLIST.md`](../CHECKLIST.md).
 
 ## Decision and documentation rules
 

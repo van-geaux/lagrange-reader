@@ -88,6 +88,38 @@ class LibraryReaderPreferencesTest {
     }
 
     @Test
+    fun `continuous navigation defaults on and remains independently persisted per library`() {
+        val legacy = libraryReaderPreferencesFromStorage(
+            """{"version":5,"profiles":{"legacy":{"theme":"dark"}}}"""
+        )
+        val legacyRoundTrip = JSONObject(
+            libraryReaderPreferencesStorageValue(legacy)
+        ).getJSONObject("profiles").getJSONObject("legacy")
+        assertTrue(legacyRoundTrip.optBoolean("continuousAutoNavigation", false))
+
+        val profiles = JSONObject(
+            libraryReaderPreferencesStorageValue(
+                mapOf(
+                    "automatic" to LibraryReaderPreferences(),
+                    "manual" to LibraryReaderPreferences()
+                )
+            )
+        ).getJSONObject("profiles")
+        profiles.getJSONObject("manual").put("continuousAutoNavigation", false)
+
+        val roundTrip = JSONObject(
+            libraryReaderPreferencesStorageValue(
+                libraryReaderPreferencesFromStorage(
+                    JSONObject().put("version", 5).put("profiles", profiles).toString()
+                )
+            )
+        ).getJSONObject("profiles")
+
+        assertTrue(roundTrip.getJSONObject("automatic").getBoolean("continuousAutoNavigation"))
+        assertFalse(roundTrip.getJSONObject("manual").getBoolean("continuousAutoNavigation"))
+    }
+
+    @Test
     fun `malformed profile does not erase valid profiles`() {
         val storage = JSONObject().apply {
             put("version", 1)
@@ -485,9 +517,17 @@ class LibraryReaderPreferencesTest {
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(showHeader = true)))
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(showPageProgress = false)))
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(epubLayoutMode = ReaderLayoutMode.CONTINUOUS)))
+        assertFalse(epubLayoutChangeRequiresRelayout(base, base.copy(continuousAutoNavigation = false)))
+        val continuous = base.copy(epubLayoutMode = ReaderLayoutMode.CONTINUOUS)
+        assertTrue(
+            epubLayoutChangeRequiresRelayout(
+                continuous,
+                continuous.copy(continuousAutoNavigation = false)
+            )
+        )
         assertFalse(
             epubLayoutChangeRequiresRelayout(
-                base.copy(epubLayoutMode = ReaderLayoutMode.CONTINUOUS),
+                continuous,
                 base.copy(
                     epubLayoutMode = ReaderLayoutMode.CONTINUOUS,
                     padding = base.padding.copy(left = 30f)

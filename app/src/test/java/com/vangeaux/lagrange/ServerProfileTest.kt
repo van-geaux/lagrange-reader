@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import java.io.File
+import kotlin.io.path.createTempDirectory
 
 class ServerProfileTest {
     @Test
@@ -29,7 +30,7 @@ class ServerProfileTest {
 
     @Test
     fun downloadStoresSeparateSameUrlProfiles() = kotlinx.coroutines.test.runTest {
-        val filesDir = createTempDir(prefix = "profile-scope")
+        val filesDir = createTempDirectory(prefix = "profile-scope").toFile()
         try {
             val first = DownloadStore(filesDir, "profile-one")
             val second = DownloadStore(filesDir, "profile-two")

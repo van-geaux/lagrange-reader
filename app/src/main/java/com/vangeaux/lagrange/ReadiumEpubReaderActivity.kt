@@ -115,6 +115,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.navigator.media.tts.AndroidTtsNavigatorFactory
+import org.readium.navigator.web.reflowable.ReflowableWebRenditionFactory
+import org.readium.navigator.web.reflowable.ReflowableWebGoLocation
+import org.readium.navigator.web.reflowable.ReflowableWebRenditionController
+import org.readium.navigator.web.reflowable.preferences.ReflowableWebPreferences
 import org.readium.navigator.media.tts.android.AndroidTtsEngine
 import com.vangeaux.lagrange.epubtts.EpubTtsModuleImpl
 import org.json.JSONArray
@@ -144,7 +148,7 @@ import org.readium.r2.shared.publication.Href
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
-import org.readium.r2.shared.publication.epub.EpubLayout
+import org.readium.r2.shared.publication.Layout
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.publication.services.content.ContentService
 import org.readium.r2.shared.publication.services.positions
@@ -251,6 +255,7 @@ private const val STATE_READER_POSITION_OVERALL_COUNT = "epub_reader_position_ov
 private const val STATE_READER_RENDERED_PAGE_LAYOUT_KEY = "epub_reader_rendered_page_layout_key"
 private const val STATE_READER_RENDERED_PAGE_COUNTS = "epub_reader_rendered_page_counts"
 private const val STATE_READER_POSITION_RESET_EPOCH = "epub_reader_position_reset_epoch"
+private const val STATE_OPEN_AT_PUBLICATION_END_CONSUMED = "epub_open_at_publication_end_consumed"
 private const val EPUB_RENDERER_PROBE_MARKER = "lagrange-epub-renderer-v1"
 private const val EPUB_RENDERER_PROBE_TIMEOUT_MILLIS = 20_000L
 private const val EPUB_RENDERER_PROBE_ATTEMPT_TIMEOUT_MILLIS = 2_500L
@@ -1660,6 +1665,29 @@ internal fun readiumEpubImageLayoutScript(): String = """
       if (window[flag]) return 'already-installed';
       if (window.readium && window.readium.isFixedLayout) return 'fixed-layout';
       window[flag] = true;
+      const footnoteStyleId = 'bookorbit-readium-epub-footnote-markers';
+      if (!document.getElementById(footnoteStyleId)) {
+        const footnoteStyle = document.createElement('style');
+        footnoteStyle.id = footnoteStyleId;
+        footnoteStyle.textContent = `
+          sup img,
+          img.zhangyue-footnote,
+          img.duokan-footnote,
+          a.duokan-footnote img,
+          a.zhangyue-footnote img,
+          img[zy-footnote] {
+            display: inline !important;
+            width: auto !important;
+            height: 1.2em !important;
+            max-width: 2em !important;
+            max-height: 1.2em !important;
+            vertical-align: baseline !important;
+            margin: 0 !important;
+            object-fit: contain !important;
+          }
+        `;
+        document.head.appendChild(footnoteStyle);
+      }
       const normalize = () => {
         const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
         const columns = parseInt(window.getComputedStyle(document.documentElement).columnCount, 10) || 1;
@@ -1668,6 +1696,7 @@ internal fun readiumEpubImageLayoutScript(): String = """
         const pageHeight = Math.max(1, window.innerHeight * 0.95);
         if (!Number.isFinite(pageWidth) || pageWidth < 32 || !Number.isFinite(pageHeight)) return;
         document.querySelectorAll('img, svg').forEach((media) => {
+          if (media.closest('sup, .zhangyue-footnote, .duokan-footnote, img[zy-footnote]')) return;
           if ((media.naturalWidth || 0) < 512 && (media.naturalHeight || 0) < 512) return;
           media.style.setProperty('display', 'block', 'important');
           media.style.setProperty('width', 'auto', 'important');
@@ -2315,6 +2344,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     private var publication: Publication? = null
     private var navigator: EpubNavigatorFragment? = null
+    private var continuousWebController: ReflowableWebRenditionController? = null
     private var rendererHealthJob: Job? = null
     private var rendererHealthConfirmed = false
     private var rendererProbeAttemptCount = 0
@@ -2397,6 +2427,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private var twoPageSpreadActive = false
     private var pendingEpubRelayoutAfterOptions = false
     private var fixedLayoutPublication = false
+    private var continuousWebRouteActive by mutableStateOf(false)
     private var showTapZoneTutorialAfterChanges by mutableStateOf(true)
     private var highContrastTapZoneTutorial = false
     private var chapterTitles by mutableStateOf(emptyList<String>())
@@ -2413,6 +2444,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private var renderedPageLocator: EpubCanonicalPosition? = null
     private var currentRenderedOverallPosition by mutableStateOf<EpubOverallPosition?>(null)
     private var latestReaderLocator: Locator? = null
+    private var epubSeriesVolumeHandoffRequested = false
+    private var openAtPublicationEndConsumed = false
     private var renderedEndPosition: EpubCanonicalPosition? = null
     private var pendingContinuousPreviousChapterEndHref: String? = null
     private var persistedPositionIdentity: EpubReaderPosition? = null
@@ -2524,8 +2557,24 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         expectPageOrChapterReaderMovement()
         endForegroundSync()
         val moved = when (action) {
-            VolumeButtonNavigationAction.PREVIOUS -> navigator?.goBackward(true) == true
-            VolumeButtonNavigationAction.NEXT -> navigator?.goForward(true) == true
+            VolumeButtonNavigationAction.PREVIOUS -> {
+                val webController = continuousWebController
+                if (webController != null) {
+                    if (!webController.canMoveBackward) false else {
+                        lifecycleScope.launch { webController.moveBackward() }
+                        true
+                    }
+                } else navigator?.goBackward(true) == true
+            }
+            VolumeButtonNavigationAction.NEXT -> {
+                val webController = continuousWebController
+                if (webController != null) {
+                    if (!webController.canMoveForward) false else {
+                        lifecycleScope.launch { webController.moveForward() }
+                        true
+                    }
+                } else navigator?.goForward(true) == true
+            }
         }
         if (!moved) cancelExpectedReaderMovement()
         return true
@@ -2549,6 +2598,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         mediaOverlayPlayback = ViewModelProvider(this)[EpubMediaOverlayPlaybackViewModel::class.java]
         mediaOverlayPlaylist = mediaOverlayPlayback.playableClips.map { it.clip }
         restoredLocator = savedInstanceState?.readReaderLocator()
+        openAtPublicationEndConsumed = savedInstanceState?.getBoolean(
+            STATE_OPEN_AT_PUBLICATION_END_CONSUMED,
+            false
+        ) ?: false
         lastPositionWriteMillis = savedInstanceState
             ?.getLong(STATE_READER_POSITION_WRITE_MILLIS, 0L)
             ?: 0L
@@ -3048,7 +3101,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                         secondaryPositionCount = chapterTitles.size,
                         onSecondaryPositionSelected = ::goToChapter,
                         onListenToNarration = if (
-                            !isPreview && (mediaOverlayPlaylist.isNotEmpty() || ttsAvailable)
+                            !continuousWebRouteActive && !isPreview &&
+                                (mediaOverlayPlaylist.isNotEmpty() || ttsAvailable)
                         ) {
                             {
                                 hideChrome()
@@ -3298,6 +3352,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     }
 
     private fun showPublication(openedPublication: Publication, requestedLocator: Locator? = null) {
+        continuousWebController = null
         if (isFinishing || isDestroyed) {
             openedPublication.close()
             return
@@ -3341,18 +3396,33 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             locatorPercent = locatorOverallPercent(openedPublication, validRequestedLocator),
             preferServerProgress = readerPreferences.preferServerProgressOnReopen
         )
-        val initialLocator = if (serverProgressWins) {
-            staleNarrationPositionCleanup.serverProgressWon()
-            locatorFromPercent(
+        val openAtPublicationEnd = intent.getBooleanExtra(EXTRA_OPEN_AT_PUBLICATION_END, false) &&
+            !openAtPublicationEndConsumed
+        if (openAtPublicationEnd) {
+            openAtPublicationEndConsumed = true
+            intent.removeExtra(EXTRA_OPEN_AT_PUBLICATION_END)
+        }
+        val initialLocator = when {
+            openAtPublicationEnd -> locatorFromPercent(
                 openedPublication,
-                initialPercent = serverPercent,
-                requestedChapter = 0,
+                initialPercent = 100f,
+                requestedChapter = openedPublication.readingOrder.lastIndex,
                 initialPage = 0,
                 initialPageCount = 1
             )
-        } else {
-            validRequestedLocator ?: initialLocator(openedPublication)
+            serverProgressWins -> {
+                staleNarrationPositionCleanup.serverProgressWon()
+                locatorFromPercent(
+                    openedPublication,
+                    initialPercent = serverPercent,
+                    requestedChapter = 0,
+                    initialPage = 0,
+                    initialPageCount = 1
+                )
+            }
+            else -> validRequestedLocator ?: initialLocator(openedPublication)
         }
+        latestReaderLocator = initialLocator
         val displayPosition = pendingRestoredDisplayPosition
         passiveRecoveryGuard.begin(
             displayPosition?.takeIf {
@@ -3412,7 +3482,16 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val navigatorFactory = EpubNavigatorFactory(openedPublication)
         // Readium draws fixed-layout spreads itself, so those keep the container margins.
         fixedLayoutPublication =
-            navigatorFactory.createPreferencesEditor(EpubPreferences()).layout == EpubLayout.FIXED
+            navigatorFactory.createPreferencesEditor(EpubPreferences()).layout == Layout.FIXED
+        continuousWebRouteActive = shouldUseContinuousReadiumEpubRoute(
+            layoutMode = epubLayoutMode,
+            publicationLayout = if (fixedLayoutPublication) Layout.FIXED else Layout.REFLOWABLE,
+            continuousAutoNavigation = readerPreferences.continuousAutoNavigation
+        )
+        if (continuousWebRouteActive) {
+            showContinuousPublication(openedPublication, initialLocator)
+            return
+        }
         applyReaderPadding()
         val fragmentFactory = navigatorFactory.createFragmentFactory(
             initialLocator = initialLocator,
@@ -3513,6 +3592,91 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         }
         applyReaderPadding()
         startRendererHealthCheck(fragment, openedPublication)
+    }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    private fun continuousWebPreferences(): ReflowableWebPreferences = ReflowableWebPreferences(
+        backgroundColor = ReadiumColor(
+            if (readerPreferences.useCustomBackground) {
+                readerPreferences.customBackgroundColor
+                    ?: readerPreferences.backgroundTheme.backgroundColor
+            } else readerPreferences.backgroundTheme.backgroundColor
+        ),
+        textColor = ReadiumColor(
+            readerPreferences.customTextColor
+                ?: cssHexColorInt(readerPreferences.backgroundTheme.foregroundCss)
+        ),
+        linkColor = ReadiumColor(cssHexColorInt(readerPreferences.backgroundTheme.linkCss)),
+        fontSize = fontScale.coerceIn(MIN_EPUB_FONT_SCALE, MAX_EPUB_FONT_SCALE).toDouble(),
+        lineHeight = readiumEpubLineHeight(readerPreferences.lineSpacing),
+        wordSpacing = readiumEpubWordSpacing(readerPreferences.wordSpacing),
+        paragraphSpacing = readiumEpubParagraphSpacing(readerPreferences.paragraphSpacing),
+        textAlign = readiumEpubTextAlign(readerPreferences.textAlignment),
+        hyphens = epubHyphenationActive(readerPreferences.textAlignment, readerPreferences.hyphenation),
+        language = fallbackContentLanguage?.let(::ReadiumLanguage),
+        fontFamily = readiumFontFamily(selectedFontFamily),
+        readingProgression = readiumEpubReadingProgression(readingDirection),
+        minMargins = continuousEpubMinMargins(),
+        scroll = true,
+        overridePublisherColors = true,
+    )
+
+    @OptIn(ExperimentalReadiumApi::class)
+    private fun showContinuousPublication(
+        openedPublication: Publication,
+        initialLocator: Locator,
+    ) {
+        val factory = ReflowableWebRenditionFactory(application, openedPublication)
+        if (factory == null) {
+            openedPublication.close()
+            showError(getString(R.string.epub_no_readable_content))
+            return
+        }
+        fixedLayoutPublication = false
+        rendererHealthConfirmed = true
+        applyReaderPadding()
+        lifecycleScope.launch {
+            val state = factory.createRenditionState(
+                initialPreferences = continuousWebPreferences(),
+                initialLocation = ReflowableWebGoLocation(initialLocator),
+            ).fold(
+                onSuccess = { it },
+                onFailure = {
+                    openedPublication.close()
+                    showError(getString(R.string.epub_no_readable_content))
+                    null
+                }
+            ) ?: return@launch
+            if (isFinishing || isDestroyed) {
+                openedPublication.close()
+                return@launch
+            }
+            readerContainer.removeAllViews()
+            readerContainer.addView(
+                ComposeView(this@ReadiumEpubReaderActivity).apply {
+                    setContent {
+                        EpubReaderMaterialTheme(selectedTheme) {
+                            ContinuousReadiumEpubNavigator(
+                                state = state,
+                                tapZoneLayout = readerPreferences.tapZoneLayout,
+                                readingDirection = readingDirection,
+                                tapZoneInvertMode = readerPreferences.tapZoneInvertMode,
+                                onTapAction = ::handleReaderTapZoneAction,
+                                onLocatorChanged = { locator -> recordVisualLocator(locator) },
+                                onControllerChanged = { controller ->
+                                    continuousWebController = controller
+                                },
+                            )
+                        }
+                    }
+                },
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            progressView?.visibility = View.GONE
+        }
     }
 
     private fun applyEpubPagination(
@@ -5324,9 +5488,23 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val chapterIndex = openedPublication.readingOrder.indexOfFirst { link ->
             link.url().isEquivalent(locator.href.removeFragment())
         }.takeIf { it >= 0 } ?: return false
+        val previousBoundaryPosition = latestReaderLocator?.let { previousLocator ->
+            val previousIndex = openedPublication.readingOrder.indexOfFirst { link ->
+                link.url().isEquivalent(previousLocator.href.removeFragment())
+            }
+            previousIndex.takeIf { it >= 0 }?.let { previousIndex ->
+                EpubVolumeBoundaryPosition(previousIndex, previousLocator.locations.progression)
+            }
+        }
         latestReaderLocator = locator
         currentChapter = chapterIndex.coerceIn(0, openedPublication.readingOrder.lastIndex)
         currentContentPosition = bookPositionIndex?.let { readiumOverallPosition(locator, it) }
+        if (epubLayoutMode == ReaderLayoutMode.CONTINUOUS) {
+            currentContentPosition?.let { position ->
+                currentPage = position.number - 1
+                currentPageCount = position.count
+            }
+        }
         val layoutKey = renderedPageLayoutKey(openedPublication)
         val canonicalLocator = locator.toEpubCanonicalPosition()
         currentRenderedOverallPosition = if (
@@ -5366,6 +5544,21 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 )
         )
         currentResourceProgression = normalizedReaderProgression(locator.locations.progression?.toFloat())
+        val boundaryDirection = if (
+            continuousWebRouteActive &&
+            !isPreview &&
+            !epubSeriesVolumeHandoffRequested
+        ) {
+            epubVolumeBoundaryDirection(
+                previous = previousBoundaryPosition,
+                current = EpubVolumeBoundaryPosition(chapterIndex, locator.locations.progression),
+                resourceCount = openedPublication.readingOrder.size,
+                hasPreviousVolume = intent.getBooleanExtra(EXTRA_HAS_PREVIOUS_SERIES_VOLUME, false),
+                hasNextVolume = intent.getBooleanExtra(EXTRA_HAS_NEXT_SERIES_VOLUME, false)
+            )
+        } else {
+            null
+        }
         if (commitProgress) {
             if (!isPreview) persistReaderPosition(locator)
             staleNarrationPositionCleanup.readerMoved()
@@ -5373,6 +5566,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             readingSessionReporter.activity(currentPercent)
         }
         updateResult()
+        if (boundaryDirection != null && !epubSeriesVolumeHandoffRequested) {
+            epubSeriesVolumeHandoffRequested = true
+            finishReader(boundaryDirection)
+        }
         return true
     }
 
@@ -5533,13 +5730,24 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val link = publication?.readingOrder?.getOrNull(index) ?: return
         expectPageOrChapterReaderMovement()
         endForegroundSync()
+        continuousWebController?.let { controller ->
+            goToContinuousLocation(controller, ReflowableWebGoLocation(link.url()))
+            return
+        }
         if (navigator?.go(link) != true) cancelExpectedReaderMovement()
     }
 
     private fun goToPage(index: Int) {
-        val activeNavigator = navigator ?: return
         val safePageCount = currentPageCount.coerceAtLeast(1)
         val target = index.coerceIn(0, safePageCount - 1)
+        continuousWebController?.let { controller ->
+            val locator = bookPositionIndex?.positions?.getOrNull(target) ?: return
+            expectPageOrChapterReaderMovement()
+            endForegroundSync()
+            goToContinuousLocation(controller, ReflowableWebGoLocation(locator))
+            return
+        }
+        val activeNavigator = navigator ?: return
         expectPageOrChapterReaderMovement()
         endForegroundSync()
         val progression = if (safePageCount <= 1) 0.0 else {
@@ -5551,6 +5759,17 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     }
 
     private fun goToProgression(progression: Float) {
+        continuousWebController?.let { controller ->
+            val target = ReflowableWebGoLocation(controller.location).copy(
+                progression = org.readium.navigator.common.Progression(
+                    normalizedReaderProgression(progression).toDouble()
+                )
+            )
+            expectPageOrChapterReaderMovement()
+            endForegroundSync()
+            goToContinuousLocation(controller, target)
+            return
+        }
         val activeNavigator = navigator ?: return
         val target = activeNavigator.currentLocator.value.copyWithLocations(
             progression = normalizedReaderProgression(progression).toDouble()
@@ -5558,6 +5777,21 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         expectPageOrChapterReaderMovement()
         endForegroundSync()
         if (!activeNavigator.go(target)) cancelExpectedReaderMovement()
+    }
+
+    private fun goToContinuousLocation(
+        controller: ReflowableWebRenditionController,
+        location: ReflowableWebGoLocation
+    ) {
+        lifecycleScope.launch {
+            try {
+                controller.goTo(location)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                cancelExpectedReaderMovement()
+            }
+        }
     }
 
     private fun chooseCustomFont() {
@@ -5638,6 +5872,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 normalized.paragraphSpacing
             )
         )
+        if (epubLayoutMode == ReaderLayoutMode.CONTINUOUS) {
+            continuousWebController?.preferences = continuousWebPreferences()
+        }
         val current = appPreferencesStore.read()
         readerPreferenceOwner?.let { owner ->
             appPreferencesStore.save(
@@ -5857,7 +6094,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                         kotlin.math.abs(deltaX) > ViewConfiguration.get(this).scaledPagingTouchSlop &&
                         kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY)
                     ) {
-                        turnPageFromReaderMargin(if (deltaX > 0f) {
+                        handleReaderTapZoneAction(if (deltaX > 0f) {
                             ReaderTapZoneAction.PREVIOUS
                         } else {
                             ReaderTapZoneAction.NEXT
@@ -5899,23 +6136,31 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             readingDirection = readingDirection,
             invertMode = readerPreferences.tapZoneInvertMode
         )
-        if (action == ReaderTapZoneAction.MENU) {
-            toggleChrome()
-        } else {
-            turnPageFromReaderMargin(action)
-        }
+        handleReaderTapZoneAction(action)
     }
 
-    private fun turnPageFromReaderMargin(action: ReaderTapZoneAction) {
+    private fun handleReaderTapZoneAction(action: ReaderTapZoneAction) {
+        if (action == ReaderTapZoneAction.MENU) {
+            toggleChrome()
+            return
+        }
         expectPageOrChapterReaderMovement()
         endForegroundSync()
+        val webController = continuousWebController
         val moved = when (action) {
-            ReaderTapZoneAction.PREVIOUS -> navigator?.goBackward(true) == true
-            ReaderTapZoneAction.NEXT -> navigator?.goForward(true) == true
-            ReaderTapZoneAction.MENU -> {
-                toggleChrome()
-                true
-            }
+            ReaderTapZoneAction.PREVIOUS -> if (webController != null) {
+                if (!webController.canMoveBackward) false else {
+                    lifecycleScope.launch { webController.moveBackward() }
+                    true
+                }
+            } else navigator?.goBackward(true) == true
+            ReaderTapZoneAction.NEXT -> if (webController != null) {
+                if (!webController.canMoveForward) false else {
+                    lifecycleScope.launch { webController.moveForward() }
+                    true
+                }
+            } else navigator?.goForward(true) == true
+            ReaderTapZoneAction.MENU -> false
         }
         if (!moved) cancelExpectedReaderMovement()
     }
@@ -6466,8 +6711,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     internal suspend fun currentEpubProgressLocatorJsonForExit(): String? {
         val preservedLocatorJson = passiveRecoveryGuard.positionToPreserve?.locatorJson
-        val activeLocatorJson = navigator?.currentLocator?.value
-            ?.takeIf { rendererHealthConfirmed }
+        val activeLocatorJson = (latestReaderLocator ?: navigator?.currentLocator?.value
+            ?.takeIf { rendererHealthConfirmed })
             ?.toJSON()
             ?.toString()
         val restoredLocatorJson = restoredLocator?.toJSON()?.toString()
@@ -6500,10 +6745,12 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     private fun updateResult(
         reason: ReaderCompletionReason? = null,
-        locatorJsonOverride: String? = null
+        locatorJsonOverride: String? = null,
+        seriesVolumeDirection: EpubSeriesVolumeDirection? = null
     ) {
         val preserved = passiveRecoveryGuard.positionToPreserve
-        val currentLocatorJson = (navigator?.currentLocator?.value?.takeIf { rendererHealthConfirmed }
+        val currentLocatorJson = (latestReaderLocator ?: navigator?.currentLocator?.value
+            ?.takeIf { rendererHealthConfirmed }
             ?: restoredLocator)
             ?.toJSON()?.toString()
         val progress = epubProgressResultDuringRecovery(
@@ -6523,6 +6770,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         }
         val data = Intent().apply {
             reason?.let { putExtra(EXTRA_READER_COMPLETION_REASON, it.name) }
+            seriesVolumeDirection?.let { putExtra(EXTRA_RESULT_SERIES_VOLUME_DIRECTION, it.name) }
             if (!isPreview) {
                 putExtra(EXTRA_RESULT_CHAPTER, progress.chapterIndex)
                 putExtra(EXTRA_RESULT_PAGE, progress.pageIndex)
@@ -6534,14 +6782,19 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         setResult(Activity.RESULT_OK, data)
     }
 
-    private fun finishReader() {
+    private fun finishReader(seriesVolumeDirection: EpubSeriesVolumeDirection? = null) {
         if (finishReaderJob != null) return
         closePlaybackForReaderExit()
         endReadingSession()
         finishReaderJob = lifecycleScope.launch {
             try {
                 val locatorJson = if (isPreview) null else currentEpubProgressLocatorJsonForExit()
-                updateResult(ReaderCompletionReason.USER_CLOSED, locatorJson)
+                val reason = if (seriesVolumeDirection == null) {
+                    ReaderCompletionReason.USER_CLOSED
+                } else {
+                    ReaderCompletionReason.ADJACENT_VOLUME
+                }
+                updateResult(reason, locatorJson, seriesVolumeDirection)
                 flushLatestReaderPosition()
                 finish()
             } catch (_: Exception) {
@@ -6780,7 +7033,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     internal suspend fun flushPositionForTest(): Boolean = latestPositionWriter?.flush() ?: true
 
     internal fun progressResultForTest(): ReadiumEpubProgressResult {
-        val locatorJson = (navigator?.currentLocator?.value?.takeIf { rendererHealthConfirmed }
+        val locatorJson = (latestReaderLocator ?: navigator?.currentLocator?.value
+            ?.takeIf { rendererHealthConfirmed }
             ?: restoredLocator)
             ?.toJSON()?.toString()
         return epubProgressResultDuringRecovery(
@@ -6835,7 +7089,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val savedStateLocator = if (positionToPreserve != null) {
             trustedRestoredLocator
         } else {
-            navigator?.currentLocator?.value?.takeIf { rendererHealthConfirmed } ?: restoredLocator
+            latestReaderLocator ?: navigator?.currentLocator?.value?.takeIf { rendererHealthConfirmed } ?: restoredLocator
         }
         outState.putReaderLocator(
             savedStateLocator
@@ -6892,6 +7146,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 ?.locator
                 ?: lastTtsLocator
         )
+        outState.putBoolean(STATE_OPEN_AT_PUBLICATION_END_CONSUMED, openAtPublicationEndConsumed)
         outState.putBoolean(STATE_READER_CHROME_VISIBLE, areLightweightControlsVisible())
         outState.putBoolean(STATE_READER_OPTIONS_VISIBLE, areReaderOptionsVisible())
         outState.putBoolean(STATE_READER_TUTORIAL_SHOWN, tapZoneTutorialHasShown)
@@ -6936,6 +7191,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         private const val EXTRA_FILE_ID = "readium_epub_file_id"
         internal const val EXTRA_BOOK_ID = "readium_epub_book_id"
         internal const val EXTRA_IS_PREVIEW = "readium_epub_is_preview"
+        private const val EXTRA_HAS_PREVIOUS_SERIES_VOLUME = "readium_epub_has_previous_series_volume"
+        private const val EXTRA_HAS_NEXT_SERIES_VOLUME = "readium_epub_has_next_series_volume"
+        private const val EXTRA_OPEN_AT_PUBLICATION_END = "readium_epub_open_at_publication_end"
         private const val EXTRA_INITIAL_CHAPTER = "readium_epub_initial_chapter"
         private const val EXTRA_INITIAL_PAGE = "readium_epub_initial_page"
         private const val EXTRA_INITIAL_PAGE_COUNT = "readium_epub_initial_page_count"
@@ -6958,6 +7216,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         private const val EXTRA_RESULT_PAGE_COUNT = "readium_epub_result_page_count"
         private const val EXTRA_RESULT_PERCENT = "readium_epub_result_percent"
         private const val EXTRA_RESULT_LOCATOR_JSON = "readium_epub_result_locator_json"
+        private const val EXTRA_RESULT_SERIES_VOLUME_DIRECTION = "readium_epub_result_series_volume_direction"
         private const val NAVIGATOR_TAG = "readium_epub_navigator"
         private const val TAG = "ReadiumEpubReader"
         private const val FOLIATE_SELECTION_CFI_ASSET = "foliate-selection-cfi.js"
@@ -7004,7 +7263,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             initialAnnotationChapterIndex: Int? = null,
             initialAnnotationId: String? = null,
             initialAnnotationColor: String? = null,
-            initialAnnotationStyle: String? = null
+            initialAnnotationStyle: String? = null,
+            hasPreviousSeriesVolume: Boolean = false,
+            hasNextSeriesVolume: Boolean = false,
+            openAtPublicationEnd: Boolean = false
         ): Intent = Intent(
             context,
             if (shouldUseSoftwareEpubRendering(Build.MANUFACTURER, Build.MODEL)) {
@@ -7035,6 +7297,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_TTS_OWNER_TOKEN, UUID.randomUUID().toString())
             .putExtra(EXTRA_LIBRARY_ID, libraryId)
             .putExtra(EXTRA_IS_PREVIEW, launchMode == ReaderLaunchMode.PREVIEW)
+            .putExtra(EXTRA_HAS_PREVIOUS_SERIES_VOLUME, hasPreviousSeriesVolume)
+            .putExtra(EXTRA_HAS_NEXT_SERIES_VOLUME, hasNextSeriesVolume)
+            .putExtra(EXTRA_OPEN_AT_PUBLICATION_END, openAtPublicationEnd)
             .putExtra(EXTRA_INITIAL_CHAPTER, initialChapter)
             .putExtra(EXTRA_INITIAL_PAGE, initialPage)
             .putExtra(EXTRA_INITIAL_PAGE_COUNT, initialPageCount)
@@ -7062,6 +7327,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 locatorJson = boundedReaderLocatorJson(data.getStringExtra(EXTRA_RESULT_LOCATOR_JSON))
             )
         }
+
+        internal fun readSeriesVolumeHandoffDirection(data: Intent?): EpubSeriesVolumeDirection? =
+            data?.getStringExtra(EXTRA_RESULT_SERIES_VOLUME_DIRECTION)
+                ?.let { saved -> EpubSeriesVolumeDirection.entries.firstOrNull { it.name == saved } }
 
         private fun Intent.epubReaderPersistenceScope(): EpubReaderScope? {
             val serverUrl = getStringExtra(EXTRA_PERSISTENCE_SERVER)?.takeIf(String::isNotBlank)
