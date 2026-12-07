@@ -22,6 +22,9 @@ import android.provider.OpenableColumns
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.text.Html
+import android.text.SpannableStringBuilder
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
 import android.text.InputFilter
 import android.util.Log
 import android.view.ActionMode
@@ -40,6 +43,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ArrayAdapter
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -5362,16 +5366,60 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     private fun showEpubFootnoteDialog(noteContent: String) {
         if (isFinishing || isDestroyed) return
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.epub_footnote_title))
-            .setMessage(
-                Html.fromHtml(
-                    noteContent.ifBlank { getString(R.string.epub_note_unavailable) },
-                    Html.FROM_HTML_MODE_LEGACY
-                )
+        val content = SpannableStringBuilder(
+            Html.fromHtml(
+                noteContent.ifBlank { getString(R.string.epub_note_unavailable) },
+                Html.FROM_HTML_MODE_LEGACY
             )
+        ).apply {
+            // Publisher CSS is disabled for reading. Do not let inline foreground/background
+            // colours make the footnote unreadable against the reader theme.
+            getSpans(0, length, ForegroundColorSpan::class.java).forEach(::removeSpan)
+            getSpans(0, length, BackgroundColorSpan::class.java).forEach(::removeSpan)
+        }
+        val background = readerContentBackgroundColor(readerPreferences)
+        val textColor = when {
+            readerPreferences.useCustomTextColor -> readerPreferences.customTextColor
+                ?: customReaderBackgroundTextColor(background)
+            readerPreferences.useCustomBackground -> customReaderBackgroundTextColor(background)
+            else -> android.graphics.Color.parseColor(selectedBackgroundTheme.foregroundCss)
+        }
+        val note = TextView(this).apply {
+            text = content
+            setTextColor(textColor)
+            setTextSize(16f)
+            setLineSpacing(dpToPx(4).toFloat(), 1f)
+            setPadding(dpToPx(20), dpToPx(12), dpToPx(20), dpToPx(12))
+            setTextIsSelectable(true)
+            setBackgroundColor(background)
+        }
+        val scroll = ScrollView(this).apply {
+            addView(note)
+            setBackgroundColor(background)
+        }
+        val titleView = TextView(this).apply {
+            text = getString(R.string.epub_footnote_title)
+            setTextColor(textColor)
+            setTextSize(20f)
+            setPadding(dpToPx(24), dpToPx(18), dpToPx(24), 0)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setCustomTitle(titleView)
+            .setView(scroll)
             .setPositiveButton(getString(R.string.common_close), null)
-            .show()
+            .create()
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+            setColor(background)
+            cornerRadius = dpToPx(20).toFloat()
+        })
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(textColor)
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.86f).toInt(),
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun showHighlightActionsDialog(annotation: BookAnnotation) {
