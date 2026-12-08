@@ -721,7 +721,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onAllNodesWithText("Book details").assertCountEquals(1)
         composeRule.onNodeWithText("Local books").performClick()
         composeRule.onAllNodesWithText("Book details").assertCountEquals(0)
-        composeRule.onNodeWithText("Local books").assertIsDisplayed()
+        composeRule.onNodeWithTag("downloads-offline-section").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-user-rating").assertIsDisplayed()
         (1..5).forEach { rating ->
             composeRule.onNodeWithTag("book-detail-user-rating-$rating").assertIsDisplayed()
@@ -1386,9 +1386,12 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("nav-library").performClick()
         composeRule.onNodeWithTag("library_browse_options_toggle").assertIsDisplayed()
         composeRule.onNodeWithText("Filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-sort-summary").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-search").performClick()
+        composeRule.onNodeWithTag("catalog-search-field").assertIsDisplayed()
         composeRule.onNodeWithText("Search your library").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-downloads").performClick()
+        composeRule.onNodeWithTag("downloads-offline-section").assertIsDisplayed()
         composeRule.onNodeWithText("No local books found.").assertIsDisplayed()
     }
 
@@ -1708,7 +1711,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithContentDescription("More").performClick()
         composeRule.onNodeWithText("Local books").performClick()
         composeRule.onNodeWithTag("local-downloads-section").assertIsDisplayed()
-        composeRule.onNodeWithText("Downloads").assertIsDisplayed()
+        composeRule.onNodeWithText("Transfers").assertIsDisplayed()
         composeRule.onNodeWithText("2 downloading").assertIsDisplayed()
         composeRule.onNodeWithText("Active Download").assertIsDisplayed()
         composeRule.onNodeWithText("Chapter 02.mp3").assertIsDisplayed()
@@ -2477,6 +2480,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.waitUntil { dataSource.searchQueries == listOf("Search Result") }
 
         composeRule.onNodeWithText("Search Result Book").assertIsDisplayed()
+        composeRule.onNodeWithText("1 result").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("More options for Search Result Book").performClick()
         composeRule.onAllNodesWithText("Delete local").assertCountEquals(0)
         composeRule.onNodeWithText("Mark as read").performClick()
@@ -2485,6 +2489,12 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("search_result_book_${searchBook.id}").performTouchInput { longClick() }
         composeRule.onNodeWithText("Mark as unread").performClick()
         composeRule.waitUntil { dataSource.resetReadingStateBooks == listOf(searchBook) }
+        composeRule.onNodeWithTag("search_result_book_${searchBook.id}").performClick()
+        composeRule.onNodeWithTag("book-detail-primary-action").assertIsDisplayed()
+        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithText("Search Result").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Clear search").performClick()
+        composeRule.onNodeWithText("Search your library").assertIsDisplayed()
     }
 
     @Test
@@ -2754,7 +2764,8 @@ class BookOrbitAppInstrumentedTest {
         assertEquals(toolbarBefore.top, toolbarAfter.top, 0.5f)
         assertEquals(toolbarBefore.bottom, toolbarAfter.bottom, 0.5f)
         composeRule.onNodeWithText("40 books").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Filter").assertCountEquals(0)
+        composeRule.onNodeWithText("Filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-sort-summary").assertIsDisplayed()
         composeRule.onNodeWithTag("library_browse_options_toggle").performClick()
         composeRule.onNodeWithText("Filter").assertIsDisplayed()
     }
