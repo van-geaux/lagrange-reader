@@ -4345,10 +4345,30 @@ internal fun OptionsScreen(
                     ListItem(
                         headlineContent = { Text(stringResource(category.titleRes)) },
                         supportingContent = { Text(stringResource(category.summaryRes)) },
+                        leadingContent = {
+                            Box(
+                                Modifier.size(40.dp).background(
+                                    MaterialTheme.colorScheme.secondaryContainer,
+                                    MaterialTheme.shapes.medium
+                                ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val icon = when (category) {
+                                    OptionsCategory.APPEARANCE -> Icons.Default.Star
+                                    OptionsCategory.GENERAL -> Icons.Default.Settings
+                                    OptionsCategory.PLAYBACK -> Icons.Default.PlayArrow
+                                    OptionsCategory.LIBRARY -> Icons.Default.LocalLibrary
+                                    OptionsCategory.DOWNLOADS_OFFLINE -> Icons.Default.Download
+                                    OptionsCategory.NETWORK_SYNC -> Icons.Default.SwapHoriz
+                                    OptionsCategory.PERMISSIONS -> Icons.Default.CheckCircle
+                                }
+                                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        },
                         trailingContent = {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowForward,
-                                stringResource(category.titleRes)
+                                contentDescription = null
                             )
                         },
                         colors = androidx.compose.material3.ListItemDefaults.colors(
@@ -4474,7 +4494,7 @@ internal fun OptionsScreen(
                 }
             )
         }
-if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "scale-progress-speed") {
+        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "scale-progress-speed") {
             AppPreferenceSwitchRow(
                 title = stringResource(R.string.auto_settings_scale_progress_title),
                 summary = stringResource(R.string.auto_settings_scale_progress_summary),
@@ -4482,6 +4502,28 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
                 testTag = "options-scale-progress-speed",
                 onCheckedChange = {
                     onPreferencesChange(preferences.copy(scaleProgressByPlaybackSpeed = it))
+                }
+            )
+        }
+        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "confirm-audiobook-seek") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_confirm_audiobook_seek),
+                summary = stringResource(R.string.settings_confirm_audiobook_seek_summary),
+                checked = preferences.confirmAudiobookSeek,
+                testTag = "options-confirm-audiobook-seek",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(confirmAudiobookSeek = it))
+                }
+            )
+        }
+        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "pause-audiobook-interruptions") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_pause_audiobook),
+                summary = stringResource(R.string.settings_pause_audiobook_summary),
+                checked = preferences.pauseAudiobookForAudioInterruptions,
+                testTag = "options-pause-audiobook-interruptions",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(pauseAudiobookForAudioInterruptions = it))
                 }
             )
         }
@@ -4894,17 +4936,7 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
                 }
             )
         }
-        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "confirm-audiobook-seek") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_confirm_audiobook_seek),
-                summary = stringResource(R.string.settings_confirm_audiobook_seek_summary),
-                checked = preferences.confirmAudiobookSeek,
-                testTag = "options-confirm-audiobook-seek",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(confirmAudiobookSeek = it))
-                }
-            )
-        }
+
         if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "background-refresh") {
             AppPreferenceSelectionRow(
                 title = stringResource(R.string.settings_background_refresh),
@@ -4916,17 +4948,7 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
                 onClick = { openDialog = OptionsDialog.BACKGROUND_REFRESH }
             )
         }
-        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "pause-audiobook-interruptions") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_pause_audiobook),
-                summary = stringResource(R.string.settings_pause_audiobook_summary),
-                checked = preferences.pauseAudiobookForAudioInterruptions,
-                testTag = "options-pause-audiobook-interruptions",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(pauseAudiobookForAudioInterruptions = it))
-                }
-            )
-        }
+
         if (selectedCategory == OptionsCategory.PERMISSIONS) item(key = "permissions-heading") {
             Column(
                 modifier = Modifier.padding(start = 4.dp, top = 18.dp, end = 4.dp, bottom = 8.dp),

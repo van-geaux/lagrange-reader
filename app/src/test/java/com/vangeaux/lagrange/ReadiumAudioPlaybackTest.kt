@@ -573,6 +573,18 @@ class ReadiumAudioPlaybackTest {
     }
 
     @Test
+    fun audiobookChapterAtDurationHasNoSeekableRange() {
+        assertEquals(
+            null,
+            audiobookChapterBounds(
+                listOf(AudiobookChapter("Opening", 0L), AudiobookChapter("End", 500L)),
+                positionMs = 500L,
+                totalDurationMs = 500L
+            )
+        )
+    }
+
+    @Test
     fun audiobookChapterBoundsRejectUnknownDuration() {
         assertEquals(
             null,

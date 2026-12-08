@@ -1790,6 +1790,13 @@ internal fun ReaderLightweightChrome(
     } else null
     val listenNarrationDescription = stringResource(R.string.chrome_listen_narration)
     val readerSettingsDescription = stringResource(R.string.chrome_reader_settings)
+    val listActionLabel = stringResource(
+        if (listPositionKind == "Chapter" || listPositionKind == chapterKind) {
+            R.string.chrome_chapters
+        } else {
+            R.string.chrome_pages
+        }
+    )
     val bookmarksDescription = stringResource(R.string.epub_bookmarks_title)
     val palette = theme.readerOptionsPalette()
     val parentTypography = MaterialTheme.typography
@@ -2033,19 +2040,18 @@ internal fun ReaderLightweightChrome(
                 ) {
                     androidx.compose.material3.FilledTonalButton(
                         onClick = { showPositionList = true },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reader-lightweight-position-list")
+                            .semantics { contentDescription = listActionLabel },
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
                         Text(
-                            text = stringResource(
-                                if (listPositionKind == "Chapter" || listPositionKind == chapterKind) {
-                                    R.string.chrome_chapters
-                                } else {
-                                    R.string.chrome_pages
-                                }
-                            ),
-                            modifier = Modifier.padding(start = 8.dp)
+                            text = listActionLabel,
+                            modifier = Modifier.padding(start = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     if (onListenToNarration != null) {
@@ -2060,8 +2066,19 @@ internal fun ReaderLightweightChrome(
                             Text(stringResource(R.string.chrome_listen), modifier = Modifier.padding(start = 4.dp))
                         }
                     }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = readerSettingsDescription)
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reader-lightweight-settings")
+                            .semantics { contentDescription = readerSettingsDescription },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_title),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

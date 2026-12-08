@@ -69,6 +69,8 @@ class ReaderLightweightChromeInstrumentedTest {
         composeRule.onNodeWithTag("reader-lightweight-top-bar").assertIsDisplayed()
         composeRule.onNodeWithTag("reader-lightweight-position-control").assertIsDisplayed()
         composeRule.onNodeWithTag("reader-lightweight-bottom-bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("reader-lightweight-position-list").assertIsDisplayed()
+        composeRule.onNodeWithTag("reader-lightweight-settings").assertIsDisplayed()
         composeRule.onNodeWithText("Test Book").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("Bookmarks").assertCountEquals(0)
         composeRule.onAllNodesWithText("Back").assertCountEquals(0)

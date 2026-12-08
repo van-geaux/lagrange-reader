@@ -111,7 +111,7 @@
     <string name="cd_lagrange_logo">Lagrange logo</string>
     <string name="cd_open_library_selector">Open library selector</string>
     <string name="settings_category_playback">Playback</string>
-    <string name="settings_category_playback_summary">Speed tracking, progress scaling, and Android Auto options</string>
+    <string name="settings_category_playback_summary">Listening, seek confirmation, and Android Auto</string>
     <string name="settings_category_appearance">Appearance</string>
     <string name="settings_category_appearance_summary">Theme, motion, and browsing presentation</string>
     <string name="settings_category_general">General</string>
@@ -121,6 +121,6 @@
     <string name="settings_category_downloads">Downloads &amp; Offline</string>
     <string name="settings_category_downloads_summary">Downloads, storage, and offline library data</string>
     <string name="settings_category_network">Network &amp; Sync</string>
-    <string name="settings_category_network_summary">Background network and playback behavior</string>
+    <string name="settings_category_network_summary">Background refresh and synchronization</string>
     <string name="browse_local_books_empty_help">To read offline, download a book from its details. Saved books will appear here.</string>
 </resources>

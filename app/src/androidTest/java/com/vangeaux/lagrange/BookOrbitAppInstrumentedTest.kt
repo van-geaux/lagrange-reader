@@ -2004,6 +2004,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Library").assertIsDisplayed()
         composeRule.onNodeWithText("Downloads & Offline").assertIsDisplayed()
         composeRule.onNodeWithText("Network & Sync").assertIsDisplayed()
+        composeRule.onNodeWithText("Playback").assertIsDisplayed()
     }
 
     @Test
@@ -2327,7 +2328,8 @@ class BookOrbitAppInstrumentedTest {
         }
 
         pressBack()
-        composeRule.onNodeWithText("Network & Sync").performClick()
+        composeRule.onNodeWithText("Playback").performClick()
+        composeRule.onNodeWithTag("options-confirm-audiobook-seek").assertIsDisplayed()
         composeRule.onNodeWithTag("options-pause-audiobook-interruptions")
             .performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle {
@@ -2393,7 +2395,8 @@ class BookOrbitAppInstrumentedTest {
         composeRule.runOnIdle { assertEquals(false, preferences.value.confirmDeleteLocalCopy) }
 
         pressBack()
-        composeRule.onNodeWithText("Network & Sync").performClick()
+        composeRule.onNodeWithText("Playback").performClick()
+        composeRule.onNodeWithTag("options-confirm-audiobook-seek").assertIsDisplayed()
         composeRule.onNodeWithTag("options-pause-audiobook-interruptions")
             .performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(false, preferences.value.pauseAudiobookForAudioInterruptions) }
