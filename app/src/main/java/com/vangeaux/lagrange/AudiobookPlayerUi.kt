@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Forward30
 
 import androidx.compose.material.icons.filled.Replay10
@@ -99,7 +101,8 @@ internal fun ReadiumCompactAudioPlayer(
     onConfirmAudiobookSeekChange: (Boolean) -> Unit = {},
     onClosed: (BookSummary, ReaderLaunchMode) -> Unit = { _, _ -> },
     onCoverClick: (BookSummary) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBookDetails: ((BookSummary) -> Unit)? = null
 ) {
     val session by produceState<ReadiumAudioPlaybackService.Session?>(null, controller) {
         controller.session().collect { value = it }
@@ -231,96 +234,81 @@ internal fun ReadiumCompactAudioPlayer(
         ?.coerceAtLeast(0L)
         ?.let { scaleAudioTimeMs(it, playback.speed, scaleBySpeed) }
 
+    var showDockMenu by remember(current.book.id, current.book.fileId) { mutableStateOf(false) }
+    var showSeek by remember(current.book.id, current.book.fileId) { mutableStateOf(false) }
     Box(modifier = modifier) {
         ModernMediaSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
                 .onGloballyPositioned { coordinates ->
                     val bounds = coordinates.boundsInWindow()
-                    confirmationAnchorBounds = IntRect(
-                        bounds.left.roundToInt(),
-                        bounds.top.roundToInt(),
-                        bounds.right.roundToInt(),
-                        bounds.bottom.roundToInt()
-                    )
+                    confirmationAnchorBounds = IntRect(bounds.left.roundToInt(), bounds.top.roundToInt(),
+                        bounds.right.roundToInt(), bounds.bottom.roundToInt())
                 }
                 .semantics {
                     contentDescription = playerDescription
-                    stateDescription = if (playback.playWhenReady) {
-                        playingStateDescription
-                    } else {
-                        pausedStateDescription
-                    }
-                },
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                    stateDescription = if (playback.playWhenReady) playingStateDescription else pausedStateDescription
+                }
         ) {
-            CompactAudiobookCover(
-                book = activeBook,
-                coverLoader = controller::loadCover,
-                onClick = { onCoverClick(activeBook) }
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp)
-                    .clickable { onCoverClick(current.book) }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            current.book.title,
-                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                current.book.seriesName.orEmpty(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .basicMarquee(iterations = Int.MAX_VALUE),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            current.book.seriesIndex?.let { index ->
-                                Text(
-                                    "#${formatFullPlayerSeriesIndex(index)}",
-                                    modifier = Modifier.padding(start = 6.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                    }
-                    IconButton(
-                        onClick = {
-                            scope.launch {
-                                controller.close()
-                                onClosed(current.book, current.launchMode)
-                            }
-                        },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player_a11y))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                val openDetails = { (onBookDetails ?: onCoverClick)(activeBook) }
+                Row(Modifier.weight(1f).clickable(onClick = openDetails),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    CompactAudiobookCover(book = activeBook, coverLoader = controller::loadCover,
+                        onClick = openDetails, coverHeight = 46.dp)
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text(current.book.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(formatPlaybackTime(displayedPositionMs), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        formatPlaybackTime(displayedPositionMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                ModernMediaPlayButton(
+                    isPlaying = playback.playWhenReady,
+                    description = stringResource(if (playback.playWhenReady) R.string.audio_pause else R.string.audio_play),
+                    onClick = { if (playback.playWhenReady) current.player.pause() else current.player.play() },
+                    buttonSize = 48.dp
+                )
+                if (onBookDetails != null) {
+                    IconButton(onClick = { onCoverClick(activeBook) }) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.audio_expand_player))
+                    }
+                }
+                Box {
+                    IconButton(onClick = { showDockMenu = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.audio_more_actions))
+                    }
+                    DropdownMenu(expanded = showDockMenu, onDismissRequest = { showDockMenu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.audio_seek_audiobook)) },
+                            enabled = durationMs != null, onClick = { showDockMenu = false; showSeek = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.audio_select_chapter)) },
+                            enabled = chapters.isNotEmpty(), onClick = { showDockMenu = false; showChapterList = true })
+                        DropdownMenuItem(text = { Text(selectPlaybackSpeedDescription) },
+                            onClick = { showDockMenu = false; speedOverlayVisible = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.audio_skip_back_10)) }, onClick = {
+                            showDockMenu = false
+                            current.seekToAbsolutePosition((current.absolutePositionMs() - 10_000L).coerceAtLeast(0L))
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.audio_skip_forward_30)) }, onClick = {
+                            showDockMenu = false
+                            val target = current.absolutePositionMs() + 30_000L
+                            current.seekToAbsolutePosition(playback.durationMs?.let(target::coerceAtMost) ?: target)
+                        })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.audio_close_player_a11y)) }, onClick = {
+                            showDockMenu = false
+                            scope.launch { controller.close(); onClosed(current.book, current.launchMode) }
+                        })
+                    }
+                }
+            }
+        }
+        if (showSeek) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showSeek = false; isSeeking = false },
+                title = { Text(stringResource(R.string.audio_seek_audiobook)) },
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(formatPlaybackTime(displayedPositionMs))
                     Slider(
                         value = seekPositionMs.coerceIn(0f, (durationMs ?: 1L).toFloat()),
                         onValueChange = {
@@ -328,6 +316,7 @@ internal fun ReadiumCompactAudioPlayer(
                             seekPositionMs = it
                         },
                         onValueChangeFinished = {
+                            showSeek = false
                             val requestedPositionMs = seekPositionMs.toLong()
                             val previousPositionMs = current.absolutePositionMs()
                             current.seekToAbsolutePosition(requestedPositionMs)
@@ -345,76 +334,13 @@ internal fun ReadiumCompactAudioPlayer(
                             .height(32.dp)
                             .padding(horizontal = 4.dp)
                     )
-                    Text(
-                        remainingMs?.let { "−${formatPlaybackTime(it)}" } ?: "−–:––",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box {
-                        IconButton(
-                            onClick = { showChapterList = true },
-                            enabled = chapters.isNotEmpty(),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.List,
-                                contentDescription = stringResource(
-                                    if (chapters.isEmpty()) R.string.audio_no_chapters else R.string.audio_select_chapter
-                                )
-                            )
-                        }
+                        Text(remainingMs?.let { "−${formatPlaybackTime(it)}" }.orEmpty())
                     }
-                    IconButton(
-                        onClick = {
-                            current.seekToAbsolutePosition(
-                                (current.absolutePositionMs() - 10_000L).coerceAtLeast(0L)
-                            )
-                        },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(Icons.Default.Replay10, contentDescription = stringResource(R.string.audio_skip_back_10))
-                    }
-                    ModernMediaPlayButton(
-                        isPlaying = playback.playWhenReady,
-                        description = stringResource(
-                            if (playback.playWhenReady) R.string.audio_pause else R.string.audio_play
-                        ),
-                        onClick = {
-                            if (playback.playWhenReady) current.player.pause() else current.player.play()
-                        }
-                    )
-                    IconButton(
-                        onClick = {
-                            val target = current.absolutePositionMs() + 30_000L
-                            current.seekToAbsolutePosition(
-                                playback.durationMs?.let(target::coerceAtMost) ?: target
-                            )
-                        },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(Icons.Default.Forward30, contentDescription = stringResource(R.string.audio_skip_forward_30))
-                    }
-                    Box {
-                        TextButton(
-                            onClick = { speedOverlayVisible = true },
-                            modifier = Modifier
-                                .height(40.dp)
-                                .semantics { contentDescription = selectPlaybackSpeedDescription },
-                            contentPadding = PaddingValues(horizontal = 6.dp)
-                        ) {
-                            Text("${formatPlaybackSpeed(playback.speed.toDouble())}×")
-                        }
-                    }
-                }
-            }
-        }
+                },
+                confirmButton = { TextButton(onClick = { showSeek = false; isSeeking = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                } }
+            )
         }
         pendingSeek?.let { transaction ->
             AudiobookSeekConfirmationOverlay(
