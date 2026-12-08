@@ -137,7 +137,7 @@ internal fun buildEpubNarrationMediaAnchorNotification(
     }
     return builder.setStyle(
         MediaNotificationCompat.MediaStyle()
-            .setMediaSession(mediaSession.getSessionCompatToken())
+            .setMedia3Session(mediaSession)
             .setShowActionsInCompactView(*compactIndices.toIntArray())
     ).build()
 }
