@@ -359,4 +359,14 @@
     <string name="browse_collapse_server_history">Collapse server reading history</string>
     <string name="browse_expand_server_history">Expand server reading history</string>
     <string name="browse_server_history_summary">Server history shows reading activity and analytics. It does not contain exact audio positions.</string>
+    <string name="browse_clear_search">Clear search</string>
+    <string name="browse_search_no_matches">No matching books. Try a different title or author.</string>
+    <string name="browse_sort_summary">Sort: %1$s</string>
+    <string name="browse_sort_order">%1$s, %2$s</string>
+    <string name="browse_transfers">Transfers</string>
+    <string name="browse_no_books_match_filters">No books match these filters.</string>
+    <plurals name="browse_result_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
 </resources>
