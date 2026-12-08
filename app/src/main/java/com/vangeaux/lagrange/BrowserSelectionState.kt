@@ -250,7 +250,7 @@ internal fun restoreBrowserRoute(values: List<Any?>): BrowserRouteSnapshot = Bro
     genreSourceBook = (values.getOrNull(5) as? List<*>)?.let(::restoreBookSelection),
     genreSourceSeriesKey = values.getOrNull(6) as? String,
     detailReturnDestination = (values.getOrNull(7) as? String)
-        ?.let { saved -> BrowserDestination.entries.firstOrNull { it.name == saved } }
+        ?.let { saved -> BrowserDestination.entries.firstOrNull { it.name == saved && it != BrowserDestination.DISCOVER } }
         ?: BrowserDestination.HOME
 )
 

@@ -31,6 +31,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -488,9 +490,13 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithTag("more-menu-discover").performClick()
+        composeRule.onNodeWithTag("nav-home").assertIsDisplayed()
+        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("Recently added books"))
         composeRule.onNodeWithText("Recently added books").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("More").performClick()
+        composeRule.onNodeWithTag("more-menu-collections").assertIsDisplayed()
+        composeRule.onNodeWithText("Discover").assertDoesNotExist()
+        pressBack()
         composeRule.onNodeWithContentDescription("Lagrange logo").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-library").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
@@ -708,10 +714,10 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithContentDescription("Orbit Rising").performClick()
-        composeRule.onNodeWithTag("nav-reading").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav-home").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-library").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("More").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-reading").performClick()
+        composeRule.onNodeWithTag("nav-home").performClick()
         composeRule.onAllNodesWithText("Book details").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Orbit Rising").performClick()
         composeRule.onNodeWithTag("nav-library").performClick()
@@ -799,7 +805,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Orbit Saga").assertIsDisplayed()
         composeRule.onNodeWithText("Orbit Rising").assertIsDisplayed()
         composeRule.onNodeWithTag("browser_bottom_navigation").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-reading").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav-home").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-library").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("More").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(1, dataSource.seriesDetailLoadCalls) }
@@ -1372,8 +1378,10 @@ class BookOrbitAppInstrumentedTest {
                 )
             }
         }
-        composeRule.onNodeWithTag("now-reading-screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-reading").assertIsDisplayed()
+        composeRule.onNodeWithTag("home-feed").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav-home").assertIsDisplayed()
+        composeRule.onNodeWithText("Now Reading").assertIsDisplayed()
+        composeRule.onNodeWithText("Currently reading").assertDoesNotExist()
         composeRule.onNodeWithTag("nav-library").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-search").assertIsDisplayed()
         composeRule.onNodeWithTag("nav-downloads").assertIsDisplayed()
@@ -1511,7 +1519,8 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Currently reading").assertIsDisplayed()
+        composeRule.onNodeWithText("Now Reading").assertIsDisplayed()
+        composeRule.onNodeWithText("Currently reading").assertDoesNotExist()
         composeRule.onAllNodesWithContentDescription("More options for Current Book")[0].performClick()
         composeRule.onNodeWithText("Mark as...").assertIsDisplayed()
         composeRule.onAllNodesWithText("Mark as read").assertCountEquals(0)
@@ -1646,17 +1655,12 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Local books").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("Local books"))
+        composeRule.onNodeWithText("Local books").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Cover for Main Local").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Cover for Manga Local").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Cover for Unread Local").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Cover for Finished Local").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithTag("more-menu-discover").performClick()
-        composeRule.onNodeWithText("Currently reading").assertIsDisplayed()
-        composeRule.onNodeWithText("See all").performClick()
-        composeRule.onNodeWithContentDescription("Main Local").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Manga Local").assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav-library").performClick()
         composeRule.onNodeWithText("Local books").performScrollTo().assertIsDisplayed()
