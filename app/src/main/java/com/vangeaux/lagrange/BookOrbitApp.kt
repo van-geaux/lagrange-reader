@@ -514,7 +514,8 @@ private fun BookOrbitDestination(
                             onAppPreferencesChange(appPreferences.copy(confirmAudiobookSeek = enabled))
                         },
                         onClosed = coordinator::onAudioPlaybackClosed,
-                        onCoverClick = coordinator::openAudioPlayer
+                        onCoverClick = coordinator::openAudioPlayer,
+                        onBookDetails = { book -> controller.requestBookDetail(book) }
                     )
                 }
             }
@@ -1844,7 +1845,9 @@ internal fun ReaderLightweightChrome(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("reader-lightweight-top-bar"),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = chromeSurfaceAlpha),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shadowElevation = 5.dp
@@ -2016,17 +2019,23 @@ internal fun ReaderLightweightChrome(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(bottom = EPUB_READER_PROGRESS_FOOTER_HEIGHT)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("reader-lightweight-bottom-bar"),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = chromeSurfaceAlpha),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shadowElevation = 5.dp
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(onClick = { showPositionList = true }) {
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = { showPositionList = true },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
                         Text(
                             text = stringResource(
@@ -2040,9 +2049,9 @@ internal fun ReaderLightweightChrome(
                         )
                     }
                     if (onListenToNarration != null) {
-                        OutlinedButton(
+                        TextButton(
                             onClick = { onListenToNarration() },
-                            modifier = Modifier
+                            modifier = Modifier.weight(1f)
                                 .testTag("reader-lightweight-listen")
                                 .semantics { contentDescription = listenNarrationDescription },
                             contentPadding = PaddingValues(horizontal = 10.dp)

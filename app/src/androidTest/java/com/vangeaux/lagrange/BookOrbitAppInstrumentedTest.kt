@@ -1370,8 +1370,12 @@ class BookOrbitAppInstrumentedTest {
                 )
             }
         }
+        composeRule.onAllNodesWithText("Current Book").assertCountEquals(1)
         composeRule.onNodeWithTag("home-featured-book-detail").performClick()
-        composeRule.onNodeWithTag("book-detail-actions").assertIsDisplayed()
+        val actions = composeRule.onNodeWithTag("book-detail-actions").fetchSemanticsNode().boundsInRoot
+        val primary = composeRule.onNodeWithTag("book-detail-primary-action").fetchSemanticsNode().boundsInRoot
+        assertEquals(actions.width, primary.width, 1f)
+        assertEquals(actions.top, primary.top, 1f)
         composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithTag("library_browse_options_toggle").assertIsDisplayed()
         composeRule.onNodeWithText("Filter").assertIsDisplayed()

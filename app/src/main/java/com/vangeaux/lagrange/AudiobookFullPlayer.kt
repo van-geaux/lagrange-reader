@@ -439,41 +439,46 @@ internal fun ReadiumFullAudioPlayer(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(sectionGap))
-            AudioSeekBar(
-                positionMs = overallSeekPosition,
-                durationMs = playback.durationMs,
-                onSeeking = { isSeekingOverall = true; overallSeekPosition = it },
-                onSeekFinished = { requestSeek(overallSeekPosition.toLong()); isSeekingOverall = false },
-                leading = formatPlaybackTime(scaleAudioTimeMs(overallSeekPosition.toLong(), playback.speed, scaleBySpeed)),
-                trailing = "−${formatPlaybackTime(scaleAudioTimeMs((playback.durationMs - overallSeekPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
-                label = formatFullPlayerProgressLabel(
-                    stringResource(R.string.audio_book_progress),
-                    absoluteProgressPercent(overallSeekPosition.toLong(), playback.durationMs)
-                ),
-                layoutScale = groupScale,
-                description = stringResource(R.string.audio_seek_audiobook)
-            )
-            AudioSeekBar(
-                positionMs = chapterSeekPosition,
-                durationMs = (chapterEndMs - chapterStartMs).coerceAtLeast(1L),
-                onSeeking = { isSeekingChapter = true; chapterSeekPosition = it },
-                onSeekFinished = {
-                    requestSeek(chapterStartMs + chapterSeekPosition.toLong())
-                    isSeekingChapter = false
-                },
-                leading = formatPlaybackTime(scaleAudioTimeMs(chapterSeekPosition.toLong(), playback.speed, scaleBySpeed)),
-                trailing = "−${formatPlaybackTime(scaleAudioTimeMs((chapterEndMs - chapterStartMs - chapterSeekPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
-                label = formatFullPlayerProgressLabel(
-                    stringResource(R.string.audio_chapter_progress),
-                    chapterProgressPercent(
-                        chapterSeekPosition.toLong(),
-                        (chapterEndMs - chapterStartMs).coerceAtLeast(0L)
-                    )
-                ),
-                layoutScale = groupScale,
-                description = stringResource(R.string.audio_seek_chapter),
-                enabled = bounds != null
-            )
+            Column(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow,
+                    MaterialTheme.shapes.large).padding(horizontal = 12.dp)
+            ) {
+                AudioSeekBar(
+                    positionMs = overallSeekPosition,
+                    durationMs = playback.durationMs,
+                    onSeeking = { isSeekingOverall = true; overallSeekPosition = it },
+                    onSeekFinished = { requestSeek(overallSeekPosition.toLong()); isSeekingOverall = false },
+                    leading = formatPlaybackTime(scaleAudioTimeMs(overallSeekPosition.toLong(), playback.speed, scaleBySpeed)),
+                    trailing = "−${formatPlaybackTime(scaleAudioTimeMs((playback.durationMs - overallSeekPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
+                    label = formatFullPlayerProgressLabel(
+                        stringResource(R.string.audio_book_progress),
+                        absoluteProgressPercent(overallSeekPosition.toLong(), playback.durationMs)
+                    ),
+                    layoutScale = groupScale,
+                    description = stringResource(R.string.audio_seek_audiobook)
+                )
+                AudioSeekBar(
+                    positionMs = chapterSeekPosition,
+                    durationMs = (chapterEndMs - chapterStartMs).coerceAtLeast(1L),
+                    onSeeking = { isSeekingChapter = true; chapterSeekPosition = it },
+                    onSeekFinished = {
+                        requestSeek(chapterStartMs + chapterSeekPosition.toLong())
+                        isSeekingChapter = false
+                    },
+                    leading = formatPlaybackTime(scaleAudioTimeMs(chapterSeekPosition.toLong(), playback.speed, scaleBySpeed)),
+                    trailing = "−${formatPlaybackTime(scaleAudioTimeMs((chapterEndMs - chapterStartMs - chapterSeekPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
+                    label = formatFullPlayerProgressLabel(
+                        stringResource(R.string.audio_chapter_progress),
+                        chapterProgressPercent(
+                            chapterSeekPosition.toLong(),
+                            (chapterEndMs - chapterStartMs).coerceAtLeast(0L)
+                        )
+                    ),
+                    layoutScale = groupScale,
+                    description = stringResource(R.string.audio_seek_chapter),
+                    enabled = bounds != null
+                )
+            }
             Spacer(Modifier.height(controlGap))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1055,41 +1060,46 @@ private fun FullPlayerLandscape(
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height((8f * groupScale).coerceAtLeast(2f).dp))
-                AudioSeekBar(
-                    positionMs = overallPosition,
-                    durationMs = playback.durationMs,
-                    onSeeking = { isSeekingOverall = true; overallPosition = it },
-                    onSeekFinished = { requestSeek(overallPosition.toLong()); isSeekingOverall = false },
-                    leading = formatPlaybackTime(scaleAudioTimeMs(overallPosition.toLong(), playback.speed, scaleBySpeed)),
-                    trailing = "−${formatPlaybackTime(scaleAudioTimeMs((playback.durationMs - overallPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
-                    label = formatFullPlayerProgressLabel(
-                        stringResource(R.string.audio_book_progress),
-                        absoluteProgressPercent(overallPosition.toLong(), playback.durationMs)
-                    ),
-                    layoutScale = groupScale,
-                    description = stringResource(R.string.audio_seek_audiobook)
-                )
-                AudioSeekBar(
-                    positionMs = chapterPosition,
-                    durationMs = (chapterEndMs - chapterStartMs).coerceAtLeast(1L),
-                    onSeeking = { isSeekingChapter = true; chapterPosition = it },
-                    onSeekFinished = {
-                        requestSeek(chapterStartMs + chapterPosition.toLong())
-                        isSeekingChapter = false
-                    },
-                    leading = formatPlaybackTime(scaleAudioTimeMs(chapterPosition.toLong(), playback.speed, scaleBySpeed)),
-                    trailing = "−${formatPlaybackTime(scaleAudioTimeMs((chapterEndMs - chapterStartMs - chapterPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
-                    label = formatFullPlayerProgressLabel(
-                        stringResource(R.string.audio_chapter_progress),
-                        chapterProgressPercent(
-                            chapterPosition.toLong(),
-                            (chapterEndMs - chapterStartMs).coerceAtLeast(0L)
-                        )
-                    ),
-                    layoutScale = groupScale,
-                    description = stringResource(R.string.audio_seek_chapter),
-                    enabled = chapterBoundsAvailable
-                )
+                Column(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow,
+                        MaterialTheme.shapes.large).padding(horizontal = 12.dp)
+                ) {
+                    AudioSeekBar(
+                        positionMs = overallPosition,
+                        durationMs = playback.durationMs,
+                        onSeeking = { isSeekingOverall = true; overallPosition = it },
+                        onSeekFinished = { requestSeek(overallPosition.toLong()); isSeekingOverall = false },
+                        leading = formatPlaybackTime(scaleAudioTimeMs(overallPosition.toLong(), playback.speed, scaleBySpeed)),
+                        trailing = "−${formatPlaybackTime(scaleAudioTimeMs((playback.durationMs - overallPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
+                        label = formatFullPlayerProgressLabel(
+                            stringResource(R.string.audio_book_progress),
+                            absoluteProgressPercent(overallPosition.toLong(), playback.durationMs)
+                        ),
+                        layoutScale = groupScale,
+                        description = stringResource(R.string.audio_seek_audiobook)
+                    )
+                    AudioSeekBar(
+                        positionMs = chapterPosition,
+                        durationMs = (chapterEndMs - chapterStartMs).coerceAtLeast(1L),
+                        onSeeking = { isSeekingChapter = true; chapterPosition = it },
+                        onSeekFinished = {
+                            requestSeek(chapterStartMs + chapterPosition.toLong())
+                            isSeekingChapter = false
+                        },
+                        leading = formatPlaybackTime(scaleAudioTimeMs(chapterPosition.toLong(), playback.speed, scaleBySpeed)),
+                        trailing = "−${formatPlaybackTime(scaleAudioTimeMs((chapterEndMs - chapterStartMs - chapterPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
+                        label = formatFullPlayerProgressLabel(
+                            stringResource(R.string.audio_chapter_progress),
+                            chapterProgressPercent(
+                                chapterPosition.toLong(),
+                                (chapterEndMs - chapterStartMs).coerceAtLeast(0L)
+                            )
+                        ),
+                        layoutScale = groupScale,
+                        description = stringResource(R.string.audio_seek_chapter),
+                        enabled = chapterBoundsAvailable
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,

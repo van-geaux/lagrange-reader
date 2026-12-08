@@ -135,7 +135,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -196,7 +195,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
@@ -3855,11 +3853,11 @@ private fun BookPosterCard(
                 if (!enabled) disabled()
                 selectedStateDescription?.let { stateDescription = it }
             },
-        colors = CardDefaults.cardColors(containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
         border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(if (isSelected) 4.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             BookCardCoverSlot(book, coverLoader) {
@@ -8211,40 +8209,11 @@ private fun BookShelf(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ShelfTitle(title, onSeeAll)
-        featuredBook?.let { book ->
-            Card(
-                onClick = { onBookSelected(book) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                    .testTag("home-featured-book-detail"),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.width(52.dp)) { BookCover(book, coverLoader) }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(book.title, style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        book.author?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis) }
-                        bookDetailReadingProgressLabel(book)?.let {
-                            Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
-                }
-            }
-        }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(books, key = { "$title-${it.id}" }) { book ->
+        val card: @Composable (BookSummary) -> Unit = { book ->
                 ShelfBookCard(
                     book = book,
+                    progressRow = featuredBook != null,
+                    leadProgress = book.id == featuredBook?.id,
                     coverLoader = coverLoader,
                     onClick = { onBookSelected(book) },
                     downloadState = state,
@@ -8259,7 +8228,17 @@ private fun BookShelf(
                     onMarkAsUnread = onMarkAsUnread?.let { mark -> { mark(book) } },
                     onMarkAsStatus = onMarkAsStatus?.let { mark -> { statusBook, status -> mark(statusBook, status) } },
                 )
+        }
+        if (featuredBook != null) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                books.take(3).forEach { book -> androidx.compose.runtime.key(book.id) { card(book) } }
             }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) { items(books, key = { "$title-${it.id}" }) { card(it) } }
         }
     }
 }
@@ -8324,7 +8303,9 @@ private fun ShelfBookCard(
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onDeleteLocalCopy: (() -> Unit)? = null,
     supportingText: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    progressRow: Boolean = false,
+    leadProgress: Boolean = false
 ) {
     val isBookCard = displayTitle == book.title
     val fileId = book.fileId
@@ -8333,20 +8314,13 @@ private fun ShelfBookCard(
     var showActions by remember(book.id) { mutableStateOf(false) }
     var showStatusMenu by remember(book.id) { mutableStateOf(false) }
     val hasActions = onRemoveFromCurrentlyReading != null || onMarkAsStatus != null || onMarkAsRead != null || onMarkAsUnread != null || (book.isDownloaded && onDeleteLocalCopy != null) || (onDownload != null && !book.isServerMissing) || isDownloading || failed
-    Column(
-        modifier = Modifier
-            .width(LocalLibraryCardSize.current.shelfWidth)
-            .testTag("book_card_${book.id}")
-            .then(modifier)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = if (hasActions) ({ showActions = true }) else null
-            ),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        BookCardCoverSlot(book, coverLoader) {
+    val bookTap = Modifier.testTag("book_card_${book.id}").then(modifier).combinedClickable(
+        onClick = onClick,
+        onLongClick = if (hasActions) ({ showActions = true }) else null
+    )
+    val actions: @Composable () -> Unit = {
             if (hasActions) {
-                Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                Box(modifier = Modifier) {
                     IconButton(
                         onClick = { showActions = true },
                         modifier = Modifier.size(40.dp)
@@ -8416,7 +8390,39 @@ private fun ShelfBookCard(
                     }
                 }
             }
+    }
+    if (progressRow) {
+        val shape = MaterialTheme.shapes.large
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(shape)
+                .background(if (leadProgress) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .then(if (leadProgress) Modifier.testTag("home-featured-book-detail") else Modifier)
+                .then(bookTap).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.width(if (leadProgress) 56.dp else 40.dp)) { BookCover(book, coverLoader) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                val textColor = if (leadProgress) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                Text(displayTitle, style = MaterialTheme.typography.titleMedium, color = textColor,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                book.author?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = textColor,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                bookDetailReadingProgressLabel(book)?.let {
+                    Text(it, style = MaterialTheme.typography.labelMedium, color = textColor)
+                }
+            }
+            actions()
         }
+        return
+    }
+    Column(
+        modifier = Modifier.width(LocalLibraryCardSize.current.shelfWidth).then(bookTap),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        BookCardCoverSlot(book, coverLoader) { Box(Modifier.align(Alignment.TopEnd)) { actions() } }
         BookAvailableFormatsLabel(book)
         Text(
             displayTitle,
@@ -8864,7 +8870,10 @@ private fun LibraryContentScreen(
         modifier = modifier.fillMaxSize()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            TabRow(selectedTabIndex = tab.ordinal) {
+            androidx.compose.material3.SecondaryTabRow(
+                selectedTabIndex = tab.ordinal,
+                containerColor = MaterialTheme.colorScheme.background
+            ) {
                 Tab(
                     selected = tab == LibraryTab.RECOMMENDED,
                     onClick = { onTabChange(LibraryTab.RECOMMENDED) },
@@ -11514,216 +11523,78 @@ internal fun BookDetails(
                 isOfflineSnapshot = state.isOfflineSnapshot,
                 isServerMissing = displayBook.isServerMissing
             )
-            val statusActionLabel = stringResource(R.string.browse_mark_as)
             var showActionMenu by rememberSaveable(displayBook.id) { mutableStateOf(false) }
             var showStatusMenu by rememberSaveable(displayBook.id) { mutableStateOf(false) }
-            val textMeasurer = rememberTextMeasurer()
-            val density = LocalDensity.current
-            val labelStyle = MaterialTheme.typography.labelLarge
-            fun actionWidth(label: String, minimumDp: Float): Float = with(density) {
-                val textWidth = textMeasurer.measure(label, style = labelStyle, maxLines = 1).size.width.toDp()
-                maxOf(minimumDp.dp, 8.dp + 24.dp + 2.dp + textWidth).value
-            }
-            val primaryActionLabel = stringResource(bookDetailPrimaryActionLabelRes(displayBook))
-            val readWidth = actionWidth(primaryActionLabel, 72f)
-            val previewWidth = actionWidth(stringResource(R.string.browse_preview), 84f)
-            val markWidth = actionWidth(statusActionLabel, 100f)
+            val canOpen = !isDownloading && !unavailableOffline && !displayBook.isServerMissing
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().testTag("book-detail-actions"),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .testTag("book-detail-actions")
+                val primaryLabel = stringResource(bookDetailPrimaryActionLabelRes(displayBook))
+                Button(
+                    onClick = { onRead(displayBook) }, enabled = canOpen,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .testTag("book-detail-primary-action")
                 ) {
-                    val layout = bookDetailActionRowLayout(
-                        availableWidth = maxWidth.value,
-                        readWidth = readWidth,
-                        previewWidth = previewWidth,
-                        markWidth = markWidth,
-                        hasInlineTransfer = actionState.inlineTransfer != null,
-                        hasFixedOverflow = actionState.hasFixedOverflow,
-                        hasSessionHistory = showSessionHistoryButton,
-                        sessionHistoryWidth = 32f
-                    )
-                    val transferOverflowRes = actionState.overflowTransferRes
-                        ?: actionState.inlineTransfer?.descriptionRes
-                    val transferOverflowLabel = transferOverflowRes
-                        ?.takeIf {
-                            actionState.overflowTransferRes != null || !layout.showInlineTransferAction
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(primaryLabel)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { onPreview(displayBook) }, enabled = canOpen,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.browse_preview))
                         }
-                        ?.let { stringResource(it) }
-                    val transferOverflowCancels = actionState.overflowTransferIsCancel ||
-                        (
-                            actionState.overflowTransferRes == null &&
-                                actionState.inlineTransfer ==
-                                BookDetailInlineTransfer.CANCEL_DOWNLOAD
-                            )
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        actionState.inlineTransfer?.let { transfer ->
+                            val cancel = transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD
+                            TextButton(
+                                onClick = { if (cancel) cancelSelectedGroupDownloads() else onDownload(displayBook) },
+                                enabled = cancel || (fileId != null && !state.isOfflineSnapshot),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) { Text(stringResource(transfer.descriptionRes), textAlign = TextAlign.Center) }
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { showActionMenu = true }, modifier = Modifier.testTag("book-detail-more")) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.browse_more_book_actions))
+                        }
+                        DropdownMenu(expanded = showActionMenu, onDismissRequest = { showActionMenu = false }) {
+                            actionState.overflowTransferRes?.let { label ->
+                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                                    showActionMenu = false
+                                    if (actionState.overflowTransferIsCancel) cancelSelectedGroupDownloads() else onDownload(displayBook)
+                                })
+                            }
+                            if (actionState.showDeleteLocal) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = {
+                                    showActionMenu = false
+                                    onDeleteLocalCopy(displayBook)
+                                })
+                            }
                             if (showSessionHistoryButton) {
-                                DetailActionTile(
-                                    label = stringResource(R.string.browse_cd_audiobook_history),
-                                    icon = Icons.Default.History,
-                                    modifier = Modifier
-                                        .width(32.dp)
-                                        .height(40.dp)
-                                        .testTag("book-detail-session-history"),
-                                    applyDefaultSize = false,
-                                    onClick = { showSessionHistory = true }
+                                DropdownMenuItem(
+                                    modifier = Modifier.testTag("book-detail-session-history"),
+                                    text = { Text(stringResource(R.string.browse_cd_audiobook_history)) },
+                                    onClick = { showActionMenu = false; showSessionHistory = true }
                                 )
                             }
-                            val readModifier = Modifier.width(readWidth.dp).height(46.dp)
-                            val previewModifier = Modifier.width(previewWidth.dp).height(46.dp)
-                            DetailActionTile(
-                            label = primaryActionLabel,
-                            icon = Icons.Default.PlayArrow,
-                            showLabel = true,
-                            emphasized = true,
-                            enabled = !isDownloading && !unavailableOffline && !displayBook.isServerMissing,
-                            modifier = readModifier,
-                            applyDefaultSize = false,
-                            onClick = { onRead(displayBook) }
+                            if (readingStatusOptions.isNotEmpty()) DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_mark_as)) },
+                                enabled = !state.isOfflineSnapshot,
+                                onClick = { showActionMenu = false; showStatusMenu = true }
                             )
-                            DetailActionTile(
-                            label = stringResource(R.string.browse_preview),
-                            icon = Icons.Default.Visibility,
-                            showLabel = true,
-                            enabled = !isDownloading && !unavailableOffline && !displayBook.isServerMissing,
-                            modifier = previewModifier,
-                            applyDefaultSize = false,
-                            onClick = { onPreview(displayBook) }
-                            )
-                            actionState.inlineTransfer
-                                ?.takeIf { layout.showInlineTransferAction }
-                                ?.let { transfer ->
-                                DetailActionTile(
-                                label = stringResource(transfer.descriptionRes),
-                                icon = if (transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD) {
-                                    Icons.Default.Close
-                                } else {
-                                    Icons.Default.Download
-                                },
-                                enabled = transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD ||
-                                    (fileId != null && !state.isOfflineSnapshot),
-                                modifier = Modifier.size(46.dp),
-                                applyDefaultSize = false,
-                                onClick = {
-                                    if (transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD) {
-                                        cancelSelectedGroupDownloads()
-                                    } else {
-                                        onDownload(displayBook)
-                                    }
-                                }
-                                )
-                            }
-                            if (layout.showInlineStatusAction) {
-                                Box {
-                                    DetailActionTile(
-                                    label = statusActionLabel,
-                                    icon = Icons.Default.CheckCircle,
-                                    showLabel = true,
-                                    enabled = !state.isOfflineSnapshot,
-                                    modifier = Modifier
-                                        .width(markWidth.dp)
-                                        .height(46.dp)
-                                        .testTag("book-detail-status-inline"),
-                                    applyDefaultSize = false,
-                                    onClick = { showStatusMenu = true }
-                                    )
-                                    BookDetailReadingStatusMenu(
-                                    expanded = showStatusMenu,
-                                    currentStatus = displayBook.readStatus,
-                                    options = readingStatusOptions,
-                                    onDismissRequest = { showStatusMenu = false },
-                                    onStatusSelected = { status ->
-                                        showStatusMenu = false
-                                        onMarkAsStatus?.invoke(displayBook, status)
-                                    }
-                                    )
-                                }
-                            }
                         }
-                        if (layout.showMore) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Box {
-                                DetailActionTile(
-                                    label = stringResource(R.string.browse_more_book_actions),
-                                    icon = Icons.Default.MoreVert,
-                                    modifier = Modifier.size(40.dp).testTag("book-detail-more"),
-                                    applyDefaultSize = false,
-                                    onClick = { showActionMenu = true }
-                                )
-                                DropdownMenu(
-                                    expanded = showActionMenu,
-                                    onDismissRequest = { showActionMenu = false }
-                                ) {
-                                    transferOverflowLabel?.let { transferLabel ->
-                                        DropdownMenuItem(
-                                            text = { Text(transferLabel) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    if (transferOverflowCancels) Icons.Default.Close else Icons.Default.Download,
-                                                    contentDescription = null
-                                                )
-                                            },
-                                            onClick = {
-                                                showActionMenu = false
-                                                if (transferOverflowCancels) {
-                                                    cancelSelectedGroupDownloads()
-                                                } else {
-                                                    onDownload(displayBook)
-                                                }
-                                            }
-                                        )
-                                    }
-                                    if (actionState.showDeleteLocal) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.browse_delete_local)) },
-                                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                                            onClick = {
-                                                showActionMenu = false
-                                                onDeleteLocalCopy(displayBook)
-                                            }
-                                        )
-                                    }
-                                    if (!layout.showInlineStatusAction) {
-                                        DropdownMenuItem(
-                                            text = { Text(statusActionLabel) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.CheckCircle, contentDescription = null)
-                                            },
-                                            enabled = !state.isOfflineSnapshot,
-                                            onClick = {
-                                                showActionMenu = false
-                                                showStatusMenu = true
-                                            }
-                                        )
-                                    }
-                                }
-                                if (!layout.showInlineStatusAction) {
-                                    BookDetailReadingStatusMenu(
-                                        expanded = showStatusMenu,
-                                        currentStatus = displayBook.readStatus,
-                                        options = readingStatusOptions,
-                                        onDismissRequest = { showStatusMenu = false },
-                                        onStatusSelected = { status ->
-                                            showStatusMenu = false
-                                            onMarkAsStatus?.invoke(displayBook, status)
-                                        }
-                                    )
-                                }
+                        BookDetailReadingStatusMenu(
+                            expanded = showStatusMenu,
+                            currentStatus = displayBook.readStatus,
+                            options = readingStatusOptions,
+                            onDismissRequest = { showStatusMenu = false },
+                            onStatusSelected = { status ->
+                                showStatusMenu = false
+                                onMarkAsStatus?.invoke(displayBook, status)
                             }
-                        }
+                        )
                     }
                 }
             }
@@ -13159,54 +13030,6 @@ internal fun bookDetailActionRowLayout(
         showMore = showMore,
         moreSlotWidth = if (showMore) iconWidth else 0f
     )
-}
-
-@Composable
-private fun DetailActionTile(
-    label: String,
-    icon: ImageVector?,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    emphasized: Boolean = false,
-    showLabel: Boolean = false,
-    modifier: Modifier = Modifier,
-    applyDefaultSize: Boolean = true
-) {
-    Card(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.then(
-            if (applyDefaultSize) {
-                if (showLabel) Modifier.widthIn(min = 88.dp).height(46.dp) else Modifier.size(46.dp)
-            } else Modifier
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = if (emphasized) MaterialTheme.colorScheme.primary else Color.Transparent,
-            contentColor = if (emphasized) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = if (showLabel) 4.dp else 0.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(
-                if (showLabel) 2.dp else 0.dp,
-                Alignment.CenterHorizontally
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            icon?.let { imageVector ->
-                Icon(imageVector, contentDescription = label, modifier = Modifier.size(24.dp))
-            }
-            if (showLabel) {
-                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
