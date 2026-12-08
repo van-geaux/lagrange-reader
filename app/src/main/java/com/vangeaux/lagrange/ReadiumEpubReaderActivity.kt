@@ -3072,10 +3072,11 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 EpubReaderMaterialTheme(selectedTheme) {
                     val context = LocalContext.current
                     val pagePositionCount = currentPageCount.coerceAtLeast(1)
-                    ReaderLightweightChrome(
-                        title = if (isPreview) {
-                            stringResource(R.string.epub_preview_title, displayTitle)
-                        } else {
+                    ModernReaderChromeBackdrop(modifier = Modifier.fillMaxSize()) {
+                        ReaderLightweightChrome(
+                            title = if (isPreview) {
+                                stringResource(R.string.epub_preview_title, displayTitle)
+                            } else {
                             displayTitle
                         },
                         theme = selectedTheme,
@@ -3118,7 +3119,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                             { showEpubBookmarks() }
                         } else null,
                         modifier = Modifier.fillMaxSize()
-                    )
+                        )
+                    }
                 }
             }
         }

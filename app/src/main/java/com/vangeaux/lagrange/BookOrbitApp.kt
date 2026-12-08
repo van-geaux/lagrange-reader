@@ -99,6 +99,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -364,6 +365,12 @@ private fun BookOrbitDestination(
     onCheckForUpdates: () -> Unit,
     showCompactAudioPlayer: Boolean
 ) {
+    // Keep the originating browser route while a reader replaces its composition.
+    // Discard the holder at setup/sign-in so the next session starts fresh.
+    val browserStateHolder = when (screen) {
+        is AppScreen.Browser, is AppScreen.ReaderLoading, is AppScreen.Reader -> rememberSaveableStateHolder()
+        else -> null
+    }
     when (screen) {
         AppScreen.Loading -> LoadingScreen()
         is AppScreen.Startup -> StartupScreen(screen.message)
@@ -412,9 +419,10 @@ private fun BookOrbitDestination(
                 onOpenServerSignIn = coordinator::openServerSignIn
             )
         }
-        is AppScreen.Browser -> CompositionLocalProvider(
-            LocalLibraryCardSize provides appPreferences.libraryCardSize
+        is AppScreen.Browser -> checkNotNull(browserStateHolder).SaveableStateProvider(
+            "${screen.browserState.serverUrl}|${screen.browserState.profileId.orEmpty()}"
         ) {
+            CompositionLocalProvider(LocalLibraryCardSize provides appPreferences.libraryCardSize) {
             NativeLibraryBrowserScreen(
             state = screen.browserState,
             onRefresh = coordinator::refreshBrowser,
@@ -511,6 +519,7 @@ private fun BookOrbitDestination(
                 }
             }
             )
+            }
         }
         is AppScreen.ReaderLoading -> ReaderLoadingScreen(
             book = screen.book,

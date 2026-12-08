@@ -49,7 +49,6 @@ import androidx.compose.ui.platform.LocalAutofillTree
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -117,11 +116,6 @@ internal fun ServerSetupScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                OrbitEyebrow(stringResource(R.string.setup_eyebrow_private_reader))
-                Text(
-                    stringResource(R.string.setup_tagline_your_library),
-                    style = MaterialTheme.typography.displaySmall
-                )
                 Text(
                     stringResource(R.string.setup_intro, serverDescription),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -130,30 +124,6 @@ internal fun ServerSetupScreen(
                 if (!message.isNullOrBlank()) {
                     OrbitMessage(message, tone = OrbitMessageTone.ERROR)
                 }
-                OutlinedTextField(
-                    value = serverName,
-                    onValueChange = {
-                        serverName = it
-                        errorRes = null
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.setup_server_name_label)) },
-                    placeholder = { Text(stringResource(R.string.setup_server_name_placeholder)) },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = server,
-                    onValueChange = {
-                        server = it
-                        errorRes = null
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = serverUrlDescription },
-                    label = { Text(stringResource(R.string.setup_server_url_label)) },
-                    placeholder = { Text(stringResource(R.string.setup_server_url_placeholder)) },
-                    singleLine = true
-                )
                 Text(stringResource(R.string.setup_server_type_title), style = MaterialTheme.typography.titleMedium)
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
@@ -182,17 +152,41 @@ internal fun ServerSetupScreen(
                         }
                     }
                 }
-                errorRes?.let { res ->
-                    if (providerId.isBlank() && res == R.string.setup_select_server_type_error) {
-                        Text(
-                            text = stringResource(res),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    } else if (res != R.string.setup_select_server_type_error) {
-                        OrbitMessage(stringResource(res), tone = OrbitMessageTone.ERROR)
-                    }
+                if (providerId.isBlank() && errorRes == R.string.setup_select_server_type_error) {
+                    Text(
+                        text = stringResource(R.string.setup_select_server_type_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
+                OutlinedTextField(
+                    value = server,
+                    onValueChange = {
+                        server = it
+                        errorRes = null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = serverUrlDescription },
+                    label = { Text(stringResource(R.string.setup_server_url_label)) },
+                    placeholder = { Text(stringResource(R.string.setup_server_url_placeholder)) },
+                    supportingText = if (errorRes == R.string.setup_invalid_server_url) {
+                        { Text(stringResource(R.string.setup_invalid_server_url)) }
+                    } else null,
+                    isError = errorRes == R.string.setup_invalid_server_url,
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = serverName,
+                    onValueChange = {
+                        serverName = it
+                        errorRes = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.setup_server_name_label)) },
+                    placeholder = { Text(stringResource(R.string.setup_server_name_placeholder)) },
+                    singleLine = true
+                )
                 Button(
                     onClick = submit,
                     modifier = Modifier
@@ -345,6 +339,8 @@ internal fun LoginScreen(
         R.string.login_password_description,
         serverProviderDisplayName(providerId)
     )
+    val usernameHasError = validationMessageRes == R.string.login_enter_username
+    val passwordHasError = validationMessageRes == R.string.login_enter_password
     val autofill = LocalAutofill.current
     val autofillTree = LocalAutofillTree.current
     val usernameAutofillNode = remember {
@@ -405,27 +401,16 @@ internal fun LoginScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics(mergeDescendants = true) {},
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineSmall,
-                            modifier = Modifier.semantics { heading() }
-                        )
-                        Text(
-                            text = stringResource(R.string.login_tagline),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
                     OrbitEyebrow(
                         stringResource(R.string.provider_server_label, serverProviderDisplayName(providerId))
                     )
-                    Text(serverUrl, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        serverUrl,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                     OutlinedTextField(
                         value = username,
                         onValueChange = {
@@ -444,6 +429,10 @@ internal fun LoginScreen(
                             }
                             .semantics { contentDescription = usernameDescription },
                         label = { Text(stringResource(R.string.login_username_label)) },
+                        supportingText = if (usernameHasError) {
+                            { Text(stringResource(R.string.login_enter_username)) }
+                        } else null,
+                        isError = usernameHasError,
                         singleLine = true,
                         enabled = !isSubmitting,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -469,6 +458,10 @@ internal fun LoginScreen(
                             }
                             .semantics { contentDescription = passwordDescription },
                         label = { Text(stringResource(R.string.login_password_label)) },
+                        supportingText = if (passwordHasError) {
+                            { Text(stringResource(R.string.login_enter_password)) }
+                        } else null,
+                        isError = passwordHasError,
                         singleLine = true,
                         enabled = !isSubmitting,
                         visualTransformation = if (passwordVisible) {
@@ -523,9 +516,6 @@ internal fun LoginScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-                    validationMessageRes?.let { res ->
-                        OrbitMessage(stringResource(res), tone = OrbitMessageTone.ERROR)
                     }
                     Button(
                         onClick = submit,

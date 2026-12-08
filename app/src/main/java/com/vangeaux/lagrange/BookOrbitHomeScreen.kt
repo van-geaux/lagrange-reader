@@ -122,7 +122,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
@@ -1284,7 +1283,7 @@ internal fun NativeLibraryBrowserScreen(
     var showMoreMenu by rememberSaveable { mutableStateOf(false) }
     var showProfileMenu by rememberSaveable { mutableStateOf(false) }
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
-    var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.RECOMMENDED) }
+    var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.BROWSE) }
     var selectedCollection by remember(state.serverUrl, state.profileId) {
         mutableStateOf<BookCollection?>(null)
     }
@@ -2055,7 +2054,6 @@ internal fun NativeLibraryBrowserScreen(
                         onLibraries = {
                             destination = BrowserDestination.LIBRARY
                             showLibraryPicker = state.selectedLibraryId == null
-                            libraryTab = LibraryTab.RECOMMENDED
                             selectedCollection = null
                             query = ""
                             selectedBook = null
@@ -2271,6 +2269,11 @@ internal fun NativeLibraryBrowserScreen(
                     state = state,
                     modifier = Modifier.padding(padding),
                     loader = localBooksLoader,
+                    onBrowse = {
+                        libraryTab = LibraryTab.BROWSE
+                        showLibraryPicker = state.selectedLibraryId == null
+                        destination = BrowserDestination.LIBRARY
+                    },
                     libraryId = localBooksLibraryId,
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
@@ -2713,12 +2716,18 @@ private fun BrowserBottomNavigation(
             disabledTextColor = MaterialTheme.colorScheme.outline
         )
     } else {
-        NavigationBarItemDefaults.colors()
+        NavigationBarItemDefaults.colors(
+            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
     NavigationBar(
         modifier = Modifier.testTag("browser_bottom_navigation"),
         containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = if (colorEink) 0.dp else NavigationBarDefaults.Elevation
+        tonalElevation = 0.dp
     ) {
         NavigationBarItem(
             selected = destination == BrowserDestination.HOME,
@@ -3802,7 +3811,6 @@ private fun BookPosterCard(
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onDeleteLocalCopy: (() -> Unit)? = null,
     isSelected: Boolean = false,
-    selectionMode: Boolean = false,
     onToggleSelection: (() -> Unit)? = null
 ) {
     val isBookCard = supportingText == null && displayTitle == book.title
@@ -3821,7 +3829,8 @@ private fun BookPosterCard(
     val status = when {
         book.isLocalOnly -> stringResource(R.string.browse_local_only)
         book.isServerMissing -> stringResource(R.string.browse_missing_on_server)
-        !enabled -> stringResource(R.string.browse_unavailable_offline)
+        downloadState?.isOfflineSnapshot == true && !book.isDownloaded ->
+            stringResource(R.string.browse_unavailable_offline)
         book.isRead && book.isDownloaded -> stringResource(R.string.browse_read_offline)
         book.isRead -> stringResource(R.string.browse_read)
         book.isDownloaded -> stringResource(R.string.browse_offline)
@@ -3834,7 +3843,7 @@ private fun BookPosterCard(
             .fillMaxWidth()
             .combinedClickable(
                 enabled = enabled,
-                onClick = if (selectionMode && onToggleSelection != null) onToggleSelection else onClick,
+                onClick = onClick,
                 onLongClick = if (onToggleSelection != null) onToggleSelection else if (hasActions) ({ showActions = true }) else null
             )
             .semantics {
@@ -4200,7 +4209,8 @@ internal fun OptionsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("options-list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         item(key = "options-intro") {
             Column(
@@ -4224,7 +4234,6 @@ internal fun OptionsScreen(
                         )
                     }
                 }
-                OrbitEyebrow(stringResource(R.string.settings_options_eyebrow))
                 val categoryForHeader = selectedCategory
                 val headerTitle = when {
                     subDestination == "android_auto" -> "Android Auto"
@@ -4262,12 +4271,15 @@ internal fun OptionsScreen(
                                 stringResource(category.titleRes)
                             )
                         },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
                             .clickable { selectedCategory = category }
                             .testTag("options-category-${category.name.lowercase()}")
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -8102,6 +8114,7 @@ private fun HomeFeed(
                         stringResource(R.string.browse_currently_reading)
                     },
                     books = currentlyReading,
+                    featuredBook = currentlyReading.first(),
                     coverLoader = coverLoader,
                     onBookSelected = onBookSelected,
                     state = state,
@@ -8193,10 +8206,38 @@ private fun BookShelf(
     onMarkAsRead: ((BookSummary) -> Unit)? = null,
     onMarkAsUnread: ((BookSummary) -> Unit)? = null,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
-    onSeeAll: (() -> Unit)? = null
+    onSeeAll: (() -> Unit)? = null,
+    featuredBook: BookSummary? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ShelfTitle(title, onSeeAll)
+        featuredBook?.let { book ->
+            Card(
+                onClick = { onBookSelected(book) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .testTag("home-featured-book-detail"),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.width(52.dp)) { BookCover(book, coverLoader) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(book.title, style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        book.author?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis) }
+                        bookDetailReadingProgressLabel(book)?.let {
+                            Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+                }
+            }
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -9963,11 +10004,9 @@ private fun LibraryBooks(
             }
         }
         gridItems(displayedBooks, key = { (book, seriesKey) -> localBookItemKey(book, seriesKey) }) { (book, seriesKey) ->
-            val unavailableOffline = state.isOfflineSnapshot && !book.isDownloaded
             BookPosterCard(
                 book = book,
                 coverLoader = coverLoader,
-                enabled = !unavailableOffline,
                 displayTitle = if (seriesKey != null) {
                     book.seriesName ?: stringResource(R.string.browse_series)
                 } else {
@@ -9991,7 +10030,6 @@ private fun LibraryBooks(
                 onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
                 onDeleteLocalCopy = onDeleteLocalCopy?.let { delete -> { delete(book) } },
                 isSelected = book.id in selectedBookIds,
-                selectionMode = selectedBookIds.isNotEmpty(),
                 onToggleSelection = if (seriesKey == null && !state.isOfflineSnapshot) {
                     { selectedBookIds = if (book.id in selectedBookIds) selectedBookIds - book.id else selectedBookIds + book.id }
                 } else null,
@@ -10153,6 +10191,13 @@ private fun LibraryBooksToolbar(
                     seriesCount = seriesCount,
                     modifier = Modifier.weight(1f)
                 )
+                LibraryBooksFilterAndCollapse(
+                    filterActive = filterActive,
+                    onFilterClick = onFilterClick,
+                    showSeriesCollapse = false,
+                    seriesCollapsed = seriesCollapsed,
+                    onToggleSeriesCollapse = onToggleSeriesCollapse
+                )
                 val browseOptionsContentDescription = stringResource(
                     if (browseOptionsExpanded) {
                         R.string.browse_collapse_browse_options
@@ -10169,6 +10214,8 @@ private fun LibraryBooksToolbar(
                 )
                 Row(
                     modifier = Modifier
+                        .widthIn(max = 136.dp)
+                        .heightIn(min = 48.dp)
                         .clickable { onBrowseOptionsExpandedChange(!browseOptionsExpanded) }
                         .testTag("library_browse_options_toggle")
                         .semantics {
@@ -10179,7 +10226,8 @@ private fun LibraryBooksToolbar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(stringResource(R.string.browse_browse_options), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.browse_browse_options), style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Icon(
                         imageVector = Icons.Default.ArrowDropDown,
                         contentDescription = null,
@@ -10196,7 +10244,7 @@ private fun LibraryBooksToolbar(
                 ) {
                     LibraryBooksFilterAndCollapse(
                         filterActive = filterActive,
-                        onFilterClick = onFilterClick,
+                        onFilterClick = null,
                         showSeriesCollapse = showSeriesCollapse,
                         seriesCollapsed = seriesCollapsed,
                         onToggleSeriesCollapse = onToggleSeriesCollapse
@@ -10613,6 +10661,7 @@ private fun LocalBooksScreen(
     state: BrowserState,
     modifier: Modifier,
     loader: suspend () -> List<BookSummary>,
+    onBrowse: () -> Unit,
     libraryId: String?,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
@@ -10688,7 +10737,18 @@ private fun LocalBooksScreen(
             } else {
                 stringResource(R.string.browse_local_books)
             }
-            LibraryBooks(
+            if (books != null && scopedBooks.isEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.browse_no_local_books), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.browse_local_books_empty_help),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = onBrowse) { Text(stringResource(R.string.browse_browse)) }
+                }
+            } else LibraryBooks(
                 state = state.copy(
                     books = filteredBooks,
                     isLoadingBooks = books == null,
@@ -10796,9 +10856,7 @@ private fun LibraryBookCard(
     val isDownloading = localBookHasActiveDownload(book, state)
     val downloadFilename = localBookDownloadFilename(book, state)
     val failed = fileId != null && fileId in state.failedDownloadFileIds
-    val unavailableOffline = state.isOfflineSnapshot && !book.isDownloaded
     val hasActions = !state.isOfflineSnapshot
-    val canOpenDetails = !isDownloading && !unavailableOffline
     var showActions by remember(book.id) { mutableStateOf(false) }
     var showStatusMenu by remember(book.id) { mutableStateOf(false) }
     Card(
@@ -10806,12 +10864,10 @@ private fun LibraryBookCard(
             .fillMaxWidth()
             .testTag("search_result_book_${book.id}")
             .combinedClickable(
-                enabled = canOpenDetails || hasActions,
-                onClick = { if (canOpenDetails) onBookSelected(book) },
+                onClick = { onBookSelected(book) },
                 onLongClick = if (hasActions) ({ showActions = true }) else null
             ),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -10842,18 +10898,6 @@ private fun LibraryBookCard(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = { onBookSelected(book) },
-                        enabled = !isDownloading && !unavailableOffline
-                    ) {
-                        Text(
-                            if (unavailableOffline) {
-                                stringResource(R.string.browse_unavailable_offline)
-                            } else {
-                                stringResource(R.string.browse_details)
-                            }
-                        )
-                    }
                     when {
                         book.isDownloaded -> OutlinedButton(
                             onClick = { onDeleteLocalCopy(book) },
@@ -11329,9 +11373,14 @@ internal fun BookDetails(
                 R.string.browse_open_fullscreen_cover,
                 displayBook.title
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large)
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Column(
-                    modifier = Modifier.width(116.dp),
+                    modifier = Modifier.width(92.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
@@ -11451,16 +11500,6 @@ internal fun BookDetails(
                         )
                     }
                 }
-            }
-        }
-        if (seriesNeighbors.total > 1) {
-            item {
-                SeriesNeighborNavigation(
-                    seriesName = displayBook.seriesName
-                        ?: stringResource(R.string.browse_series),
-                    neighbors = seriesNeighbors,
-                    onBookSelected = onBookSelected
-                )
             }
         }
         item {
@@ -11690,6 +11729,16 @@ internal fun BookDetails(
             }
         }
 
+        if (seriesNeighbors.total > 1) {
+            item {
+                SeriesNeighborNavigation(
+                    seriesName = displayBook.seriesName
+                        ?: stringResource(R.string.browse_series),
+                    neighbors = seriesNeighbors,
+                    onBookSelected = onBookSelected
+                )
+            }
+        }
         if (isDownloading) {
             item {
                 Column(
@@ -13132,9 +13181,9 @@ private fun DetailActionTile(
             } else Modifier
         ),
         colors = CardDefaults.cardColors(
-            containerColor = Color.Transparent,
+            containerColor = if (emphasized) MaterialTheme.colorScheme.primary else Color.Transparent,
             contentColor = if (emphasized) {
-                MaterialTheme.colorScheme.primary
+                MaterialTheme.colorScheme.onPrimary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             }

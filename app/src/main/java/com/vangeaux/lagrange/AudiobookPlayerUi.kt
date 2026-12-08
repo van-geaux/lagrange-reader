@@ -25,8 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward30
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
+
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -114,17 +113,13 @@ internal fun ReadiumCompactAudioPlayer(
             R.string.audio_preparing_for,
             preparing.book.title
         )
-        Surface(
+        ModernMediaSurface(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 .semantics {
                     contentDescription = preparingDescription
                 },
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 8.dp,
-            shadowElevation = 8.dp
         ) {
             Row(
                 modifier = Modifier
@@ -237,7 +232,7 @@ internal fun ReadiumCompactAudioPlayer(
         ?.let { scaleAudioTimeMs(it, playback.speed, scaleBySpeed) }
 
     Box(modifier = modifier) {
-        Surface(
+        ModernMediaSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -258,10 +253,6 @@ internal fun ReadiumCompactAudioPlayer(
                         pausedStateDescription
                     }
                 },
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp
     ) {
         Row(
             modifier = Modifier
@@ -390,17 +381,15 @@ internal fun ReadiumCompactAudioPlayer(
                     ) {
                         Icon(Icons.Default.Replay10, contentDescription = stringResource(R.string.audio_skip_back_10))
                     }
-                    IconButton(
+                    ModernMediaPlayButton(
+                        isPlaying = playback.playWhenReady,
+                        description = stringResource(
+                            if (playback.playWhenReady) R.string.audio_pause else R.string.audio_play
+                        ),
                         onClick = {
                             if (playback.playWhenReady) current.player.pause() else current.player.play()
-                        },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (playback.playWhenReady) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = stringResource(if (playback.playWhenReady) R.string.audio_pause else R.string.audio_play)
-                        )
-                    }
+                        }
+                    )
                     IconButton(
                         onClick = {
                             val target = current.absolutePositionMs() + 30_000L

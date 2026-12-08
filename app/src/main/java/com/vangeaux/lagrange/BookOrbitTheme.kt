@@ -16,38 +16,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val OrbitNavy = Color(0xFF102A43)
-private val OrbitNavyDeep = Color(0xFF071B2B)
-private val OrbitAmber = Color(0xFFF0B429)
-private val OrbitPaper = Color(0xFFFAF6ED)
-private val OrbitSurface = Color(0xFFFFFCF6)
-private val OrbitSlate = Color(0xFF486581)
-private val OrbitMist = Color(0xFFD9E2EC)
-
 internal val LocalColorEinkTheme = staticCompositionLocalOf { false }
 
 internal fun isColorEinkTheme(themeMode: AppThemeMode): Boolean =
     themeMode == AppThemeMode.COLOR_EINK
 
 private val LightColors = lightColorScheme(
-    primary = OrbitNavy,
+    primary = Color(0xFF855400),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCEAF2),
-    onPrimaryContainer = OrbitNavyDeep,
-    secondary = Color(0xFF8A5A00),
+    primaryContainer = Color(0xFFFFDEA3),
+    onPrimaryContainer = Color(0xFF2B1A00),
+    secondary = Color(0xFF2E6079),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFDEA1),
-    onSecondaryContainer = Color(0xFF2B1A00),
-    tertiary = OrbitSlate,
+    secondaryContainer = Color(0xFFDCEAF2),
+    onSecondaryContainer = Color(0xFF102D3D),
+    tertiary = Color(0xFF546575),
     onTertiary = Color.White,
-    background = OrbitPaper,
-    onBackground = OrbitNavyDeep,
-    surface = OrbitSurface,
-    onSurface = OrbitNavyDeep,
+    background = Color(0xFFF8F7F4),
+    onBackground = Color(0xFF191B1E),
+    surface = Color(0xFFF8F7F4),
+    onSurface = Color(0xFF191B1E),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF1EFEB),
+    surfaceContainer = Color(0xFFEDEBE7),
+    surfaceContainerHigh = Color(0xFFE7E5E1),
+    surfaceContainerHighest = Color(0xFFE0DFDA),
     surfaceVariant = Color(0xFFEAF0F3),
     onSurfaceVariant = Color(0xFF40515D),
     outline = Color(0xFF71828D),
-    outlineVariant = OrbitMist,
+    outlineVariant = Color(0xFFD8D7D2),
     error = Color(0xFFBA1A1A),
     onError = Color.White
 )
@@ -96,19 +93,24 @@ private val ColorEinkColors = lightColorScheme(
 )
 
 private val CharcoalColors = darkColorScheme(
-    primary = Color(0xFFA8CDE0),
-    onPrimary = Color(0xFF0B3445),
-    primaryContainer = Color(0xFF263E49),
-    onPrimaryContainer = Color(0xFFD0EAF5),
-    secondary = OrbitAmber,
-    onSecondary = Color(0xFF422D00),
-    secondaryContainer = Color(0xFF55400D),
-    onSecondaryContainer = Color(0xFFFFDEA1),
+    primary = Color(0xFFFFB84A),
+    onPrimary = Color(0xFF2B1A00),
+    primaryContainer = Color(0xFF523600),
+    onPrimaryContainer = Color(0xFFFFDFA7),
+    secondary = Color(0xFFA9D7F2),
+    onSecondary = Color(0xFF073447),
+    secondaryContainer = Color(0xFF203C4B),
+    onSecondaryContainer = Color(0xFFC9E8F8),
     tertiary = Color(0xFFC7C7CC),
     onTertiary = Color(0xFF2A292D),
     background = Color(0xFF0D0D0F),
     onBackground = Color(0xFFF1F1F3),
     surface = Color(0xFF151517),
+    surfaceContainerLowest = Color(0xFF0D0D0F),
+    surfaceContainerLow = Color(0xFF1B1C20),
+    surfaceContainer = Color(0xFF202226),
+    surfaceContainerHigh = Color(0xFF25282D),
+    surfaceContainerHighest = Color(0xFF2B3036),
     onSurface = Color(0xFFF1F1F3),
     surfaceVariant = Color(0xFF222226),
     onSurfaceVariant = Color(0xFFC8C7CC),
@@ -121,19 +123,24 @@ private val CharcoalColors = darkColorScheme(
 )
 
 private val WarmBlackColors = darkColorScheme(
-    primary = Color(0xFFB7D4E2),
-    onPrimary = Color(0xFF123542),
-    primaryContainer = Color(0xFF294751),
-    onPrimaryContainer = Color(0xFFD2ECF7),
-    secondary = OrbitAmber,
-    onSecondary = Color(0xFF422D00),
-    secondaryContainer = Color(0xFF57420E),
-    onSecondaryContainer = Color(0xFFFFDEA1),
+    primary = Color(0xFFFFB84A),
+    onPrimary = Color(0xFF2B1A00),
+    primaryContainer = Color(0xFF523600),
+    onPrimaryContainer = Color(0xFFFFDFA7),
+    secondary = Color(0xFFA9D7F2),
+    onSecondary = Color(0xFF073447),
+    secondaryContainer = Color(0xFF203C4B),
+    onSecondaryContainer = Color(0xFFC9E8F8),
     tertiary = Color(0xFFD5C4AE),
     onTertiary = Color(0xFF392F23),
     background = Color(0xFF100E0B),
     onBackground = Color(0xFFF4EEE6),
     surface = Color(0xFF191612),
+    surfaceContainerLowest = Color(0xFF100E0B),
+    surfaceContainerLow = Color(0xFF1D1914),
+    surfaceContainer = Color(0xFF241F19),
+    surfaceContainerHigh = Color(0xFF2B251F),
+    surfaceContainerHighest = Color(0xFF332C24),
     onSurface = Color(0xFFF4EEE6),
     surfaceVariant = Color(0xFF28231D),
     onSurfaceVariant = Color(0xFFD1C6B9),
@@ -146,19 +153,24 @@ private val WarmBlackColors = darkColorScheme(
 )
 
 private val OledBlackColors = darkColorScheme(
-    primary = Color(0xFFA8CDE0),
-    onPrimary = Color(0xFF073447),
-    primaryContainer = Color(0xFF1C3D4A),
-    onPrimaryContainer = Color(0xFFC8E8F7),
-    secondary = OrbitAmber,
-    onSecondary = Color(0xFF422D00),
-    secondaryContainer = Color(0xFF4C3908),
-    onSecondaryContainer = Color(0xFFFFDEA1),
+    primary = Color(0xFFFFB84A),
+    onPrimary = Color(0xFF2B1A00),
+    primaryContainer = Color(0xFF523600),
+    onPrimaryContainer = Color(0xFFFFDFA7),
+    secondary = Color(0xFFA9D7F2),
+    onSecondary = Color(0xFF073447),
+    secondaryContainer = Color(0xFF203C4B),
+    onSecondaryContainer = Color(0xFFC9E8F8),
     tertiary = Color(0xFFCCCCD0),
     onTertiary = Color(0xFF29292C),
     background = Color.Black,
     onBackground = Color(0xFFF5F5F6),
     surface = Color(0xFF101010),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF121212),
+    surfaceContainer = Color(0xFF171717),
+    surfaceContainerHigh = Color(0xFF1D1D1D),
+    surfaceContainerHighest = Color(0xFF262626),
     onSurface = Color(0xFFF5F5F6),
     surfaceVariant = Color(0xFF1C1C1E),
     onSurfaceVariant = Color(0xFFCECDD2),
@@ -182,23 +194,23 @@ internal fun appColorSchemeForTheme(
     AppThemeMode.OLED_BLACK -> OledBlackColors
 }
 
-private val OrbitTypography = Typography(
+private val LagrangeTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 34.sp,
+        fontSize = 30.sp,
         lineHeight = 38.sp,
         letterSpacing = (-0.6).sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 25.sp,
+        fontSize = 23.sp,
         lineHeight = 30.sp,
         letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 25.sp
@@ -236,11 +248,11 @@ private val OrbitTypography = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 10.sp,
         lineHeight = 14.sp,
-        letterSpacing = 1.2.sp
+        letterSpacing = 0.35.sp
     )
 )
 
-private val OrbitShapes = Shapes(
+private val LagrangeShapes = Shapes(
     extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
     small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
     medium = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
@@ -260,8 +272,8 @@ fun BookOrbitTheme(
     CompositionLocalProvider(LocalColorEinkTheme provides isColorEinkTheme(themeMode)) {
         MaterialTheme(
             colorScheme = colors,
-            typography = OrbitTypography,
-            shapes = OrbitShapes,
+            typography = LagrangeTypography,
+            shapes = LagrangeShapes,
             content = content
         )
     }

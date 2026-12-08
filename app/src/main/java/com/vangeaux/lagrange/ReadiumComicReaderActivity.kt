@@ -663,7 +663,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             visibility = View.GONE
             setContent {
                 BookOrbitTheme(themeMode = appThemeMode) {
-                    ReaderLightweightChrome(
+                    ModernReaderChromeBackdrop(modifier = Modifier.fillMaxSize()) {
+                        ReaderLightweightChrome(
                         title = if (isPreview) getString(R.string.reader_preview_title, displayTitle) else displayTitle,
                         theme = EpubReaderTheme.Dark,
                         positionKind = getString(R.string.reader_page_kind),
@@ -674,7 +675,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                         onOpenSettings = ::showOptions,
                         onPositionSelected = ::goToReaderPosition,
                         modifier = Modifier.fillMaxSize()
-                    )
+                        )
+                    }
                 }
             }
         }
