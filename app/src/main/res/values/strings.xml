@@ -122,4 +122,5 @@
     <string name="settings_category_downloads_summary">Downloads, storage, and offline library data</string>
     <string name="settings_category_network">Network &amp; Sync</string>
     <string name="settings_category_network_summary">Background network and playback behavior</string>
+    <string name="browse_local_books_empty_help">To read offline, download a book from its details. Saved books will appear here.</string>
 </resources>

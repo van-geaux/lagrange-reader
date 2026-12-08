@@ -1350,6 +1350,34 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun featuredBookOpensDetailAndBrowseFilterIsVisibleWithoutExpandingOptions() {
+        val book = BookSummary(
+            libraryId = "lib-1", id = "in-progress", fileId = "file-1",
+            title = "Current Book", format = "epub", mediaKind = MediaKind.EPUB,
+            serverProgressPercent = 35f, readStatus = BookReadStatus.READING
+        )
+        val dataSource = InstrumentedFakeDataSource().apply { bookDetailResult = BookDetailInfo(book) }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(BrowserState(
+                        serverUrl = "https://books.example.test",
+                        libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                        selectedLibraryId = "lib-1", books = listOf(book),
+                        homeBooks = listOf(book), isCatalogComplete = true
+                    )),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+        composeRule.onNodeWithTag("home-featured-book-detail").performClick()
+        composeRule.onNodeWithTag("book-detail-actions").assertIsDisplayed()
+        composeRule.onNodeWithText("Libraries").performClick()
+        composeRule.onNodeWithTag("library_browse_options_toggle").assertIsDisplayed()
+        composeRule.onNodeWithText("Filter").assertIsDisplayed()
+    }
+
+    @Test
     fun downloadedBookDetailsKeepDeleteLocalInMore() {
         val book = BookSummary(
             libraryId = "lib-1",

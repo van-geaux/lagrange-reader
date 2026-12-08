@@ -30,15 +30,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 
-import androidx.compose.foundation.shape.CircleShape
+
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
+
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -497,16 +496,15 @@ internal fun ReadiumFullAudioPlayer(
                     },
                     onLongClick = { intervalDirection = SkipDirection.BACK }
                 )
-                IconButton(
+                ModernMediaPlayButton(
+                    isPlaying = playback.isPlaying,
+                    description = stringResource(
+                        if (playback.isPlaying) R.string.audio_pause else R.string.audio_play
+                    ),
                     onClick = { if (playback.isPlaying) current.player.pause() else current.player.play() },
-                    modifier = Modifier.size(primaryControlSize).background(MaterialTheme.colorScheme.primary, CircleShape)
-                ) {
-                    Icon(
-                        if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = stringResource(if (playback.isPlaying) R.string.audio_pause else R.string.audio_play),
-                        modifier = Modifier.size((38f * groupScale).coerceAtLeast(32f).dp)
-                    )
-                }
+                    buttonSize = primaryControlSize,
+                    modifier = Modifier.size(primaryControlSize)
+                )
                 if (!playerLocked) FullPlayerIconButton(
                     icon = Icons.Default.Forward30,
                     description = stringResource(R.string.audio_skip_forward_seconds, skipForwardSeconds),
@@ -1112,16 +1110,15 @@ private fun FullPlayerLandscape(
                         },
                         onLongClick = { intervalDirection = SkipDirection.BACK }
                     )
-                    IconButton(
+                    ModernMediaPlayButton(
+                        isPlaying = playback.isPlaying,
+                        description = stringResource(
+                            if (playback.isPlaying) R.string.audio_pause else R.string.audio_play
+                        ),
                         onClick = { if (playback.isPlaying) current.player.pause() else current.player.play() },
-                        modifier = Modifier.size(primaryControlSize).background(MaterialTheme.colorScheme.primary, CircleShape)
-                    ) {
-                        Icon(
-                            if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = stringResource(if (playback.isPlaying) R.string.audio_pause else R.string.audio_play),
-                            modifier = Modifier.size((36f * groupScale).coerceAtLeast(30f).dp)
-                        )
-                    }
+                        buttonSize = primaryControlSize,
+                        modifier = Modifier.size(primaryControlSize)
+                    )
                     if (!playerLocked) FullPlayerIconButton(
                         icon = Icons.Default.Forward30,
                         description = stringResource(R.string.audio_skip_forward_seconds, skipForwardSeconds),
