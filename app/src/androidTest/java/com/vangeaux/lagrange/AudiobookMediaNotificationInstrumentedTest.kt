@@ -16,6 +16,32 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AudiobookMediaNotificationInstrumentedTest {
     @Test
+    fun mediaStyleCarriesThePlatformTokenFromMedia3Session() {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val context = instrumentation.targetContext
+            val player = androidx.media3.exoplayer.ExoPlayer.Builder(context).build()
+            try {
+                val session = androidx.media3.session.MediaSession.Builder(context, player).build()
+                try {
+                    val notification = androidx.core.app.NotificationCompat.Builder(context, "test")
+                        .setSmallIcon(android.R.drawable.ic_media_play)
+                        .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMedia3Session(session))
+                        .build()
+                    assertEquals(
+                        session.platformToken,
+                        androidx.media.app.NotificationCompat.MediaStyle.getMediaSession(notification)?.token
+                    )
+                } finally {
+                    session.release()
+                }
+            } finally {
+                player.release()
+            }
+        }
+    }
+
+    @Test
     fun notificationPublisherRequestsManagerUpdate() {
         val notification = Notification()
         var updatedId: Int? = null

@@ -1615,7 +1615,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
-                    .setMediaSession(session.getSessionCompatToken())
+                    .setMedia3Session(session)
             )
             .build()
         getSystemService(NotificationManager::class.java)?.let { manager ->
