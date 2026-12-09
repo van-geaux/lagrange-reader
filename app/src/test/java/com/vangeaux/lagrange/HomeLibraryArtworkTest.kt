@@ -5,6 +5,13 @@ import org.junit.Test
 
 class HomeLibraryArtworkTest {
     @Test
+    fun homeBannerCandidatesAreLimitedBeforeRendering() {
+        val libraries = (1..6).map { LibrarySummary("$it", "Library $it") }
+        assertEquals(libraries.take(4), homeLibraryPreview(libraries))
+        assertEquals(libraries.take(3), homeLibraryPreview(libraries.take(3)))
+    }
+
+    @Test
     fun artworkRotationTriesThePreviousCoverLast() {
         val books = (1..4).map { BookSummary("mine", "$it", null, "$it") }
         val orders = (0..10).map { seed ->

@@ -25,7 +25,8 @@ class HomeLibraryArtworkInstrumentedTest {
         }
         image.recycle()
         val requests = mutableListOf<String>()
-        val previous = mutableMapOf<String, String>()
+        val cache = HomeBannerCache()
+        val refresh = androidx.compose.runtime.mutableStateOf(false)
         val session = androidx.compose.runtime.mutableStateOf(HomeLibraryArtworkSession())
         compose.setContent {
             BookOrbitTheme {
@@ -35,11 +36,12 @@ class HomeLibraryArtworkInstrumentedTest {
                     cachedCoverLoader = { null },
                     onSelect = { error("Library should not be selected") },
                     artworkBooksLoader = { id, online ->
-                        check(id == library.id && online)
-                        books
+                        check(id == library.id)
+                        if (online) books else emptyList()
                     },
                     artworkCoverLoader = { book -> requests.add(book.id); bytes },
-                    previousArtwork = previous,
+                    bannerCache = cache,
+                    allowWarmNetwork = refresh.value,
                     artworkSession = session.value
                 )
             }
@@ -48,6 +50,12 @@ class HomeLibraryArtworkInstrumentedTest {
         compose.waitForIdle()
         compose.onNodeWithTag("home-library-cover-fiction", useUnmergedTree = true).assertIsDisplayed()
         compose.runOnIdle { session.value = HomeLibraryArtworkSession() }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(1, requests.size) }
+        compose.runOnIdle {
+            refresh.value = true
+            session.value = HomeLibraryArtworkSession()
+        }
         compose.waitUntil(5_000) { requests.size == 2 }
         compose.runOnIdle { assertEquals(setOf("1", "2"), requests.toSet()) }
     }

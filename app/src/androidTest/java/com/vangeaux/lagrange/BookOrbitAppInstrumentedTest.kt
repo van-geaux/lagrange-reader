@@ -461,6 +461,30 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun homeLibrarySeeAllShowsFifthLibraryOutsideTheCarousel() {
+        val libraries = (1..5).map { LibrarySummary("lib-$it", "Collection $it") }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(BrowserState(
+                        serverUrl = "https://books.example.test", libraries = libraries,
+                        selectedLibraryId = "lib-1", books = emptyList(), isOfflineSnapshot = true
+                    )),
+                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+                )
+            }
+        }
+        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("My Libraries"))
+        composeRule.onNodeWithTag("home-libraries-row").performScrollToNode(androidx.compose.ui.test.hasTestTag("home-library-lib-4"))
+        composeRule.onNodeWithTag("home-library-lib-4").assertIsDisplayed()
+        composeRule.onNodeWithTag("home-library-lib-5").assertDoesNotExist()
+        composeRule.onNodeWithTag("home-libraries-see-all").performClick()
+        composeRule.onNodeWithText("Collection 5").performScrollTo().assertIsDisplayed()
+        pressBack()
+        composeRule.onNodeWithTag("home-libraries-see-all").assertIsDisplayed()
+    }
+
+    @Test
     fun homeShowsAggregateReadingShelvesAndOpensBookDetail() {
         val deck = BookSummary("lib-2", "deck", "file-deck", "Next Volume")
         val wanted = BookSummary("lib-1", "wanted", "file-wanted", "Future Read", readStatus = BookReadStatus.WANT_TO_READ)

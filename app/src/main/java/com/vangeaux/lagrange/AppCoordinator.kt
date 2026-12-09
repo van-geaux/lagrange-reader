@@ -268,7 +268,7 @@ class AppCoordinator internal constructor(
 
     internal suspend fun loadHomeLibraryArtworkCover(book: BookSummary): ByteArray? = homeArtworkLookup {
         val covers = bookCoverModule()
-        if (covers != null) covers.loadBookCover(book) else repository.loadBookCover(book)
+        if (covers != null) covers.loadHomeBannerCover(book) else book.coverUrl?.let { repository.loadCatalogImage(it) }
     }
 
     private suspend fun <T> homeArtworkLookup(load: suspend () -> T?): T? = try {

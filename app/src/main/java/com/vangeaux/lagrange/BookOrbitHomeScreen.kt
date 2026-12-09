@@ -233,6 +233,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1318,7 +1320,8 @@ internal fun NativeLibraryBrowserScreen(
     }
     val filteredBooks = remoteSearchResults.orEmpty()
     val homeListState = rememberLazyListState()
-    val previousHomeArtwork = remember(state.serverUrl, state.profileId) { mutableMapOf<String, String>() }
+    val homeBannerCache = remember(state.serverUrl, state.profileId) { HomeBannerCache() }
+    var showHomeLibraryPicker by rememberSaveable { mutableStateOf(false) }
     var showLibraryPicker by rememberSaveable { mutableStateOf(false) }
     var showMoreMenu by rememberSaveable { mutableStateOf(false) }
     var showProfileMenu by rememberSaveable { mutableStateOf(false) }
@@ -1567,7 +1570,7 @@ internal fun NativeLibraryBrowserScreen(
         activeSeriesGenre == null &&
         !isSearchOpen
 
-    BackHandler(enabled = showLibraryPicker || collectionDetailBackEnabled ||
+    BackHandler(enabled = (showHomeLibraryPicker && destination == BrowserDestination.HOME) || showLibraryPicker || collectionDetailBackEnabled ||
         browserRootBackDestination(destination) != null ||
         destination.toHomeSection() != null || destination in setOf(
             BrowserDestination.CURRENTLY_READING,
@@ -1579,6 +1582,8 @@ internal fun NativeLibraryBrowserScreen(
         } else if (isSearchOpen) {
             isSearchOpen = false
             query = ""
+        } else if (showHomeLibraryPicker && destination == BrowserDestination.HOME) {
+            showHomeLibraryPicker = false
         } else if (showLibraryPicker) {
             showLibraryPicker = false
         } else if (collectionDetailBackEnabled) {
@@ -2048,7 +2053,9 @@ internal fun NativeLibraryBrowserScreen(
                     showBrand = destination == BrowserDestination.HOME,
                     onMore = { showMoreMenu = true },
                     showSearchAction = false,
-                    navigationIcon = if (destination == BrowserDestination.COLLECTIONS && selectedCollection != null) {
+                    navigationIcon = if (destination == BrowserDestination.HOME && showHomeLibraryPicker) {
+                        { TextButton(onClick = { showHomeLibraryPicker = false }) { Text(stringResource(R.string.browse_back)) } }
+                    } else if (destination == BrowserDestination.COLLECTIONS && selectedCollection != null) {
                         {
                             TextButton(onClick = {
                                 selectedCollection = null
@@ -2094,6 +2101,7 @@ internal fun NativeLibraryBrowserScreen(
                         destination = destination,
                         searchOpen = isSearchOpen,
                         onHome = {
+                            showHomeLibraryPicker = false
                             isSearchOpen = false
                             destination = BrowserDestination.HOME
                             query = ""
@@ -2500,6 +2508,17 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
+                destination == BrowserDestination.HOME && showHomeLibraryPicker -> LibraryPickerScreen(
+                    state = state,
+                    modifier = Modifier.padding(padding),
+                    onLibrarySelected = { id ->
+                        showHomeLibraryPicker = false
+                        showLibraryPicker = false
+                        libraryTab = LibraryTab.BROWSE
+                        destination = BrowserDestination.LIBRARY
+                        if (id != state.selectedLibraryId) onLibrarySelected(id)
+                    }
+                )
                 destination in setOf(BrowserDestination.HOME, BrowserDestination.DISCOVER) -> ReadingHomeScreen(
                     state = state,
                     listState = homeListState,
@@ -2508,7 +2527,8 @@ internal fun NativeLibraryBrowserScreen(
                     cachedCoverLoader = cachedHomeCoverLoader,
                     artworkBooksLoader = homeArtworkBooksLoader,
                     artworkCoverLoader = homeArtworkCoverLoader,
-                    previousArtwork = previousHomeArtwork,
+                    bannerCache = homeBannerCache,
+                    onSeeAllLibraries = { showHomeLibraryPicker = true },
                     coverLoader = coverLoader,
                     onOpenLibrary = {
                         destination = BrowserDestination.LIBRARY
@@ -8122,7 +8142,8 @@ private fun ReadingHomeScreen(
     cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
     artworkBooksLoader: suspend (String, Boolean) -> List<BookSummary>,
     artworkCoverLoader: suspend (BookSummary) -> ByteArray?,
-    previousArtwork: MutableMap<String, String>,
+    bannerCache: HomeBannerCache,
+    onSeeAllLibraries: () -> Unit,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onOpenLibrary: () -> Unit,
     onLibraryTileSelected: (String) -> Unit,
@@ -8189,7 +8210,10 @@ private fun ReadingHomeScreen(
                         onSelect = onLibraryTileSelected,
                         artworkBooksLoader = artworkBooksLoader,
                         artworkCoverLoader = artworkCoverLoader,
-                        previousArtwork = previousArtwork,
+                        bannerCache = bannerCache,
+                        allowWarmNetwork = artworkRound > 0,
+                        isHomeScrolling = { listState.isScrollInProgress },
+                        onSeeAll = onSeeAllLibraries,
                         artworkSession = artworkSession
                     )
                 }
@@ -8247,40 +8271,75 @@ internal fun homeLibraryArtworkOrder(
     return alternatives + previous
 }
 
+private const val HOME_LIBRARY_PREVIEW_LIMIT = 4
+internal fun homeLibraryPreview(libraries: List<LibrarySummary>): List<LibrarySummary> =
+    libraries.take(HOME_LIBRARY_PREVIEW_LIMIT)
+
+internal class HomeBannerCache {
+    private val recent = LruCache<String, List<Pair<String, Bitmap>>>(HOME_LIBRARY_PREVIEW_LIMIT)
+    val networkPermit = Semaphore(1)
+
+    fun displayed(libraryId: String): Pair<String, Bitmap>? = recent.get(libraryId)?.firstOrNull()
+    fun alternative(libraryId: String, previousId: String?): Pair<String, Bitmap>? =
+        recent.get(libraryId)?.filter { it.first != previousId }?.randomOrNull()
+
+    fun remember(libraryId: String, artwork: Pair<String, Bitmap>) {
+        recent.put(libraryId, (listOf(artwork) + recent.get(libraryId).orEmpty()
+            .filterNot { it.first == artwork.first }).take(3))
+    }
+}
+
 internal class HomeLibraryArtworkSession {
     val covers = mutableStateMapOf<String, Bitmap?>()
-    val permits = Semaphore(2)
 }
 
 private suspend fun resolveHomeLibraryArtwork(
     libraryId: String,
     state: BrowserState,
-    previousId: String?,
+    cache: HomeBannerCache,
+    allowWarmNetwork: Boolean,
+    isScrolling: () -> Boolean,
     cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
     booksLoader: suspend (String, Boolean) -> List<BookSummary>,
     coverLoader: suspend (BookSummary) -> ByteArray?
 ): Pair<String, Bitmap>? {
-    val online = !state.isOfflineSnapshot
-    val initial = homeLibraryArtworkCandidates(libraryId, state.homeBooks, state.books, limit = 24)
-    val extra = if (initial.size < 4) booksLoader(libraryId, online) else emptyList()
-    val candidates = homeLibraryArtworkCandidates(libraryId, initial, extra, limit = 24)
-    val ordered = homeLibraryArtworkOrder(candidates, previousId)
-    val (alternatives, previous) = ordered.partition { it.id != previousId }
+    val previous = cache.displayed(libraryId)
+    cache.alternative(libraryId, previous?.first)?.let { return it }
+    val known = homeLibraryArtworkCandidates(libraryId, state.homeBooks, state.books, limit = 24)
+    val checked = mutableSetOf<String>()
     suspend fun decode(bytes: ByteArray?): Bitmap? = bytes?.let {
         withContext(Dispatchers.Default) { decodeCoverBitmap(it, 480, 480) }
     }
-    for (book in alternatives.take(6)) {
-        decode(cachedCoverLoader(book))?.let { return book.id to it }
-    }
-    if (online) {
-        for (book in alternatives.take(2)) {
-            decode(coverLoader(book))?.let { return book.id to it }
+    suspend fun cached(books: List<BookSummary>): Pair<String, Bitmap>? {
+        for (book in homeLibraryArtworkOrder(books, previous?.first)) {
+            if (book.id == previous?.first || book.id in checked || checked.size >= 4) continue
+            checked += book.id
+            decode(cachedCoverLoader(book))?.let { return book.id to it }
         }
+        return null
     }
-    val last = previous.firstOrNull() ?: return null
-    val bitmap = decode(cachedCoverLoader(last))
-        ?: if (online) decode(coverLoader(last)) else null
-    return bitmap?.let { last.id to it }
+    cached(known)?.let { return it }
+    if (previous != null && !allowWarmNetwork) return previous
+    val local = if (known.size < 4) booksLoader(libraryId, false) else emptyList()
+    val candidates = homeLibraryArtworkCandidates(libraryId, known, local, limit = 24)
+    cached(candidates)?.let { return it }
+    if (state.isOfflineSnapshot) return previous
+    return cache.networkPermit.withPermit {
+        do {
+            snapshotFlow { isScrolling() }.first { !it }
+            delay(180)
+        } while (isScrolling())
+        withTimeoutOrNull(4_000) {
+            val pool = if (candidates.size < 4) {
+                homeLibraryArtworkCandidates(libraryId, candidates, booksLoader(libraryId, true), limit = 24)
+            } else candidates
+            cached(pool)?.let { return@withTimeoutOrNull it }
+            val book = homeLibraryArtworkOrder(pool, previous?.first)
+                .firstOrNull { it.id != previous?.first } ?: return@withTimeoutOrNull null
+            if (isScrolling()) return@withTimeoutOrNull null
+            decode(coverLoader(book))?.let { book.id to it }
+        } ?: previous
+    }
 }
 
 @Composable
@@ -8290,34 +8349,46 @@ internal fun HomeLibraryShelf(
     onSelect: (String) -> Unit,
     artworkBooksLoader: suspend (String, Boolean) -> List<BookSummary> = { _, _ -> emptyList() },
     artworkCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
-    previousArtwork: MutableMap<String, String> = remember(state.serverUrl, state.profileId) { mutableMapOf() },
+    bannerCache: HomeBannerCache = remember(state.serverUrl, state.profileId) { HomeBannerCache() },
+    allowWarmNetwork: Boolean = false,
+    isHomeScrolling: () -> Boolean = { false },
+    onSeeAll: (() -> Unit)? = null,
     artworkSession: HomeLibraryArtworkSession = remember(state.serverUrl, state.profileId, state.isOfflineSnapshot) {
         HomeLibraryArtworkSession()
     }
 ) {
+    val preview = homeLibraryPreview(state.libraries)
+    val rowState = rememberLazyListState()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            stringResource(R.string.browse_my_libraries),
-            modifier = Modifier.padding(horizontal = 20.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleLarge
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(stringResource(R.string.browse_my_libraries), Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleLarge)
+            if (state.libraries.size > preview.size && onSeeAll != null) {
+                TextButton(onClick = onSeeAll, modifier = Modifier.testTag("home-libraries-see-all")) {
+                    Text(stringResource(R.string.browse_see_all))
+                }
+            }
+        }
         LazyRow(
+            state = rowState,
             modifier = Modifier.testTag("home-libraries-row"),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(state.libraries, key = { it.id }) { library ->
-                val artwork = artworkSession.covers[library.id]
+            items(preview, key = { it.id }) { library ->
+                val artwork = artworkSession.covers[library.id] ?: bannerCache.displayed(library.id)?.second
                 LaunchedEffect(artworkSession, library.id) {
                     if (!artworkSession.covers.containsKey(library.id)) {
-                        artworkSession.permits.withPermit {
-                            val result = resolveHomeLibraryArtwork(
-                                library.id, state, previousArtwork[library.id],
-                                cachedCoverLoader, artworkBooksLoader, artworkCoverLoader
-                            )
-                            result?.let { previousArtwork[library.id] = it.first }
-                            artworkSession.covers[library.id] = result?.second
-                        }
+                        val result = resolveHomeLibraryArtwork(
+                            library.id, state, bannerCache, allowWarmNetwork,
+                            { isHomeScrolling() || rowState.isScrollInProgress },
+                            cachedCoverLoader, artworkBooksLoader, artworkCoverLoader
+                        )
+                        result?.let { bannerCache.remember(library.id, it) }
+                        artworkSession.covers[library.id] = result?.second
                     }
                 }
                 val palette = MaterialTheme.colorScheme

@@ -2057,6 +2057,13 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         ).withCoverAspectRatios(libraryCoverAspectRatios)
     }
 
+    internal suspend fun loadHomeBannerCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
+        val scope = captureCatalogImageRequestScope()
+        if (scope.serverUrl.isBlank()) return@withContext null
+        val url = bookCoverCandidateUrls(book, scope.serverUrl).firstOrNull() ?: return@withContext null
+        loadScopedCover(book, url, scope).bytes.takeIf { it.isNotEmpty() }
+    }
+
     internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
         val scope = captureCatalogImageRequestScope()
         if (scope.serverUrl.isBlank()) return@withContext null

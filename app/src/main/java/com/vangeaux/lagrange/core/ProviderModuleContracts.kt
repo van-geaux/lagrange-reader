@@ -82,6 +82,8 @@ interface BookDetailModule {
 }
 
 interface BookCoverModule {
+    /** Decorative artwork must not fall back to opening a local book file. */
+    suspend fun loadHomeBannerCover(book: BookSummary): ByteArray? = book.coverUrl?.let { loadCatalogImage(it) }
     /** Cache lookup only; a miss must not fetch or extract artwork. */
     suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = null
     suspend fun loadBookCover(book: BookSummary): ByteArray?
