@@ -36,10 +36,4 @@
     <string name="chrome_page_load_failed">第 %1$d 页加载失败</string>
     <string name="chrome_dismiss_options">关闭阅读选项并继续阅读</string>
     <!-- EPUB progress footer -->
-    <string name="chrome_progress_summary">%1$d%% · 第 %2$d/%3$d 章 · 第 %4$d/%5$d 页 · %6$s</string>
-    <string name="chrome_progress_book_pages">全书 %1$d/%2$d</string>
-    <string name="chrome_progress_book_pages_calculating">正在计算全书页码…</string>
-    <string name="chrome_progress_a11y_summary">全书进度 %1$d%%；第 %2$d 章，共 %3$d 章；本章第 %4$d 页，共 %5$d 页；%6$s</string>
-    <string name="chrome_progress_a11y_book_pages">全书第 %1$d 页，共 %2$d 页</string>
-    <string name="chrome_progress_a11y_book_pages_calculating">正在计算全书页码</string>
 </resources>

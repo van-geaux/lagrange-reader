@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -74,6 +76,14 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Battery0Bar
+import androidx.compose.material.icons.outlined.Battery1Bar
+import androidx.compose.material.icons.outlined.Battery2Bar
+import androidx.compose.material.icons.outlined.Battery3Bar
+import androidx.compose.material.icons.outlined.Battery4Bar
+import androidx.compose.material.icons.outlined.Battery5Bar
+import androidx.compose.material.icons.outlined.Battery6Bar
+import androidx.compose.material.icons.outlined.BatteryFull
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -114,6 +124,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -127,6 +138,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -159,6 +172,8 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
 import java.net.URI
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipFile
@@ -1108,7 +1123,8 @@ internal data class EpubReaderProgressStatus(
     val chapterPageCount: Int,
     val overallPositionNumber: Int?,
     val overallPositionCount: Int?,
-    val layoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED
+    val layoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
+    val chapterTitle: String? = null
 )
 
 internal fun epubReaderProgressStatus(
@@ -1119,7 +1135,8 @@ internal fun epubReaderProgressStatus(
     completionPercent: Float = 0f,
     overallPositionNumber: Int? = null,
     overallPositionCount: Int? = null,
-    layoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED
+    layoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
+    chapterTitle: String? = null
 ): EpubReaderProgressStatus {
     val safeChapterCount = chapterCount.coerceAtLeast(1)
     val safeChapterIndex = chapterIndex.coerceIn(0, safeChapterCount - 1)
@@ -1137,7 +1154,8 @@ internal fun epubReaderProgressStatus(
         chapterPageCount = safePageCount,
         overallPositionNumber = safeOverallNumber,
         overallPositionCount = safeOverallCount,
-        layoutMode = layoutMode
+        layoutMode = layoutMode,
+        chapterTitle = chapterTitle?.trim()?.takeIf { it.isNotBlank() }
     )
 }
 
@@ -1179,25 +1197,28 @@ internal fun epubReaderPersistenceKey(
 
 internal fun EpubReaderProgressStatus.displayText(): String = buildList {
     add("${completionPercent.roundToInt()}%")
-    add("Chapter $chapterNumber/$chapterCount")
-    if (layoutMode == ReaderLayoutMode.PAGINATED) {
+    overallPagePair()?.let { (number, count) -> add("Page $number/$count") }
+    if (overallPagePair() == null && layoutMode == ReaderLayoutMode.PAGINATED) {
         add("Page $chapterPageNumber/$chapterPageCount")
     }
-    if (overallPositionNumber != null && overallPositionCount != null) {
-        add("Overall $overallPositionNumber/$overallPositionCount")
-    }
+    add("Chapter $chapterNumber/$chapterCount")
 }.joinToString(" · ")
 
 internal fun EpubReaderProgressStatus.accessibilityText(): String = buildList {
     add("Book completion ${completionPercent.roundToInt()} percent")
+    overallPagePair()?.let { (number, count) -> add("page $number of $count") }
+    if (overallPagePair() == null && layoutMode == ReaderLayoutMode.PAGINATED) {
+        add("page $chapterPageNumber of $chapterPageCount")
+    }
     add("chapter $chapterNumber of $chapterCount")
-    if (layoutMode == ReaderLayoutMode.PAGINATED) {
-        add("chapter page $chapterPageNumber of $chapterPageCount")
-    }
-    if (overallPositionNumber != null && overallPositionCount != null) {
-        add("overall page $overallPositionNumber of $overallPositionCount")
-    }
 }.joinToString("; ")
+
+private fun EpubReaderProgressStatus.overallPagePair(): Pair<Int, Int>? {
+    val count = overallPositionCount ?: return null
+    val number = overallPositionNumber ?: return null
+    if (count <= 0 || number !in 1..count) return null
+    return number to count
+}
 
 @Composable
 private fun AudioReader(
@@ -1287,13 +1308,21 @@ private fun AudioReader(
     }
 }
 
+private val EPUB_READER_FOOTER_TEXT_STYLE = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontSize = 13.sp,
+    lineHeight = 16.sp
+)
+
 @Composable
 internal fun EpubReaderProgressFooter(
     status: EpubReaderProgressStatus,
     theme: EpubReaderTheme,
     modifier: Modifier = Modifier,
     customBackgroundColor: Int? = null,
-    showBorder: Boolean = false
+    showBorder: Boolean = false,
+    showTimeAndBattery: Boolean = true,
+    showChapterTitle: Boolean = true
 ) {
     val footerBackground = customBackgroundColor ?: theme.backgroundColor
     val footerContent = if (customBackgroundColor != null) {
@@ -1301,122 +1330,164 @@ internal fun EpubReaderProgressFooter(
     } else {
         Color(android.graphics.Color.parseColor(theme.foregroundCss)).copy(alpha = 0.78f)
     }
+    val paginated = status.layoutMode == ReaderLayoutMode.PAGINATED
+    val pageNumber = status.overallPositionNumber
+        ?: status.chapterPageNumber.takeIf { paginated }
+    val pageCount = status.overallPositionCount
+        ?: status.chapterPageCount.takeIf { paginated }
+    val hasPage = pageNumber != null && pageCount != null
+    val centerText = if (hasPage) {
+        stringResource(
+            R.string.chrome_progress_compact_summary,
+            status.completionPercent.roundToInt(),
+            requireNotNull(pageNumber),
+            requireNotNull(pageCount),
+            status.chapterNumber,
+            status.chapterCount
+        )
+    } else {
+        stringResource(
+            R.string.chrome_progress_compact_summary_chapter_only,
+            status.completionPercent.roundToInt(),
+            status.chapterNumber,
+            status.chapterCount
+        )
+    }
+    val accessibilityText = if (hasPage) {
+        stringResource(
+            R.string.chrome_progress_a11y_compact_summary,
+            status.completionPercent.roundToInt(),
+            requireNotNull(pageNumber),
+            requireNotNull(pageCount),
+            status.chapterNumber,
+            status.chapterCount
+        )
+    } else {
+        stringResource(
+            R.string.chrome_progress_a11y_compact_summary_chapter_only,
+            status.completionPercent.roundToInt(),
+            status.chapterNumber,
+            status.chapterCount
+        )
+    }
     Surface(
         modifier = modifier.height(EPUB_READER_PROGRESS_FOOTER_HEIGHT),
         color = Color(footerBackground),
-        shadowElevation = 2.dp
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            val overallPosition = if (
-                status.overallPositionNumber != null && status.overallPositionCount != null
-            ) {
-                stringResource(
-                    R.string.chrome_progress_book_pages,
-                    status.overallPositionNumber,
-                    status.overallPositionCount
-                )
-            } else {
-                null
-            }
-            val overallPositionAccessibility = if (
-                status.overallPositionNumber != null && status.overallPositionCount != null
-            ) {
-                stringResource(
-                    R.string.chrome_progress_a11y_book_pages,
-                    status.overallPositionNumber,
-                    status.overallPositionCount
-                )
-            } else {
-                null
-            }
-            val paginated = status.layoutMode == ReaderLayoutMode.PAGINATED
-            val displayText = when {
-                paginated && overallPosition != null -> stringResource(
-                    R.string.chrome_progress_summary,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    status.chapterPageNumber,
-                    status.chapterPageCount,
-                    overallPosition
-                )
-                paginated -> stringResource(
-                    R.string.chrome_progress_summary_without_overall,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    status.chapterPageNumber,
-                    status.chapterPageCount
-                )
-                overallPosition != null -> stringResource(
-                    R.string.chrome_progress_continuous_summary,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    overallPosition
-                )
-                else -> stringResource(
-                    R.string.chrome_progress_continuous_summary_without_overall,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount
-                )
-            }
-            val accessibilityText = when {
-                paginated && overallPositionAccessibility != null -> stringResource(
-                    R.string.chrome_progress_a11y_summary,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    status.chapterPageNumber,
-                    status.chapterPageCount,
-                    overallPositionAccessibility
-                )
-                paginated -> stringResource(
-                    R.string.chrome_progress_a11y_summary_without_overall,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    status.chapterPageNumber,
-                    status.chapterPageCount
-                )
-                overallPositionAccessibility != null -> stringResource(
-                    R.string.chrome_progress_a11y_continuous_summary,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    overallPositionAccessibility
-                )
-                else -> stringResource(
-                    R.string.chrome_progress_a11y_continuous_summary_without_overall,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount
-                )
-            }
-            Text(
-                text = displayText,
-                modifier = Modifier.padding(horizontal = 8.dp).semantics {
-                    contentDescription = accessibilityText
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = footerContent,
-                style = MaterialTheme.typography.labelSmall
-            )
+        Box(modifier = Modifier.fillMaxSize()) {
             if (showBorder) {
                 HorizontalDivider(
                     modifier = Modifier.align(Alignment.TopCenter),
-                    color = footerContent,
+                    color = footerContent.copy(alpha = 0.28f),
                     thickness = 0.5.dp
                 )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showTimeAndBattery) {
+                    ReaderDeviceStatus(
+                        contentColor = footerContent,
+                        modifier = Modifier.weight(1.3f)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1.3f))
+                }
+                Text(
+                    text = centerText,
+                    color = footerContent,
+                    style = EPUB_READER_FOOTER_TEXT_STYLE,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(2.4f)
+                        .semantics { this.contentDescription = accessibilityText }
+                )
+                if (showChapterTitle) {
+                    Text(
+                        text = status.chapterTitle.orEmpty(),
+                        color = footerContent,
+                        style = EPUB_READER_FOOTER_TEXT_STYLE,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1.3f)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1.3f))
+                }
             }
         }
     }
 }
+
+@Composable
+private fun ReaderDeviceStatus(
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var batteryLevel by remember { mutableStateOf(readReaderBatteryLevel(context)) }
+    var clockText by remember { mutableStateOf(currentReaderClockText()) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(30_000L)
+            batteryLevel = readReaderBatteryLevel(context)
+            clockText = currentReaderClockText()
+        }
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = readerBatteryIcon(batteryLevel),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = batteryLevel?.let { "$it%" } ?: "--",
+            color = contentColor,
+            style = EPUB_READER_FOOTER_TEXT_STYLE,
+            maxLines = 1
+        )
+        Text(
+            text = clockText,
+            color = contentColor,
+            style = EPUB_READER_FOOTER_TEXT_STYLE,
+            maxLines = 1
+        )
+    }
+}
+
+private fun readReaderBatteryLevel(context: Context): Int? =
+    context.getSystemService(BatteryManager::class.java)
+        ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        ?.takeIf { it in 0..100 }
+
+private fun readerBatteryIcon(level: Int?): ImageVector = when {
+    level == null -> Icons.Outlined.Battery0Bar
+    level >= 95 -> Icons.Outlined.BatteryFull
+    level >= 80 -> Icons.Outlined.Battery6Bar
+    level >= 65 -> Icons.Outlined.Battery5Bar
+    level >= 50 -> Icons.Outlined.Battery4Bar
+    level >= 35 -> Icons.Outlined.Battery3Bar
+    level >= 20 -> Icons.Outlined.Battery2Bar
+    level >= 5 -> Icons.Outlined.Battery1Bar
+    else -> Icons.Outlined.Battery0Bar
+}
+
+private fun currentReaderClockText(): String = DateTimeFormatter
+    .ofPattern("HH:mm", Locale.getDefault())
+    .format(LocalTime.now())
 
 @Composable
 internal fun EpubReaderDismissScrim(

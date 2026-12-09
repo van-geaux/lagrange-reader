@@ -54,6 +54,7 @@ import androidx.compose.material3.CircularProgressIndicator
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1455,7 +1456,8 @@ internal fun passiveEpubDisplayProgress(
     pageIndex: Int,
     pageCount: Int,
     renderedOverallPosition: EpubOverallPosition?,
-    layoutMode: ReaderLayoutMode
+    layoutMode: ReaderLayoutMode,
+    chapterTitle: String? = null
 ): EpubReaderProgressStatus? {
     val percent = position?.progressPercent
         ?.takeIf { it.isFinite() && it in 0f..100f }
@@ -1470,7 +1472,8 @@ internal fun passiveEpubDisplayProgress(
         completionPercent = percent,
         overallPositionNumber = renderedOverallPosition?.number,
         overallPositionCount = renderedOverallPosition?.count,
-        layoutMode = layoutMode
+        layoutMode = layoutMode,
+        chapterTitle = chapterTitle
     )
 }
 
@@ -1632,6 +1635,104 @@ internal fun epubProgressResultDuringRecovery(
 internal const val DEFAULT_HIGHLIGHT_COLOR = "yellow"
 internal const val DEFAULT_HIGHLIGHT_STYLE = "highlight"
 internal const val HIGHLIGHT_DECORATION_GROUP = "bookorbit-highlights"
+
+internal fun EpubReaderProgressStatus.withLiveChapterMetadata(
+    chapterNumber: Int,
+    chapterCount: Int,
+    chapterTitle: String?
+): EpubReaderProgressStatus = copy(
+    chapterNumber = chapterNumber,
+    chapterCount = chapterCount,
+    chapterTitle = chapterTitle
+)
+
+internal data class EpubNavigationChapter(
+    val title: String,
+    val link: Link,
+    val spineIndex: Int
+)
+
+internal data class EpubNavigationTocEntry(
+    val title: String?,
+    val href: String
+)
+
+internal data class EpubNavigationChapterSpec(
+    val tocIndex: Int,
+    val title: String,
+    val spineIndex: Int
+)
+
+private fun chapterResourceHref(href: String): String = href.substringBefore('#')
+
+internal fun navigationChapterIndexForSpine(
+    spineIndex: Int,
+    chapterSpineIndices: List<Int>
+): Int {
+    if (chapterSpineIndices.isEmpty()) return 0
+    return chapterSpineIndices.indices
+        .filter { chapterSpineIndices[it] <= spineIndex }
+        .maxByOrNull { chapterSpineIndices[it] }
+        ?: 0
+}
+
+/**
+ * Maps navigation entries to reading-order resources. Anchors are ignored for matching but the
+ * original TOC index is kept so the caller can navigate with the anchor-bearing link.
+ */
+internal fun epubNavigationChapterSpecs(
+    tocEntries: List<EpubNavigationTocEntry>,
+    readingOrderHrefs: List<String>,
+    fallbackTitle: (Int) -> String
+): List<EpubNavigationChapterSpec> {
+    val normalizedReadingOrder = readingOrderHrefs.map(::chapterResourceHref)
+    return tocEntries.mapIndexedNotNull { tocIndex, entry ->
+        val spineIndex = normalizedReadingOrder.indexOf(chapterResourceHref(entry.href))
+        if (spineIndex < 0) return@mapIndexedNotNull null
+        val title = entry.title?.trim()?.takeIf { it.isNotBlank() }
+            ?: fallbackTitle(spineIndex)
+        EpubNavigationChapterSpec(tocIndex = tocIndex, title = title, spineIndex = spineIndex)
+    }
+}
+
+/** Flattens the EPUB navigation tree and maps each entry to its reading-order resource. */
+internal fun epubNavigationChapters(
+    tableOfContents: List<Link>,
+    readingOrder: List<Link>,
+    fallbackTitle: (Int) -> String
+): List<EpubNavigationChapter> {
+    fun flatten(links: List<Link>): List<Link> {
+        val result = mutableListOf<Link>()
+        fun visit(items: List<Link>) {
+            items.forEach { item ->
+                result += item
+                visit(item.children)
+            }
+        }
+        visit(links)
+        return result
+    }
+    val flatToc = flatten(tableOfContents)
+    val specs = epubNavigationChapterSpecs(
+        tocEntries = flatToc.map { EpubNavigationTocEntry(it.title, it.url().toString()) },
+        readingOrderHrefs = readingOrder.map { it.url().toString() },
+        fallbackTitle = fallbackTitle
+    )
+    if (specs.isNotEmpty()) {
+        return specs.map { spec ->
+            EpubNavigationChapter(
+                title = spec.title,
+                link = flatToc[spec.tocIndex],
+                spineIndex = spec.spineIndex
+            )
+        }
+    }
+    return readingOrder.mapIndexed { index, link ->
+        val title = link.title?.trim()?.takeIf { it.isNotBlank() }
+            ?: fallbackTitle(index)
+        EpubNavigationChapter(title = title, link = link, spineIndex = index)
+    }
+}
 
 internal fun readiumEpubImageColorOverrideScript(): String = """
     (function() {
@@ -2353,6 +2454,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private var confirmedProgressDisplay by mutableStateOf(false)
     private var restoredDisplayProgress by mutableStateOf<EpubReaderProgressStatus?>(null)
     private var restoredDisplayPosition: EpubReaderPosition? = null
+    private var footerRefreshTick by mutableStateOf(0)
     private var pendingRestoredDisplayPosition: EpubReaderPosition? = null
     private var pendingRendererPagination: PendingEpubPagination? = null
     private var pendingRendererLocator: Locator? = null
@@ -2431,6 +2533,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private var showTapZoneTutorialAfterChanges by mutableStateOf(true)
     private var highContrastTapZoneTutorial = false
     private var chapterTitles by mutableStateOf(emptyList<String>())
+    private var chapterLinks = emptyList<Link>()
+    private var chapterSpineIndices = emptyList<Int>()
+    private var currentNavigationChapter by mutableStateOf(0)
     private var currentChapter by mutableStateOf(0)
     private var currentPage by mutableStateOf(0)
     private var currentPageCount by mutableStateOf(1)
@@ -3001,19 +3106,23 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             visibility = View.GONE
             setContent {
                 EpubReaderMaterialTheme(selectedTheme) {
-                    if (confirmedProgressDisplay || restoredDisplayProgress != null) {
-                        EpubReaderProgressFooter(
-                            status = currentProgressStatus(),
-                            theme = selectedBackgroundTheme,
-                            modifier = Modifier.fillMaxSize(),
-                            customBackgroundColor = if (selectedUseCustomBackground) {
-                                selectedCustomBackgroundColor
-                            } else {
-                                null
-                            },
-                            showBorder = readerPreferences.showHeaderFooterBorders &&
-                                readerPreferences.showPageProgress
-                        )
+                    key(footerRefreshTick) {
+                        if (confirmedProgressDisplay || restoredDisplayProgress != null) {
+                            EpubReaderProgressFooter(
+                                status = currentProgressStatus(),
+                                theme = selectedBackgroundTheme,
+                                modifier = Modifier.fillMaxSize(),
+                                customBackgroundColor = if (selectedUseCustomBackground) {
+                                    selectedCustomBackgroundColor
+                                } else {
+                                    null
+                                },
+                                showBorder = readerPreferences.showHeaderFooterBorders &&
+                                    readerPreferences.showPageProgress,
+                                showTimeAndBattery = readerPreferences.showTimeAndBattery,
+                                showChapterTitle = readerPreferences.showChapterTitle
+                            )
+                        }
                     }
                 }
             }
@@ -3094,12 +3203,12 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                         onProgressionSelected = ::goToProgression,
                         listPositionKind = stringResource(R.string.epub_chapter_kind),
                         listPositionTitles = chapterTitles,
-                        currentListPosition = currentChapter,
-                        onListPositionSelected = ::goToChapter,
+                        currentListPosition = currentNavigationChapter,
+                        onListPositionSelected = ::goToNavigationChapter,
                         secondaryPositionKind = stringResource(R.string.epub_chapter_kind),
-                        secondaryCurrentPosition = currentChapter,
+                        secondaryCurrentPosition = currentNavigationChapter,
                         secondaryPositionCount = chapterTitles.size,
-                        onSecondaryPositionSelected = ::goToChapter,
+                        onSecondaryPositionSelected = ::goToNavigationChapter,
                         onListenToNarration = if (
                             !continuousWebRouteActive && !isPreview &&
                                 (mediaOverlayPlaylist.isNotEmpty() || ttsAvailable)
@@ -3148,7 +3257,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                             },
                             status = stringResource(
                                 R.string.epub_options_status,
-                                currentChapter + 1,
+                                currentNavigationChapter + 1,
                                 chapterTitles.size.coerceAtLeast(1),
                                 currentPage + 1,
                                 currentPageCount.coerceAtLeast(1)
@@ -3374,10 +3483,15 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         publicationLanguages = openedPublication.metadata.languages
         fallbackContentLanguage = epubNavigatorLanguage(currentContentLanguage())
         ttsAvailable = !isPreview && AndroidTtsNavigatorFactory(application, openedPublication) != null
-        chapterTitles = openedPublication.readingOrder.mapIndexed { index, link ->
-            chapterTitle(openedPublication.tableOfContents, link) ?: link.title
-                ?: getString(R.string.epub_chapter_fallback, index + 1)
-        }
+        val navigationChapters = epubNavigationChapters(
+            tableOfContents = openedPublication.tableOfContents,
+            readingOrder = openedPublication.readingOrder,
+            fallbackTitle = { index -> getString(R.string.epub_chapter_fallback, index + 1) }
+        )
+        chapterTitles = navigationChapters.map { it.title }
+        chapterLinks = navigationChapters.map { it.link }
+        chapterSpineIndices = navigationChapters.map { it.spineIndex }
+        currentNavigationChapter = navigationChapterIndexFor(currentChapter)
         val validRequestedLocator = requestedLocator
             ?.takeIf { saved ->
                 openedPublication.readingOrder.any { link ->
@@ -3431,15 +3545,21 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     epubPositionMatchesOpeningLocator(it, initialLocator)
             }
         )
+        val openingSpineIndex = openedPublication.readingOrder.indexOfFirst { link ->
+            link.url().isEquivalent(initialLocator.href.removeFragment())
+        }
+        val openingNavigationChapter = navigationChapterIndexFor(openingSpineIndex.coerceAtLeast(0))
         restoredDisplayProgress = restoredEpubDisplayProgress(
             position = displayPosition,
             openingLocator = initialLocator,
-            openingChapterIndex = openedPublication.readingOrder.indexOfFirst { link ->
-                link.url().isEquivalent(initialLocator.href.removeFragment())
-            },
+            openingChapterIndex = openingSpineIndex,
             chapterCount = openedPublication.readingOrder.size,
             layoutMode = epubLayoutMode,
             renderedLayoutKey = renderedPageLayoutKey(openedPublication)
+        )?.copy(
+            chapterNumber = openingNavigationChapter + 1,
+            chapterCount = chapterTitles.size.coerceAtLeast(1),
+            chapterTitle = chapterTitles.getOrNull(openingNavigationChapter)
         )
         restoredDisplayPosition = displayPosition?.takeIf { restoredDisplayProgress != null }
         pendingRestoredDisplayPosition = null
@@ -5209,7 +5329,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     color = color,
                     style = style,
                     note = note,
-                    chapterTitle = chapterTitles.getOrNull(currentChapter)
+                    chapterTitle = chapterTitles.getOrNull(currentNavigationChapter)
                 )
             }.onFailure { error ->
                 Log.e(TAG, "Could not create the EPUB annotation.", error)
@@ -5498,6 +5618,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         }
         latestReaderLocator = locator
         currentChapter = chapterIndex.coerceIn(0, openedPublication.readingOrder.lastIndex)
+        currentNavigationChapter = navigationChapterIndexFor(currentChapter)
         currentContentPosition = bookPositionIndex?.let { readiumOverallPosition(locator, it) }
         if (epubLayoutMode == ReaderLayoutMode.CONTINUOUS) {
             currentContentPosition?.let { position ->
@@ -5690,12 +5811,13 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val protected = passiveRecoveryGuard.positionToPreserve ?: return
         restoredDisplayProgress = passiveEpubDisplayProgress(
             position = protected,
-            chapterIndex = currentChapter,
+            chapterIndex = currentNavigationChapter,
             chapterCount = chapterTitles.size.coerceAtLeast(1),
             pageIndex = currentPage,
             pageCount = currentPageCount,
             renderedOverallPosition = currentRenderedOverallPosition,
-            layoutMode = epubLayoutMode
+            layoutMode = epubLayoutMode,
+            chapterTitle = chapterTitles.getOrNull(currentNavigationChapter)
         )
         restoredDisplayPosition = protected
         confirmedProgressDisplay = false
@@ -5707,16 +5829,39 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         return if (protected != null) protected.progressPercent else currentPercent
     }
 
-    private fun currentProgressStatus(): EpubReaderProgressStatus = epubReaderProgressStatus(
-        chapterIndex = currentChapter,
-        chapterCount = chapterTitles.size.coerceAtLeast(1),
-        pageIndex = currentPage,
-        pageCount = currentPageCount,
-        completionPercent = currentDisplayPercent,
-        overallPositionNumber = currentRenderedOverallPosition?.number,
-        overallPositionCount = currentRenderedOverallPosition?.count,
-        layoutMode = epubLayoutMode
-    ).let { confirmed -> restoredDisplayProgress ?: confirmed }
+    private fun currentProgressStatus(): EpubReaderProgressStatus {
+        val live = epubReaderProgressStatus(
+            chapterIndex = currentNavigationChapter,
+            chapterCount = chapterTitles.size.coerceAtLeast(1),
+            pageIndex = currentPage,
+            pageCount = currentPageCount,
+            completionPercent = currentDisplayPercent,
+            overallPositionNumber = currentRenderedOverallPosition?.number,
+            overallPositionCount = currentRenderedOverallPosition?.count,
+            layoutMode = epubLayoutMode,
+            chapterTitle = chapterTitles.getOrNull(currentNavigationChapter)
+        )
+        // A restored footer may describe a saved page, but chapter metadata must always come
+        // from the live TOC. Otherwise returning from the background can resurrect old chapter
+        // numbering until the next page turn clears the restored snapshot.
+        return restoredDisplayProgress?.withLiveChapterMetadata(
+            chapterNumber = live.chapterNumber,
+            chapterCount = live.chapterCount,
+            chapterTitle = live.chapterTitle
+        ) ?: live
+    }
+
+    private fun refreshRestoredChapterMetadata() {
+        val restored = restoredDisplayProgress ?: return
+        val synced = restored.withLiveChapterMetadata(
+            chapterNumber = currentNavigationChapter + 1,
+            chapterCount = chapterTitles.size.coerceAtLeast(1),
+            chapterTitle = chapterTitles.getOrNull(currentNavigationChapter)
+        )
+        if (synced != restored) {
+            restoredDisplayProgress = synced
+        }
+    }
 
     private fun confirmProgressDisplay() {
         val changed = !confirmedProgressDisplay || restoredDisplayProgress != null
@@ -5726,8 +5871,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         if (changed) syncProgressFooter()
     }
 
-    private fun goToChapter(index: Int) {
-        val link = publication?.readingOrder?.getOrNull(index) ?: return
+    private fun goToNavigationChapter(index: Int) {
+        val link = chapterLinks.getOrNull(index) ?: return
         expectPageOrChapterReaderMovement()
         endForegroundSync()
         continuousWebController?.let { controller ->
@@ -6382,8 +6527,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val titleInput = EditText(this).apply {
             hint = getString(R.string.epub_bookmarks_title_hint)
             filters = arrayOf(InputFilter.LengthFilter(500))
-            setText(chapterTitles.getOrNull(currentChapter)?.takeIf { it.isNotBlank() }
-                ?: getString(R.string.epub_chapter_fallback, currentChapter + 1))
+            setText(chapterTitles.getOrNull(currentNavigationChapter)?.takeIf { it.isNotBlank() }
+                ?: getString(R.string.epub_chapter_fallback, currentNavigationChapter + 1))
             setSingleLine(true)
         }
         val container = LinearLayout(this).apply {
@@ -6885,16 +7030,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         window.setBackgroundDrawable(ColorDrawable(contentBackground))
     }
 
-    private fun chapterTitle(tableOfContents: List<Link>, resource: Link): String? {
-        fun find(links: List<Link>): String? {
-            links.forEach { link ->
-                if (link.url().isEquivalent(resource.url())) return link.title
-                find(link.children)?.let { return it }
-            }
-            return null
-        }
-        return find(tableOfContents)
-    }
+    private fun navigationChapterIndexFor(spineIndex: Int): Int =
+        navigationChapterIndexForSpine(spineIndex, chapterSpineIndices)
 
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
 
@@ -6903,6 +7040,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         if (stoppedSinceLastStart) {
             stoppedSinceLastStart = false
             syncToPositionSavedWhileStopped()
+            refreshRestoredChapterMetadata()
+            footerRefreshTick += 1
+            if (::footerView.isInitialized) footerView.invalidate()
         }
         if (!rendererHealthConfirmed) {
             val fragment = navigator
@@ -7069,6 +7209,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshRestoredChapterMetadata()
+        footerRefreshTick += 1
+        syncProgressFooter()
         ttsServiceBinder?.state?.value?.let(::maybeShowTtsVoiceCompatibilityWarning)
         if (::readingSessionReporter.isInitialized && publication != null && !isFinishing) {
             readingSessionReporter.resume(progressPercentForReporting())

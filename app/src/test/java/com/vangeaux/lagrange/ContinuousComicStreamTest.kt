@@ -137,7 +137,7 @@ class ContinuousComicStreamTest {
         )
 
         assertEquals(listOf("current", "adjacent"), descriptors.map { it.bookId })
-        assertEquals("/local/current.cbz", descriptors.first().localFilePath)
+        assertEquals(File("/local/current.cbz").absolutePath, descriptors.first().localFilePath)
         assertEquals("https://server/adjacent/pages", descriptors.last().pagesUrl)
         assertEquals(0, descriptors.last().pageCount)
         assertNull(descriptors.last().pageMediaType)
