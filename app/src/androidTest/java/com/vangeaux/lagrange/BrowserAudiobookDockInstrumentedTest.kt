@@ -94,6 +94,16 @@ class BrowserAudiobookDockInstrumentedTest {
             assertTrue(top.bottom <= bottom.top + 1.dp)
             assertEquals(top.right.value, bottom.right.value, 1f)
             assertTrue(seek.right - seek.left >= 72.dp)
+            val thumb = compose.onNodeWithTag("browser-audiobook-seek-thumb", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val track = compose.onNodeWithTag("browser-audiobook-seek-track", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val face = compose.onNodeWithTag("browser-audiobook-play-face", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertEquals(12f, (thumb.right - thumb.left).value, 1f)
+            assertEquals(12f, (thumb.bottom - thumb.top).value, 1f)
+            assertEquals(3f, (track.bottom - track.top).value, 1f)
+            assertEquals(36f, (face.right - face.left).value, 1f)
+            assertTrue(seek.bottom - seek.top >= 47.dp)
+            val playTarget = play.getUnclippedBoundsInRoot()
+            assertTrue(playTarget.right - playTarget.left >= 47.dp && playTarget.bottom - playTarget.top >= 47.dp)
             val midpoint = (panelBounds.left + panelBounds.right) / 2
             val inset = maxOf((panelBounds.right - panelBounds.left) / 4, 48.dp)
             val row = listOf(chapter, play, speed).map { it.assertIsDisplayed().getUnclippedBoundsInRoot() }
