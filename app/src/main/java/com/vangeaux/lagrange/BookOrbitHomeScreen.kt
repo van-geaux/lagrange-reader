@@ -179,6 +179,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
@@ -1168,6 +1169,7 @@ internal fun NativeLibraryBrowserScreen(
     localBooksLoader: suspend () -> List<BookSummary>,
     libraryBooksPageLoader: suspend (String, Int, BookBrowseFilter) -> LibraryBooksPage,
     recentBooksPageLoader: suspend (String, HomeSection, Int) -> LibraryBooksPage = { _, _, _ -> LibraryBooksPage() },
+    cachedHomeCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
     coverLoader: suspend (BookSummary) -> ByteArray?,
     bookDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
     epubImageLibrarySourceLoader: suspend (BookSummary, Boolean) -> EpubImageLibrarySourceResult =
@@ -2453,6 +2455,7 @@ internal fun NativeLibraryBrowserScreen(
                     listState = homeListState,
                     modifier = Modifier.padding(padding),
                     onRefresh = onRefresh,
+                    cachedCoverLoader = cachedHomeCoverLoader,
                     coverLoader = coverLoader,
                     onOpenLibrary = {
                         destination = BrowserDestination.LIBRARY
@@ -8058,6 +8061,7 @@ private fun ReadingHomeScreen(
     listState: LazyListState,
     modifier: Modifier,
     onRefresh: () -> Unit,
+    cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onOpenLibrary: () -> Unit,
     onLibraryTileSelected: (String) -> Unit,
@@ -8109,15 +8113,29 @@ private fun ReadingHomeScreen(
             )
             if (state.libraries.isNotEmpty()) {
                 item(key = "my-libraries") {
-                    HomeLibraryShelf(state.libraries, onLibraryTileSelected)
+                    HomeLibraryShelf(state, cachedCoverLoader, onLibraryTileSelected)
                 }
             }
         }
     }
 }
 
+internal fun homeLibraryArtworkCandidates(
+    libraryId: String,
+    homeBooks: List<BookSummary>,
+    catalog: List<BookSummary>
+): List<BookSummary> = (homeBooks.asSequence() + catalog.asSequence())
+    .filter { it.libraryId == libraryId && !it.isServerMissing }
+    .distinctBy { it.id }
+    .take(4)
+    .toList()
+
 @Composable
-private fun HomeLibraryShelf(libraries: List<LibrarySummary>, onSelect: (String) -> Unit) {
+private fun HomeLibraryShelf(
+    state: BrowserState,
+    cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
+    onSelect: (String) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             stringResource(R.string.browse_my_libraries),
@@ -8129,7 +8147,10 @@ private fun HomeLibraryShelf(libraries: List<LibrarySummary>, onSelect: (String)
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(libraries, key = { it.id }) { library ->
+            items(state.libraries, key = { it.id }) { library ->
+                val candidates = remember(library.id, state.homeBooks, state.books) {
+                    homeLibraryArtworkCandidates(library.id, state.homeBooks, state.books)
+                }
                 val palette = MaterialTheme.colorScheme
                 val alternate = library.id.hashCode() % 2 != 0
                 val colors = if (alternate) {
@@ -8157,23 +8178,30 @@ private fun HomeLibraryShelf(libraries: List<LibrarySummary>, onSelect: (String)
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Box(Modifier.size(width = 66.dp, height = 72.dp)) {
-                            val layers = listOf(colors[1].copy(alpha = 0.24f), colors[1].copy(alpha = 0.46f), colors[1])
-                            layers.forEachIndexed { index, color ->
-                                Box(
-                                    Modifier.align(Alignment.Center)
-                                        .offset(x = ((1 - index) * 9).dp)
-                                        .rotate(((1 - index) * 15).toFloat())
-                                        .size(width = 34.dp, height = 51.dp)
-                                        .background(color, MaterialTheme.shapes.extraSmall)
-                                ) {
-                                    if (index == layers.lastIndex) {
-                                        Box(
-                                            Modifier.align(Alignment.CenterStart).padding(start = 5.dp)
-                                                .size(width = 2.dp, height = 39.dp)
-                                                .background(colors[0].copy(alpha = 0.7f))
-                                        )
-                                    }
+                        key(state.serverUrl, state.profileId, candidates) {
+                            val artwork by produceState<Bitmap?>(null) {
+                                value = candidates.firstNotNullOfOrNull { book ->
+                                    val bytes = cachedCoverLoader(book) ?: return@firstNotNullOfOrNull null
+                                    withContext(Dispatchers.Default) { decodeCoverBitmap(bytes, 120, 180) }
+                                }
+                            }
+                            Box(Modifier.size(width = 72.dp, height = 72.dp), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_library_book_stack),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize().testTag("home-library-art-${library.id}"),
+                                    tint = colors[1]
+                                )
+                                artwork?.let { bitmap ->
+                                    Image(
+                                        bitmap = bitmap.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.offset(x = 8.dp, y = (-1).dp)
+                                            .rotate(8f).size(width = 26.dp, height = 38.dp)
+                                            .clip(MaterialTheme.shapes.extraSmall)
+                                            .testTag("home-library-cover-${library.id}")
+                                    )
                                 }
                             }
                         }

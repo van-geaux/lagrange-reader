@@ -82,6 +82,8 @@ interface BookDetailModule {
 }
 
 interface BookCoverModule {
+    /** Cache lookup only; a miss must not fetch or extract artwork. */
+    suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = null
     suspend fun loadBookCover(book: BookSummary): ByteArray?
     suspend fun loadCatalogImage(url: String): ByteArray?
 }

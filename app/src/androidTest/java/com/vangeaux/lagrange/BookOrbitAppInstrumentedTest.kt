@@ -494,6 +494,8 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("My Libraries"))
         composeRule.onNodeWithText("Recently added books").assertDoesNotExist()
         composeRule.onNodeWithTag("home-library-lib-1").assertIsDisplayed()
+        composeRule.onNodeWithTag("home-library-art-lib-1", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("home-library-cover-lib-1", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithContentDescription("More").performClick()
         composeRule.onNodeWithTag("more-menu-collections").assertIsDisplayed()
         composeRule.onNodeWithText("Discover").assertDoesNotExist()

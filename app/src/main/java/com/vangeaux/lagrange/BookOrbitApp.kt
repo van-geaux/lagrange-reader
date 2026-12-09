@@ -439,6 +439,7 @@ private fun BookOrbitDestination(
             libraryBooksPageLoader = coordinator::loadLibraryBooksPage,
             recentBooksPageLoader = coordinator::loadRecentBooksPage,
             coverLoader = coordinator::loadBookCover,
+            cachedHomeCoverLoader = coordinator::loadCachedBookCover,
             bookDetailLoader = coordinator::loadBookDetail,
             epubImageLibrarySourceLoader = coordinator::prepareEpubImageLibrarySource,
             sessionHistoryLoader = coordinator::loadAudiobookSessionHistory,
