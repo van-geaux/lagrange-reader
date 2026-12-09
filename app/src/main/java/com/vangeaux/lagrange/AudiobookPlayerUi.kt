@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -463,6 +464,8 @@ internal fun BrowserAudiobookDock(
         val coverSize = (maxWidth - preferredPanelWidth - gap).coerceIn(0.dp, 144.dp)
             .coerceAtMost(maxWidth * 0.42f)
         val panelWidth = maxWidth - coverSize - gap
+        val compactHeader = panelWidth >= target * 5
+        val inlineTimes = panelWidth >= 200.dp && LocalDensity.current.fontScale <= 1.2f
         val chapter: @Composable () -> Unit = {
             IconButton(onClick = onChapter, enabled = hasChapters, modifier = Modifier.size(target)) {
                 Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.audio_select_chapter))
@@ -527,31 +530,51 @@ internal fun BrowserAudiobookDock(
                 }
             }
         }
+        val expand: @Composable () -> Unit = {
+            IconButton(onClick = onExpand, modifier = Modifier.size(target)) {
+                Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.audio_expand_player),
+                    modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val close: @Composable () -> Unit = {
+            IconButton(onClick = onClose, modifier = Modifier.size(target)) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player_a11y),
+                    modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             cover(Modifier.size(coverSize).testTag("browser-audiobook-cover"))
             Column(Modifier.weight(1f).testTag("browser-audiobook-panel")) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, modifier = Modifier.weight(1f).clickable(onClick = onDetails),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    IconButton(onClick = onExpand, modifier = Modifier.size(target)) {
-                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.audio_expand_player),
-                            modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = onClose, modifier = Modifier.size(target)) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player_a11y),
-                            modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!compactHeader) {
+                        expand()
+                        close()
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Material extends slider touch bounds beyond its measured width.
-                    seek(Modifier.weight(1f).padding(horizontal = 12.dp))
-                    Column(Modifier.widthIn(max = panelWidth * 0.38f), horizontalAlignment = Alignment.End) {
-                        time("$elapsed /")
+                if (inlineTimes) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.widthIn(max = panelWidth * 0.26f)) { time(elapsed) }
+                        // Account for the slider's expanded touch bounds.
+                        seek(Modifier.weight(1f).padding(horizontal = 12.dp))
+                        Box(Modifier.widthIn(max = panelWidth * 0.26f)) { time(remaining) }
+                    }
+                } else {
+                    seek(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        time(elapsed)
                         time(remaining)
                     }
                 }
-                if (panelWidth >= target * 3) {
+                if (compactHeader) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        for (action in listOf(expand, chapter, play, rate, close)) {
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { action() }
+                        }
+                    }
+                } else if (panelWidth >= target * 3) {
                     // Aim for the quarter points, moving outward only to avoid overlapping targets.
                     val inset = maxOf(panelWidth / 4, target)
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
