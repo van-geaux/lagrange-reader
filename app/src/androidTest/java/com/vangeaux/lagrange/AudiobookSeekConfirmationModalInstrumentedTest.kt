@@ -54,7 +54,7 @@ class AudiobookSeekConfirmationModalInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("audiobook-seek-confirmation-keep-position").performClick()
+        composeRule.onNodeWithTag("audiobook-seek-keep-position").performClick()
         assertTrue(resolved)
     }
 }

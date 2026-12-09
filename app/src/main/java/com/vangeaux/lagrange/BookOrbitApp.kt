@@ -518,7 +518,8 @@ private fun BookOrbitDestination(
                         },
                         onClosed = coordinator::onAudioPlaybackClosed,
                         onCoverClick = coordinator::openAudioPlayer,
-                        onBookDetails = { book -> controller.requestBookDetail(book) }
+                        onBookDetails = { book -> controller.requestBookDetail(book) },
+                        browserDock = true
                     )
                 }
             }

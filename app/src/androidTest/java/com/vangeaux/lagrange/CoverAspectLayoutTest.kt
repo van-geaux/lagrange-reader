@@ -53,7 +53,7 @@ class CoverAspectLayoutTest {
                 val mark = node.getUnclippedBoundsInRoot()
                 assertEquals(cover.top.value, mark.top.value, 0.5f)
                 assertEquals(cover.right.value, mark.right.value, 0.5f)
-                assertEquals(22.4f, (mark.right - mark.left).value, 0.5f)
+                assertEquals(16.8f, (mark.right - mark.left).value, 0.5f)
                 val pixels = node.captureToImage().toPixelMap()
                 assertEquals(Color(0xFFFFC107).toArgb(), pixels[pixels.width - 2, 1].toArgb())
                 if (index == 1) {

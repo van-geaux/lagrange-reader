@@ -9019,7 +9019,7 @@ internal fun BookCardCoverSlot(
             content = {
                 BookCover(book, coverLoader)
                 if (book.isUnread() && !book.isServerMissing) {
-                    val markerSize = minOf(28.dp, maxWidth * 0.18f).coerceAtLeast(20.dp) * 1.12f
+                    val markerSize = minOf(28.dp, maxWidth * 0.18f).coerceAtLeast(20.dp) * 0.84f
                     val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
                     Box(
                         modifier = Modifier
