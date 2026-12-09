@@ -252,6 +252,14 @@ class AppCoordinator internal constructor(
         bookCatalogModule()?.searchBooks(query) ?: repository.searchBooks(query)
     }
 
+    internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = try {
+        bookCoverModule()?.loadCachedBookCover(book)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
     suspend fun loadBookCover(book: BookSummary): ByteArray? = loadWithSessionRecovery(null) {
         bookCoverModule()?.loadBookCover(book) ?: repository.loadBookCover(book)
     }

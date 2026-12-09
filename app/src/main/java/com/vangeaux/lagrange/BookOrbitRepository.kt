@@ -2057,6 +2057,23 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         ).withCoverAspectRatios(libraryCoverAspectRatios)
     }
 
+    internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
+        val scope = captureCatalogImageRequestScope()
+        if (scope.serverUrl.isBlank()) return@withContext null
+        val candidates = bookCoverCandidateUrls(book, scope.serverUrl)
+        CatalogImageCoordinator.cacheMutationMutex.withLock {
+            requireCurrentCatalogImageGeneration(scope)
+            candidates.firstNotNullOfOrNull { url ->
+                val identity = scopedCoverCacheIdentity(
+                    scope.cacheScopeId, book.id, coverCacheIdentity(url, book.updatedAtMillis)
+                )
+                (cachedCover(identity) ?: coverCacheStore.read(scope.serverUrl, book.id, identity))
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.also { requireCurrentCatalogImageGeneration(scope) }
+            }
+        }
+    }
+
     override suspend fun loadBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
         val initialScope = captureCatalogImageRequestScope()
         val candidates = bookCoverCandidateUrls(book, initialScope.serverUrl)
