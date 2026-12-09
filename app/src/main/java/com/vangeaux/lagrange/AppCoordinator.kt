@@ -252,6 +252,33 @@ class AppCoordinator internal constructor(
         bookCatalogModule()?.searchBooks(query) ?: repository.searchBooks(query)
     }
 
+    internal suspend fun loadHomeLibraryArtworkBooks(libraryId: String, online: Boolean): List<BookSummary> {
+        val catalog = bookCatalogModule()
+        val cached = homeArtworkLookup {
+            (if (catalog != null) catalog.loadCachedLibraryCatalog(libraryId)
+            else repository.loadCachedLibraryCatalog(libraryId))?.items
+        }.orEmpty()
+        if (cached.size >= 4 || !online || !libraryBookCatalogAvailable()) return cached
+        val page = homeArtworkLookup {
+            (if (catalog != null) catalog.loadBooksPage(libraryId, 0)
+            else repository.loadBooksPage(libraryId, 0)).items
+        }.orEmpty()
+        return cached + page
+    }
+
+    internal suspend fun loadHomeLibraryArtworkCover(book: BookSummary): ByteArray? = homeArtworkLookup {
+        val covers = bookCoverModule()
+        if (covers != null) covers.loadBookCover(book) else repository.loadBookCover(book)
+    }
+
+    private suspend fun <T> homeArtworkLookup(load: suspend () -> T?): T? = try {
+        load()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
     internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = try {
         bookCoverModule()?.loadCachedBookCover(book)
     } catch (error: CancellationException) {
