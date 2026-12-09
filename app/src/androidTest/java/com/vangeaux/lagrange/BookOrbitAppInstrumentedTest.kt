@@ -461,6 +461,39 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun homeShowsOnlyTwoAdditionalReadingRowsAndSeeAllAtFourBooks() {
+        val library = LibrarySummary("lib-1", "Main")
+        val books = (1..4).map { index ->
+            BookSummary(library.id, "reading-$index", "file-$index", "Reading Book $index",
+                readStatus = BookReadStatus.READING, serverProgressPercent = 20f)
+        }
+        val state = androidx.compose.runtime.mutableStateOf(BrowserState(
+            serverUrl = "https://books.example.test", libraries = listOf(library),
+            selectedLibraryId = library.id, books = books.take(3), homeBooks = books.take(3)
+        ))
+        val coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+        composeRule.setContent {
+            BookOrbitTheme { BookOrbitApp(screen = AppScreen.Browser(state.value), coordinator = coordinator) }
+        }
+        val feed = composeRule.onNodeWithTag("home-feed")
+        fun scrollToBook(index: Int) {
+            val tag = if (index == 1) "home-featured-book-detail" else "book_card_reading-$index"
+            feed.performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
+            composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        (1..3).forEach(::scrollToBook)
+        feed.performScrollToNode(hasText("My Libraries"))
+        composeRule.onNodeWithText("See all").assertDoesNotExist()
+
+        composeRule.runOnIdle { state.value = state.value.copy(books = books, homeBooks = books) }
+        (1..3).forEach(::scrollToBook)
+        feed.performScrollToNode(hasText("See all"))
+        composeRule.onNodeWithTag("book_card_reading-4").assertDoesNotExist()
+        composeRule.onNodeWithText("See all").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Reading Book 4").assertIsDisplayed()
+    }
+
+    @Test
     fun homeLibrarySeeAllShowsFifthLibraryOutsideTheCarousel() {
         val libraries = (1..5).map { LibrarySummary("lib-$it", "Collection $it") }
         composeRule.setContent {

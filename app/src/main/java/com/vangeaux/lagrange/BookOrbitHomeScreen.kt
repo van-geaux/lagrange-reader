@@ -8114,6 +8114,8 @@ private suspend fun loadCatalogBitmap(
     }
 }
 
+private const val NOW_READING_PREVIEW_LIMIT = 3 // Featured book plus two in-progress rows.
+
 private fun LazyListScope.nowReadingItems(
     books: List<BookSummary>,
     state: BrowserState,
@@ -8158,7 +8160,7 @@ private fun LazyListScope.nowReadingItems(
             }
         }
     }
-    items(books.take(4), key = { "now-reading:${it.libraryId}:${it.id}" }) { book ->
+    items(books.take(NOW_READING_PREVIEW_LIMIT), key = { "now-reading:${it.libraryId}:${it.id}" }) { book ->
         Column(Modifier.padding(horizontal = 20.dp)) {
             val isLead = book == books.first()
             if (!isLead && book == books.getOrNull(1)) {
@@ -8178,7 +8180,7 @@ private fun LazyListScope.nowReadingItems(
             )
         }
     }
-    if (books.size > 4) item(key = "now-reading-see-all") {
+    if (books.size > NOW_READING_PREVIEW_LIMIT) item(key = "now-reading-see-all") {
         TextButton(onClick = onSeeAll, modifier = Modifier.padding(horizontal = 12.dp)) { Text(stringResource(R.string.browse_see_all)) }
     }
 }
