@@ -5,6 +5,16 @@ import org.junit.Test
 
 class HomeLibraryArtworkTest {
     @Test
+    fun artworkRotationTriesThePreviousCoverLast() {
+        val books = (1..4).map { BookSummary("mine", "$it", null, "$it") }
+        val orders = (0..10).map { seed ->
+            homeLibraryArtworkOrder(books, "1", kotlin.random.Random(seed)).map { it.id }
+        }
+        assertEquals(true, orders.all { it.last() == "1" && it.toSet() == setOf("1", "2", "3", "4") })
+        assertEquals(true, orders.distinct().size > 1)
+    }
+
+    @Test
     fun candidatesAreLibraryScopedDeduplicatedAndBounded() {
         fun book(id: String, library: String = "mine") = BookSummary(libraryId = library, id = id, fileId = null, title = id)
         val first = book("first")

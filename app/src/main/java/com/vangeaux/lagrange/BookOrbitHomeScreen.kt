@@ -150,6 +150,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -226,6 +227,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1169,6 +1172,8 @@ internal fun NativeLibraryBrowserScreen(
     libraryBooksPageLoader: suspend (String, Int, BookBrowseFilter) -> LibraryBooksPage,
     recentBooksPageLoader: suspend (String, HomeSection, Int) -> LibraryBooksPage = { _, _, _ -> LibraryBooksPage() },
     cachedHomeCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
+    homeArtworkBooksLoader: suspend (String, Boolean) -> List<BookSummary> = { _, _ -> emptyList() },
+    homeArtworkCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
     coverLoader: suspend (BookSummary) -> ByteArray?,
     bookDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
     epubImageLibrarySourceLoader: suspend (BookSummary, Boolean) -> EpubImageLibrarySourceResult =
@@ -1287,6 +1292,7 @@ internal fun NativeLibraryBrowserScreen(
     }
     val filteredBooks = remoteSearchResults.orEmpty()
     val homeListState = rememberLazyListState()
+    val previousHomeArtwork = remember(state.serverUrl, state.profileId) { mutableMapOf<String, String>() }
     var showLibraryPicker by rememberSaveable { mutableStateOf(false) }
     var showMoreMenu by rememberSaveable { mutableStateOf(false) }
     var showProfileMenu by rememberSaveable { mutableStateOf(false) }
@@ -2455,6 +2461,9 @@ internal fun NativeLibraryBrowserScreen(
                     modifier = Modifier.padding(padding),
                     onRefresh = onRefresh,
                     cachedCoverLoader = cachedHomeCoverLoader,
+                    artworkBooksLoader = homeArtworkBooksLoader,
+                    artworkCoverLoader = homeArtworkCoverLoader,
+                    previousArtwork = previousHomeArtwork,
                     coverLoader = coverLoader,
                     onOpenLibrary = {
                         destination = BrowserDestination.LIBRARY
@@ -8061,6 +8070,9 @@ private fun ReadingHomeScreen(
     modifier: Modifier,
     onRefresh: () -> Unit,
     cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
+    artworkBooksLoader: suspend (String, Boolean) -> List<BookSummary>,
+    artworkCoverLoader: suspend (BookSummary) -> ByteArray?,
+    previousArtwork: MutableMap<String, String>,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onOpenLibrary: () -> Unit,
     onLibraryTileSelected: (String) -> Unit,
@@ -8083,9 +8095,16 @@ private fun ReadingHomeScreen(
         }
         books.distinctBy { it.libraryId to it.id }
     }
+    var artworkRound by remember { mutableIntStateOf(0) }
+    val artworkSession = remember(state.serverUrl, state.profileId, artworkRound, state.isOfflineSnapshot) {
+        HomeLibraryArtworkSession()
+    }
     PullToRefreshLayout(
         isRefreshing = state.isRefreshing,
-        onRefresh = onRefresh,
+        onRefresh = {
+            artworkRound++
+            onRefresh()
+        },
         modifier = modifier.fillMaxSize().testTag("home_pull_to_refresh")
     ) {
         LazyColumn(
@@ -8112,7 +8131,15 @@ private fun ReadingHomeScreen(
             )
             if (state.libraries.isNotEmpty()) {
                 item(key = "my-libraries") {
-                    HomeLibraryShelf(state, cachedCoverLoader, onLibraryTileSelected)
+                    HomeLibraryShelf(
+                        state = state,
+                        cachedCoverLoader = cachedCoverLoader,
+                        onSelect = onLibraryTileSelected,
+                        artworkBooksLoader = artworkBooksLoader,
+                        artworkCoverLoader = artworkCoverLoader,
+                        previousArtwork = previousArtwork,
+                        artworkSession = artworkSession
+                    )
                 }
             }
         }
@@ -8122,18 +8149,70 @@ private fun ReadingHomeScreen(
 internal fun homeLibraryArtworkCandidates(
     libraryId: String,
     homeBooks: List<BookSummary>,
-    catalog: List<BookSummary>
+    catalog: List<BookSummary>,
+    limit: Int = 4
 ): List<BookSummary> = (homeBooks.asSequence() + catalog.asSequence())
     .filter { it.libraryId == libraryId && !it.isServerMissing }
     .distinctBy { it.id }
-    .take(4)
+    .take(limit)
     .toList()
+
+internal fun homeLibraryArtworkOrder(
+    books: List<BookSummary>,
+    previousId: String?,
+    random: kotlin.random.Random = kotlin.random.Random.Default
+): List<BookSummary> {
+    val (alternatives, previous) = books.shuffled(random).partition { it.id != previousId }
+    return alternatives + previous
+}
+
+internal class HomeLibraryArtworkSession {
+    val covers = mutableStateMapOf<String, Bitmap?>()
+    val permits = Semaphore(2)
+}
+
+private suspend fun resolveHomeLibraryArtwork(
+    libraryId: String,
+    state: BrowserState,
+    previousId: String?,
+    cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
+    booksLoader: suspend (String, Boolean) -> List<BookSummary>,
+    coverLoader: suspend (BookSummary) -> ByteArray?
+): Pair<String, Bitmap>? {
+    val online = !state.isOfflineSnapshot
+    val initial = homeLibraryArtworkCandidates(libraryId, state.homeBooks, state.books, limit = 24)
+    val extra = if (initial.size < 4) booksLoader(libraryId, online) else emptyList()
+    val candidates = homeLibraryArtworkCandidates(libraryId, initial, extra, limit = 24)
+    val ordered = homeLibraryArtworkOrder(candidates, previousId)
+    val (alternatives, previous) = ordered.partition { it.id != previousId }
+    suspend fun decode(bytes: ByteArray?): Bitmap? = bytes?.let {
+        withContext(Dispatchers.Default) { decodeCoverBitmap(it, 480, 480) }
+    }
+    for (book in alternatives.take(6)) {
+        decode(cachedCoverLoader(book))?.let { return book.id to it }
+    }
+    if (online) {
+        for (book in alternatives.take(2)) {
+            decode(coverLoader(book))?.let { return book.id to it }
+        }
+    }
+    val last = previous.firstOrNull() ?: return null
+    val bitmap = decode(cachedCoverLoader(last))
+        ?: if (online) decode(coverLoader(last)) else null
+    return bitmap?.let { last.id to it }
+}
 
 @Composable
 internal fun HomeLibraryShelf(
     state: BrowserState,
     cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    artworkBooksLoader: suspend (String, Boolean) -> List<BookSummary> = { _, _ -> emptyList() },
+    artworkCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
+    previousArtwork: MutableMap<String, String> = remember(state.serverUrl, state.profileId) { mutableMapOf() },
+    artworkSession: HomeLibraryArtworkSession = remember(state.serverUrl, state.profileId, state.isOfflineSnapshot) {
+        HomeLibraryArtworkSession()
+    }
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -8147,8 +8226,18 @@ internal fun HomeLibraryShelf(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(state.libraries, key = { it.id }) { library ->
-                val candidates = remember(library.id, state.homeBooks, state.books) {
-                    homeLibraryArtworkCandidates(library.id, state.homeBooks, state.books)
+                val artwork = artworkSession.covers[library.id]
+                LaunchedEffect(artworkSession, library.id) {
+                    if (!artworkSession.covers.containsKey(library.id)) {
+                        artworkSession.permits.withPermit {
+                            val result = resolveHomeLibraryArtwork(
+                                library.id, state, previousArtwork[library.id],
+                                cachedCoverLoader, artworkBooksLoader, artworkCoverLoader
+                            )
+                            result?.let { previousArtwork[library.id] = it.first }
+                            artworkSession.covers[library.id] = result?.second
+                        }
+                    }
                 }
                 val palette = MaterialTheme.colorScheme
                 val alternate = library.id.hashCode() % 2 != 0
@@ -8166,26 +8255,16 @@ internal fun HomeLibraryShelf(
                     shape = MaterialTheme.shapes.large
                 ) {
                     Box(Modifier.fillMaxWidth().heightIn(min = 104.dp)) {
-                        key(state.serverUrl, state.profileId, candidates) {
-                            val artwork by produceState<Bitmap?>(null) {
-                                value = candidates.firstNotNullOfOrNull { book ->
-                                    val bytes = cachedCoverLoader(book) ?: return@firstNotNullOfOrNull null
-                                    withContext(Dispatchers.Default) { decodeCoverBitmap(bytes, 480, 480) }
-                                }
-                            }
-                            Box(Modifier.matchParentSize().testTag("home-library-art-${library.id}")) {
-                                val bitmap = artwork
-                                if (bitmap == null) {
-                                    LibraryShelfBackdrop(Modifier.matchParentSize(), colors[0], colors[1])
-                                } else {
-                                    Image(
-                                        bitmap = bitmap.asImageBitmap(),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.matchParentSize()
-                                            .testTag("home-library-cover-${library.id}")
-                                    )
-                                }
+                        Box(Modifier.matchParentSize().testTag("home-library-art-${library.id}")) {
+                            if (artwork == null) {
+                                LibraryShelfBackdrop(Modifier.matchParentSize(), colors[0], colors[1])
+                            } else {
+                                Image(
+                                    bitmap = artwork.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.matchParentSize().testTag("home-library-cover-${library.id}")
+                                )
                             }
                         }
                         Box(

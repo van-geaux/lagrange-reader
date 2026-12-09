@@ -15,6 +15,44 @@ class HomeLibraryArtworkInstrumentedTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun unopenedLibraryLoadsAndRotatesWithoutSelectingIt() {
+        val library = LibrarySummary("fiction", "Fiction")
+        val books = (1..2).map { BookSummary(library.id, "$it", null, "Book $it") }
+        val image = Bitmap.createBitmap(24, 36, Bitmap.Config.ARGB_8888)
+        val bytes = ByteArrayOutputStream().use {
+            check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+            it.toByteArray()
+        }
+        image.recycle()
+        val requests = mutableListOf<String>()
+        val previous = mutableMapOf<String, String>()
+        val session = androidx.compose.runtime.mutableStateOf(HomeLibraryArtworkSession())
+        compose.setContent {
+            BookOrbitTheme {
+                HomeLibraryShelf(
+                    state = BrowserState("https://books.example.test", libraries = listOf(library),
+                        selectedLibraryId = "other", books = emptyList()),
+                    cachedCoverLoader = { null },
+                    onSelect = { error("Library should not be selected") },
+                    artworkBooksLoader = { id, online ->
+                        check(id == library.id && online)
+                        books
+                    },
+                    artworkCoverLoader = { book -> requests.add(book.id); bytes },
+                    previousArtwork = previous,
+                    artworkSession = session.value
+                )
+            }
+        }
+        compose.waitUntil(5_000) { requests.size == 1 }
+        compose.waitForIdle()
+        compose.onNodeWithTag("home-library-cover-fiction", useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle { session.value = HomeLibraryArtworkSession() }
+        compose.waitUntil(5_000) { requests.size == 2 }
+        compose.runOnIdle { assertEquals(setOf("1", "2"), requests.toSet()) }
+    }
+
+    @Test
     fun fallbackArtworkFillsTileWithoutACachedCover() {
         val library = LibrarySummary("fiction", "Fiction")
         compose.setContent {
@@ -24,10 +62,13 @@ class HomeLibraryArtworkInstrumentedTest {
                         serverUrl = "https://books.example.test",
                         libraries = listOf(library),
                         selectedLibraryId = library.id,
-                        books = emptyList()
+                        books = emptyList(),
+                        isOfflineSnapshot = true
                     ),
                     cachedCoverLoader = { null },
-                    onSelect = {}
+                    onSelect = {},
+                    artworkBooksLoader = { _, online -> check(!online); emptyList() },
+                    artworkCoverLoader = { error("Must not fetch a cover offline") }
                 )
             }
         }
