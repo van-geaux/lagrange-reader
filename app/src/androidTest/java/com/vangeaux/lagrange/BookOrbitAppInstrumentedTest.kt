@@ -491,8 +491,9 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithTag("nav-home").assertIsDisplayed()
-        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("Recently added books"))
-        composeRule.onNodeWithText("Recently added books").assertIsDisplayed()
+        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("My Libraries"))
+        composeRule.onNodeWithText("Recently added books").assertDoesNotExist()
+        composeRule.onNodeWithTag("home-library-lib-1").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("More").performClick()
         composeRule.onNodeWithTag("more-menu-collections").assertIsDisplayed()
         composeRule.onNodeWithText("Discover").assertDoesNotExist()
@@ -1599,7 +1600,7 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun homeLocalShelfAggregatesServerAndLibraryShelfScopesDownloads() {
+    fun homeLibraryTileOpensBrowseAndRecommendedKeepsDownloadsScoped() {
         val mainLocal = BookSummary(
             libraryId = "lib-1",
             id = "local-main",
@@ -1655,14 +1656,11 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("Local books"))
-        composeRule.onNodeWithText("Local books").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Cover for Main Local").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Cover for Manga Local").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Cover for Unread Local").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Cover for Finished Local").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("nav-library").performClick()
+        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("My Libraries"))
+        composeRule.onNodeWithText("Local books").assertDoesNotExist()
+        composeRule.onNodeWithTag("home-library-lib-1").performClick()
+        composeRule.onNodeWithText("Browse").assertIsDisplayed()
+        composeRule.onNodeWithText("Recommended").performClick()
         composeRule.onNodeWithText("Local books").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Cover for Main Local").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("Cover for Manga Local").assertCountEquals(0)
