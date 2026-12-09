@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 
 import androidx.compose.foundation.layout.size
@@ -27,9 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Forward30
 
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
@@ -293,8 +292,7 @@ internal fun ReadiumCompactAudioPlayer(
                     onSpeed = { speedOverlayVisible = true },
                     onSeek = ::updateSeek,
                     onSeekFinished = ::commitSeek,
-                    onTogglePlayback = ::togglePlayback,
-                    onSkip = ::skipBy
+                    onTogglePlayback = ::togglePlayback
                 ) { coverModifier ->
                     CompactAudiobookCover(
                         book = activeBook,
@@ -444,18 +442,17 @@ internal fun BrowserAudiobookDock(
     onSeek: (Float) -> Unit,
     onSeekFinished: () -> Unit,
     onTogglePlayback: () -> Unit,
-    onSkip: (Long) -> Unit,
     cover: @Composable (Modifier) -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("browser-audiobook-dock")
         .padding(horizontal = 8.dp, vertical = 4.dp)) {
         val target = 48.dp
         val gap = 8.dp
-        val singleTransportRow = maxWidth >= target * 5 + gap + 72.dp
-        val transportWidth = if (singleTransportRow) target * 5 else target * 3
-        val coverSize = (maxWidth - transportWidth - gap).coerceIn(0.dp, 144.dp)
+        // Preserve the existing cover proportions independently of the transport layout.
+        val preferredPanelWidth = if (maxWidth >= 320.dp) 240.dp else 144.dp
+        val coverSize = (maxWidth - preferredPanelWidth - gap).coerceIn(0.dp, 144.dp)
             .coerceAtMost(maxWidth * 0.42f)
-        val splitTimes = maxWidth - coverSize - gap < 222.dp || LocalDensity.current.fontScale > 1.2f
+        val panelWidth = maxWidth - coverSize - gap
         val chapter: @Composable () -> Unit = {
             IconButton(onClick = onChapter, enabled = hasChapters, modifier = Modifier.size(target)) {
                 Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.audio_select_chapter))
@@ -484,7 +481,13 @@ internal fun BrowserAudiobookDock(
         }
         val time: @Composable (String) -> Unit = { label ->
             Text(label, style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
+        val play: @Composable () -> Unit = {
+            ModernMediaPlayButton(isPlaying = isPlaying,
+                description = stringResource(if (isPlaying) R.string.audio_pause else R.string.audio_play),
+                onClick = onTogglePlayback, buttonSize = target)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             cover(Modifier.size(coverSize).testTag("browser-audiobook-cover"))
@@ -500,35 +503,24 @@ internal fun BrowserAudiobookDock(
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player_a11y))
                     }
                 }
-                if (splitTimes) {
-                    // Keep the slider thumb and its touch bounds clear of the artwork column.
-                    seek(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        time(elapsed)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Material extends slider touch bounds beyond its measured width.
+                    seek(Modifier.weight(1f).padding(horizontal = 12.dp))
+                    Column(Modifier.widthIn(max = panelWidth * 0.38f), horizontalAlignment = Alignment.End) {
+                        time("$elapsed /")
                         time(remaining)
+                    }
+                }
+                if (panelWidth >= target * 3) {
+                    // Aim for the quarter points, moving outward only to avoid overlapping targets.
+                    val inset = maxOf(panelWidth / 4, target)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.offset(x = -inset)) { chapter() }
+                        play()
+                        Box(Modifier.offset(x = inset)) { rate() }
                     }
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        time(elapsed)
-                        seek(Modifier.weight(1f))
-                        time(remaining)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (singleTransportRow) chapter()
-                    IconButton(onClick = { onSkip(-10_000L) }, modifier = Modifier.size(target)) {
-                        Icon(Icons.Default.Replay10, contentDescription = stringResource(R.string.audio_skip_back_10))
-                    }
-                    ModernMediaPlayButton(isPlaying = isPlaying,
-                        description = stringResource(if (isPlaying) R.string.audio_pause else R.string.audio_play),
-                        onClick = onTogglePlayback, buttonSize = target)
-                    IconButton(onClick = { onSkip(30_000L) }, modifier = Modifier.size(target)) {
-                        Icon(Icons.Default.Forward30, contentDescription = stringResource(R.string.audio_skip_forward_30))
-                    }
-                    if (singleTransportRow) rate()
-                }
-                if (!singleTransportRow) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { play() }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         chapter()
                         rate()

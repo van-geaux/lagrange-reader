@@ -35,7 +35,6 @@ class BrowserAudiobookDockInstrumentedTest {
         val scale = mutableStateOf(1f)
         val actions = mutableListOf<String>()
         val seeks = mutableListOf<Float>()
-        val skips = mutableListOf<Long>()
         var releases = 0
         compose.setContent {
             BookOrbitTheme {
@@ -57,8 +56,7 @@ class BrowserAudiobookDockInstrumentedTest {
                             isPlaying = playing.value,
                             onSeek = { seeks += it },
                             onSeekFinished = { releases++ },
-                            onTogglePlayback = { playing.value = !playing.value },
-                            onSkip = { skips += it }
+                            onTogglePlayback = { playing.value = !playing.value }
                         ) { modifier -> Box(modifier) }
                     }
                 }
@@ -79,30 +77,45 @@ class BrowserAudiobookDockInstrumentedTest {
         }
         assertCoverAndControls()
         val chapter = compose.onNodeWithContentDescription("Select audiobook chapter")
-        val back = compose.onNodeWithContentDescription("Skip back 10 seconds")
-        assertEquals(chapter.getUnclippedBoundsInRoot().top.value, back.getUnclippedBoundsInRoot().top.value, 1f)
-        compose.runOnIdle { width.value = 280.dp; scale.value = 1.5f }
-        assertCoverAndControls()
-        assertTrue(chapter.getUnclippedBoundsInRoot().top > back.getUnclippedBoundsInRoot().top)
+        val speed = compose.onNodeWithContentDescription("Select playback speed")
+        val play = compose.onNodeWithContentDescription("Play audiobook")
+        val elapsed = compose.onNodeWithText("2:00:00 /")
+        val remaining = compose.onNodeWithText("−10:00:00")
+        for (narrow in listOf(false, true)) {
+            if (narrow) compose.runOnIdle { width.value = 280.dp; scale.value = 1.5f }
+            assertCoverAndControls()
+            compose.onNodeWithContentDescription("Skip back 10 seconds").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Skip forward 30 seconds").assertDoesNotExist()
+            val panelBounds = panel.getUnclippedBoundsInRoot()
+            val seek = slider.getUnclippedBoundsInRoot()
+            val top = elapsed.assertIsDisplayed().getUnclippedBoundsInRoot()
+            val bottom = remaining.assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(seek.right <= minOf(top.left, bottom.left) + 1.dp)
+            assertTrue(top.bottom <= bottom.top + 1.dp)
+            assertEquals(top.right.value, bottom.right.value, 1f)
+            assertTrue(seek.right - seek.left >= 72.dp)
+            val midpoint = (panelBounds.left + panelBounds.right) / 2
+            val inset = maxOf((panelBounds.right - panelBounds.left) / 4, 48.dp)
+            val row = listOf(chapter, play, speed).map { it.assertIsDisplayed().getUnclippedBoundsInRoot() }
+            row.forEachIndexed { index, button ->
+                assertEquals((midpoint + inset * (index - 1)).value, ((button.left + button.right) / 2).value, 1f)
+                assertEquals(row[1].top.value, button.top.value, 1f)
+            }
+        }
         chapter.performClick()
         compose.onNodeWithText("1.25x").assertIsDisplayed().performClick()
         compose.onNodeWithText("A long audiobook title that needs to fit").assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Expand", substring = true).assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Close", substring = true).assertIsDisplayed().performClick()
         slider.assertIsDisplayed().assertIsNotEnabled()
-        compose.onNodeWithText("2:00:00").assertIsDisplayed()
-        compose.onNodeWithText("−10:00:00").assertIsDisplayed()
         compose.runOnIdle { duration.value = 43_200_000L }
         slider.assertIsEnabled().performTouchInput { swipe(centerLeft + center / 4f, centerRight - center / 4f) }
-        compose.onNodeWithContentDescription("Skip back 10 seconds").assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription("Skip forward 30 seconds").assertIsDisplayed().performClick()
-        compose.onNodeWithContentDescription("Play", substring = true).assertIsDisplayed().performClick()
+        play.performClick()
         compose.onNodeWithContentDescription("Pause", substring = true).assertIsDisplayed()
         compose.runOnIdle {
             assertTrue(seeks.isNotEmpty() && seeks.all { it in 0f..43_200_000f })
             assertEquals(1, releases)
             assertEquals(listOf("chapter", "speed", "details", "expand", "close"), actions)
-            assertEquals(listOf(-10_000L, 30_000L), skips)
         }
     }
 }
