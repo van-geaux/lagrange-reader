@@ -79,7 +79,9 @@ class BrowserAudiobookDockInstrumentedTest {
         val chapter = compose.onNodeWithContentDescription("Select audiobook chapter")
         val speed = compose.onNodeWithContentDescription("Select playback speed")
         val play = compose.onNodeWithContentDescription("Play audiobook")
-        val elapsed = compose.onNodeWithText("2:00:00 /")
+        val elapsed = compose.onNodeWithText("2:00:00")
+        val expand = compose.onNodeWithContentDescription("Expand audiobook player")
+        val close = compose.onNodeWithContentDescription("Close audiobook player")
         val remaining = compose.onNodeWithText("−10:00:00")
         for (narrow in listOf(false, true)) {
             if (narrow) compose.runOnIdle { width.value = 280.dp; scale.value = 1.5f }
@@ -88,11 +90,20 @@ class BrowserAudiobookDockInstrumentedTest {
             compose.onNodeWithContentDescription("Skip forward 30 seconds").assertDoesNotExist()
             val panelBounds = panel.getUnclippedBoundsInRoot()
             val seek = slider.getUnclippedBoundsInRoot()
-            val top = elapsed.assertIsDisplayed().getUnclippedBoundsInRoot()
-            val bottom = remaining.assertIsDisplayed().getUnclippedBoundsInRoot()
-            assertTrue(seek.right <= minOf(top.left, bottom.left) + 1.dp)
-            assertTrue(top.bottom <= bottom.top + 1.dp)
-            assertEquals(top.right.value, bottom.right.value, 1f)
+            val leftTime = elapsed.assertIsDisplayed().getUnclippedBoundsInRoot()
+            val rightTime = remaining.assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertEquals(leftTime.top.value, rightTime.top.value, 1f)
+            if (narrow) {
+                assertTrue(leftTime.top >= seek.bottom - 1.dp)
+                assertEquals(panelBounds.left.value, leftTime.left.value, 1f)
+                assertEquals(panelBounds.right.value, rightTime.right.value, 1f)
+            } else {
+                assertTrue(leftTime.right <= seek.left + 1.dp)
+                assertTrue(seek.right <= rightTime.left + 1.dp)
+                assertTrue(leftTime.top >= seek.top && leftTime.bottom <= seek.bottom)
+                val dock = compose.onNodeWithTag("browser-audiobook-dock").getUnclippedBoundsInRoot()
+                assertTrue("Condensed dock exceeds 125 dp: $dock", dock.bottom - dock.top <= 125.dp)
+            }
             assertTrue(seek.right - seek.left >= 72.dp)
             val thumb = compose.onNodeWithTag("browser-audiobook-seek-thumb", useUnmergedTree = true).getUnclippedBoundsInRoot()
             val track = compose.onNodeWithTag("browser-audiobook-seek-track", useUnmergedTree = true).getUnclippedBoundsInRoot()
@@ -105,11 +116,22 @@ class BrowserAudiobookDockInstrumentedTest {
             val playTarget = play.getUnclippedBoundsInRoot()
             assertTrue(playTarget.right - playTarget.left >= 47.dp && playTarget.bottom - playTarget.top >= 47.dp)
             val midpoint = (panelBounds.left + panelBounds.right) / 2
-            val inset = maxOf((panelBounds.right - panelBounds.left) / 4, 48.dp)
+            val inset = if (narrow) maxOf((panelBounds.right - panelBounds.left) / 4, 48.dp)
+                else (panelBounds.right - panelBounds.left) / 5
             val row = listOf(chapter, play, speed).map { it.assertIsDisplayed().getUnclippedBoundsInRoot() }
             row.forEachIndexed { index, button ->
                 assertEquals((midpoint + inset * (index - 1)).value, ((button.left + button.right) / 2).value, 1f)
                 assertEquals(row[1].top.value, button.top.value, 1f)
+            }
+            val expandBounds = expand.assertIsDisplayed().getUnclippedBoundsInRoot()
+            val closeBounds = close.assertIsDisplayed().getUnclippedBoundsInRoot()
+            if (narrow) {
+                assertTrue(expandBounds.bottom <= seek.top + 1.dp)
+            } else {
+                assertEquals(playTarget.top.value, expandBounds.top.value, 1f)
+                assertEquals(playTarget.top.value, closeBounds.top.value, 1f)
+                assertTrue(expandBounds.right <= row.first().left + 1.dp)
+                assertTrue(closeBounds.left >= row.last().right - 1.dp)
             }
         }
         chapter.performClick()
