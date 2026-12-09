@@ -462,6 +462,28 @@ class HomeShelfTest {
     }
 
     @Test
+    fun `aggregate Home reading shelves keep provider order and honor hidden sections`() {
+        val first = BookSummary("lib-1", "one", "file-1", "First")
+        val second = BookSummary("lib-2", "two", "file-2", "Second")
+        val state = BrowserState(
+            serverUrl = "https://example.test",
+            libraries = listOf(LibrarySummary("lib-1", "One"), LibrarySummary("lib-2", "Two")),
+            selectedLibraryId = "lib-1",
+            books = listOf(first),
+            homeShelves = HomeShelfData(
+                booksBySection = mapOf(HomeSection.ON_DECK to listOf(second, first),
+                    HomeSection.WANT_TO_READ to listOf(first, second)),
+                isServerProvided = true,
+                isAggregatedAcrossLibraries = true
+            )
+        )
+        assertEquals(listOf(second, first), aggregateHomeReadingShelf(state, HomeSection.ON_DECK, true))
+        assertEquals(listOf(first, second), aggregateHomeReadingShelf(state, HomeSection.WANT_TO_READ, true))
+        val hidden = state.copy(homeShelves = state.homeShelves.copy(hiddenSections = setOf(HomeSection.ON_DECK)))
+        assertTrue(aggregateHomeReadingShelf(hidden, HomeSection.ON_DECK, true).isEmpty())
+    }
+
+    @Test
     fun `library recommended feed filters every shelf to the selected library`() {
         val books = listOf(
             BookSummary("library-one", "book-1", "file-1", "One"),
