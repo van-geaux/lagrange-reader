@@ -4,6 +4,7 @@ import androidx.compose.ui.res.stringResource
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -18,21 +19,26 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,12 +61,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -263,7 +272,7 @@ internal fun ReadiumCompactAudioPlayer(
     }
     Box(modifier = modifier) {
         ModernMediaSurface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (browserDock) 2.dp else 4.dp)
                 .onGloballyPositioned { coordinates ->
                     val bounds = coordinates.boundsInWindow()
                     confirmationAnchorBounds = IntRect(bounds.left.roundToInt(), bounds.top.roundToInt(),
@@ -424,6 +433,7 @@ internal fun ReadiumCompactAudioPlayer(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BrowserAudiobookDock(
     title: String,
@@ -445,7 +455,7 @@ internal fun BrowserAudiobookDock(
     cover: @Composable (Modifier) -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("browser-audiobook-dock")
-        .padding(horizontal = 8.dp, vertical = 4.dp)) {
+        .padding(horizontal = 8.dp, vertical = 2.dp)) {
         val target = 48.dp
         val gap = 8.dp
         // Preserve the existing cover proportions independently of the transport layout.
@@ -468,6 +478,9 @@ internal fun BrowserAudiobookDock(
         }
         val seekDescription = stringResource(R.string.audio_seek_audiobook)
         val limit = durationMs?.takeIf { it > 0L }?.toFloat()
+        val playedColor = MaterialTheme.colorScheme.primary
+        val unplayedColor = MaterialTheme.colorScheme.outlineVariant
+        val timeStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
         val seek: @Composable (Modifier) -> Unit = { modifier ->
             Slider(
                 value = if (limit != null) positionMs.coerceIn(0f, limit) else 0f,
@@ -475,19 +488,44 @@ internal fun BrowserAudiobookDock(
                 onValueChangeFinished = onSeekFinished,
                 valueRange = 0f..(limit ?: 1f),
                 enabled = limit != null,
-                modifier = modifier.testTag("browser-audiobook-seek")
-                    .semantics { contentDescription = seekDescription }
+                modifier = modifier.heightIn(min = target).testTag("browser-audiobook-seek")
+                    .semantics { contentDescription = seekDescription },
+                thumb = {
+                    Box(Modifier.size(width = 12.dp, height = target), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(12.dp).testTag("browser-audiobook-seek-thumb")
+                            .background(if (limit != null) playedColor else unplayedColor, CircleShape))
+                    }
+                },
+                track = { state ->
+                    Canvas(Modifier.fillMaxWidth().height(3.dp).testTag("browser-audiobook-seek-track")) {
+                        val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width
+                        val end = size.width - start
+                        val fraction = if (limit != null) (state.value / limit).coerceIn(0f, 1f) else 0f
+                        drawLine(unplayedColor, Offset(start, center.y), Offset(end, center.y),
+                            strokeWidth = size.height, cap = StrokeCap.Round)
+                        if (fraction > 0f) {
+                            drawLine(playedColor, Offset(start, center.y),
+                                Offset(start + (end - start) * fraction, center.y),
+                                strokeWidth = size.height, cap = StrokeCap.Round)
+                        }
+                    }
+                }
             )
         }
         val time: @Composable (String) -> Unit = { label ->
-            Text(label, style = MaterialTheme.typography.labelSmall,
+            Text(label, style = timeStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         val play: @Composable () -> Unit = {
-            ModernMediaPlayButton(isPlaying = isPlaying,
-                description = stringResource(if (isPlaying) R.string.audio_pause else R.string.audio_play),
-                onClick = onTogglePlayback, buttonSize = target)
+            IconButton(onClick = onTogglePlayback, modifier = Modifier.size(target)) {
+                Box(Modifier.size(36.dp).testTag("browser-audiobook-play-face")
+                    .background(playedColor, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = stringResource(if (isPlaying) R.string.audio_pause else R.string.audio_play),
+                        modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             cover(Modifier.size(coverSize).testTag("browser-audiobook-cover"))
@@ -497,10 +535,12 @@ internal fun BrowserAudiobookDock(
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     IconButton(onClick = onExpand, modifier = Modifier.size(target)) {
-                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.audio_expand_player))
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.audio_expand_player),
+                            modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = onClose, modifier = Modifier.size(target)) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player_a11y))
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player_a11y),
+                            modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
