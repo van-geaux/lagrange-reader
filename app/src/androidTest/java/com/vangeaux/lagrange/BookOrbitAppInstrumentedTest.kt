@@ -38,6 +38,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -548,8 +549,11 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("book_card_deck").performScrollTo().performClick()
         composeRule.onNodeWithTag("book-detail-primary-action").assertIsDisplayed()
         pressBack()
-        feed.performScrollToNode(hasText("Want to read"))
-        composeRule.onNodeWithTag("book_card_other-wanted").performScrollTo().assertIsDisplayed()
+        feed.performScrollToNode(androidx.compose.ui.test.hasTestTag("book_card_other-wanted"))
+        feed.performTouchInput { swipeUp() }
+        val shelf = composeRule.onNodeWithTag("book-shelf-Want to read")
+        shelf.performScrollToNode(androidx.compose.ui.test.hasTestTag("book_card_other-wanted"))
+        composeRule.onNodeWithTag("book_card_other-wanted").assertIsDisplayed()
         composeRule.onNodeWithTag("home_see_all_want_to_read").performScrollTo().performClick()
         composeRule.onNodeWithText("Other Library Read").assertIsDisplayed()
     }

@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -35,7 +36,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -161,6 +161,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -3966,9 +3967,100 @@ internal fun BookPosterCard(
             stringResource(R.string.browse_in_progress)
         else -> null
     }
-    Card(
+    val actions: @Composable () -> Unit = {
+        if (hasActions) {
+            Box {
+                IconButton(
+                    onClick = { showActions = true },
+                    modifier = Modifier.size(BOOK_CARD_OVERFLOW_SIZE)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.browse_more_options_for, book.title)
+                    )
+                }
+                DropdownMenu(
+                    expanded = showActions,
+                    onDismissRequest = { showActions = false }
+                ) {
+                    onMarkAsStatus?.let { markAsStatus ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_mark_as)) },
+                            onClick = {
+                                showActions = false
+                                showStatusMenu = true
+                            }
+                        )
+                    }
+                    if (onMarkAsStatus == null) onMarkAsRead?.let { markAsRead ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_mark_as_read)) },
+                            onClick = {
+                                showActions = false
+                                markAsRead()
+                            }
+                        )
+                    }
+                    if (onMarkAsStatus == null) onMarkAsUnread?.let { markAsUnread ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_mark_as_unread)) },
+                            onClick = {
+                                showActions = false
+                                markAsUnread()
+                            }
+                        )
+                    }
+                    if (isDownloading) {
+                        onCancelDownload?.let { cancel ->
+                            DropdownMenuItem(text = { Text(stringResource(R.string.common_cancel)) }, onClick = { showActions = false; cancel() })
+                        }
+                    } else if (downloadFailed) {
+                        if (!book.isServerMissing) onDownload?.let { retry ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (book.isDownloaded) {
+                                            stringResource(R.string.browse_update_local)
+                                        } else {
+                                            stringResource(R.string.common_retry)
+                                        }
+                                    )
+                                },
+                                onClick = { showActions = false; retry() }
+                            )
+                        }
+                        onClearFailedDownload?.let { clear ->
+                            DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() })
+                        }
+                    } else if (!book.isDownloaded && !book.isServerMissing && downloadState?.isOfflineSnapshot != true) {
+                        onDownload?.let { download ->
+                            DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() })
+                        }
+                    }
+                    if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
+                }
+                onMarkAsStatus?.let { markAsStatus ->
+                    BookDetailReadingStatusMenu(
+                        expanded = showStatusMenu,
+                        currentStatus = book.readStatus,
+                        onDismissRequest = { showStatusMenu = false },
+                        onStatusSelected = { status ->
+                            showStatusMenu = false
+                            markAsStatus(book, status)
+                        }
+                    )
+                }
+            }
+        }
+    }
+    // Keep the shaped selection treatment without clipping the cover overlay.
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (isSelected) Modifier
+                .background(MaterialTheme.colorScheme.primaryContainer, CardDefaults.shape)
+                .border(2.dp, MaterialTheme.colorScheme.primary, CardDefaults.shape)
+            else Modifier)
             .combinedClickable(
                 enabled = enabled,
                 onClick = onClick,
@@ -3982,107 +4074,24 @@ internal fun BookPosterCard(
                 }
                 if (!enabled) disabled()
                 selectedStateDescription?.let { stateDescription = it }
-            },
-        colors = CardDefaults.cardColors(containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
-        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+            }
     ) {
         Column(
             modifier = Modifier.padding(if (isSelected) 4.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            BookCardCoverSlot(book, coverLoader, hasOverflow = hasActions) {
-                if (hasActions) {
-                    Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                        IconButton(
-                            onClick = { showActions = true },
-                            modifier = Modifier.size(BOOK_CARD_OVERFLOW_SIZE)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.browse_more_options_for, book.title)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showActions,
-                            onDismissRequest = { showActions = false }
-                        ) {
-                            onMarkAsStatus?.let { markAsStatus ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.browse_mark_as)) },
-                                    onClick = {
-                                        showActions = false
-                                        showStatusMenu = true
-                                    }
-                                )
-                            }
-                            if (onMarkAsStatus == null) onMarkAsRead?.let { markAsRead ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.browse_mark_as_read)) },
-                                    onClick = {
-                                        showActions = false
-                                        markAsRead()
-                                    }
-                                )
-                            }
-                            if (onMarkAsStatus == null) onMarkAsUnread?.let { markAsUnread ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.browse_mark_as_unread)) },
-                                    onClick = {
-                                        showActions = false
-                                        markAsUnread()
-                                    }
-                                )
-                            }
-                            if (isDownloading) {
-                                onCancelDownload?.let { cancel ->
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.common_cancel)) }, onClick = { showActions = false; cancel() })
-                                }
-                            } else if (downloadFailed) {
-                                if (!book.isServerMissing) onDownload?.let { retry ->
-                                    DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (book.isDownloaded) {
-                                                stringResource(R.string.browse_update_local)
-                                            } else {
-                                                stringResource(R.string.common_retry)
-                                            }
-                                        )
-                                    },
-                                    onClick = { showActions = false; retry() }
-                                )
-                                }
-                                onClearFailedDownload?.let { clear ->
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() })
-                                }
-                            } else if (!book.isDownloaded && !book.isServerMissing && downloadState?.isOfflineSnapshot != true) {
-                                onDownload?.let { download ->
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() })
-                                }
-                            }
-                            if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
-                        }
-                        onMarkAsStatus?.let { markAsStatus ->
-                            BookDetailReadingStatusMenu(
-                                expanded = showStatusMenu,
-                                currentStatus = book.readStatus,
-                                onDismissRequest = { showStatusMenu = false },
-                                onStatusSelected = { status ->
-                                    showStatusMenu = false
-                                    markAsStatus(book, status)
-                                }
-                            )
-                        }
-                    }
-                }
-            }
+            BookCardCoverSlot(book, coverLoader)
             BookAvailableFormatsLabel(book)
-            Text(
-                displayTitle,
-                maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    displayTitle,
+                    modifier = Modifier.weight(1f),
+                    maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                actions()
+            }
             if (isBookCard) {
                 book.seriesName?.takeIf { it.isNotBlank() }?.let { seriesName ->
                     Text(
@@ -8737,6 +8746,7 @@ private fun BookShelf(
             }
         } else {
             LazyRow(
+                modifier = Modifier.testTag("book-shelf-$title"),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) { items(books, key = { "$title-${it.libraryId}:${it.id}" }) { card(it) } }
@@ -8935,16 +8945,18 @@ private fun ShelfBookCard(
         modifier = Modifier.width(LocalLibraryCardSize.current.shelfWidth).then(bookTap),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        BookCardCoverSlot(book, coverLoader, hasOverflow = hasActions) {
-            Box(Modifier.align(Alignment.TopEnd)) { actions() }
-        }
+        BookCardCoverSlot(book, coverLoader)
         BookAvailableFormatsLabel(book)
-        Text(
-            displayTitle,
-            maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyMedium
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                displayTitle,
+                modifier = Modifier.weight(1f),
+                maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            actions()
+        }
         if (supportingText != null) {
             Text(
                 supportingText,
@@ -8992,9 +9004,7 @@ internal val BOOK_CARD_COVER_ALIGNMENT: Alignment = Alignment.BottomCenter
 @Composable
 internal fun BookCardCoverSlot(
     book: BookSummary,
-    coverLoader: suspend (BookSummary) -> ByteArray?,
-    hasOverflow: Boolean = false,
-    overlay: @Composable BoxScope.() -> Unit = {}
+    coverLoader: suspend (BookSummary) -> ByteArray?
 ) {
     Box(
         modifier = Modifier
@@ -9008,23 +9018,18 @@ internal fun BookCardCoverSlot(
                 .aspectRatio(book.coverAspectRatio.widthToHeight),
             content = {
                 BookCover(book, coverLoader)
-                overlay()
                 if (book.isUnread() && !book.isServerMissing) {
-                    val markerSize = minOf(28.dp, maxWidth * 0.18f).coerceAtLeast(20.dp)
+                    val markerSize = minOf(28.dp, maxWidth * 0.18f).coerceAtLeast(20.dp) * 1.12f
                     val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(
-                                top = 8.dp + if (hasOverflow) BOOK_CARD_OVERFLOW_SIZE else 0.dp,
-                                end = 8.dp
-                            )
+                            .align(AbsoluteAlignment.TopRight)
                             .size(markerSize)
                             .testTag("unread-book-marker")
                             .semantics { contentDescription = unreadMarkerDescription }
                     ) {
                         Canvas(Modifier.fillMaxSize()) {
-                            val fold = size.width * 0.56f
+                            val fold = size.width
                             val marker = Path().apply {
                                 moveTo(size.width, 0f)
                                 lineTo(size.width - fold, 0f)
