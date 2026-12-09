@@ -461,6 +461,43 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun homeShowsAggregateReadingShelvesAndOpensBookDetail() {
+        val deck = BookSummary("lib-2", "deck", "file-deck", "Next Volume")
+        val wanted = BookSummary("lib-1", "wanted", "file-wanted", "Future Read", readStatus = BookReadStatus.WANT_TO_READ)
+        val otherWanted = wanted.copy(libraryId = "lib-2", id = "other-wanted", fileId = "file-other", title = "Other Library Read")
+        val source = InstrumentedFakeDataSource().apply { bookDetailResult = BookDetailInfo(deck) }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(BrowserState(
+                        serverUrl = "https://books.example.test",
+                        libraries = listOf(LibrarySummary("lib-1", "Main"), LibrarySummary("lib-2", "Other")),
+                        selectedLibraryId = "lib-1",
+                        books = listOf(wanted),
+                        homeShelves = HomeShelfData(
+                            booksBySection = mapOf(HomeSection.ON_DECK to listOf(deck),
+                                HomeSection.WANT_TO_READ to listOf(wanted, otherWanted)),
+                            isServerProvided = true,
+                            isAggregatedAcrossLibraries = true
+                        )
+                    )),
+                    coordinator = AppCoordinator(source, Dispatchers.Main)
+                )
+            }
+        }
+        val feed = composeRule.onNodeWithTag("home-feed")
+        feed.performScrollToNode(hasText("On deck"))
+        composeRule.onNodeWithText("On deck").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_card_deck").performScrollTo().performClick()
+        composeRule.onNodeWithTag("book-detail-primary-action").assertIsDisplayed()
+        pressBack()
+        feed.performScrollToNode(hasText("Want to read"))
+        composeRule.onNodeWithTag("book_card_other-wanted").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home_see_all_want_to_read").performScrollTo().performClick()
+        composeRule.onNodeWithText("Other Library Read").assertIsDisplayed()
+    }
+
+    @Test
     fun liveBrowserShowsLibrariesBooksAndAvailableActions() {
         val book = BookSummary(
             libraryId = "lib-1",

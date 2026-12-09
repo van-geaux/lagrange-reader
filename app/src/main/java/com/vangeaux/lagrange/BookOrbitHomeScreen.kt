@@ -986,6 +986,32 @@ internal fun homeSectionSourceBooks(
     return if (serverWide) state.homeBooks else state.books
 }
 
+internal fun aggregateHomeReadingShelf(
+    state: BrowserState,
+    section: HomeSection,
+    localOnDeckEnabled: Boolean,
+    series: Boolean = false
+): List<BookSummary> {
+    val shelves = state.homeShelves
+    if (section in shelves.hiddenSections) return emptyList()
+    val books = when (section) {
+        HomeSection.ON_DECK -> {
+            val enabled = state.homeShelfPreferences.effectiveOnDeckEnabled(localOnDeckEnabled, shelves.isServerProvided)
+            when {
+                !enabled -> emptyList()
+                series -> visibleProviderOnDeckBooks(shelves.seriesBySection[section].orEmpty(), state.homeBooks)
+                shelves.providesBooks(section) -> visibleProviderOnDeckBooks(shelves.booksBySection[section].orEmpty(), state.homeBooks)
+                else -> generatedOnDeckBooks(state.homeBooks, enabled = true, limit = null)
+            }
+        }
+        HomeSection.WANT_TO_READ -> if (shelves.providesBooks(section)) {
+            shelves.booksBySection[section].orEmpty()
+        } else wantToReadBooks(state.homeBooks, limit = null)
+        else -> emptyList()
+    }
+    return books.distinctBy { it.libraryId to (if (series) it.seriesId ?: it.id else it.id) }
+}
+
 internal fun homeSectionCurrentStatusBooks(
     state: BrowserState,
     serverWide: Boolean
@@ -2430,6 +2456,25 @@ internal fun NativeLibraryBrowserScreen(
                         detailReturnDestination = destination
                     }
                 )
+                destination == BrowserDestination.ON_DECK && homeSectionReturnDestination == BrowserDestination.HOME &&
+                    aggregateHomeReadingShelf(state, HomeSection.ON_DECK, appPreferences.showOnDeckWhenShelfSyncDisabled, series = true).isNotEmpty() -> {
+                    val series = aggregateHomeReadingShelf(state, HomeSection.ON_DECK, appPreferences.showOnDeckWhenShelfSyncDisabled, series = true)
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(LocalLibraryCardSize.current.gridMinSize),
+                        modifier = Modifier.padding(padding).fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        gridItems(series, key = { "${it.libraryId}:${it.seriesId ?: it.id}" }) { entry ->
+                            val name = entry.seriesName ?: entry.title
+                            BookPosterCard(entry, coverLoader, displayTitle = name, onClick = {
+                                detailReturnDestination = destination
+                                selectedSeriesKey = entry.seriesId ?: name
+                            })
+                        }
+                    }
+                }
                 destination.toHomeSection() != null -> HomeSectionScreen(
                     section = destination.toHomeSection()!!,
                     books = homeSectionSourceBooks(
@@ -2479,7 +2524,12 @@ internal fun NativeLibraryBrowserScreen(
                         detailReturnDestination = BrowserDestination.HOME
                         selectedBook = book
                     },
-                    onSeeAll = { openHomeSection(HomeSection.CURRENTLY_READING, BrowserDestination.HOME) },
+                    localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
+                    onHomeSectionSelected = { openHomeSection(it, BrowserDestination.HOME) },
+                    onSeriesSelected = { seriesKey ->
+                        detailReturnDestination = BrowserDestination.HOME
+                        selectedSeriesKey = seriesKey
+                    },
                     onDownload = requestDownload,
                     onCancelDownload = onCancelDownload,
                     onClearFailedDownload = onClearFailedDownload,
@@ -8077,7 +8127,9 @@ private fun ReadingHomeScreen(
     onOpenLibrary: () -> Unit,
     onLibraryTileSelected: (String) -> Unit,
     onBookSelected: (BookSummary) -> Unit,
-    onSeeAll: () -> Unit,
+    localOnDeckEnabled: Boolean,
+    onHomeSectionSelected: (HomeSection) -> Unit,
+    onSeriesSelected: (String) -> Unit,
     onDownload: (BookSummary) -> Unit,
     onCancelDownload: (BookSummary) -> Unit,
     onClearFailedDownload: (BookSummary) -> Unit,
@@ -8119,7 +8171,7 @@ private fun ReadingHomeScreen(
                 coverLoader = coverLoader,
                 onBookSelected = onBookSelected,
                 onOpenLibrary = onOpenLibrary,
-                onSeeAll = onSeeAll,
+                onSeeAll = { onHomeSectionSelected(HomeSection.CURRENTLY_READING) },
                 onDownload = onDownload,
                 onCancelDownload = onCancelDownload,
                 onClearFailedDownload = onClearFailedDownload,
@@ -8140,6 +8192,35 @@ private fun ReadingHomeScreen(
                         previousArtwork = previousArtwork,
                         artworkSession = artworkSession
                     )
+                }
+            }
+            for (section in listOf(HomeSection.ON_DECK, HomeSection.WANT_TO_READ)) {
+                val series = if (section == HomeSection.ON_DECK) {
+                    aggregateHomeReadingShelf(state, section, localOnDeckEnabled, series = true)
+                } else emptyList()
+                val books = aggregateHomeReadingShelf(state, section, localOnDeckEnabled)
+                if (series.isNotEmpty() || books.isNotEmpty()) item(key = "aggregate-${section.name}") {
+                    val title = stringResource(section.titleRes)
+                    if (series.isNotEmpty()) {
+                        SeriesShelf(title, series.take(HOME_PREVIEW_LIMIT).map { (it.seriesName ?: it.title) to it },
+                            coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected(section) })
+                    } else {
+                        BookShelf(
+                            title = title,
+                            books = books.take(HOME_PREVIEW_LIMIT),
+                            coverLoader = coverLoader,
+                            onBookSelected = onBookSelected,
+                            state = state,
+                            onDownload = onDownload,
+                            onCancelDownload = onCancelDownload,
+                            onClearFailedDownload = onClearFailedDownload,
+                            onDeleteLocalCopy = onDeleteLocalCopy,
+                            onMarkAsRead = onMarkAsRead.takeUnless { state.isOfflineSnapshot },
+                            onMarkAsUnread = onMarkAsUnread.takeUnless { state.isOfflineSnapshot },
+                            onMarkAsStatus = onMarkAsStatus.takeUnless { state.isOfflineSnapshot },
+                            onSeeAll = { onHomeSectionSelected(section) }
+                        )
+                    }
                 }
             }
         }
@@ -8583,7 +8664,7 @@ private fun BookShelf(
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) { items(books, key = { "$title-${it.id}" }) { card(it) } }
+            ) { items(books, key = { "$title-${it.libraryId}:${it.id}" }) { card(it) } }
         }
     }
 }
@@ -8602,7 +8683,7 @@ private fun SeriesShelf(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(series, key = { "$title-${it.first}" }) { (name, book) ->
+            items(series, key = { "$title-${it.second.libraryId}:${it.second.seriesId ?: it.second.id}" }) { (name, book) ->
                 ShelfBookCard(
                     book = book,
                     displayTitle = name,
@@ -9907,8 +9988,14 @@ internal fun HomeSectionScreen(
         currentStatusBooks,
         section,
         onDeckEnabled,
-        scopedServerShelves
+        scopedServerShelves,
+        serverWide,
+        state,
+        localOnDeckEnabled
     ) {
+        if (serverWide && (section == HomeSection.ON_DECK || section == HomeSection.WANT_TO_READ)) {
+            return@remember aggregateHomeReadingShelf(state, section, localOnDeckEnabled)
+        }
         when (section) {
             HomeSection.CURRENTLY_READING -> currentlyReadingBooks(books, limit = null)
             HomeSection.ON_DECK -> when {
