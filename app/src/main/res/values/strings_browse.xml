@@ -367,4 +367,5 @@
         <item quantity="one">%1$d result</item>
         <item quantity="other">%1$d results</item>
     </plurals>
+    <string name="browse_my_libraries">My Libraries</string>
 </resources>

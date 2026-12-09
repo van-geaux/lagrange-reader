@@ -71,9 +71,9 @@ On a connected device, switch between configured BookOrbit, Komga, Kavita, and G
 
 Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/provider-checklists/kavita.md`](provider-checklists/kavita.md), and [`docs/provider-checklists/grimmory.md`](provider-checklists/grimmory.md) for provider-specific catalog, format, progress, download, authentication, and offline-reader validation. Use [`docs/provider-checklists/module-function-matrix.md`](provider-checklists/module-function-matrix.md) to confirm provider-exclusive actions remain unavailable when the selected provider lacks the capability.
 
-### Combined Home
+### Reading Home and library shortcuts
 
-With an active book and populated shelves, open Home from the bottom bar. Check that Now Reading and Also in progress appear before the other available shelves, without a second Currently reading shelf. Scroll to a lower shelf, tap a book to open Book Detail, then press Back and confirm the same shelf is still visible. Check that More no longer lists Discover. Repeat with no reading progress to verify the empty state does not hide the shelves.
+With an active book and populated shelves, open Home from the bottom bar. Check that Now Reading and Also in progress appear above My Libraries, with no recommendation shelves on Home. Tap a book to open Book Detail, then press Back to return to the same scroll position. Swipe across the wide library cards and tap a different library to verify it opens that library’s Browse tab. Verify Recommended stays scoped to the selected library, More does not list Discover, and the library tiles are available with no reading progress.
 
 ### Settings and reader options
 
