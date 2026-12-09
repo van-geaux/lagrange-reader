@@ -179,7 +179,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
@@ -8131,7 +8130,7 @@ internal fun homeLibraryArtworkCandidates(
     .toList()
 
 @Composable
-private fun HomeLibraryShelf(
+internal fun HomeLibraryShelf(
     state: BrowserState,
     cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
     onSelect: (String) -> Unit
@@ -8166,47 +8165,73 @@ private fun HomeLibraryShelf(
                     contentColor = colors[1],
                     shape = MaterialTheme.shapes.large
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            library.name,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Box(Modifier.fillMaxWidth().heightIn(min = 104.dp)) {
                         key(state.serverUrl, state.profileId, candidates) {
                             val artwork by produceState<Bitmap?>(null) {
                                 value = candidates.firstNotNullOfOrNull { book ->
                                     val bytes = cachedCoverLoader(book) ?: return@firstNotNullOfOrNull null
-                                    withContext(Dispatchers.Default) { decodeCoverBitmap(bytes, 120, 180) }
+                                    withContext(Dispatchers.Default) { decodeCoverBitmap(bytes, 480, 480) }
                                 }
                             }
-                            Box(Modifier.size(width = 72.dp, height = 72.dp), contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_library_book_stack),
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize().testTag("home-library-art-${library.id}"),
-                                    tint = colors[1]
-                                )
-                                artwork?.let { bitmap ->
+                            Box(Modifier.matchParentSize().testTag("home-library-art-${library.id}")) {
+                                val bitmap = artwork
+                                if (bitmap == null) {
+                                    LibraryShelfBackdrop(Modifier.matchParentSize(), colors[0], colors[1])
+                                } else {
                                     Image(
                                         bitmap = bitmap.asImageBitmap(),
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier.offset(x = 8.dp, y = (-1).dp)
-                                            .rotate(8f).size(width = 26.dp, height = 38.dp)
-                                            .clip(MaterialTheme.shapes.extraSmall)
+                                        modifier = Modifier.matchParentSize()
                                             .testTag("home-library-cover-${library.id}")
                                     )
                                 }
                             }
                         }
+                        Box(
+                            Modifier.matchParentSize().background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.08f),
+                                    0.52f to Color.Black.copy(alpha = 0.64f),
+                                    1f to Color.Black.copy(alpha = 0.94f)
+                                )
+                            )
+                        )
+                        Text(
+                            library.name,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 12.dp),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryShelfBackdrop(modifier: Modifier, base: Color, ink: Color) {
+    Canvas(modifier) {
+        val step = size.width / 8f
+        drawRect(Brush.linearGradient(listOf(base, androidx.compose.ui.graphics.lerp(base, ink, 0.38f))))
+        for (index in 0..8) {
+            val left = (index - 0.35f) * step
+            val top = size.height * ((index * 7 % 5) * 0.07f - 0.05f)
+            val width = step * (0.76f + (index % 3) * 0.08f)
+            val spine = androidx.compose.ui.graphics.lerp(base, ink, 0.14f + (index * 3 % 7) * 0.095f)
+            drawRoundRect(
+                color = spine,
+                topLeft = Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(width, size.height - top + 5.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+            )
+            for (band in listOf(0.14f, 0.23f, 0.76f)) {
+                val y = top + size.height * band
+                drawLine(ink.copy(alpha = 0.27f), Offset(left + width * 0.14f, y),
+                    Offset(left + width * 0.86f, y), strokeWidth = 1.dp.toPx())
             }
         }
     }
