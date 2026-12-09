@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,32 +30,45 @@ class CoverAspectLayoutTest {
     fun unreadMarkerClearsCoverCornerAndOverflow() {
         val plain = BookSummary("books", "plain", "file-plain", "Plain", readStatus = BookReadStatus.UNREAD)
         val grid = plain.copy(id = "grid", title = "Grid", coverAspectRatio = CoverAspectRatio.SQUARE)
+        val read = androidx.compose.runtime.mutableStateOf(false)
+        val selected = androidx.compose.runtime.mutableStateOf(false)
         composeRule.setContent {
             BookOrbitTheme {
                 Row {
                     Box(Modifier.width(80.dp)) { BookCardCoverSlot(plain, { null }) }
                     Box(Modifier.width(80.dp)) {
-                        BookPosterCard(grid, { null }, onClick = {}, onMarkAsRead = {})
+                        BookPosterCard(grid.copy(isRead = read.value), { null }, onClick = {},
+                            onMarkAsRead = {}, isSelected = selected.value)
                     }
                 }
             }
         }
-        val covers = listOf(plain, grid).map {
-            composeRule.onNodeWithTag("book-cover-${it.id}", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        }
         val markers = composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag("unread-book-marker"), useUnmergedTree = true)
         val menu = composeRule.onNodeWithContentDescription("More options for Grid")
-        val menuBounds = menu.getUnclippedBoundsInRoot()
-        for (index in covers.indices) {
-            val cover = covers[index]
-            val mark = markers[index].assertIsDisplayed().getUnclippedBoundsInRoot()
-            assertTrue("Unread marker should clear the right edge", cover.right - mark.right >= 7.dp)
-            assertTrue("Unread marker should clear the top edge", mark.top - cover.top >= 7.dp)
-            assertTrue("Unread marker should stay on the artwork", mark.bottom <= cover.bottom)
-            if (index == 1) {
-                assertTrue("Unread marker $mark should sit below overflow button $menuBounds", mark.top >= menuBounds.bottom)
+        for (isSelected in listOf(false, true)) {
+            composeRule.runOnIdle { selected.value = isSelected }
+            for ((index, book) in listOf(plain, grid).withIndex()) {
+                val cover = composeRule.onNodeWithTag("book-cover-${book.id}", useUnmergedTree = true).getUnclippedBoundsInRoot()
+                val node = markers[index].assertIsDisplayed()
+                val mark = node.getUnclippedBoundsInRoot()
+                assertEquals(cover.top.value, mark.top.value, 0.5f)
+                assertEquals(cover.right.value, mark.right.value, 0.5f)
+                assertEquals(22.4f, (mark.right - mark.left).value, 0.5f)
+                val pixels = node.captureToImage().toPixelMap()
+                assertEquals(Color(0xFFFFC107).toArgb(), pixels[pixels.width - 2, 1].toArgb())
+                if (index == 1) {
+                    val menuBounds = menu.getUnclippedBoundsInRoot()
+                    val title = composeRule.onNodeWithText("Grid", useUnmergedTree = true).getUnclippedBoundsInRoot()
+                    assertTrue(menuBounds.top >= cover.bottom)
+                    assertTrue(menuBounds.top < title.bottom && menuBounds.bottom > title.top)
+                    assertTrue(title.right <= menuBounds.left)
+                }
             }
         }
+        val unreadMenu = menu.getUnclippedBoundsInRoot()
+        composeRule.runOnIdle { read.value = true }
+        markers[1].assertDoesNotExist()
+        assertEquals(unreadMenu, menu.getUnclippedBoundsInRoot())
         menu.performClick()
         composeRule.onNodeWithText("Mark as read").assertIsDisplayed()
     }
