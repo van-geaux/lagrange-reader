@@ -56,6 +56,8 @@ class BookOrbitModuleSet(private val source: BookOrbitDataSource) {
             override suspend fun setBookUserRating(book: BookSummary, rating: Int?) = source.setBookUserRating(book, rating)
         },
         covers = object : BookCoverModule {
+            override suspend fun loadHomeBannerCover(book: BookSummary) =
+                (source as? com.vangeaux.lagrange.BookOrbitRepository)?.loadHomeBannerCover(book)
             override suspend fun loadCachedBookCover(book: BookSummary) =
                 (source as? com.vangeaux.lagrange.BookOrbitRepository)?.loadCachedBookCover(book)
             override suspend fun loadBookCover(book: BookSummary) = source.loadBookCover(book)
