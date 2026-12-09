@@ -3922,7 +3922,7 @@ private fun AvailableFormatsLabel(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookPosterCard(
+internal fun BookPosterCard(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onClick: () -> Unit,
@@ -3990,12 +3990,12 @@ private fun BookPosterCard(
             modifier = Modifier.padding(if (isSelected) 4.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            BookCardCoverSlot(book, coverLoader) {
+            BookCardCoverSlot(book, coverLoader, hasOverflow = hasActions) {
                 if (hasActions) {
                     Box(modifier = Modifier.align(Alignment.TopEnd)) {
                         IconButton(
                             onClick = { showActions = true },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(BOOK_CARD_OVERFLOW_SIZE)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
@@ -4095,13 +4095,15 @@ private fun BookPosterCard(
                 }
                 if (showSeriesIndex || !book.seriesName.isNullOrBlank()) {
                     book.seriesIndex?.let { index ->
-                        Text(
-                            "#${formatSeriesIndex(index)}",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+                            Text(
+                                "#${formatSeriesIndex(index)}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
             } else {
@@ -8874,7 +8876,7 @@ private fun ShelfBookCard(
                 Box(modifier = Modifier) {
                     IconButton(
                         onClick = { showActions = true },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(BOOK_CARD_OVERFLOW_SIZE)
                     ) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
@@ -8984,7 +8986,9 @@ private fun ShelfBookCard(
         modifier = Modifier.width(LocalLibraryCardSize.current.shelfWidth).then(bookTap),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        BookCardCoverSlot(book, coverLoader) { Box(Modifier.align(Alignment.TopEnd)) { actions() } }
+        BookCardCoverSlot(book, coverLoader, hasOverflow = hasActions) {
+            Box(Modifier.align(Alignment.TopEnd)) { actions() }
+        }
         BookAvailableFormatsLabel(book)
         Text(
             displayTitle,
@@ -9031,6 +9035,8 @@ private fun ShelfBookCard(
     }
 }
 
+private val BOOK_CARD_OVERFLOW_SIZE = 40.dp
+
 internal val BOOK_CARD_COVER_SLOT_ASPECT_RATIO = CoverAspectRatio.PORTRAIT.widthToHeight
 internal val BOOK_CARD_COVER_ALIGNMENT: Alignment = Alignment.BottomCenter
 
@@ -9038,6 +9044,7 @@ internal val BOOK_CARD_COVER_ALIGNMENT: Alignment = Alignment.BottomCenter
 internal fun BookCardCoverSlot(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
+    hasOverflow: Boolean = false,
     overlay: @Composable BoxScope.() -> Unit = {}
 ) {
     Box(
@@ -9059,6 +9066,10 @@ internal fun BookCardCoverSlot(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
+                            .padding(
+                                top = 8.dp + if (hasOverflow) BOOK_CARD_OVERFLOW_SIZE else 0.dp,
+                                end = 8.dp
+                            )
                             .size(markerSize)
                             .testTag("unread-book-marker")
                             .semantics { contentDescription = unreadMarkerDescription }
