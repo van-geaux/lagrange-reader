@@ -286,6 +286,8 @@ internal fun HomeSection.recentBooksFilter(): BookBrowseFilter = when (this) {
 private enum class LibraryTab { RECOMMENDED, BROWSE }
 
 private const val HOME_PREVIEW_LIMIT = 8
+private const val HOME_BOOK_SHELF = "home-book-shelf"
+private const val HOME_SERIES_SHELF = "home-series-shelf"
 private const val COLLECTION_CATALOG_CACHE_TTL_MILLIS = 5 * 60 * 1000L
 
 private fun HomeSection.toBrowserDestination(): BrowserDestination = when (this) {
@@ -3715,6 +3717,22 @@ private fun BookAvailableFormatsLabel(
     AvailableFormatsLabel(formats, "book-format-label-${book.id}", downloaded, modifier)
 }
 
+/** Passes an overflowing format label makes before it rests; it used to scroll forever. */
+internal const val FORMAT_LABEL_MARQUEE_ITERATIONS = 3
+
+/**
+ * An endless marquee redraws every visible card's label each frame, and on an e-ink panel each
+ * frame is a refresh. Reduce Motion and the Colour e-ink theme turn it off; otherwise it stops.
+ */
+internal fun formatLabelMarqueeIterations(reduceMotion: Boolean, colorEinkTheme: Boolean): Int? =
+    if (reduceMotion || colorEinkTheme) null else FORMAT_LABEL_MARQUEE_ITERATIONS
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun formatLabelMarquee(reduceMotion: Boolean, colorEinkTheme: Boolean): Modifier =
+    formatLabelMarqueeIterations(reduceMotion, colorEinkTheme)
+        ?.let { iterations -> Modifier.basicMarquee(iterations = iterations) }
+        ?: Modifier
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AvailableFormatsLabel(
@@ -3768,7 +3786,7 @@ private fun AvailableFormatsLabel(
         inlineContent = inlineContent,
         modifier = modifier
             .fillMaxWidth()
-            .then(if (LocalReduceMotion.current) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE))
+            .then(formatLabelMarquee(LocalReduceMotion.current, LocalColorEinkTheme.current))
             .semantics {
                 contentDescription = buildString {
                     append(availableFormatsDescription)
@@ -7863,15 +7881,16 @@ private fun CatalogImage(
     val bitmap by produceState<Bitmap?>(initialValue = cacheKey?.let(coverBitmapCache::get), url) {
         value = url?.let { imageUrl -> loadCatalogBitmap(imageUrl, loader) }
     }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
+        if (imageBitmap != null) {
             Image(
-                bitmap = bitmap!!.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = label,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
@@ -8109,8 +8128,10 @@ private fun HomeFeed(
         contentPadding = PaddingValues(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
+        // Stable keys keep each shelf's state and measured layout when another shelf appears or
+        // disappears above it (the local shelf loads late), instead of shifting every slot.
         if (showHeader) {
-            item {
+            item(key = "home-header", contentType = "home-header") {
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                     Text(stringResource(R.string.browse_home), style = MaterialTheme.typography.headlineSmall)
                     Text(
@@ -8123,7 +8144,7 @@ private fun HomeFeed(
             }
         }
         if (currentlyReading.isNotEmpty()) {
-            item {
+            item(key = "home-currently-reading", contentType = HOME_BOOK_SHELF) {
                 BookShelf(
                     title = if (serverShelves.isServerProvided) {
                         stringResource(R.string.browse_continue_reading)
@@ -8148,25 +8169,25 @@ private fun HomeFeed(
                 )
             }
         }
-        if (onDeckSeriesAll.isNotEmpty()) item {
+        if (onDeckSeriesAll.isNotEmpty()) item(key = "home-on-deck-series", contentType = HOME_SERIES_SHELF) {
             SeriesShelf(stringResource(R.string.browse_on_deck), onDeckSeriesAll.take(HOME_PREVIEW_LIMIT), coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.ON_DECK) })
-        } else if (onDeck.isNotEmpty()) item {
+        } else if (onDeck.isNotEmpty()) item(key = "home-on-deck-books", contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_on_deck), onDeck, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.ON_DECK) })
         }
-        if (HomeSection.WANT_TO_READ !in hiddenSections && wantToRead.isNotEmpty()) item {
+        if (HomeSection.WANT_TO_READ !in hiddenSections && wantToRead.isNotEmpty()) item(key = "home-want-to-read", contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_want_to_read), wantToRead, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.WANT_TO_READ) })
         }
-        if (HomeSection.RECENTLY_ADDED_BOOKS !in hiddenSections && recentlyAddedBooks.isNotEmpty()) item {
+        if (HomeSection.RECENTLY_ADDED_BOOKS !in hiddenSections && recentlyAddedBooks.isNotEmpty()) item(key = "home-recently-added", contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_recently_added_books), recentlyAddedBooks, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_ADDED_BOOKS) })
         }
-        if (HomeSection.RECENTLY_RELEASED_BOOKS !in hiddenSections && recentlyReleasedBooks.isNotEmpty()) item {
+        if (HomeSection.RECENTLY_RELEASED_BOOKS !in hiddenSections && recentlyReleasedBooks.isNotEmpty()) item(key = "home-recently-released", contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_recently_released_books), recentlyReleasedBooks, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_RELEASED_BOOKS) })
         }
-        if (updatedSeries.isNotEmpty()) item { SeriesShelf(stringResource(R.string.browse_recently_updated_series), updatedSeries, coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_UPDATED_SERIES) }) }
-        if (HomeSection.RECENTLY_READ !in hiddenSections && recentlyRead.isNotEmpty()) item {
+        if (updatedSeries.isNotEmpty()) item(key = "home-updated-series", contentType = HOME_SERIES_SHELF) { SeriesShelf(stringResource(R.string.browse_recently_updated_series), updatedSeries, coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_UPDATED_SERIES) }) }
+        if (HomeSection.RECENTLY_READ !in hiddenSections && recentlyRead.isNotEmpty()) item(key = "home-recently-read", contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_recently_read_books), recentlyRead, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_READ) })
         }
-        if (localBooks.isNotEmpty()) item {
+        if (localBooks.isNotEmpty()) item(key = "home-local-books", contentType = HOME_BOOK_SHELF) {
             BookShelf(
                 title = stringResource(R.string.browse_local_books),
                 books = localBooks,
@@ -8182,11 +8203,11 @@ private fun HomeFeed(
                 onSeeAll = onLocalBooksSelected
             )
         }
-        if (state.isLoadingBooks) item { LoadingFeedRow(stringResource(R.string.browse_loading_books)) }
+        if (state.isLoadingBooks) item(key = "home-loading", contentType = "home-loading") { LoadingFeedRow(stringResource(R.string.browse_loading_books)) }
         val hasServerHomeContent = serverShelves.booksBySection.values.any { it.isNotEmpty() } ||
             serverShelves.seriesBySection.values.any { it.isNotEmpty() }
         if (!state.isLoadingBooks && state.books.isEmpty() && !hasServerHomeContent) {
-            item {
+            item(key = "home-empty", contentType = "home-empty") {
                 Text(
                     stringResource(R.string.browse_no_books_in_library),
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -8195,7 +8216,7 @@ private fun HomeFeed(
             }
         }
         if (isDebug) {
-            item {
+            item(key = "home-debug-sync-queue", contentType = "home-debug") {
                 Text(
                     "Pending sync queue: ${state.debugPendingProgressCount}",
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -8508,9 +8529,15 @@ internal fun BookCardCoverSlot(
 
 @Composable
 private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> ByteArray?) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, book.id, book.coverUrl, book.updatedAtMillis) {
+    // Start from the cached bitmap, like CatalogImage. Starting from null drew a placeholder frame
+    // and then a second one on every return to a screen, and each is a full refresh on e-ink.
+    val cachedBitmap = remember(book.id, book.coverUrl, book.updatedAtMillis) {
+        coverBitmapCache.get(coverBitmapCacheKey(book))
+    }
+    val bitmap by produceState(initialValue = cachedBitmap, book.id, book.coverUrl, book.updatedAtMillis) {
         value = loadScaledCover(book, coverLoader)
     }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     val colors = listOf(
         MaterialTheme.colorScheme.primaryContainer,
         MaterialTheme.colorScheme.tertiaryContainer
@@ -8526,9 +8553,9 @@ private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> B
             .semantics { contentDescription = coverDescription },
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
+        if (imageBitmap != null) {
             Image(
-                bitmap = bitmap!!.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = coverDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop

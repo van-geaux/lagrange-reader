@@ -25,6 +25,7 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
+import kotlin.math.roundToInt
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
 import com.vangeaux.lagrange.core.DownloadModule
 import com.vangeaux.lagrange.core.LocalBooksModule
@@ -3024,11 +3025,15 @@ class AppCoordinator internal constructor(
     private fun updateDownloadProgress(fileId: String, progress: Float?) {
         val current = lastBrowserState ?: return
         if (fileId !in current.downloadingFileIds) return
+        // Workers report several times a second. Whole percents are all the UI shows, and on an
+        // e-ink panel every browser update redraws, and refreshes, the whole library screen.
+        val normalized = normalizedDownloadProgress(progress)
+        if (normalized == current.downloadProgressByFileId[fileId]) return
         val progressByFile = current.downloadProgressByFileId.toMutableMap()
-        if (progress == null) {
+        if (normalized == null) {
             progressByFile -= fileId
         } else {
-            progressByFile[fileId] = progress.coerceIn(0f, 1f)
+            progressByFile[fileId] = normalized
         }
         showBrowser(current.copy(downloadProgressByFileId = progressByFile))
     }
@@ -3589,22 +3594,33 @@ class AppCoordinator internal constructor(
         return applyLocalReadingActivity(merged + recentBooks)
     }
 
+    /**
+     * Returns the same list, and the same book instances, when nothing changed. This runs on every
+     * browser update, and fresh instances defeat Compose skipping and turn every list comparison
+     * into a deep one.
+     */
     private fun applyLocalReadingActivity(books: List<BookSummary>): List<BookSummary> {
         val ranks = readingShelfOrder.withIndex().associate { it.value to it.index }
-        return books.map { book ->
-            val orderedBook = book.copy(
-                currentlyReadingTieOrder = ranks[book.readingActivityKey()]
-            )
+        var changed = false
+        val updated = books.map { book ->
+            val tieOrder = ranks[book.readingActivityKey()]
+            val orderedBook = if (book.currentlyReadingTieOrder == tieOrder) {
+                book
+            } else {
+                book.copy(currentlyReadingTieOrder = tieOrder)
+            }
             applyPersistedReadingActivity(listOf(orderedBook), localReadingActivity).single()
+                .also { if (it !== book) changed = true }
         }
+        return if (changed) updated else books
     }
 
     private fun BrowserState.withLocalReadingActivity(): BrowserState {
         if (readingActivityServerUrl != serverUrl || readingActivityScopeKey != activityScopeKey(serverUrl)) return this
-        return copy(
-            books = applyLocalReadingActivity(books),
-            homeBooks = applyLocalReadingActivity(homeBooks)
-        )
+        val activityBooks = applyLocalReadingActivity(books)
+        val activityHomeBooks = applyLocalReadingActivity(homeBooks)
+        if (activityBooks === books && activityHomeBooks === homeBooks) return this
+        return copy(books = activityBooks, homeBooks = activityHomeBooks)
     }
 
     private fun mergeKnownProgress(shelves: HomeShelfData): HomeShelfData = shelves.copy(
@@ -3985,3 +4001,10 @@ class AppCoordinator internal constructor(
     }
 
 }
+
+/**
+ * Download progress as the UI shows it: clamped and rounded to whole percents. Workers report
+ * several times a second, and only a change in this value is worth a browser update.
+ */
+internal fun normalizedDownloadProgress(progress: Float?): Float? =
+    progress?.let { (it.coerceIn(0f, 1f) * 100f).roundToInt() / 100f }
