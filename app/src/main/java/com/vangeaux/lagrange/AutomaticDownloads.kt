@@ -428,6 +428,28 @@ internal data class AutomaticDownloadStatus(
 internal const val AUTOMATIC_DOWNLOAD_TRANSFER_FAILED_MESSAGE =
     "An automatic download failed. Continuing with the remaining books."
 
+internal const val AUTOMATIC_DOWNLOAD_PAUSED_SIGN_IN_MESSAGE =
+    "Automatic downloads are paused until you sign in again."
+
+/** The planner or a transfer stopped because the server rejected the session. */
+internal fun AutomaticDownloadStatus.isPausedForSignIn(): Boolean =
+    state == AutomaticDownloadRunState.PAUSED && message == AUTOMATIC_DOWNLOAD_PAUSED_SIGN_IN_MESSAGE
+
+/**
+ * Restarts automatic downloads for the active profile once a session is confirmed again, if
+ * they stopped only because the session was rejected. Without this the scan waits for its next
+ * daily run. Starting a pass also re-pumps transfers that were held for sign-in. Returns true
+ * when a pass was enqueued; any other status is left alone.
+ */
+internal fun resumeAutomaticDownloadsAfterSignIn(context: Context): Boolean {
+    val profile = ServerProfileStore(context).active() ?: return false
+    val storageScopeId = downloadStorageScopeId(context, profile.serverUrl, profile.id) ?: return false
+    val status = AutomaticDownloadStatusStore(context).read(profile.id, storageScopeId)
+    if (!status.isPausedForSignIn()) return false
+    val policy = AutomaticDownloadPolicyStore(context).read(profile.id, profile.serverUrl, storageScopeId)
+    return AutomaticDownloadScheduler.enqueueNow(context, policy)
+}
+
 internal fun automaticDownloadTransferFailedStatus(
     previous: AutomaticDownloadStatus,
     nowMillis: Long
@@ -469,8 +491,7 @@ private fun AutomaticDownloadStatus.messageResFromStoredMessage(): Int? = when (
     "Automatic-download scan completed." -> R.string.error_auto_download_scan_completed
     "Automatic-download settings changed during this pass." ->
         R.string.error_auto_download_settings_changed
-    "Automatic downloads are paused until you sign in again." ->
-        R.string.error_auto_download_paused_sign_in
+    AUTOMATIC_DOWNLOAD_PAUSED_SIGN_IN_MESSAGE -> R.string.error_auto_download_paused_sign_in
     "Automatic downloads are paused until this server profile is active." ->
         R.string.error_auto_download_paused_profile_active
     "Automatic downloads are paused while this server profile is inactive." ->
@@ -1984,7 +2005,7 @@ class AutomaticDownloadPlannerWorker(
                     profileId, storageScopeId,
                     AutomaticDownloadStatus(
                         state = AutomaticDownloadRunState.PAUSED,
-                        message = "Automatic downloads are paused until you sign in again.", // i18n-ignore: persisted fallback paired with messageRes
+                        message = AUTOMATIC_DOWNLOAD_PAUSED_SIGN_IN_MESSAGE,
                         messageRes = R.string.error_auto_download_paused_sign_in
                     )
                 )
@@ -2292,7 +2313,7 @@ class AutomaticDownloadPlannerWorker(
                 profileId, storageScopeId,
                 AutomaticDownloadStatus(
                     state = AutomaticDownloadRunState.PAUSED,
-                    message = "Automatic downloads are paused until you sign in again.",
+                    message = AUTOMATIC_DOWNLOAD_PAUSED_SIGN_IN_MESSAGE,
                     messageRes = R.string.error_auto_download_paused_sign_in
                 )
             )

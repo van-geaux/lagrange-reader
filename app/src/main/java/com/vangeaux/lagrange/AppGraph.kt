@@ -9,6 +9,8 @@ import com.vangeaux.lagrange.provider.bookorbit.BookOrbitModuleSet
 
 import com.vangeaux.lagrange.provider.*
 import com.vangeaux.lagrange.epubtts.EpubTtsModuleImpl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AppGraph private constructor(
     private val dependencies: Dependencies
@@ -140,6 +142,10 @@ class AppGraph private constructor(
                     serverProfileStore.activeId()
                         ?.let { profileId -> AuthenticatedAccountScopeStore(context).read(profileId) }
                         ?.isNotBlank() == true
+                }
+                , sessionConfirmedListener = {
+                    // Automatic downloads that paused for sign-in otherwise wait a whole day.
+                    withContext(Dispatchers.IO) { resumeAutomaticDownloadsAfterSignIn(context) }
                 }
             ).also {
                 it.setSessionHistoryStore(sessionHistoryStore)

@@ -4949,7 +4949,8 @@ class AppCoordinatorTest {
         synced: () -> Boolean = { true },
         credentials: FakeSavedLoginCredentialsStore? = null,
         providerSessionModule: ProviderSessionModule? = null,
-        repositoryResolver: (suspend (String, String, BookOrbitDataSource) -> BookOrbitDataSource)? = null
+        repositoryResolver: (suspend (String, String, BookOrbitDataSource) -> BookOrbitDataSource)? = null,
+        sessionConfirmedListener: (suspend () -> Unit)? = null
     ): AppCoordinator = AppCoordinator(
         repository = repository,
         dispatcher = StandardTestDispatcher(testScheduler),
@@ -4958,7 +4959,8 @@ class AppCoordinatorTest {
         savedLoginCredentialsStore = credentials,
         activeProfileIdProvider = { "profile-a" },
         serverLossFriendlyModeProvider = { modeEnabled },
-        syncedAccountProvider = synced
+        syncedAccountProvider = synced,
+        sessionConfirmedListener = sessionConfirmedListener
     )
 
     private fun offlineLibraryState() = BrowserState(
@@ -5373,6 +5375,76 @@ class AppCoordinatorTest {
         val login = coordinator.screen.value as AppScreen.Login
         assertFalse(login.offlineLibraryAvailable)
         assertEquals(1, repository.clearSessionCalls)
+    }
+
+    @Test
+    fun `signing in from the offline library resumes work that paused for sign-in`() = runTest {
+        var confirmations = 0
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            sessionState = SessionState.Unauthenticated,
+            loadLibrariesError = AuthenticationRequiredException()
+        )
+        val coordinator = lossFriendlyCoordinator(
+            repository,
+            sessionConfirmedListener = { confirmations += 1 }
+        )
+        coordinator.bootstrapIntoBrowser(offlineLibraryState())
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        assertSignedOutOffline(coordinator.browserStateOrFail())
+        assertEquals("a rejected session must not resume paused work", 0, confirmations)
+
+        coordinator.beginSignIn()
+        advanceUntilIdle()
+        repository.loadLibrariesError = null
+        repository.loadLibrariesResult = listOf(library)
+        repository.loadBooksResult = listOf(book)
+        coordinator.submitLogin("reader", "secret")
+        advanceUntilIdle()
+
+        assertTrue("confirmations=$confirmations", confirmations >= 1)
+        assertFalse(coordinator.browserStateOrFail().isOfflineSnapshot)
+    }
+
+    @Test
+    fun `startup with a valid session resumes work that paused for sign-in`() = runTest {
+        var confirmations = 0
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            sessionState = SessionState.Authenticated,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val coordinator = lossFriendlyCoordinator(
+            repository,
+            sessionConfirmedListener = { confirmations += 1 }
+        )
+
+        coordinator.bootstrap()
+        advanceUntilIdle()
+
+        assertTrue("confirmations=$confirmations", confirmations >= 1)
+    }
+
+    @Test
+    fun `signed-out offline startup does not resume work that paused for sign-in`() = runTest {
+        var confirmations = 0
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            sessionState = SessionState.Unauthenticated,
+            cachedBrowserState = offlineLibraryState()
+        )
+        val coordinator = lossFriendlyCoordinator(
+            repository,
+            sessionConfirmedListener = { confirmations += 1 }
+        )
+
+        coordinator.bootstrap()
+        advanceUntilIdle()
+
+        assertSignedOutOffline(coordinator.browserStateOrFail())
+        assertEquals(0, confirmations)
     }
 
     // endregion

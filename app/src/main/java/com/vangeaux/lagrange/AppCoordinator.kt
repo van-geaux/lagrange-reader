@@ -146,10 +146,18 @@ class AppCoordinator internal constructor(
     , private val uiContext: Context? = null
     , private val savedLoginCredentialsStore: SavedLoginCredentialsRepository? = null
     , private val activeProfileIdProvider: (() -> String?)? = null
-    /** Opt-in server loss-friendly mode; off keeps the historical sign-in routing. */
+    /**
+     * Server loss-friendly mode. The app reads the user setting (on by default); this test
+     * default keeps the historical sign-in routing.
+     */
     , private val serverLossFriendlyModeProvider: () -> Boolean = { false }
     /** True when the active profile still holds the account binding of an earlier sign-in. */
     , private val syncedAccountProvider: () -> Boolean = { false }
+    /**
+     * Called after the server confirms the session (startup, sign-in, library refresh), so work
+     * that paused for sign-in, such as automatic downloads, can resume. Must be cheap when idle.
+     */
+    , private val sessionConfirmedListener: (suspend () -> Unit)? = null
 ) {
     private fun uiText(id: Int, fallback: String, vararg args: Any): String =
         uiContext?.getString(id, *args) ?: fallback
@@ -3248,6 +3256,17 @@ class AppCoordinator internal constructor(
 
     private fun markAuthenticatedSession() {
         lossFriendlySignedOut = false
+        sessionConfirmedListener?.let { listener ->
+            scope.launch {
+                try {
+                    listener()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("AppCoordinator", "Unable to resume work after the session was confirmed", error)
+                }
+            }
+        }
     }
 
     /**
