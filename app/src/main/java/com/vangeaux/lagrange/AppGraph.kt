@@ -132,6 +132,15 @@ class AppGraph private constructor(
                 , bookOrbitOidcModuleResolver = ::resolveProviderBookOrbitOidcModule
                 , uiContext = uiContext
                 , savedLoginCredentialsStore = SavedLoginCredentialsStore(context)
+                , serverLossFriendlyModeProvider = preferencesStore::readServerLossFriendlyMode
+                , syncedAccountProvider = {
+                    // An active binding is written only after an authoritative identity
+                    // response and is removed by explicit sign-out, so it marks a profile
+                    // whose account was synced here and has not been signed out on purpose.
+                    serverProfileStore.activeId()
+                        ?.let { profileId -> AuthenticatedAccountScopeStore(context).read(profileId) }
+                        ?.isNotBlank() == true
+                }
             ).also {
                 it.setSessionHistoryStore(sessionHistoryStore)
                 it.setEpubTtsPlaybackCloser {

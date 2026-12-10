@@ -8,6 +8,11 @@ import org.junit.Test
 
 class AppPreferencesStoreTest {
     @Test
+    fun `server loss-friendly mode defaults to disabled`() {
+        assertEquals(false, AppPreferences().serverLossFriendlyMode)
+    }
+
+    @Test
     fun `local On deck fallback defaults to visible`() {
         assertEquals(true, AppPreferences().showOnDeckWhenShelfSyncDisabled)
     }

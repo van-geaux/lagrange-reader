@@ -1810,6 +1810,7 @@ internal fun NativeLibraryBrowserScreen(
 
     Scaffold(
         topBar = {
+            Column {
             when {
                 isSearchOpen -> BrowserTopBar(
                     title = stringResource(R.string.browse_search),
@@ -2030,6 +2031,14 @@ internal fun NativeLibraryBrowserScreen(
                     onAbout = openAbout,
                     onChangeServer = openChangeServerEditor
                 )
+            }
+            state.offlineSessionNotice?.takeIf { state.isOfflineSnapshot }?.let { notice ->
+                OfflineSessionBanner(
+                    notice = notice,
+                    onSignIn = onSignIn,
+                    onRetry = onRefresh
+                )
+            }
             }
         },
         bottomBar = {
@@ -4799,6 +4808,17 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
                 testTag = "options-confirm-local-delete",
                 onCheckedChange = {
                     onPreferencesChange(preferences.copy(confirmDeleteLocalCopy = it))
+                }
+            )
+        }
+        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "server-loss-friendly-mode") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_server_loss_friendly_mode),
+                summary = stringResource(R.string.settings_server_loss_friendly_mode_summary),
+                checked = preferences.serverLossFriendlyMode,
+                testTag = "options-server-loss-friendly-mode",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(serverLossFriendlyMode = it))
                 }
             )
         }

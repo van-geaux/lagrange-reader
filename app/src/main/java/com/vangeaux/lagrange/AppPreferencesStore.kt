@@ -87,6 +87,8 @@ data class AppPreferences(
     val offlineCacheAutoRefreshEnabled: Boolean = false,
     val showOnDeckWhenShelfSyncDisabled: Boolean = true,
     val confirmDeleteLocalCopy: Boolean = true,
+    /** Keep a synced account's offline library on Home when the server or its session is lost. */
+    val serverLossFriendlyMode: Boolean = false,
     val confirmAudiobookSeek: Boolean = true,
     val pauseAudiobookForAudioInterruptions: Boolean = true,
     val scaleProgressByPlaybackSpeed: Boolean = false,
@@ -148,6 +150,7 @@ internal class AppPreferencesStore(context: Context) {
             true
         ),
         confirmDeleteLocalCopy = preferences.getBoolean(CONFIRM_DELETE_LOCAL_COPY_KEY, true),
+        serverLossFriendlyMode = readServerLossFriendlyMode(),
         confirmAudiobookSeek = preferences.getBoolean(CONFIRM_AUDIOBOOK_SEEK_KEY, true),
         pauseAudiobookForAudioInterruptions = audiobookAudioInterruptionPauseFromStorage(
             preferences.getBoolean(PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY, true)
@@ -253,6 +256,7 @@ internal class AppPreferencesStore(context: Context) {
                 value.showOnDeckWhenShelfSyncDisabled
             )
             .putBoolean(CONFIRM_DELETE_LOCAL_COPY_KEY, value.confirmDeleteLocalCopy)
+            .putBoolean(SERVER_LOSS_FRIENDLY_MODE_KEY, value.serverLossFriendlyMode)
             .putBoolean(CONFIRM_AUDIOBOOK_SEEK_KEY, value.confirmAudiobookSeek)
             .putBoolean(
                 PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY,
@@ -420,6 +424,13 @@ internal class AppPreferencesStore(context: Context) {
             .apply()
     }
 
+    /**
+     * Cheap direct read for session routing. [read] also migrates reader preferences, which is
+     * unnecessary work on every session-loss decision.
+     */
+    fun readServerLossFriendlyMode(): Boolean =
+        preferences.getBoolean(SERVER_LOSS_FRIENDLY_MODE_KEY, false)
+
     fun readIgnoredReleaseTag(): String? = preferences.getString(IGNORED_RELEASE_TAG_KEY, null)
 
     fun saveIgnoredReleaseTag(value: String) {
@@ -452,6 +463,7 @@ internal class AppPreferencesStore(context: Context) {
         const val SHOW_ON_DECK_WHEN_SHELF_SYNC_DISABLED_KEY =
             "show_on_deck_when_shelf_sync_disabled"
         const val CONFIRM_DELETE_LOCAL_COPY_KEY = "confirm_delete_local_copy"
+        const val SERVER_LOSS_FRIENDLY_MODE_KEY = "server_loss_friendly_mode"
         const val CONFIRM_AUDIOBOOK_SEEK_KEY = "confirm_audiobook_seek"
         const val PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY =
             "pause_audiobook_for_audio_interruptions"
