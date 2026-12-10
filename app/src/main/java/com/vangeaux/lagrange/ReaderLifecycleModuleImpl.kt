@@ -4,6 +4,8 @@ import android.content.Context
 import com.vangeaux.lagrange.core.ActiveReaderSession
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Shared reader-session persistence, independent of the selected provider. */
@@ -18,7 +20,7 @@ class ReaderLifecycleModuleImpl(context: Context) : ReaderLifecycleModule {
         serverUrl: String,
         book: BookSummary,
         launchMode: ReaderLaunchMode
-    ) {
+    ) = offMainInOrder {
         resolveEpubReaderScope(appContext, serverUrl)?.let { scope ->
             downloadStorageScopeId(appContext, scope.serverUrl, scope.profileId)?.let { storageScopeId ->
                 activeReaderStore.save(scope, storageScopeId, book, launchMode)
@@ -32,17 +34,30 @@ class ReaderLifecycleModuleImpl(context: Context) : ReaderLifecycleModule {
             storageScopeId = downloadStorageScopeId(appContext, serverUrl)
         )
         book.fileId?.let { downloadStore.markAccessed(serverUrl, it) }
+        Unit
     }
 
-    override suspend fun clearActiveReader() {
+    override suspend fun clearActiveReader() = offMainInOrder {
         resolveEpubReaderScope(appContext)?.let { activeReaderStore.clear(it) }
         readerLeaseStore.release(UI_READER_LEASE)
     }
 
-    override suspend fun readActiveReaderSession(serverUrl: String): ActiveReaderSession? {
-        val scope = resolveEpubReaderScope(appContext, serverUrl) ?: return null
-        return activeReaderStore.readSession(scope)
-    }
+    override suspend fun readActiveReaderSession(serverUrl: String): ActiveReaderSession? =
+        offMainInOrder {
+            resolveEpubReaderScope(appContext, serverUrl)?.let { scope ->
+                activeReaderStore.readSession(scope)
+            }
+        }
+
+    /**
+     * The coordinator calls these on the main thread, once per saved page. The lease store blocks
+     * on the lock that download publication and cleanup hold while they walk removable storage,
+     * so running them there froze the UI long enough for Android to report the app as not
+     * responding. The lock runs the calls one at a time, in the order they reach it, so a save
+     * still running cannot be overtaken by a later one.
+     */
+    private suspend fun <T> offMainInOrder(block: suspend () -> T): T =
+        sessionOrder.withLock { withContext(Dispatchers.IO) { block() } }
 
     override suspend fun saveEpubReaderPosition(serverUrl: String, book: BookSummary) {
         if (book.mediaKind != MediaKind.EPUB || book.readerPageIndex == null) return
@@ -107,6 +122,9 @@ class ReaderLifecycleModuleImpl(context: Context) : ReaderLifecycleModule {
 
     private companion object {
         const val UI_READER_LEASE = "ui-active-reader"
+
+        /** Process-wide because the stores behind it are process-wide files. */
+        val sessionOrder = Mutex()
     }
 }
 
