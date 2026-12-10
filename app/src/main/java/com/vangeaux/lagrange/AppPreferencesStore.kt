@@ -87,8 +87,11 @@ data class AppPreferences(
     val offlineCacheAutoRefreshEnabled: Boolean = false,
     val showOnDeckWhenShelfSyncDisabled: Boolean = true,
     val confirmDeleteLocalCopy: Boolean = true,
-    /** Keep a synced account's offline library on Home when the server or its session is lost. */
-    val serverLossFriendlyMode: Boolean = false,
+    /**
+     * Keep a synced account's offline library on Home when the server or its session is lost.
+     * On by default, including for installs that never saved the setting.
+     */
+    val serverLossFriendlyMode: Boolean = true,
     val confirmAudiobookSeek: Boolean = true,
     val pauseAudiobookForAudioInterruptions: Boolean = true,
     val scaleProgressByPlaybackSpeed: Boolean = false,
@@ -429,7 +432,7 @@ internal class AppPreferencesStore(context: Context) {
      * unnecessary work on every session-loss decision.
      */
     fun readServerLossFriendlyMode(): Boolean =
-        preferences.getBoolean(SERVER_LOSS_FRIENDLY_MODE_KEY, false)
+        preferences.getBoolean(SERVER_LOSS_FRIENDLY_MODE_KEY, true)
 
     fun readIgnoredReleaseTag(): String? = preferences.getString(IGNORED_RELEASE_TAG_KEY, null)
 

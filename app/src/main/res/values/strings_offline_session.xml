@@ -13,7 +13,7 @@
 
     <!-- Server loss-friendly mode: sign-in screen -->
     <string name="login_offline_library_title">Offline library on this device</string>
-    <string name="login_offline_library_summary">This server account has been synced here before. Turn on server loss-friendly mode to open its offline library without signing in.</string>
+    <string name="login_offline_library_summary">This server account has been synced here before. With server loss-friendly mode on, you can open its offline library without signing in.</string>
     <string name="login_open_offline_library">Open offline library</string>
 
     <!-- Server loss-friendly mode: messages -->

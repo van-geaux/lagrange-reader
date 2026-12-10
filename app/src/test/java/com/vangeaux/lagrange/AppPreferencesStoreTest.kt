@@ -8,8 +8,8 @@ import org.junit.Test
 
 class AppPreferencesStoreTest {
     @Test
-    fun `server loss-friendly mode defaults to disabled`() {
-        assertEquals(false, AppPreferences().serverLossFriendlyMode)
+    fun `server loss-friendly mode defaults to enabled`() {
+        assertEquals(true, AppPreferences().serverLossFriendlyMode)
     }
 
     @Test
