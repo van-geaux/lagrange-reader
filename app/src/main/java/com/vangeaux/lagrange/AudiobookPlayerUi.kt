@@ -461,7 +461,7 @@ internal fun BrowserAudiobookDock(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             cover(Modifier.size(64.dp).testTag("browser-audiobook-cover"))
