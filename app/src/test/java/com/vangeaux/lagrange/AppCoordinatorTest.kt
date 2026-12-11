@@ -5359,30 +5359,6 @@ class AppCoordinatorTest {
     }
 
     @Test
-    fun `switching to a synced profile whose saved session expired opens its offline library`() = runTest {
-        val currentRepository = FakeBookOrbitDataSource(serverUrl = serverUrl)
-        // The target profile still has its saved session (it was never signed out), but the
-        // server no longer accepts it.
-        val replacement = FakeBookOrbitDataSource(
-            serverUrl = null,
-            sessionState = SessionState.Unauthenticated,
-            cachedBrowserState = offlineLibraryState().copy(serverUrl = "https://replacement.example.test")
-        )
-        val coordinator = lossFriendlyCoordinator(
-            currentRepository,
-            providerSessionModule = FakeProviderSessionModule(restoreResult = true),
-            repositoryResolver = { _, _, _ -> replacement }
-        )
-
-        coordinator.changeServer("https://replacement.example.test")
-        advanceUntilIdle()
-
-        assertSignedOutOffline(coordinator.browserStateOrFail())
-        assertEquals(1, replacement.sessionStateCalls)
-        assertEquals(0, replacement.clearSessionCalls)
-    }
-
-    @Test
     fun `switching to a profile whose saved session expired clears it when loss-friendly mode is off`() = runTest {
         val currentRepository = FakeBookOrbitDataSource(serverUrl = serverUrl)
         val replacement = FakeBookOrbitDataSource(
@@ -5445,7 +5421,7 @@ class AppCoordinatorTest {
         coordinator.submitLogin("reader", "secret")
         advanceUntilIdle()
 
-        assertTrue("confirmations=$confirmations", confirmations >= 1)
+        assertEquals(1, confirmations)
         assertFalse(coordinator.browserStateOrFail().isOfflineSnapshot)
     }
 
@@ -5466,7 +5442,7 @@ class AppCoordinatorTest {
         coordinator.bootstrap()
         advanceUntilIdle()
 
-        assertTrue("confirmations=$confirmations", confirmations >= 1)
+        assertEquals(1, confirmations)
     }
 
     @Test
@@ -5541,7 +5517,7 @@ class AppCoordinatorTest {
         val state = coordinator.browserStateOrFail()
         assertFalse(state.isOfflineSnapshot)
         assertNull(state.offlineSessionNotice)
-        assertTrue("confirmations=$confirmations", confirmations >= 1)
+        assertEquals(1, confirmations)
     }
 
     @Test
@@ -5806,7 +5782,7 @@ class AppCoordinatorTest {
         launch { activeProfile = "profile-b" }
         advanceUntilIdle()
 
-        assertEquals("profile-a", resumedFor.firstOrNull())
+        assertEquals(listOf("profile-a"), resumedFor)
     }
 
     @Test
@@ -5828,6 +5804,182 @@ class AppCoordinatorTest {
         assertTrue(state.failedDownloadFileIds.contains(book.fileId))
         assertEquals(1, repository.sessionStateCalls)
         assertEquals(0, repository.clearSessionCalls)
+    }
+
+    @Test
+    fun `a download 401 during another session check is still marked failed`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            sessionState = SessionState.Authenticated,
+            updateAnnotationError = AuthenticationRequiredException(),
+            downloadError = AuthenticationRequiredException()
+        )
+        val coordinator = lossFriendlyCoordinator(repository)
+        coordinator.bootstrapIntoBrowser(offlineLibraryState())
+        // An annotation 401 holds the session check open while the download fails.
+        val sessionCheck = CompletableDeferred<Unit>()
+        repository.sessionStateGate = sessionCheck
+        val annotation = BookAnnotation(id = "annotation-1", bookId = book.id, text = "text")
+        launch { coordinator.updateAnnotation(annotation, note = null, color = null, style = null) }
+        runCurrent()
+
+        coordinator.downloadBook(book)
+        advanceUntilIdle()
+
+        assertTrue(coordinator.browserStateOrFail().failedDownloadFileIds.contains(book.fileId))
+        sessionCheck.complete(Unit)
+        advanceUntilIdle()
+
+        val state = coordinator.browserStateOrFail()
+        assertTrue(state.failedDownloadFileIds.contains(book.fileId))
+        assertFalse(state.isOfflineSnapshot)
+        assertEquals(1, repository.sessionStateCalls)
+    }
+
+    @Test
+    fun `a retry the provider answers from its cache keeps the unavailable banner`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            cachedBrowserState = offlineLibraryState(),
+            loadLibrariesError = IOException("offline")
+        )
+        val coordinator = lossFriendlyCoordinator(repository)
+        coordinator.bootstrapIntoBrowser(offlineLibraryState())
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        assertEquals(OfflineSessionNotice.SERVER_UNREACHABLE, coordinator.browserStateOrFail().offlineSessionNotice)
+
+        // Komga answers library requests from its cache while the server cannot be reached.
+        repository.loadLibrariesError = null
+        repository.loadLibrariesResult = listOf(library)
+        repository.sessionState = SessionState.Unavailable
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+
+        val state = coordinator.browserStateOrFail()
+        assertTrue(state.isOfflineSnapshot)
+        assertEquals(OfflineSessionNotice.SERVER_UNREACHABLE, state.offlineSessionNotice)
+        assertNull(state.message)
+    }
+
+    @Test
+    fun `an ordinary refresh does not resume work that paused for sign-in`() = runTest {
+        for (modeEnabled in listOf(false, true)) {
+            var confirmations = 0
+            val repository = FakeBookOrbitDataSource(
+                serverUrl = serverUrl,
+                loadLibrariesResult = listOf(library),
+                loadBooksResult = listOf(book)
+            )
+            val coordinator = lossFriendlyCoordinator(
+                repository,
+                modeEnabled = modeEnabled,
+                sessionConfirmedListener = { confirmations += 1 }
+            )
+            coordinator.bootstrapIntoBrowser(offlineLibraryState())
+
+            coordinator.loadBrowser()
+            advanceUntilIdle()
+
+            assertFalse("mode $modeEnabled", coordinator.browserStateOrFail().isOfflineSnapshot)
+            assertEquals("mode $modeEnabled", 0, confirmations)
+        }
+    }
+
+    @Test
+    fun `another account found by a refresh after a web sign-in discards the previous account's state`() = runTest {
+        var accountScope = "account-a"
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            sessionState = SessionState.Unauthenticated,
+            cachedBrowserState = offlineLibraryState(),
+            syncPendingProgressResult = SyncAttemptResult.TransientFailure
+        )
+        val coordinator = lossFriendlyCoordinator(repository, accountScope = { accountScope })
+        coordinator.bootstrap()
+        advanceUntilIdle()
+        readBookAsAccountA(coordinator)
+        coordinator.beginSignIn()
+        advanceUntilIdle()
+
+        // Account B finishes a web sign-in, which does not pass through submitLogin().
+        accountScope = "account-b"
+        repository.sessionState = SessionState.Authenticated
+        repository.loadLibrariesResult = listOf(library)
+        repository.loadBooksResult = listOf(book)
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+
+        assertEquals(1, repository.discardPreviousAccountStateCalls)
+        assertTrue(repository.queuedProgress.isEmpty())
+        val state = coordinator.browserStateOrFail()
+        assertFalse(state.isOfflineSnapshot)
+        assertTrue(
+            "account A's progress must not show for account B",
+            (state.books + state.homeBooks).none { it.progressPercent == 40f }
+        )
+    }
+
+    @Test
+    fun `a refresh that finds another account and then fails does not show the previous account's library`() = runTest {
+        var accountScope = "account-a"
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            sessionState = SessionState.Unauthenticated,
+            cachedBrowserState = offlineLibraryState()
+        )
+        val coordinator = lossFriendlyCoordinator(repository, accountScope = { accountScope })
+        coordinator.bootstrap()
+        advanceUntilIdle()
+        assertSignedOutOffline(coordinator.browserStateOrFail())
+        coordinator.beginSignIn()
+        advanceUntilIdle()
+
+        accountScope = "account-b"
+        repository.sessionState = SessionState.Authenticated
+        repository.loadLibrariesError = HttpRequestException(500, "load libraries")
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+
+        assertEquals(1, repository.discardPreviousAccountStateCalls)
+        val state = coordinator.browserStateOrFail()
+        assertTrue("account A's library must not stand in for account B", state.libraries.isEmpty())
+        assertTrue(state.books.isEmpty())
+    }
+
+    @Test
+    fun `signing out waits for a saved-credential sign-in behind the offline library`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            sessionState = SessionState.Unauthenticated,
+            cachedBrowserState = offlineLibraryState(),
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val credentials = FakeSavedLoginCredentialsStore().apply {
+            values["profile-a"] = SavedLoginCredentials("reader", "secret")
+        }
+        val loginAnswer = CompletableDeferred<Unit>()
+        repository.loginGate = loginAnswer
+        val coordinator = lossFriendlyCoordinator(repository, credentials = credentials)
+        coordinator.bootstrap()
+        advanceUntilIdle()
+        assertEquals(1, repository.loginCalls.size)
+        assertTrue(coordinator.screen.value is AppScreen.Browser)
+
+        coordinator.signOut()
+        advanceUntilIdle()
+        assertEquals("sign-out must wait for the sign-in in flight", 0, repository.clearSessionCalls)
+
+        loginAnswer.complete(Unit)
+        advanceUntilIdle()
+
+        // The late answer does not undo the sign-out.
+        val login = coordinator.screen.value as? AppScreen.Login
+            ?: throw AssertionError("expected Login, screen=${coordinator.screen.value}")
+        assertTrue(login.message.orEmpty(), login.message.orEmpty().contains("Signed out"))
+        assertEquals(1, repository.clearSessionCalls)
+        assertNull(credentials.values["profile-a"])
     }
 
     // endregion
@@ -6048,8 +6200,11 @@ private class FakeBookOrbitDataSource(
         return result
     }
 
+    var loginGate: CompletableDeferred<Unit>? = null
+
     override suspend fun login(username: String, password: String) {
         loginCalls += username to password
+        loginGate?.await()
         loginError?.let { throw it }
         sessionState = SessionState.Authenticated
     }

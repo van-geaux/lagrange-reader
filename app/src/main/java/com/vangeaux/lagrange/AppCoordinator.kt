@@ -159,9 +159,10 @@ class AppCoordinator internal constructor(
      */
     , private val accountScopeProvider: () -> String? = { null }
     /**
-     * Called after the server confirms the session (startup, sign-in, library refresh), so work
-     * that paused for sign-in, such as automatic downloads, can resume. Receives the profile that
-     * was active when the session was confirmed. Must be cheap when idle.
+     * Called after the server confirms the session (at startup, after a sign-in, and when a
+     * refresh in server loss-friendly mode finds the session working again), so work that paused
+     * for sign-in, such as automatic downloads, can resume. Receives the profile that was active
+     * when the session was confirmed. Must be cheap when idle.
      */
     , private val sessionConfirmedListener: (suspend (profileId: String?) -> Unit)? = null
 ) {
@@ -1006,6 +1007,7 @@ class AppCoordinator internal constructor(
         targetProfileId: String? = null
     ) {
         scope.launch {
+            awaitSavedCredentialLogin()
             autoLoginAttemptedProfileId = null
             val oldServerUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
             val oldProviderId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
@@ -1091,14 +1093,8 @@ class AppCoordinator internal constructor(
                     resumeAfterLogin()
                 }
                 SessionState.Unauthenticated -> {
-                    // Server loss-friendly mode keeps a synced profile's session and offline
-                    // library; only an explicit sign-out clears them.
-                    val protectSyncedAccount = lossFriendlyAvailable()
-                    if (restoredProfileSession && !protectSyncedAccount) {
-                        loginModule()?.clearSession() ?: repository.clearSession()
-                    }
+                    if (restoredProfileSession) loginModule()?.clearSession() ?: repository.clearSession()
                     if (trySavedCredentialLogin(PostLoginDestination.Browser)) return@launch
-                    if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)) return@launch
                     showLogin(
                         message = uiText(
                             R.string.error_server_changed_sign_in,
@@ -1107,22 +1103,20 @@ class AppCoordinator internal constructor(
                         destination = PostLoginDestination.Browser
                     )
                 }
-                SessionState.Unavailable -> {
-                    if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SERVER_UNREACHABLE)) return@launch
-                    showLogin(
-                        message = uiText(
+                SessionState.Unavailable -> showLogin(
+                    message = uiText(
                             R.string.error_server_changed_sign_in,
                             "Server changed. Sign in to access your libraries."
                         ),
-                        destination = PostLoginDestination.Browser
-                    )
-                }
+                    destination = PostLoginDestination.Browser
+                )
             }
         }
     }
 
     fun clearServer() {
         scope.launch {
+            awaitSavedCredentialLogin()
             acceptAudioProgress = false
             oidcJob?.cancel()
             oidcJob = null
@@ -1268,6 +1262,28 @@ class AppCoordinator internal constructor(
         if (autoLoginAttemptedProfileId == profileId) return false
         val credentials = store.read(profileId) ?: return false
         autoLoginAttemptedProfileId = profileId
+        return savedCredentialLoginLock.withLock {
+            savedCredentialLogin(profileId, store, credentials, destination)
+        }
+    }
+
+    /**
+     * Held while a saved-credential sign-in runs. Server loss-friendly mode keeps the offline
+     * library on screen meanwhile, so the user can sign out or leave the server; those wait for
+     * it, or a late answer would sign the account back in or land on the next server.
+     */
+    private val savedCredentialLoginLock = Mutex()
+
+    private suspend fun awaitSavedCredentialLogin() {
+        savedCredentialLoginLock.withLock { }
+    }
+
+    private suspend fun savedCredentialLogin(
+        profileId: String,
+        store: SavedLoginCredentialsRepository,
+        credentials: SavedLoginCredentials,
+        destination: PostLoginDestination
+    ): Boolean {
         pendingPostLoginDestination = destination
         rememberAccountBeforeSignIn()
         // Server loss-friendly mode: an automatic sign-in attempt must never wipe a synced
@@ -1598,7 +1614,7 @@ class AppCoordinator internal constructor(
             allowCachedLoginFallback = false
             // Server loss-friendly mode: signing in finishes what the lost session interrupted,
             // such as opening or downloading a book.
-            val destination = pendingPostLoginDestination.takeIf { lossFriendlySignedOut }
+            val destination = pendingPostLoginDestination.takeIf { lossFriendlySignedOut && lossFriendlyAvailable() }
                 ?: PostLoginDestination.Browser
             showLogin(
                 message = uiText(
@@ -1612,6 +1628,7 @@ class AppCoordinator internal constructor(
 
     fun signOut() {
         scope.launch {
+            awaitSavedCredentialLogin()
             acceptAudioProgress = false
             oidcJob?.cancel()
             oidcJob = null
@@ -1779,15 +1796,25 @@ class AppCoordinator internal constructor(
                 )
             }
             runCatching {
+                // Server loss-friendly mode: while the offline library stands in for a lost
+                // session or an unreachable server, a library response proves nothing (Komga
+                // answers library requests from its cache after a 401 or a network error), so
+                // the server is asked about the session first.
+                val sessionChecked =
+                    lossFriendlyAvailable() && (lossFriendlySignedOut || lossFriendlyServerUnreachable)
+                if (sessionChecked) {
+                    when (sessionStateOrUnavailable()) {
+                        // A web sign-in can finish without resumeAfterLogin(); compare accounts here
+                        // too. The previous account's library must not stand in if this load fails.
+                        SessionState.Authenticated -> if (discardPreviousAccountStateIfChanged()) previous = null
+                        SessionState.Unauthenticated -> throw AuthenticationRequiredException()
+                        SessionState.Unavailable -> throw SessionCheckUnreachableException()
+                    }
+                }
                 loadLocalReadingActivity(serverUrl)
                 val libraries = libraryModule()?.loadLibraries() ?: repository.loadLibraries()
-                // Some providers (Komga) answer a library request from their cache even after a
-                // 401, so while signed out only the session check can end that state.
-                if (!lossFriendlySignedOut || sessionConfirmedAgain()) {
-                    markAuthenticatedSession()
-                } else {
-                    throw AuthenticationRequiredException()
-                }
+                // Only a session the server confirmed resumes work that paused for sign-in.
+                markAuthenticatedSession(resumePausedWork = sessionChecked)
                 val selectedLibrary = resolveSelectedLibraryId(
                     preferredId = serverSelectionModule()?.getSelectedLibraryId() ?: repository.getSelectedLibraryId(),
                     libraries = libraries
@@ -1974,6 +2001,9 @@ class AppCoordinator internal constructor(
                 }
             }.onFailure { error ->
 
+                // A sign-out, a server change or a newer load cancelled this one and owns the
+                // screen now; a cached snapshot must not be drawn over it.
+                if (error is CancellationException) return@onFailure
                 if (error is AuthenticationRequiredException) {
                     if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)) {
                         return@onFailure
@@ -2758,10 +2788,10 @@ class AppCoordinator internal constructor(
                     val alreadySignedOut =
                         lossFriendlySignedOut && lastBrowserState?.isOfflineSnapshot == true
                     when (if (alreadySignedOut) SessionState.Unauthenticated else confirmSessionOnce()) {
-                        // Another 401 is already confirming the session; it decides what to show.
-                        null -> return
-                        // The session is fine: this download failed on its own.
-                        SessionState.Authenticated -> {
+                        // The session is fine, or another 401 is already confirming it (and
+                        // decides what to show), or the profile changed. Either way this
+                        // download failed; it stays retryable.
+                        null, SessionState.Authenticated -> {
                             markDownloadFailedAfterAuthError(fileId, book)
                             return
                         }
@@ -3328,9 +3358,14 @@ class AppCoordinator internal constructor(
     /** The mode is on and the active profile's account was synced here and not signed out. */
     private fun lossFriendlyAvailable(): Boolean = lossFriendlyModeEnabled() && hasSyncedAccount()
 
-    private fun markAuthenticatedSession() {
+    /**
+     * Ends the offline states of server loss-friendly mode. [resumePausedWork] is false when only
+     * a library response, not the server's session check or a sign-in, showed the session works.
+     */
+    private fun markAuthenticatedSession(resumePausedWork: Boolean = true) {
         lossFriendlySignedOut = false
         lossFriendlyServerUnreachable = false
+        if (!resumePausedWork) return
         sessionConfirmedListener?.let { listener ->
             // Capture the profile now: a quick profile switch must not resume another one.
             val profileId = activeLoginProfileId()
@@ -3361,13 +3396,13 @@ class AppCoordinator internal constructor(
      * Called once a sign-in is confirmed. When another account signed in on this profile, drops
      * what sign-out would have cleared for the previous one (queued and in-memory progress, the
      * cached library, local reading activity and its playback) before Home loads. The same
-     * account keeps everything.
+     * account keeps everything. Returns true when it dropped them.
      */
-    private suspend fun discardPreviousAccountStateIfChanged() {
-        val previous = accountScopeBeforeSignIn ?: return
+    private suspend fun discardPreviousAccountStateIfChanged(): Boolean {
+        val previous = accountScopeBeforeSignIn ?: return false
         accountScopeBeforeSignIn = null
-        val current = currentAccountScope() ?: return
-        if (current == previous) return
+        val current = currentAccountScope() ?: return false
+        if (current == previous) return false
         val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
         _fullAudioPlayerBook.value = null
         closeAccountBoundPlayback()
@@ -3389,15 +3424,16 @@ class AppCoordinator internal constructor(
         } catch (error: Exception) {
             Log.w("AppCoordinator", "Unable to discard the previous account's local state", error)
         }
+        return true
     }
 
-    /** Asks the server whether the session is valid again; any failure counts as no. */
-    private suspend fun sessionConfirmedAgain(): Boolean = try {
-        (loginModule()?.getSessionState() ?: repository.getSessionState()) == SessionState.Authenticated
+    /** Asks the server about the session; any failure to get an answer counts as unavailable. */
+    private suspend fun sessionStateOrUnavailable(): SessionState = try {
+        loginModule()?.getSessionState() ?: repository.getSessionState()
     } catch (error: CancellationException) {
         throw error
     } catch (_: Exception) {
-        false
+        SessionState.Unavailable
     }
 
     /** A failure to reach the server at all, as opposed to an error the server returned. */
@@ -3516,18 +3552,15 @@ class AppCoordinator internal constructor(
 
     /**
      * Confirms the session after a stray 401. Returns null when another 401 is already
-     * confirming it; that check decides what to show.
+     * confirming it, which decides what to show, or when the profile changed during the check,
+     * so the answer no longer applies to the active profile.
      */
     private suspend fun confirmSessionOnce(): SessionState? {
         if (!sessionLossCheckInFlight.compareAndSet(false, true)) return null
         try {
-            return try {
-                loginModule()?.getSessionState() ?: repository.getSessionState()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                SessionState.Unavailable
-            }
+            val profileId = activeLoginProfileId()
+            val state = sessionStateOrUnavailable()
+            return state.takeIf { activeLoginProfileId() == profileId }
         } finally {
             sessionLossCheckInFlight.set(false)
         }
@@ -4498,3 +4531,9 @@ class AppCoordinator internal constructor(
     }
 
 }
+
+/**
+ * Server loss-friendly mode asked the server about the session and could not reach it. It is an
+ * IOException without a message, so a refresh treats it as an unreachable server.
+ */
+private class SessionCheckUnreachableException : IOException()
