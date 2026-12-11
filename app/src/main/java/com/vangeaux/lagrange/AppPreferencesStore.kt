@@ -85,6 +85,8 @@ data class AppPreferences(
     val offlineCacheDetailsEnabled: Boolean = true,
     val offlineCacheCoversEnabled: Boolean = false,
     val offlineCacheAutoRefreshEnabled: Boolean = false,
+    val allowPublisherScripts: Boolean = false,
+    val showPublisherScriptBlockedNotice: Boolean = true,
     val showOnDeckWhenShelfSyncDisabled: Boolean = true,
     val confirmDeleteLocalCopy: Boolean = true,
     /**
@@ -148,6 +150,11 @@ internal class AppPreferencesStore(context: Context) {
         offlineCacheDetailsEnabled = preferences.getBoolean(OFFLINE_CACHE_DETAILS_KEY, true),
         offlineCacheCoversEnabled = preferences.getBoolean(OFFLINE_CACHE_COVERS_KEY, false),
         offlineCacheAutoRefreshEnabled = preferences.getBoolean(OFFLINE_CACHE_AUTO_REFRESH_KEY, false),
+        allowPublisherScripts = preferences.getBoolean(ALLOW_PUBLISHER_SCRIPTS_KEY, false),
+        showPublisherScriptBlockedNotice = preferences.getBoolean(
+            SHOW_PUBLISHER_SCRIPT_BLOCKED_NOTICE_KEY,
+            true
+        ),
         showOnDeckWhenShelfSyncDisabled = preferences.getBoolean(
             SHOW_ON_DECK_WHEN_SHELF_SYNC_DISABLED_KEY,
             true
@@ -254,6 +261,11 @@ internal class AppPreferencesStore(context: Context) {
             .putBoolean(OFFLINE_CACHE_DETAILS_KEY, value.offlineCacheDetailsEnabled)
             .putBoolean(OFFLINE_CACHE_COVERS_KEY, value.offlineCacheCoversEnabled)
             .putBoolean(OFFLINE_CACHE_AUTO_REFRESH_KEY, value.offlineCacheAutoRefreshEnabled)
+            .putBoolean(ALLOW_PUBLISHER_SCRIPTS_KEY, value.allowPublisherScripts)
+            .putBoolean(
+                SHOW_PUBLISHER_SCRIPT_BLOCKED_NOTICE_KEY,
+                value.showPublisherScriptBlockedNotice
+            )
             .putBoolean(
                 SHOW_ON_DECK_WHEN_SHELF_SYNC_DISABLED_KEY,
                 value.showOnDeckWhenShelfSyncDisabled
@@ -463,6 +475,9 @@ internal class AppPreferencesStore(context: Context) {
         const val OFFLINE_CACHE_DETAILS_KEY = "offline_cache_details"
         const val OFFLINE_CACHE_COVERS_KEY = "offline_cache_covers"
         const val OFFLINE_CACHE_AUTO_REFRESH_KEY = "offline_cache_auto_refresh"
+        const val ALLOW_PUBLISHER_SCRIPTS_KEY = "allow_publisher_scripts"
+        const val SHOW_PUBLISHER_SCRIPT_BLOCKED_NOTICE_KEY =
+            "show_publisher_script_blocked_notice"
         const val SHOW_ON_DECK_WHEN_SHELF_SYNC_DISABLED_KEY =
             "show_on_deck_when_shelf_sync_disabled"
         const val CONFIRM_DELETE_LOCAL_COPY_KEY = "confirm_delete_local_copy"

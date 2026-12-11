@@ -22,6 +22,9 @@ import android.provider.OpenableColumns
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.text.Html
+import android.text.SpannableStringBuilder
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
 import android.text.InputFilter
 import android.util.Log
 import android.view.ActionMode
@@ -40,17 +43,31 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ArrayAdapter
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,7 +81,10 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
@@ -92,6 +112,7 @@ import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 import java.util.zip.ZipEntry
 import kotlin.math.abs
@@ -163,6 +184,60 @@ import org.readium.r2.streamer.parser.DefaultPublicationParser
 internal sealed interface ReadiumEpubOpenResult {
     data class Opened(val publication: Publication) : ReadiumEpubOpenResult
     data class Error(val message: String) : ReadiumEpubOpenResult
+}
+
+@Composable
+internal fun PublisherScriptBlockedNotice(
+    backgroundColor: ComposeColor,
+    contentColor: ComposeColor,
+    onDismiss: () -> Unit,
+    onDontShowAgain: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .widthIn(max = 230.dp)
+            .testTag("publisher-scripts-blocked-notice")
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(14.dp),
+        color = backgroundColor,
+        contentColor = contentColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, contentColor.copy(alpha = 0.48f))
+    ) {
+        Column(modifier = Modifier.padding(start = 14.dp, top = 12.dp, end = 10.dp, bottom = 6.dp)) {
+            Text(
+                text = stringResource(R.string.epub_publisher_scripts_blocked_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = contentColor
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.epub_publisher_scripts_blocked_message),
+                style = MaterialTheme.typography.bodySmall,
+                color = contentColor
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(contentColor = contentColor)
+                ) {
+                    Text(stringResource(R.string.epub_publisher_scripts_blocked_dismiss))
+                }
+                TextButton(
+                    onClick = onDontShowAgain,
+                    colors = ButtonDefaults.textButtonColors(contentColor = contentColor)
+                ) {
+                    Text(stringResource(R.string.epub_publisher_scripts_blocked_dont_show_again))
+                }
+            }
+        }
+    }
 }
 
 internal data class EpubOverallPosition(val number: Int, val count: Int)
@@ -774,7 +849,9 @@ internal suspend fun <T> loadEpubPositionsSafely(
 internal suspend fun openReadiumEpub(
     context: Context,
     file: File,
-    ttsImageSettings: EpubTtsImageSettings? = null
+    ttsImageSettings: EpubTtsImageSettings? = null,
+    allowPublisherScripts: Boolean = false,
+    onPublisherScriptsBlocked: (() -> Unit)? = null
 ): ReadiumEpubOpenResult = withContext(Dispatchers.IO) {
     if (!file.isFile || file.length() <= 0L) {
         return@withContext ReadiumEpubOpenResult.Error(
@@ -800,6 +877,14 @@ internal suspend fun openReadiumEpub(
         asset = asset,
         allowUserInteraction = false,
         onCreatePublication = {
+            if (!allowPublisherScripts) {
+                val noticeSent = AtomicBoolean(false)
+                container = publisherScriptSafeContainer(container) {
+                    if (noticeSent.compareAndSet(false, true)) {
+                        onPublisherScriptsBlocked?.invoke()
+                    }
+                }
+            }
             ttsImageSettings?.let { imageSettings ->
                 val currentFactory = servicesBuilder[ContentService::class]
                 if (currentFactory !is EpubTtsImageContentServiceFactory) {
@@ -2477,6 +2562,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private lateinit var readerViewport: FrameLayout
     private lateinit var readerContainer: FrameLayout
     private lateinit var viewOnlyBannerView: ComposeView
+    private lateinit var publisherScriptNoticeView: ComposeView
     private lateinit var chromeView: ComposeView
     private lateinit var optionsView: ComposeView
     private lateinit var footerView: ComposeView
@@ -2490,6 +2576,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     private lateinit var readerKey: String
     private var publicationFingerprint: String? = null
+    private var publisherScriptNoticeVisible by mutableStateOf(false)
     private lateinit var ttsOwnerToken: String
     private lateinit var libraryId: String
     private val readerPreferenceOwner by lazy { resolveReaderPreferenceOwner(this) }
@@ -2966,7 +3053,16 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     return@launch
                 }
             }
-            when (val result = openReadiumEpub(this@ReadiumEpubReaderActivity, readerFile)) {
+            when (
+                val result = openReadiumEpub(
+                    context = this@ReadiumEpubReaderActivity,
+                    file = readerFile,
+                    allowPublisherScripts = appPreferences.allowPublisherScripts,
+                    onPublisherScriptsBlocked = {
+                        runOnUiThread(::showPublisherScriptBlockedNotice)
+                    }
+                )
+            ) {
                 is ReadiumEpubOpenResult.Error -> showError(result.message)
                 is ReadiumEpubOpenResult.Opened -> {
                     val fingerprintAfterOpen = withContext(Dispatchers.IO) {
@@ -3001,6 +3097,28 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun showPublisherScriptBlockedNotice() {
+        if (isFinishing || isDestroyed || isPreview) return
+        if (!appPreferencesStore.read().showPublisherScriptBlockedNotice) return
+        if (!::publisherScriptNoticeView.isInitialized) return
+        publisherScriptNoticeVisible = true
+        publisherScriptNoticeView.visibility = View.VISIBLE
+        publisherScriptNoticeView.bringToFront()
+    }
+
+    private fun dismissPublisherScriptBlockedNotice(dontShowAgain: Boolean) {
+        if (dontShowAgain) {
+            val preferences = appPreferencesStore.read()
+            appPreferencesStore.save(
+                preferences.copy(showPublisherScriptBlockedNotice = false)
+            )
+        }
+        publisherScriptNoticeVisible = false
+        if (::publisherScriptNoticeView.isInitialized) {
+            publisherScriptNoticeView.visibility = View.GONE
         }
     }
 
@@ -3070,6 +3188,42 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP
         ))
+        publisherScriptNoticeView = ComposeView(this).apply {
+            visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            setContent {
+                EpubReaderMaterialTheme(selectedTheme) {
+                    if (publisherScriptNoticeVisible) {
+                        val background = readerContentBackgroundColor(readerPreferences)
+                        PublisherScriptBlockedNotice(
+                            backgroundColor = ComposeColor(background),
+                            contentColor = ComposeColor(readerOverlayTextColor(background)),
+                            onDismiss = { dismissPublisherScriptBlockedNotice(false) },
+                            onDontShowAgain = { dismissPublisherScriptBlockedNotice(true) }
+                        )
+                    }
+                }
+            }
+            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val statusBarTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                    val topMargin = statusBarTop + dpToPx(4)
+                    if (params.topMargin != topMargin) {
+                        params.topMargin = topMargin
+                        view.layoutParams = params
+                    }
+                }
+                insets
+            }
+        }
+        readerViewport.addView(
+            publisherScriptNoticeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START
+            )
+        )
         progressView = ProgressBar(this).also { progress ->
             readerViewport.addView(
                 progress,
@@ -5362,16 +5516,65 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     private fun showEpubFootnoteDialog(noteContent: String) {
         if (isFinishing || isDestroyed) return
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.epub_footnote_title))
-            .setMessage(
-                Html.fromHtml(
-                    noteContent.ifBlank { getString(R.string.epub_note_unavailable) },
-                    Html.FROM_HTML_MODE_LEGACY
-                )
+        val content = SpannableStringBuilder(
+            Html.fromHtml(
+                noteContent.ifBlank { getString(R.string.epub_note_unavailable) },
+                Html.FROM_HTML_MODE_LEGACY
             )
+        ).apply {
+            // Publisher CSS is disabled for reading. Do not let inline foreground/background
+            // colours make the footnote unreadable against the reader theme.
+            getSpans(0, length, ForegroundColorSpan::class.java).forEach(::removeSpan)
+            getSpans(0, length, BackgroundColorSpan::class.java).forEach(::removeSpan)
+        }
+        val background = readerContentBackgroundColor(readerPreferences)
+        val textColor = readerOverlayTextColor(background)
+        val note = TextView(this).apply {
+            text = content
+            setTextColor(textColor)
+            setTextSize(16f)
+            setLineSpacing(dpToPx(4).toFloat(), 1f)
+            setPadding(dpToPx(20), dpToPx(12), dpToPx(20), dpToPx(12))
+            setTextIsSelectable(true)
+            setBackgroundColor(background)
+        }
+        val scroll = ScrollView(this).apply {
+            addView(note)
+            setBackgroundColor(background)
+        }
+        val titleView = TextView(this).apply {
+            text = getString(R.string.epub_footnote_title)
+            setTextColor(textColor)
+            setTextSize(20f)
+            setPadding(dpToPx(24), dpToPx(18), dpToPx(24), 0)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setCustomTitle(titleView)
+            .setView(scroll)
             .setPositiveButton(getString(R.string.common_close), null)
-            .show()
+            .create()
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+            setColor(background)
+            cornerRadius = dpToPx(20).toFloat()
+        })
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(textColor)
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.86f).toInt(),
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun readerOverlayTextColor(background: Int): Int {
+        val preferred = when {
+            readerPreferences.useCustomTextColor -> readerPreferences.customTextColor
+                ?: customReaderBackgroundTextColor(background)
+            readerPreferences.useCustomBackground -> customReaderBackgroundTextColor(background)
+            else -> android.graphics.Color.parseColor(selectedBackgroundTheme.foregroundCss)
+        }
+        return readableReaderOverlayTextColor(preferred, background)
     }
 
     private fun showHighlightActionsDialog(annotation: BookAnnotation) {

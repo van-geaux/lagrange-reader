@@ -13,6 +13,14 @@ class AppPreferencesStoreTest {
     }
 
     @Test
+    fun `publisher scripts are blocked and the first notice is shown by default`() {
+        val preferences = AppPreferences()
+
+        assertEquals(false, preferences.allowPublisherScripts)
+        assertEquals(true, preferences.showPublisherScriptBlockedNotice)
+    }
+
+    @Test
     fun `local On deck fallback defaults to visible`() {
         assertEquals(true, AppPreferences().showOnDeckWhenShelfSyncDisabled)
     }

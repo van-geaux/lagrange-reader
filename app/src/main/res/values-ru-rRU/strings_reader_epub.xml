@@ -7,6 +7,10 @@
     <string name="epub_open_error_not_epub">Readium не распознал этот файл как издание EPUB.</string>
     <string name="epub_reader_file_unavailable">Не удалось открыть EPUB: файл недоступен.</string>
     <string name="epub_no_readable_content">В этом EPUB нет содержимого, которое можно прочитать.</string>
+    <string name="epub_publisher_scripts_blocked_title">Скрипты издателя заблокированы</string>
+    <string name="epub_publisher_scripts_blocked_message">Скрипты отключены, чтобы сохранить корректное отображение сносок. Разрешить их можно в разделе «Настройки &gt; Общие».</string>
+    <string name="epub_publisher_scripts_blocked_dismiss">Закрыть</string>
+    <string name="epub_publisher_scripts_blocked_dont_show_again">Больше не показывать</string>
     <string name="epub_preview_title">Предпросмотр · %1$s</string>
     <string name="epub_chapter_fallback">Глава %1$d</string>
     <string name="epub_page_kind">Страница</string>
