@@ -5863,6 +5863,35 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `the unavailable banner stays up while a retry is running`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            cachedBrowserState = offlineLibraryState(),
+            loadLibrariesError = IOException("offline")
+        )
+        val coordinator = lossFriendlyCoordinator(repository)
+        coordinator.bootstrapIntoBrowser(offlineLibraryState())
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        assertEquals(OfflineSessionNotice.SERVER_UNREACHABLE, coordinator.browserStateOrFail().offlineSessionNotice)
+
+        // Hold the retry's session check open to look at the screen while it runs.
+        val sessionCheck = CompletableDeferred<Unit>()
+        repository.sessionStateGate = sessionCheck
+        coordinator.refreshBrowser()
+        advanceUntilIdle()
+
+        val retrying = coordinator.browserStateOrFail()
+        assertTrue(retrying.isOfflineSnapshot)
+        assertEquals(OfflineSessionNotice.SERVER_UNREACHABLE, retrying.offlineSessionNotice)
+        assertTrue(retrying.offersSignOutWhileOffline())
+
+        sessionCheck.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(OfflineSessionNotice.SERVER_UNREACHABLE, coordinator.browserStateOrFail().offlineSessionNotice)
+    }
+
+    @Test
     fun `an ordinary refresh does not resume work that paused for sign-in`() = runTest {
         for (modeEnabled in listOf(false, true)) {
             var confirmations = 0

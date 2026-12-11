@@ -3474,10 +3474,11 @@ class AppCoordinator internal constructor(
         if (!lossFriendlyAvailable()) {
             return if (state.offlineSessionNotice == null) state else state.copy(offlineSessionNotice = null)
         }
-        // While a lost session is shown offline, reload states (closeReader, loadBrowser,
-        // selectLibrary) must not look online: that would hide the banner and offer the
-        // destructive profile-menu "Sign out" in place of "Sign in".
-        val offline = state.isOfflineSnapshot || lossFriendlySignedOut
+        // While a lost session or an unreachable server is shown offline, reload states
+        // (closeReader, loadBrowser, selectLibrary) must not look online: that would hide the
+        // banner while a retry runs and offer the destructive profile-menu "Sign out" in place
+        // of "Sign in". Only a confirmed session ends these states.
+        val offline = state.isOfflineSnapshot || lossFriendlySignedOut || lossFriendlyServerUnreachable
         val notice = when {
             !offline -> null
             lossFriendlySignedOut -> OfflineSessionNotice.SIGNED_OUT
