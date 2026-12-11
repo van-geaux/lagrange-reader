@@ -634,6 +634,8 @@ class AppCoordinator internal constructor(
     private val _releaseCheckStatus = MutableStateFlow(ReleaseCheckStatus.IDLE)
     val releaseCheckStatus: StateFlow<ReleaseCheckStatus> = _releaseCheckStatus.asStateFlow()
     private var lastBrowserState: BrowserState? = null
+    /** Stamped on every browser state shown; see [BrowserState.sessionGeneration]. */
+    private var sessionGeneration = 0
     private var restoredInterruptedDownloads: Map<String, DownloadRecord> = emptyMap()
     private var loginRefreshInFlight = false
     private var loginSubmitInFlight = false
@@ -3472,7 +3474,8 @@ class AppCoordinator internal constructor(
 
     private fun showBrowser(state: BrowserState) {
         val profileScopedState = state.withLocalReadingActivity().copy(
-            profileId = serverProfileStore?.activeId() ?: state.profileId
+            profileId = serverProfileStore?.activeId() ?: state.profileId,
+            sessionGeneration = sessionGeneration
         )
         val restored = restoredInterruptedDownloads
         val reconciledDownloads = reconciledActiveDownloadsByFileId
@@ -3498,7 +3501,13 @@ class AppCoordinator internal constructor(
     }
 
     private fun navigateToBrowser(state: BrowserState) {
-        val next = state.withLocalReadingActivity()
+        val next = state.withLocalReadingActivity().let { scoped ->
+            if (scoped.sessionGeneration == sessionGeneration) {
+                scoped
+            } else {
+                scoped.copy(sessionGeneration = sessionGeneration)
+            }
+        }
         lastBrowserState = next
         _screen.value = AppScreen.Browser(browserState = next)
     }
@@ -3669,6 +3678,9 @@ class AppCoordinator internal constructor(
         serverSignInVerificationJob?.cancel()
         serverSignInVerificationJob = null
         allowCachedLoginFallback = true
+        // The next account may share this profile's server URL and ID; screens must not reuse
+        // what they cached for the previous one.
+        sessionGeneration++
         if (clearBrowserState) {
             lastBrowserState = null
         }

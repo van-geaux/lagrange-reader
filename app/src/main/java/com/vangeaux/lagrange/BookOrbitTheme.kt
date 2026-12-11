@@ -1,9 +1,11 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -281,10 +283,25 @@ fun BookOrbitTheme(
 
 /**
  * A tap ripple animates for several frames on top of the screen change it starts, and on an e-ink
- * panel every frame is a refresh. Reduce Motion and the Colour e-ink theme turn it off.
+ * panel every changed frame is a refresh. Reduce Motion and the Colour e-ink theme make the press
+ * and drag ripples transparent, so a tap changes no pixels. The ripple still runs, it just draws
+ * nothing. Focus and hover keep their highlights, so keyboard and D-pad users can still see where
+ * they are; a null configuration would remove those too.
  */
 internal fun tapRippleConfiguration(
     reduceMotion: Boolean,
     colorEinkTheme: Boolean,
     default: RippleConfiguration?
-): RippleConfiguration? = if (reduceMotion || colorEinkTheme) null else default
+): RippleConfiguration? {
+    if (default == null || !(reduceMotion || colorEinkTheme)) return default
+    val alpha = default.rippleAlpha ?: RippleDefaults.RippleAlpha
+    return RippleConfiguration(
+        color = default.color,
+        rippleAlpha = RippleAlpha(
+            draggedAlpha = 0f,
+            focusedAlpha = alpha.focusedAlpha,
+            hoveredAlpha = alpha.hoveredAlpha,
+            pressedAlpha = 0f
+        )
+    )
+}

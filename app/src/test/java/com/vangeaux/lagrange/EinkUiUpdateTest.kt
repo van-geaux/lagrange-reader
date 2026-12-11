@@ -1,10 +1,14 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.RippleDefaults
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EinkUiUpdateTest {
@@ -120,11 +124,69 @@ class EinkUiUpdateTest {
     }
 
     @Test
-    fun `tap ripples are off with reduced motion or the e-ink theme`() {
+    fun `tap ripples are transparent with reduced motion or the e-ink theme`() {
         val default = RippleConfiguration()
 
         assertSame(default, tapRippleConfiguration(reduceMotion = false, colorEinkTheme = false, default = default))
-        assertNull(tapRippleConfiguration(reduceMotion = true, colorEinkTheme = false, default = default))
-        assertNull(tapRippleConfiguration(reduceMotion = false, colorEinkTheme = true, default = default))
+        for ((reduceMotion, colorEinkTheme) in listOf(true to false, false to true, true to true)) {
+            val quiet = tapRippleConfiguration(reduceMotion, colorEinkTheme, default)!!.rippleAlpha!!
+            assertEquals(0f, quiet.pressedAlpha, 0f)
+            assertEquals(0f, quiet.draggedAlpha, 0f)
+        }
+    }
+
+    @Test
+    fun `focus and hover stay visible when tap ripples are transparent`() {
+        val defaults = RippleDefaults.RippleAlpha
+        val themed = RippleConfiguration(color = Color.Red, rippleAlpha = RippleAlpha(0.3f, 0.2f, 0.1f, 0.4f))
+
+        val fromDefaults = tapRippleConfiguration(reduceMotion = true, colorEinkTheme = false, default = RippleConfiguration())!!
+        assertEquals(defaults.focusedAlpha, fromDefaults.rippleAlpha!!.focusedAlpha, 0f)
+        assertEquals(defaults.hoveredAlpha, fromDefaults.rippleAlpha!!.hoveredAlpha, 0f)
+        assertTrue(fromDefaults.rippleAlpha!!.focusedAlpha > 0f)
+
+        val fromTheme = tapRippleConfiguration(reduceMotion = false, colorEinkTheme = true, default = themed)!!
+        assertEquals(RippleConfiguration(color = Color.Red, rippleAlpha = RippleAlpha(0f, 0.2f, 0.1f, 0f)), fromTheme)
+    }
+
+    @Test
+    fun `ripples already turned off stay off`() {
+        assertNull(tapRippleConfiguration(reduceMotion = true, colorEinkTheme = true, default = null))
+        assertNull(tapRippleConfiguration(reduceMotion = false, colorEinkTheme = false, default = null))
+    }
+
+    @Test
+    fun `local books shelf key changes with the signed-in session`() {
+        val state = browser.copy(profileId = "profile", localBooksRevision = 2)
+
+        assertEquals(localBooksShelfKey(state), localBooksShelfKey(state.copy(isRefreshing = true)))
+        assertNotEquals(localBooksShelfKey(state), localBooksShelfKey(state.copy(sessionGeneration = 1)))
+        assertNotEquals(localBooksShelfKey(state), localBooksShelfKey(state.copy(localBooksRevision = 3)))
+        assertNotEquals(localBooksShelfKey(state), localBooksShelfKey(state.copy(profileId = "other")))
+    }
+
+    @Test
+    fun `home top row is the first shelf shown, in feed order`() {
+        fun top(
+            header: Boolean = false,
+            reading: Boolean = false,
+            onDeckSeries: Boolean = false,
+            onDeckBooks: Boolean = false,
+            wantToRead: Boolean = false,
+            added: Boolean = false,
+            released: Boolean = false,
+            updated: Boolean = false,
+            read: Boolean = false,
+            local: Boolean = false
+        ) = homeTopRowKey(header, reading, onDeckSeries, onDeckBooks, wantToRead, added, released, updated, read, local)
+
+        assertNull(top())
+        assertEquals(HOME_ROW_LOCAL_BOOKS, top(local = true))
+        assertEquals(HOME_ROW_RECENTLY_ADDED, top(added = true, read = true, local = true))
+        assertEquals(HOME_ROW_CURRENTLY_READING, top(reading = true, added = true, local = true))
+        assertEquals(HOME_ROW_ON_DECK_SERIES, top(onDeckSeries = true, wantToRead = true))
+        assertEquals(HOME_ROW_ON_DECK_BOOKS, top(onDeckBooks = true, updated = true))
+        assertEquals(HOME_ROW_HEADER, top(header = true, reading = true))
+        assertEquals(HOME_ROW_RECENTLY_RELEASED, top(released = true, updated = true))
     }
 }

@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -2369,6 +2370,59 @@ class AppCoordinatorTest {
 
         assertEquals(komgaUrl, komgaRepository.serverUrl)
         assertFalse(coordinator.screen.value is AppScreen.Login)
+    }
+
+    @Test
+    fun `a server change gives the next library a new session generation`() = runTest {
+        val komgaRepository = FakeBookOrbitDataSource(
+            serverUrl = null,
+            sessionState = SessionState.Authenticated,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val coordinator = AppCoordinator(
+            repository = FakeBookOrbitDataSource(serverUrl = serverUrl, loadLibrariesResult = listOf(library)),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            repositoryResolver = { _, _, _ -> komgaRepository },
+            providerSessionModuleResolver = {
+                object : ProviderSessionModule {
+                    override suspend fun saveCurrentProfileSession(): Boolean = true
+                    override suspend fun restoreCurrentProfileSession(): Boolean = true
+                }
+            }
+        )
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val before = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+
+        coordinator.changeServer("https://komga.example.test", providerId = PROVIDER_KOMGA)
+        advanceUntilIdle()
+
+        val after = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun `signing out and back in gives the library a new session generation`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val before = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+
+        coordinator.signOut()
+        advanceUntilIdle()
+        assertTrue(coordinator.screen.value is AppScreen.Login)
+        repository.sessionState = SessionState.Authenticated
+        coordinator.refreshLoginState()
+        advanceUntilIdle()
+
+        val after = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+        assertNotEquals(before, after)
     }
 
     @Test
