@@ -6932,6 +6932,15 @@ internal fun ReaderConfigurationControls(
                 onPreferencesChange(value.copy(showChapterTitle = enabled))
             }
         )
+        AppPreferenceSwitchRow(
+            title = stringResource(R.string.settings_page_turn_animation),
+            summary = stringResource(R.string.settings_page_turn_animation_summary),
+            checked = value.pageTurnAnimationEnabled,
+            testTag = "$testTagPrefix-page-turn-animation",
+            onCheckedChange = { enabled ->
+                onPreferencesChange(value.copy(pageTurnAnimationEnabled = enabled))
+            }
+        )
     }
     AppPreferenceSwitchRow(
         title = stringResource(R.string.settings_show_header_footer_borders),

@@ -204,6 +204,8 @@
     <string name="settings_show_time_and_battery_summary">Show the device time and battery level in the reader progress bar.</string>
     <string name="settings_show_chapter_title">Show current chapter</string>
     <string name="settings_show_chapter_title_summary">Show the current chapter name in the reader progress bar.</string>
+    <string name="settings_page_turn_animation">Page turn animation</string>
+    <string name="settings_page_turn_animation_summary">Animate tap and volume-key page turns. Dragging a page remains interactive.</string>
     <string name="settings_show_page_progress">Show page progress</string>
     <string name="settings_show_page_progress_summary">Show the page counter while reading and with reader controls.</string>
     <string name="settings_tap_zone_tutorial_epub">Show EPUB tap-zone tutorial after changes</string>

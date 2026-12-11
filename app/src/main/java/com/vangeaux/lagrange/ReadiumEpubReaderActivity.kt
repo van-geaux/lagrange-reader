@@ -2669,7 +2669,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                         lifecycleScope.launch { webController.moveBackward() }
                         true
                     }
-                } else navigator?.goBackward(true) == true
+                } else navigator?.goBackward(readerPreferences.pageTurnAnimationEnabled) == true
             }
             VolumeButtonNavigationAction.NEXT -> {
                 val webController = continuousWebController
@@ -2678,7 +2678,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                         lifecycleScope.launch { webController.moveForward() }
                         true
                     }
-                } else navigator?.goForward(true) == true
+                } else navigator?.goForward(readerPreferences.pageTurnAnimationEnabled) == true
             }
         }
         if (!moved) cancelExpectedReaderMovement()
@@ -3669,6 +3669,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     endForegroundSync()
                 },
                 onPageTurnCancelled = ::cancelExpectedReaderMovement,
+                animatedTransition = { readerPreferences.pageTurnAnimationEnabled },
                 onSwipeStarted = { pageSwipeActive = true },
                 onSwipeFinished = { horizontalOffset ->
                     pageSwipeActive = false
@@ -6298,13 +6299,13 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     lifecycleScope.launch { webController.moveBackward() }
                     true
                 }
-            } else navigator?.goBackward(true) == true
+            } else navigator?.goBackward(readerPreferences.pageTurnAnimationEnabled) == true
             ReaderTapZoneAction.NEXT -> if (webController != null) {
                 if (!webController.canMoveForward) false else {
                     lifecycleScope.launch { webController.moveForward() }
                     true
                 }
-            } else navigator?.goForward(true) == true
+            } else navigator?.goForward(readerPreferences.pageTurnAnimationEnabled) == true
             ReaderTapZoneAction.MENU -> false
         }
         if (!moved) cancelExpectedReaderMovement()
