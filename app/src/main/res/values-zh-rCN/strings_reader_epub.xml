@@ -7,6 +7,10 @@
     <string name="epub_open_error_not_epub">Readium 无法将此文件识别为 EPUB 出版物。</string>
     <string name="epub_reader_file_unavailable">EPUB 阅读器文件不可用。</string>
     <string name="epub_no_readable_content">此 EPUB 没有可阅读的内容。</string>
+    <string name="epub_publisher_scripts_blocked_title">已拦截出版方脚本</string>
+    <string name="epub_publisher_scripts_blocked_message">为保证脚注显示，本章已禁用脚本。可在“设置 &gt; 通用”中允许出版方脚本。</string>
+    <string name="epub_publisher_scripts_blocked_dismiss">关闭</string>
+    <string name="epub_publisher_scripts_blocked_dont_show_again">不再提示</string>
     <string name="epub_preview_title">预览 · %1$s</string>
     <string name="epub_chapter_fallback">第 %1$d 章</string>
     <string name="epub_page_kind">页</string>

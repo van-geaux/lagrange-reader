@@ -615,7 +615,10 @@ class EpubTtsPlaybackService : Service() {
                 val result = openReadiumEpub(
                     this@EpubTtsPlaybackService,
                     sourceFile,
-                    ttsImageSettings = spec.settings.images
+                    ttsImageSettings = spec.settings.images,
+                    allowPublisherScripts = AppPreferencesStore(this@EpubTtsPlaybackService)
+                        .read()
+                        .allowPublisherScripts
                 )
             ) {
                 is ReadiumEpubOpenResult.Opened -> result.publication
