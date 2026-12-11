@@ -288,15 +288,13 @@ internal fun ReadiumCompactAudioPlayer(
                 val openDetails = { (onBookDetails ?: onCoverClick)(activeBook) }
                 BrowserAudiobookDock(
                     title = activeBook.title,
+                    subtitle = chapters.getOrNull(activeChapterIndex)?.title.orEmpty(),
                     durationMs = durationMs,
                     positionMs = if (isSeeking) seekPositionMs else positionMs.toFloat(),
-                    elapsed = formatPlaybackTime(displayedPositionMs),
-                    remaining = remainingMs?.let { "−${formatPlaybackTime(it)}" } ?: "–",
                     isPlaying = playback.playWhenReady,
                     speed = playback.speed.toDouble(),
                     hasChapters = chapters.isNotEmpty(),
                     onDetails = openDetails,
-                    onExpand = { onCoverClick(activeBook) },
                     onClose = { scope.launch { controller.close(); onClosed(current.book, current.launchMode) } },
                     onChapter = { showChapterList = true },
                     onSpeed = { speedOverlayVisible = true },
@@ -438,15 +436,13 @@ internal fun ReadiumCompactAudioPlayer(
 @Composable
 internal fun BrowserAudiobookDock(
     title: String,
+    subtitle: String,
     durationMs: Long?,
     positionMs: Float,
-    elapsed: String,
-    remaining: String,
     isPlaying: Boolean,
     speed: Double,
     hasChapters: Boolean,
     onDetails: () -> Unit,
-    onExpand: () -> Unit,
     onClose: () -> Unit,
     onChapter: () -> Unit,
     onSpeed: () -> Unit,
@@ -455,138 +451,88 @@ internal fun BrowserAudiobookDock(
     onTogglePlayback: () -> Unit,
     cover: @Composable (Modifier) -> Unit
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().testTag("browser-audiobook-dock")
-        .padding(horizontal = 8.dp, vertical = 2.dp)) {
-        val target = 48.dp
-        val gap = 8.dp
-        // Preserve the existing cover proportions independently of the transport layout.
-        val preferredPanelWidth = if (maxWidth >= 320.dp) 240.dp else 144.dp
-        val coverSize = (maxWidth - preferredPanelWidth - gap).coerceIn(0.dp, 144.dp)
-            .coerceAtMost(maxWidth * 0.42f)
-        val panelWidth = maxWidth - coverSize - gap
-        val compactHeader = panelWidth >= target * 5
-        val inlineTimes = panelWidth >= 200.dp && LocalDensity.current.fontScale <= 1.2f
-        val chapter: @Composable () -> Unit = {
-            IconButton(onClick = onChapter, enabled = hasChapters, modifier = Modifier.size(target)) {
-                Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.audio_select_chapter))
-            }
-        }
-        val rateLabel = stringResource(R.string.audio_select_speed)
-        val rate: @Composable () -> Unit = {
-            TextButton(onClick = onSpeed, modifier = Modifier.size(target).semantics { contentDescription = rateLabel },
-                contentPadding = PaddingValues(0.dp)) {
-                Text(formatPlaybackSpeed(speed) + "x", maxLines = 1, softWrap = false,
-                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        val seekDescription = stringResource(R.string.audio_seek_audiobook)
-        val limit = durationMs?.takeIf { it > 0L }?.toFloat()
-        val playedColor = MaterialTheme.colorScheme.primary
-        val unplayedColor = MaterialTheme.colorScheme.outlineVariant
-        val timeStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-        val seek: @Composable (Modifier) -> Unit = { modifier ->
-            Slider(
-                value = if (limit != null) positionMs.coerceIn(0f, limit) else 0f,
-                onValueChange = onSeek,
-                onValueChangeFinished = onSeekFinished,
-                valueRange = 0f..(limit ?: 1f),
-                enabled = limit != null,
-                modifier = modifier.heightIn(min = target).testTag("browser-audiobook-seek")
-                    .semantics { contentDescription = seekDescription },
-                thumb = {
-                    Box(Modifier.size(width = 12.dp, height = target), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(12.dp).testTag("browser-audiobook-seek-thumb")
-                            .background(if (limit != null) playedColor else unplayedColor, CircleShape))
-                    }
-                },
-                track = { state ->
-                    Canvas(Modifier.fillMaxWidth().height(3.dp).testTag("browser-audiobook-seek-track")) {
-                        val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width
-                        val end = size.width - start
-                        val fraction = if (limit != null) (state.value / limit).coerceIn(0f, 1f) else 0f
-                        drawLine(unplayedColor, Offset(start, center.y), Offset(end, center.y),
-                            strokeWidth = size.height, cap = StrokeCap.Round)
-                        if (fraction > 0f) {
-                            drawLine(playedColor, Offset(start, center.y),
-                                Offset(start + (end - start) * fraction, center.y),
-                                strokeWidth = size.height, cap = StrokeCap.Round)
+    Surface(
+        modifier = Modifier.fillMaxWidth()
+            .testTag("browser-audiobook-dock")
+            .clickable(onClick = onDetails),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            cover(Modifier.size(64.dp).testTag("browser-audiobook-cover"))
+            Column(Modifier.weight(1f).testTag("browser-audiobook-panel"),
+                verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable(onClick = onDetails)) {
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        if (subtitle.isNotBlank()) {
+                            Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                }
-            )
-        }
-        val time: @Composable (String) -> Unit = { label ->
-            Text(label, style = timeStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                softWrap = false, overflow = TextOverflow.Ellipsis)
-        }
-        val play: @Composable () -> Unit = {
-            IconButton(onClick = onTogglePlayback, modifier = Modifier.size(target)) {
-                Box(Modifier.size(36.dp).testTag("browser-audiobook-play-face")
-                    .background(playedColor, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = stringResource(if (isPlaying) R.string.audio_pause else R.string.audio_play),
-                        modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                }
-            }
-        }
-        val expand: @Composable () -> Unit = {
-            IconButton(onClick = onExpand, modifier = Modifier.size(target)) {
-                Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.audio_expand_player),
-                    modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        val close: @Composable () -> Unit = {
-            IconButton(onClick = onClose, modifier = Modifier.size(target)) {
-                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player_a11y),
-                    modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-            cover(Modifier.size(coverSize).testTag("browser-audiobook-cover"))
-            Column(Modifier.weight(1f).testTag("browser-audiobook-panel")) {
-                Row(Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, modifier = Modifier.weight(1f).clickable(onClick = onDetails),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    if (!compactHeader) {
-                        expand()
-                        close()
+                    IconButton(onClick = onTogglePlayback, modifier = Modifier.size(48.dp).testTag("browser-audiobook-play")) {
+                        Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = stringResource(if (isPlaying) R.string.audio_pause else R.string.audio_play),
+                            modifier = Modifier.size(28.dp))
+                    }
+                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Close,
+                            contentDescription = stringResource(R.string.audio_close_player_a11y),
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                if (inlineTimes) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.widthIn(max = panelWidth * 0.26f)) { time(elapsed) }
-                        // Account for the slider's expanded touch bounds.
-                        seek(Modifier.weight(1f).padding(horizontal = 12.dp))
-                        Box(Modifier.widthIn(max = panelWidth * 0.26f)) { time(remaining) }
+                Row(Modifier.fillMaxWidth().height(48.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onChapter, enabled = hasChapters, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.List,
+                            contentDescription = stringResource(R.string.audio_select_chapter))
                     }
-                } else {
-                    seek(Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        time(elapsed)
-                        time(remaining)
-                    }
-                }
-                if (compactHeader) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        for (action in listOf(expand, chapter, play, rate, close)) {
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { action() }
+                    val limit = durationMs?.takeIf { it > 0L }?.toFloat()
+                    val seekDescription = stringResource(R.string.audio_seek_audiobook)
+                    val speedDescription = stringResource(R.string.audio_select_speed)
+                    val playedColor = MaterialTheme.colorScheme.primary
+                    val unplayedColor = MaterialTheme.colorScheme.outlineVariant
+                    Slider(
+                        value = if (limit != null) positionMs.coerceIn(0f, limit) else 0f,
+                        onValueChange = onSeek,
+                        onValueChangeFinished = onSeekFinished,
+                        valueRange = 0f..(limit ?: 1f),
+                        enabled = limit != null,
+                        modifier = Modifier.weight(1f).testTag("browser-audiobook-seek")
+                            .semantics { contentDescription = seekDescription },
+                        thumb = {
+                            Box(Modifier.size(width = 12.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(10.dp).testTag("browser-audiobook-seek-thumb")
+                                    .background(if (limit != null) playedColor else unplayedColor, CircleShape))
+                            }
+                        },
+                        track = { state ->
+                            Canvas(Modifier.fillMaxWidth().height(3.dp).testTag("browser-audiobook-seek-track")) {
+                                val fraction = if (limit != null) (state.value / limit).coerceIn(0f, 1f) else 0f
+                                drawLine(unplayedColor, Offset(0f, center.y), Offset(size.width, center.y),
+                                    strokeWidth = size.height, cap = StrokeCap.Round)
+                                if (fraction > 0f) drawLine(playedColor, Offset(0f, center.y),
+                                    Offset(size.width * fraction, center.y), strokeWidth = size.height,
+                                    cap = StrokeCap.Round)
+                            }
                         }
-                    }
-                } else if (panelWidth >= target * 3) {
-                    // Aim for the quarter points, moving outward only to avoid overlapping targets.
-                    val inset = maxOf(panelWidth / 4, target)
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Box(Modifier.offset(x = -inset)) { chapter() }
-                        play()
-                        Box(Modifier.offset(x = inset)) { rate() }
-                    }
-                } else {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { play() }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        chapter()
-                        rate()
+                    )
+                    TextButton(onClick = onSpeed,
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(48.dp).testTag("browser-audiobook-speed")
+                            .semantics { contentDescription = speedDescription }) {
+                        Text(formatPlaybackSpeed(speed) + "x", maxLines = 1, softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
