@@ -285,7 +285,6 @@ internal fun ReadiumCompactAudioPlayer(
                 }
         ) {
             if (browserDock) {
-                val openDetails = { (onBookDetails ?: onCoverClick)(activeBook) }
                 BrowserAudiobookDock(
                     title = activeBook.title,
                     subtitle = chapters.getOrNull(activeChapterIndex)?.title.orEmpty(),
@@ -294,7 +293,7 @@ internal fun ReadiumCompactAudioPlayer(
                     isPlaying = playback.playWhenReady,
                     speed = playback.speed.toDouble(),
                     hasChapters = chapters.isNotEmpty(),
-                    onDetails = openDetails,
+                    onDetails = { onCoverClick(activeBook) },
                     onClose = { scope.launch { controller.close(); onClosed(current.book, current.launchMode) } },
                     onChapter = { showChapterList = true },
                     onSpeed = { speedOverlayVisible = true },
@@ -305,7 +304,7 @@ internal fun ReadiumCompactAudioPlayer(
                     CompactAudiobookCover(
                         book = activeBook,
                         coverLoader = controller::loadCover,
-                        onClick = openDetails,
+                        onClick = { onCoverClick(activeBook) },
                         modifier = coverModifier.clip(RoundedCornerShape(8.dp)),
                         coverHeight = null
                     )
@@ -461,13 +460,13 @@ internal fun BrowserAudiobookDock(
         tonalElevation = 2.dp
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             cover(Modifier.size(64.dp).testTag("browser-audiobook-cover"))
             Column(Modifier.weight(1f).testTag("browser-audiobook-panel"),
-                verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                verticalArrangement = Arrangement.spacedBy((-6).dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).clickable(onClick = onDetails)) {
                         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
