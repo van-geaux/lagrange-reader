@@ -21,23 +21,25 @@ class EinkUiUpdateTest {
     )
 
     @Test
-    fun `download progress is rounded to the whole percents the UI shows`() {
-        assertEquals(0.5f, normalizedDownloadProgress(0.504f)!!, 0f)
-        assertEquals(0.5f, normalizedDownloadProgress(0.4951f)!!, 0f)
-        assertEquals(0.4f, normalizedDownloadProgress(0.4f)!!, 0f)
-        assertEquals(normalizedDownloadProgress(0.501f), normalizedDownloadProgress(0.503f))
-        assertNull(normalizedDownloadProgress(null))
+    fun `shown download percent truncates the way the progress labels do`() {
+        for (step in 0..1000) {
+            val progress = step / 1000f
+            assertEquals("progress $progress", (progress * 100).toInt(), shownDownloadPercent(progress))
+        }
+        assertEquals(shownDownloadPercent(0.501f), shownDownloadPercent(0.509f))
+        assertEquals(99, shownDownloadPercent(0.999f))
+        assertNull(shownDownloadPercent(null))
     }
 
     @Test
-    fun `download progress is clamped to the bar`() {
-        assertEquals(1f, normalizedDownloadProgress(1.7f)!!, 0f)
-        assertEquals(0f, normalizedDownloadProgress(-0.2f)!!, 0f)
+    fun `shown download percent is clamped to the bar`() {
+        assertEquals(100, shownDownloadPercent(1.7f))
+        assertEquals(0, shownDownloadPercent(-0.2f))
     }
 
     @Test
-    fun `format label scrolls a few times and never on e-ink or with reduced motion`() {
-        assertEquals(FORMAT_LABEL_MARQUEE_ITERATIONS, formatLabelMarqueeIterations(reduceMotion = false, colorEinkTheme = false))
+    fun `format label scrolls as before but never on e-ink or with reduced motion`() {
+        assertEquals(Int.MAX_VALUE, formatLabelMarqueeIterations(reduceMotion = false, colorEinkTheme = false))
         assertNull(formatLabelMarqueeIterations(reduceMotion = true, colorEinkTheme = false))
         assertNull(formatLabelMarqueeIterations(reduceMotion = false, colorEinkTheme = true))
     }
@@ -121,6 +123,19 @@ class EinkUiUpdateTest {
         now += 60_000L
         assertNull(cache.fresh(key))
         assertSame(books, cache.cached(key))
+    }
+
+    @Test
+    fun `an empty local books shelf is not kept`() {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = listOf("server", "profile", 3)
+        cache.store(key, listOf(book))
+
+        // The loader reports a failure as an empty shelf; it must not stand in for a minute.
+        cache.store(key, emptyList())
+
+        assertNull(cache.fresh(key))
+        assertNull(cache.cached(key))
     }
 
     @Test

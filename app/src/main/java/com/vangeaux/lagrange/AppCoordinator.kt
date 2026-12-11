@@ -25,7 +25,6 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
-import kotlin.math.roundToInt
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
 import com.vangeaux.lagrange.core.DownloadModule
 import com.vangeaux.lagrange.core.LocalBooksModule
@@ -636,6 +635,12 @@ class AppCoordinator internal constructor(
     private var lastBrowserState: BrowserState? = null
     /** Stamped on every browser state shown; see [BrowserState.sessionGeneration]. */
     private var sessionGeneration = 0
+    /**
+     * Stamped on every browser state shown as [BrowserState.localBooksRevision]. It only goes up,
+     * so a state rebuilt from scratch or from a snapshot can't bring back an older revision that
+     * screens already cached the local-books shelf under.
+     */
+    private var localBooksRevision = 0
     private var restoredInterruptedDownloads: Map<String, DownloadRecord> = emptyMap()
     private var loginRefreshInFlight = false
     private var loginSubmitInFlight = false
@@ -3029,13 +3034,13 @@ class AppCoordinator internal constructor(
         if (fileId !in current.downloadingFileIds) return
         // Workers report several times a second. Whole percents are all the UI shows, and on an
         // e-ink panel every browser update redraws, and refreshes, the whole library screen.
-        val normalized = normalizedDownloadProgress(progress)
-        if (normalized == current.downloadProgressByFileId[fileId]) return
+        val clamped = progress?.coerceIn(0f, 1f)
+        if (shownDownloadPercent(clamped) == shownDownloadPercent(current.downloadProgressByFileId[fileId])) return
         val progressByFile = current.downloadProgressByFileId.toMutableMap()
-        if (normalized == null) {
+        if (clamped == null) {
             progressByFile -= fileId
         } else {
-            progressByFile[fileId] = normalized
+            progressByFile[fileId] = clamped
         }
         showBrowser(current.copy(downloadProgressByFileId = progressByFile))
     }
@@ -3475,7 +3480,8 @@ class AppCoordinator internal constructor(
     private fun showBrowser(state: BrowserState) {
         val profileScopedState = state.withLocalReadingActivity().copy(
             profileId = serverProfileStore?.activeId() ?: state.profileId,
-            sessionGeneration = sessionGeneration
+            sessionGeneration = sessionGeneration,
+            localBooksRevision = localBooksRevision
         )
         val restored = restoredInterruptedDownloads
         val reconciledDownloads = reconciledActiveDownloadsByFileId
@@ -3502,10 +3508,13 @@ class AppCoordinator internal constructor(
 
     private fun navigateToBrowser(state: BrowserState) {
         val next = state.withLocalReadingActivity().let { scoped ->
-            if (scoped.sessionGeneration == sessionGeneration) {
+            if (
+                scoped.sessionGeneration == sessionGeneration &&
+                scoped.localBooksRevision == localBooksRevision
+            ) {
                 scoped
             } else {
-                scoped.copy(sessionGeneration = sessionGeneration)
+                scoped.copy(sessionGeneration = sessionGeneration, localBooksRevision = localBooksRevision)
             }
         }
         lastBrowserState = next
@@ -3542,7 +3551,7 @@ class AppCoordinator internal constructor(
                     }
                 },
                 localFilePathOverrides = nextOverrides,
-                localBooksRevision = current.localBooksRevision + 1
+                localBooksRevision = ++localBooksRevision
             )
         )
     }
@@ -3559,7 +3568,7 @@ class AppCoordinator internal constructor(
                     if (book.fileId in fileIds) book.copy(localPath = null) else book
                 },
                 localFilePathOverrides = nextOverrides,
-                localBooksRevision = current.localBooksRevision + 1,
+                localBooksRevision = ++localBooksRevision,
                 message = message ?: current.message
             )
         )
@@ -3764,6 +3773,9 @@ class AppCoordinator internal constructor(
     }
 
     private fun resumeAfterLogin() {
+        // A sign-in after an expired session skips sign-out, and it may be another account on the
+        // same server and profile; screens must not reuse what they cached for the last one.
+        sessionGeneration++
         val destination = pendingPostLoginDestination
         pendingPostLoginDestination = null
         when (destination) {
@@ -4015,8 +4027,9 @@ class AppCoordinator internal constructor(
 }
 
 /**
- * Download progress as the UI shows it: clamped and rounded to whole percents. Workers report
- * several times a second, and only a change in this value is worth a browser update.
+ * The whole percent the UI shows for a download, truncated the way the progress labels and bars
+ * do. Workers report several times a second, and only a change in this value is worth a browser
+ * update; the stored progress stays the reported value, so what is shown doesn't change.
  */
-internal fun normalizedDownloadProgress(progress: Float?): Float? =
-    progress?.let { (it.coerceIn(0f, 1f) * 100f).roundToInt() / 100f }
+internal fun shownDownloadPercent(progress: Float?): Int? =
+    progress?.let { (it.coerceIn(0f, 1f) * 100).toInt() }

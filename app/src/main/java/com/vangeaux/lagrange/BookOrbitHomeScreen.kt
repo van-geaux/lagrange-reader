@@ -340,7 +340,9 @@ internal fun homeTopRowKey(
  */
 @Composable
 private fun KeepHomeFeedAtTop(listState: LazyListState, topRowKey: String?) {
-    val shownTopRow = remember { arrayOfNulls<String>(1) }
+    // Seeded with the first top row: on the first composition nothing has changed, and the list
+    // has not measured yet, so a scroll position restored after recreation must be left alone.
+    val shownTopRow = remember { arrayOf(topRowKey) }
     if (topRowKey != shownTopRow[0]) {
         // canScrollBackward is false exactly when the first row sits at the top, unscrolled.
         val atTop = Snapshot.withoutReadObservation { !listState.canScrollBackward }
@@ -348,6 +350,7 @@ private fun KeepHomeFeedAtTop(listState: LazyListState, topRowKey: String?) {
     }
     SideEffect { shownTopRow[0] = topRowKey }
 }
+
 private const val COLLECTION_CATALOG_CACHE_TTL_MILLIS = 5 * 60 * 1000L
 
 private fun HomeSection.toBrowserDestination(): BrowserDestination = when (this) {
@@ -3844,15 +3847,13 @@ private fun BookAvailableFormatsLabel(
     AvailableFormatsLabel(formats, "book-format-label-${book.id}", downloaded, modifier)
 }
 
-/** Passes an overflowing format label makes before it rests; it used to scroll forever. */
-internal const val FORMAT_LABEL_MARQUEE_ITERATIONS = 3
-
 /**
  * An endless marquee redraws every visible card's label each frame, and on an e-ink panel each
- * frame is a refresh. Reduce Motion and the Colour e-ink theme turn it off; otherwise it stops.
+ * frame is a refresh. Reduce Motion and the Colour e-ink theme turn it off; otherwise it scrolls
+ * as before, so the clipped formats stay readable.
  */
 internal fun formatLabelMarqueeIterations(reduceMotion: Boolean, colorEinkTheme: Boolean): Int? =
-    if (reduceMotion || colorEinkTheme) null else FORMAT_LABEL_MARQUEE_ITERATIONS
+    if (reduceMotion || colorEinkTheme) null else Int.MAX_VALUE
 
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.formatLabelMarquee(reduceMotion: Boolean, colorEinkTheme: Boolean): Modifier =
@@ -8097,8 +8098,12 @@ internal class LocalBooksShelfCache(
     fun fresh(key: Any): List<BookSummary>? =
         entry?.takeIf { it.key == key && clock() - it.loadedAtMillis < maxAgeMillis }?.books
 
+    /**
+     * Keeps [books] for [key]. An empty shelf is not kept, and drops what was: the loader reports
+     * a failure as an empty shelf, and an empty one is cheap to load again.
+     */
     fun store(key: Any, books: List<BookSummary>) {
-        entry = Entry(key, books, clock())
+        entry = if (books.isEmpty()) null else Entry(key, books, clock())
     }
 }
 
