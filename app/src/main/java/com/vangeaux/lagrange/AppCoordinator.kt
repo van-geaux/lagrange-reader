@@ -633,6 +633,14 @@ class AppCoordinator internal constructor(
     private val _releaseCheckStatus = MutableStateFlow(ReleaseCheckStatus.IDLE)
     val releaseCheckStatus: StateFlow<ReleaseCheckStatus> = _releaseCheckStatus.asStateFlow()
     private var lastBrowserState: BrowserState? = null
+    /** Stamped on every browser state shown; see [BrowserState.sessionGeneration]. */
+    private var sessionGeneration = 0
+    /**
+     * Stamped on every browser state shown as [BrowserState.localBooksRevision]. It only goes up,
+     * so a state rebuilt from scratch or from a snapshot can't bring back an older revision that
+     * screens already cached the local-books shelf under.
+     */
+    private var localBooksRevision = 0
     private var restoredInterruptedDownloads: Map<String, DownloadRecord> = emptyMap()
     private var loginRefreshInFlight = false
     private var loginSubmitInFlight = false
@@ -3024,11 +3032,15 @@ class AppCoordinator internal constructor(
     private fun updateDownloadProgress(fileId: String, progress: Float?) {
         val current = lastBrowserState ?: return
         if (fileId !in current.downloadingFileIds) return
+        // Workers report several times a second. Whole percents are all the UI shows, and on an
+        // e-ink panel every browser update redraws, and refreshes, the whole library screen.
+        val clamped = progress?.coerceIn(0f, 1f)
+        if (shownDownloadPercent(clamped) == shownDownloadPercent(current.downloadProgressByFileId[fileId])) return
         val progressByFile = current.downloadProgressByFileId.toMutableMap()
-        if (progress == null) {
+        if (clamped == null) {
             progressByFile -= fileId
         } else {
-            progressByFile[fileId] = progress.coerceIn(0f, 1f)
+            progressByFile[fileId] = clamped
         }
         showBrowser(current.copy(downloadProgressByFileId = progressByFile))
     }
@@ -3467,7 +3479,9 @@ class AppCoordinator internal constructor(
 
     private fun showBrowser(state: BrowserState) {
         val profileScopedState = state.withLocalReadingActivity().copy(
-            profileId = serverProfileStore?.activeId() ?: state.profileId
+            profileId = serverProfileStore?.activeId() ?: state.profileId,
+            sessionGeneration = sessionGeneration,
+            localBooksRevision = localBooksRevision
         )
         val restored = restoredInterruptedDownloads
         val reconciledDownloads = reconciledActiveDownloadsByFileId
@@ -3493,7 +3507,16 @@ class AppCoordinator internal constructor(
     }
 
     private fun navigateToBrowser(state: BrowserState) {
-        val next = state.withLocalReadingActivity()
+        val next = state.withLocalReadingActivity().let { scoped ->
+            if (
+                scoped.sessionGeneration == sessionGeneration &&
+                scoped.localBooksRevision == localBooksRevision
+            ) {
+                scoped
+            } else {
+                scoped.copy(sessionGeneration = sessionGeneration, localBooksRevision = localBooksRevision)
+            }
+        }
         lastBrowserState = next
         _screen.value = AppScreen.Browser(browserState = next)
     }
@@ -3528,7 +3551,7 @@ class AppCoordinator internal constructor(
                     }
                 },
                 localFilePathOverrides = nextOverrides,
-                localBooksRevision = current.localBooksRevision + 1
+                localBooksRevision = ++localBooksRevision
             )
         )
     }
@@ -3545,7 +3568,7 @@ class AppCoordinator internal constructor(
                     if (book.fileId in fileIds) book.copy(localPath = null) else book
                 },
                 localFilePathOverrides = nextOverrides,
-                localBooksRevision = current.localBooksRevision + 1,
+                localBooksRevision = ++localBooksRevision,
                 message = message ?: current.message
             )
         )
@@ -3589,22 +3612,33 @@ class AppCoordinator internal constructor(
         return applyLocalReadingActivity(merged + recentBooks)
     }
 
+    /**
+     * Returns the same list, and the same book instances, when nothing changed. This runs on every
+     * browser update, and fresh instances defeat Compose skipping and turn every list comparison
+     * into a deep one.
+     */
     private fun applyLocalReadingActivity(books: List<BookSummary>): List<BookSummary> {
         val ranks = readingShelfOrder.withIndex().associate { it.value to it.index }
-        return books.map { book ->
-            val orderedBook = book.copy(
-                currentlyReadingTieOrder = ranks[book.readingActivityKey()]
-            )
+        var changed = false
+        val updated = books.map { book ->
+            val tieOrder = ranks[book.readingActivityKey()]
+            val orderedBook = if (book.currentlyReadingTieOrder == tieOrder) {
+                book
+            } else {
+                book.copy(currentlyReadingTieOrder = tieOrder)
+            }
             applyPersistedReadingActivity(listOf(orderedBook), localReadingActivity).single()
+                .also { if (it !== book) changed = true }
         }
+        return if (changed) updated else books
     }
 
     private fun BrowserState.withLocalReadingActivity(): BrowserState {
         if (readingActivityServerUrl != serverUrl || readingActivityScopeKey != activityScopeKey(serverUrl)) return this
-        return copy(
-            books = applyLocalReadingActivity(books),
-            homeBooks = applyLocalReadingActivity(homeBooks)
-        )
+        val activityBooks = applyLocalReadingActivity(books)
+        val activityHomeBooks = applyLocalReadingActivity(homeBooks)
+        if (activityBooks === books && activityHomeBooks === homeBooks) return this
+        return copy(books = activityBooks, homeBooks = activityHomeBooks)
     }
 
     private fun mergeKnownProgress(shelves: HomeShelfData): HomeShelfData = shelves.copy(
@@ -3653,6 +3687,9 @@ class AppCoordinator internal constructor(
         serverSignInVerificationJob?.cancel()
         serverSignInVerificationJob = null
         allowCachedLoginFallback = true
+        // The next account may share this profile's server URL and ID; screens must not reuse
+        // what they cached for the previous one.
+        sessionGeneration++
         if (clearBrowserState) {
             lastBrowserState = null
         }
@@ -3736,6 +3773,9 @@ class AppCoordinator internal constructor(
     }
 
     private fun resumeAfterLogin() {
+        // A sign-in after an expired session skips sign-out, and it may be another account on the
+        // same server and profile; screens must not reuse what they cached for the last one.
+        sessionGeneration++
         val destination = pendingPostLoginDestination
         pendingPostLoginDestination = null
         when (destination) {
@@ -3985,3 +4025,11 @@ class AppCoordinator internal constructor(
     }
 
 }
+
+/**
+ * The whole percent the UI shows for a download, truncated the way the progress labels and bars
+ * do. Workers report several times a second, and only a change in this value is worth a browser
+ * update; the stored progress stays the reported value, so what is shown doesn't change.
+ */
+internal fun shownDownloadPercent(progress: Float?): Int? =
+    progress?.let { (it.coerceIn(0f, 1f) * 100).toInt() }

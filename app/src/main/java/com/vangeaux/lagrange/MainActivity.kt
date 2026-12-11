@@ -17,11 +17,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 internal fun requestedOrientationForLock(
@@ -192,8 +195,17 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
+        val coordinator = graph.coordinator
+        val initialScreen = coordinator.screen.value
         setContent {
-            val screen by graph.coordinator.screen.collectAsState()
+            // Download progress travels apart from the screen, so a progress tick recomposes only
+            // the progress displays instead of the whole library screen.
+            val screen by remember(coordinator) {
+                coordinator.screen.map { it.withoutDownloadProgress() }.distinctUntilChanged()
+            }.collectAsState(initial = initialScreen.withoutDownloadProgress())
+            val downloadProgress = remember(coordinator) {
+                coordinator.screen.map { it.downloadProgress() }.distinctUntilChanged()
+            }.collectAsState(initial = initialScreen.downloadProgress())
             var appPreferences by appPreferencesState
             LaunchedEffect(Unit) {
                 graph.coordinator.bootstrap()
@@ -208,7 +220,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
             CompositionLocalProvider(
-                LocalReduceMotion provides appPreferences.reduceMotion
+                LocalReduceMotion provides appPreferences.reduceMotion,
+                LocalDownloadProgress provides downloadProgress
             ) {
                 BookOrbitTheme(themeMode = appPreferences.themeMode) {
                     BookOrbitApp(

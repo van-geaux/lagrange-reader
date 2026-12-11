@@ -1,7 +1,11 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -257,12 +261,47 @@ fun BookOrbitTheme(
         themeMode = themeMode,
         systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     )
-    CompositionLocalProvider(LocalColorEinkTheme provides isColorEinkTheme(themeMode)) {
+    val colorEinkTheme = isColorEinkTheme(themeMode)
+    CompositionLocalProvider(LocalColorEinkTheme provides colorEinkTheme) {
         MaterialTheme(
             colorScheme = colors,
             typography = OrbitTypography,
-            shapes = OrbitShapes,
-            content = content
-        )
+            shapes = OrbitShapes
+        ) {
+            // Always provided, so switching it does not rebuild the screen underneath.
+            CompositionLocalProvider(
+                LocalRippleConfiguration provides tapRippleConfiguration(
+                    reduceMotion = LocalReduceMotion.current,
+                    colorEinkTheme = colorEinkTheme,
+                    default = LocalRippleConfiguration.current
+                ),
+                content = content
+            )
+        }
     }
+}
+
+/**
+ * A tap ripple animates for several frames on top of the screen change it starts, and on an e-ink
+ * panel every changed frame is a refresh. Reduce Motion and the Colour e-ink theme make the press
+ * and drag ripples transparent, so a tap changes no pixels. The ripple still runs, it just draws
+ * nothing. Focus and hover keep their highlights, so keyboard and D-pad users can still see where
+ * they are; a null configuration would remove those too.
+ */
+internal fun tapRippleConfiguration(
+    reduceMotion: Boolean,
+    colorEinkTheme: Boolean,
+    default: RippleConfiguration?
+): RippleConfiguration? {
+    if (default == null || !(reduceMotion || colorEinkTheme)) return default
+    val alpha = default.rippleAlpha ?: RippleDefaults.RippleAlpha
+    return RippleConfiguration(
+        color = default.color,
+        rippleAlpha = RippleAlpha(
+            draggedAlpha = 0f,
+            focusedAlpha = alpha.focusedAlpha,
+            hoveredAlpha = alpha.hoveredAlpha,
+            pressedAlpha = 0f
+        )
+    )
 }

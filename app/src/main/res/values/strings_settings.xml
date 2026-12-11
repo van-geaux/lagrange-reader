@@ -26,7 +26,7 @@
     <string name="settings_show_on_deck">Show On deck</string>
     <string name="settings_show_on_deck_summary">Used locally because BookOrbit shelf synchronization is off</string>
     <string name="settings_reduce_motion">Reduce motion</string>
-    <string name="settings_reduce_motion_summary">Use immediate catalog jumps instead of animated scrolling</string>
+    <string name="settings_reduce_motion_summary">Jump straight to catalog positions, and drop tap ripples and scrolling labels</string>
     <string name="settings_library_card_size">Library card size</string>
     <string name="settings_library_card_size_summary">Apply one card size across libraries and content types</string>
     <string name="settings_epub_image_min_size">EPUB Image Library minimum size</string>

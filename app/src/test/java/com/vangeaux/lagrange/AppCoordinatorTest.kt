@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -2372,6 +2373,86 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `a server change gives the next library a new session generation`() = runTest {
+        val komgaRepository = FakeBookOrbitDataSource(
+            serverUrl = null,
+            sessionState = SessionState.Authenticated,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val coordinator = AppCoordinator(
+            repository = FakeBookOrbitDataSource(serverUrl = serverUrl, loadLibrariesResult = listOf(library)),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            repositoryResolver = { _, _, _ -> komgaRepository },
+            providerSessionModuleResolver = {
+                object : ProviderSessionModule {
+                    override suspend fun saveCurrentProfileSession(): Boolean = true
+                    override suspend fun restoreCurrentProfileSession(): Boolean = true
+                }
+            }
+        )
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val before = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+
+        coordinator.changeServer("https://komga.example.test", providerId = PROVIDER_KOMGA)
+        advanceUntilIdle()
+
+        val after = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun `signing out and back in gives the library a new session generation`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val before = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+
+        coordinator.signOut()
+        advanceUntilIdle()
+        assertTrue(coordinator.screen.value is AppScreen.Login)
+        repository.sessionState = SessionState.Authenticated
+        coordinator.refreshLoginState()
+        advanceUntilIdle()
+
+        val after = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun `signing in again after the session expired gives the library a new session generation`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val before = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+
+        // The session expires without a sign-out; another account may sign in next.
+        repository.sessionState = SessionState.Unauthenticated
+        repository.loadLibrariesError = AuthenticationRequiredException()
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        assertTrue(coordinator.screen.value is AppScreen.Login)
+        repository.sessionState = SessionState.Authenticated
+        repository.loadLibrariesError = null
+        coordinator.submitLogin("other-reader", "secret")
+        advanceUntilIdle()
+
+        val after = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+        assertNotEquals(before, after)
+    }
+
+    @Test
     fun `change server restores a reachable BookOrbit replacement without reopening login`() = runTest {
         val bookOrbitUrl = "https://bookorbit.example.test"
         val komgaRepository = FakeBookOrbitDataSource(serverUrl = serverUrl)
@@ -2693,6 +2774,35 @@ class AppCoordinatorTest {
         assertEquals(listOf(downloadedBook), repository.deletedLocalBooks)
         assertTrue(browser.localFilePathOverrides.containsKey(requireNotNull(book.fileId)))
         assertEquals(null, browser.localFilePathOverrides[book.fileId])
+        assertEquals(1, browser.localBooksRevision)
+    }
+
+    @Test
+    fun `the local books revision never goes back when the library is rebuilt`() = runTest {
+        val downloadedBook = book.copy(localPath = "/downloads/sample.epub")
+        val snapshot = BrowserState(
+            serverUrl = serverUrl,
+            libraries = listOf(library),
+            selectedLibraryId = library.id,
+            books = listOf(book)
+        )
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            cachedBrowserState = snapshot,
+            loadLibrariesError = IOException("offline")
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(snapshot)
+        coordinator.deleteLocalCopy(downloadedBook)
+        advanceUntilIdle()
+        assertEquals(1, (coordinator.screen.value as AppScreen.Browser).browserState.localBooksRevision)
+
+        // A failed refresh falls back to the saved snapshot, which was saved at revision 0.
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+
+        val browser = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertTrue(browser.isOfflineSnapshot)
         assertEquals(1, browser.localBooksRevision)
     }
 
