@@ -143,9 +143,13 @@ class AppGraph private constructor(
                         ?.let { profileId -> AuthenticatedAccountScopeStore(context).read(profileId) }
                         ?.isNotBlank() == true
                 }
-                , sessionConfirmedListener = {
+                , accountScopeProvider = {
+                    serverProfileStore.activeId()
+                        ?.let { profileId -> AuthenticatedAccountScopeStore(context).read(profileId) }
+                }
+                , sessionConfirmedListener = { profileId ->
                     // Automatic downloads that paused for sign-in otherwise wait a whole day.
-                    withContext(Dispatchers.IO) { resumeAutomaticDownloadsAfterSignIn(context) }
+                    withContext(Dispatchers.IO) { resumeAutomaticDownloadsAfterSignIn(context, profileId) }
                 }
             ).also {
                 it.setSessionHistoryStore(sessionHistoryStore)

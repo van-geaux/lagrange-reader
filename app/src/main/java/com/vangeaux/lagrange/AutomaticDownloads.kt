@@ -439,10 +439,12 @@ internal fun AutomaticDownloadStatus.isPausedForSignIn(): Boolean =
  * Restarts automatic downloads for the active profile once a session is confirmed again, if
  * they stopped only because the session was rejected. Without this the scan waits for its next
  * daily run. Starting a pass also re-pumps transfers that were held for sign-in. Returns true
- * when a pass was enqueued; any other status is left alone.
+ * when a pass was enqueued; any other status is left alone. [profileId] is the profile whose
+ * session was confirmed; nothing is resumed once another profile has become active.
  */
-internal fun resumeAutomaticDownloadsAfterSignIn(context: Context): Boolean {
-    val profile = ServerProfileStore(context).active() ?: return false
+internal fun resumeAutomaticDownloadsAfterSignIn(context: Context, profileId: String?): Boolean {
+    profileId ?: return false
+    val profile = ServerProfileStore(context).active()?.takeIf { it.id == profileId } ?: return false
     val storageScopeId = downloadStorageScopeId(context, profile.serverUrl, profile.id) ?: return false
     val status = AutomaticDownloadStatusStore(context).read(profile.id, storageScopeId)
     if (!status.isPausedForSignIn()) return false

@@ -147,6 +147,18 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
         }
     }
 
+    override suspend fun beginInteractiveSignIn() {
+        // The web sign-in must not ride on the previous account's saved credential or cookies.
+        authModule.clearSession()
+    }
+
+    override suspend fun discardPreviousAccountState() {
+        withContext(Dispatchers.IO) {
+            komgaRunCatching { browserSnapshotStore.clear() }
+                .onFailure { Log.w("KomgaRepository", "Unable to clear the previous account's library snapshot", it) }
+        }
+    }
+
     private suspend fun clearScopedEpubResumeState(scope: EpubReaderScope?) {
         if (scope == null) return
         bestEffortResumeCleanup("resume state") {

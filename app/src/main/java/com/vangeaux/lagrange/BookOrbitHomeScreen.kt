@@ -1448,6 +1448,15 @@ internal fun NativeLibraryBrowserScreen(
     } else {
         stringResource(R.string.browse_log_out)
     }
+    // Server loss-friendly mode keeps the account while offline; this is the deliberate sign-out.
+    val offlineSignOut: (() -> Unit)? = if (state.offersSignOutWhileOffline()) {
+        {
+            showProfileMenu = false
+            onSignOut()
+        }
+    } else {
+        null
+    }
     val openOptions = {
         showProfileMenu = false
         showMoreMenu = false
@@ -1830,6 +1839,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1857,6 +1867,7 @@ internal fun NativeLibraryBrowserScreen(
                     onDismissProfile = { showProfileMenu = false },
                     onSessionAction = { showProfileMenu = false; if (state.isOfflineSnapshot) onSignIn() else onSignOut() },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1884,6 +1895,7 @@ internal fun NativeLibraryBrowserScreen(
                     onDismissProfile = { showProfileMenu = false },
                     onSessionAction = { showProfileMenu = false; if (state.isOfflineSnapshot) onSignIn() else onSignOut() },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1907,6 +1919,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1928,6 +1941,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1949,6 +1963,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1970,6 +1985,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -2022,6 +2038,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -2603,6 +2620,7 @@ private fun BrowserTopBar(
     onDismissProfile: () -> Unit,
     onSessionAction: () -> Unit,
     sessionActionLabel: String,
+    onOfflineSignOut: (() -> Unit)? = null,
     onOptions: () -> Unit = {},
     onStatistics: () -> Unit = {},
     showStatistics: Boolean = true,
@@ -2697,6 +2715,14 @@ private fun BrowserTopBar(
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
                         onClick = onSessionAction
                     )
+                    onOfflineSignOut?.let { signOut ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_log_out)) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
+                            onClick = signOut,
+                            modifier = Modifier.testTag("profile-offline-sign-out")
+                        )
+                    }
                 }
             }
         }

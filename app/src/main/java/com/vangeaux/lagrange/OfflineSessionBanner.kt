@@ -25,6 +25,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
+ * True while server loss-friendly mode shows the offline library with its notice. The account is
+ * kept then, so the profile menu also offers a deliberate sign-out next to "Sign in".
+ */
+internal fun BrowserState.offersSignOutWhileOffline(): Boolean =
+    isOfflineSnapshot && offlineSessionNotice != null
+
+/**
  * Persistent notice for server loss-friendly mode. It sits under the browser top bar so it
  * pushes content down instead of covering the first shelf, and it avoids animation so it is a
  * single clean refresh on e-ink panels.
