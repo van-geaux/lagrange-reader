@@ -145,6 +145,8 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -429,6 +431,51 @@ internal fun catalogGridEndPadding(hasJumpRail: Boolean) =
 
 internal val LocalReduceMotion = staticCompositionLocalOf { false }
 internal val LocalLibraryCardSize = staticCompositionLocalOf { LibraryCardSize.SMALL }
+
+/** Download progress by file id, which the activity sends apart from the browser state. */
+internal val LocalDownloadProgress = staticCompositionLocalOf<State<Map<String, Float>>?> { null }
+
+/**
+ * Download progress for [state]. With the activity's separate progress, a tick recomposes only the
+ * caller. Without it, as when a test renders a browser state directly, it is the state's own map.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun currentDownloadProgress(state: BrowserState): Map<String, Float> =
+    LocalDownloadProgress.current?.value ?: state.downloadProgressByFileId
+
+/**
+ * What a book card shows about its download. Cards take this instead of the whole browser state,
+ * which is a new object on every update, so a download tick or a refresh no longer recomposes
+ * every unchanged card on screen.
+ */
+internal data class CardDownloadState(
+    val isDownloading: Boolean = false,
+    val failed: Boolean = false,
+    val offline: Boolean = false,
+    val downloadFilename: String? = null
+)
+
+internal fun BrowserState?.cardDownloadState(book: BookSummary): CardDownloadState {
+    if (this == null) return CardDownloadState()
+    val fileId = book.fileId
+    return CardDownloadState(
+        isDownloading = fileId != null && fileId in downloadingFileIds,
+        failed = fileId != null && fileId in failedDownloadFileIds,
+        offline = isOfflineSnapshot
+    )
+}
+
+/** The library list card's view, which also counts a download started from another file of the book. */
+internal fun BrowserState.libraryCardDownloadState(book: BookSummary): CardDownloadState {
+    val fileId = book.fileId
+    return CardDownloadState(
+        isDownloading = localBookHasActiveDownload(book, this),
+        failed = fileId != null && fileId in failedDownloadFileIds,
+        offline = isOfflineSnapshot,
+        downloadFilename = localBookDownloadFilename(book, this)
+    )
+}
 
 internal fun moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx: Int): Int =
     hostNavigationBarInsetPx.coerceAtLeast(0)
@@ -3693,7 +3740,7 @@ private fun AuthorDetails(
                 book = book,
                 coverLoader = coverLoader,
                 onClick = { onBookSelected(book) },
-                downloadState = downloadState,
+                downloadState = downloadState.cardDownloadState(book),
                 onDownload = onDownload?.let { download -> { download(book) } },
                 onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
                 onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
@@ -3811,7 +3858,7 @@ private fun BookPosterCard(
     enabled: Boolean = true,
     displayTitle: String = book.title,
     supportingText: String? = null,
-    downloadState: BrowserState? = null,
+    downloadState: CardDownloadState = CardDownloadState(),
     onDownload: (() -> Unit)? = null,
     onCancelDownload: (() -> Unit)? = null,
     onClearFailedDownload: (() -> Unit)? = null,
@@ -3825,8 +3872,8 @@ private fun BookPosterCard(
 ) {
     val isBookCard = supportingText == null && displayTitle == book.title
     val fileId = book.fileId
-    val isDownloading = fileId != null && fileId in (downloadState?.downloadingFileIds.orEmpty())
-    val downloadFailed = fileId != null && fileId in (downloadState?.failedDownloadFileIds.orEmpty())
+    val isDownloading = downloadState.isDownloading
+    val downloadFailed = downloadState.failed
     val hasDownloadAction = fileId != null && onDownload != null && !book.isServerMissing
     val hasActions = enabled && (onMarkAsStatus != null || onMarkAsRead != null || onMarkAsUnread != null || (book.isDownloaded && onDeleteLocalCopy != null) || hasDownloadAction || isDownloading || downloadFailed)
     var showActions by remember(book.id) { mutableStateOf(false) }
@@ -3936,7 +3983,7 @@ private fun BookPosterCard(
                                 onClearFailedDownload?.let { clear ->
                                     DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() })
                                 }
-                            } else if (!book.isDownloaded && !book.isServerMissing && downloadState?.isOfflineSnapshot != true) {
+                            } else if (!book.isDownloaded && !book.isServerMissing && !downloadState.offline) {
                                 onDownload?.let { download ->
                                     DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() })
                                 }
@@ -7949,6 +7996,52 @@ private suspend fun loadCatalogBitmap(
     }
 }
 
+/**
+ * The downloaded books behind the Home and library shelves, kept from the last load. Loading reads
+ * every download record, which checks each copy on a removable card, and the whole saved catalogue.
+ * It ran on every return to those screens, and the shelf appeared late. A screen now starts from
+ * the last result and reloads only when local copies changed or the result is older than
+ * [maxAgeMillis]: downloads finished by the background worker do not tell the screens.
+ */
+internal class LocalBooksShelfCache(
+    private val maxAgeMillis: Long = 60_000L,
+    private val clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
+) {
+    private class Entry(val key: Any, val books: List<BookSummary>, val loadedAtMillis: Long)
+
+    @Volatile
+    private var entry: Entry? = null
+
+    fun cached(key: Any): List<BookSummary>? = entry?.takeIf { it.key == key }?.books
+
+    fun fresh(key: Any): List<BookSummary>? =
+        entry?.takeIf { it.key == key && clock() - it.loadedAtMillis < maxAgeMillis }?.books
+
+    fun store(key: Any, books: List<BookSummary>) {
+        entry = Entry(key, books, clock())
+    }
+}
+
+private val localBooksShelfCache = LocalBooksShelfCache()
+
+@Composable
+private fun rememberLocalBooksShelf(
+    state: BrowserState,
+    loader: suspend () -> List<BookSummary>
+): List<BookSummary>? {
+    val key = listOf(state.serverUrl, state.profileId, state.localBooksRevision)
+    return produceState(initialValue = localBooksShelfCache.cached(key), key) {
+        localBooksShelfCache.fresh(key)?.let { books ->
+            value = books
+            return@produceState
+        }
+        runCatching { loader() }.getOrNull()?.let { books ->
+            localBooksShelfCache.store(key, books)
+            value = books
+        }
+    }.value
+}
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun RefreshableHomeFeed(
@@ -7972,13 +8065,7 @@ private fun RefreshableHomeFeed(
     onLocalBooksSelected: () -> Unit,
     onHomeSectionSelected: (HomeSection) -> Unit
 ) {
-    val downloadedLocalBooks by produceState<List<BookSummary>?>(
-        initialValue = null,
-        state.serverUrl,
-        state.localBooksRevision
-    ) {
-        value = runCatching { localBooksLoader() }.getOrNull()
-    }
+    val downloadedLocalBooks = rememberLocalBooksShelf(state, localBooksLoader)
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -8256,7 +8343,7 @@ private fun BookShelf(
                     book = book,
                     coverLoader = coverLoader,
                     onClick = { onBookSelected(book) },
-                    downloadState = state,
+                    downloadState = state.cardDownloadState(book),
                     onDownload = onDownload?.let { download -> { download(book) } },
                     onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
                     onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
@@ -8323,7 +8410,7 @@ private fun ShelfBookCard(
     displayTitle: String = book.title,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onClick: () -> Unit,
-    downloadState: BrowserState? = null,
+    downloadState: CardDownloadState = CardDownloadState(),
     onDownload: (() -> Unit)? = null,
     onCancelDownload: (() -> Unit)? = null,
     onClearFailedDownload: (() -> Unit)? = null,
@@ -8336,9 +8423,8 @@ private fun ShelfBookCard(
     modifier: Modifier = Modifier
 ) {
     val isBookCard = displayTitle == book.title
-    val fileId = book.fileId
-    val isDownloading = fileId != null && fileId in (downloadState?.downloadingFileIds.orEmpty())
-    val failed = fileId != null && fileId in (downloadState?.failedDownloadFileIds.orEmpty())
+    val isDownloading = downloadState.isDownloading
+    val failed = downloadState.failed
     var showActions by remember(book.id) { mutableStateOf(false) }
     var showStatusMenu by remember(book.id) { mutableStateOf(false) }
     val hasActions = onRemoveFromCurrentlyReading != null || onMarkAsStatus != null || onMarkAsRead != null || onMarkAsUnread != null || (book.isDownloaded && onDeleteLocalCopy != null) || (onDownload != null && !book.isServerMissing) || isDownloading || failed
@@ -8409,7 +8495,7 @@ private fun ShelfBookCard(
                         else if (failed) {
                             if (!book.isServerMissing) onDownload?.let { retry -> DropdownMenuItem(text = { Text(stringResource(R.string.common_retry)) }, onClick = { showActions = false; retry() }) }
                             onClearFailedDownload?.let { clear -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() }) }
-                        } else if (!book.isDownloaded && !book.isServerMissing && downloadState?.isOfflineSnapshot != true) onDownload?.let { download -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() }) }
+                        } else if (!book.isDownloaded && !book.isServerMissing && !downloadState.offline) onDownload?.let { download -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() }) }
                         if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
                     }
                     onMarkAsStatus?.let { markAsStatus ->
@@ -8740,13 +8826,7 @@ private fun LibraryContentScreen(
     onLocalBooksSelected: () -> Unit,
     onHomeSectionSelected: (HomeSection) -> Unit
 ) {
-    val downloadedLocalBooks by produceState<List<BookSummary>?>(
-        initialValue = null,
-        state.localBooksRevision,
-        state.selectedLibraryId
-    ) {
-        value = runCatching { localBooksLoader() }.getOrNull()
-    }
+    val downloadedLocalBooks = rememberLocalBooksShelf(state, localBooksLoader)
     LaunchedEffect(tab, state.selectedLibraryId) {
         if (tab == LibraryTab.BROWSE && state.books.isEmpty() && !state.isCatalogComplete && !state.isCatalogSyncing) {
             onLoadMoreLibraryBooks()
@@ -8780,7 +8860,7 @@ private fun LibraryContentScreen(
     val libraryDownloadProgress = collectionDownloadProgress(
         fileIds = libraryProgressFileIds,
         downloadingFileIds = state.downloadingFileIds,
-        progressByFileId = state.downloadProgressByFileId,
+        progressByFileId = currentDownloadProgress(state),
         completedFileIds = libraryLocalCopies.mapNotNullTo(mutableSetOf()) { it.fileId }
     )
     if (showLibraryFileSelection) {
@@ -10041,7 +10121,7 @@ private fun LibraryBooks(
                 onMarkAsStatus = if (seriesKey == null && !state.isOfflineSnapshot) {
                     onMarkAsStatus?.let { mark -> { statusBook, status -> mark(statusBook, status) } }
                 } else null,
-                downloadState = state,
+                downloadState = state.cardDownloadState(book),
                 onDownload = onDownload?.let { download -> { download(book) } },
                 onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
                 onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
@@ -10402,7 +10482,10 @@ internal data class DownloadTransferRow(
 internal fun downloadTransferItemKey(row: DownloadTransferRow): String =
     "download-transfer-${row.fileId}"
 
-internal fun downloadTransferRows(state: BrowserState): List<DownloadTransferRow> {
+internal fun downloadTransferRows(
+    state: BrowserState,
+    progressByFileId: Map<String, Float> = state.downloadProgressByFileId
+): List<DownloadTransferRow> {
     val booksByFileId = (state.books + state.homeBooks)
         .filter { it.fileId != null }
         .associateBy { it.fileId!! }
@@ -10437,7 +10520,7 @@ internal fun downloadTransferRows(state: BrowserState): List<DownloadTransferRow
             isActive = fileId in state.downloadingFileIds,
             isQueued = fileId in state.queuedDownloadFileIds,
             isFailed = fileId in state.failedDownloadFileIds,
-            progress = state.downloadProgressByFileId[fileId]
+            progress = progressByFileId[fileId]
         )
     }
 }
@@ -10709,16 +10792,17 @@ private fun LocalBooksScreen(
     val filteredBooks = remember(scopedBooks, filter) {
         filterAndSortLocalBooks(scopedBooks, filter)
     }
+    val downloadProgress = currentDownloadProgress(state)
     val transferRows = remember(
         state.downloadingFileIds,
         state.failedDownloadFileIds,
-        state.downloadProgressByFileId,
+        downloadProgress,
         state.downloadBooksByFileId,
         state.downloadMetadataByFileId,
         state.books,
         state.homeBooks
     ) {
-        downloadTransferRows(state)
+        downloadTransferRows(state, downloadProgress)
     }
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
@@ -10818,7 +10902,7 @@ private fun LibraryBookList(
         items(books, key = { localBookItemKey(it, null) }) { book ->
             LibraryBookCard(
                 book = book,
-                state = state,
+                downloadState = state.libraryCardDownloadState(book),
                 coverLoader = coverLoader,
                 onBookSelected = onBookSelected,
                 onDownload = onDownload,
@@ -10837,7 +10921,7 @@ private fun LibraryBookList(
 @Composable
 private fun LibraryBookCard(
     book: BookSummary,
-    state: BrowserState,
+    downloadState: CardDownloadState,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
     onDownload: (BookSummary) -> Unit,
@@ -10849,11 +10933,12 @@ private fun LibraryBookCard(
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null
 ) {
     val fileId = book.fileId
-    val isDownloading = localBookHasActiveDownload(book, state)
-    val downloadFilename = localBookDownloadFilename(book, state)
-    val failed = fileId != null && fileId in state.failedDownloadFileIds
-    val unavailableOffline = state.isOfflineSnapshot && !book.isDownloaded
-    val hasActions = !state.isOfflineSnapshot
+    val isDownloading = downloadState.isDownloading
+    val downloadFilename = downloadState.downloadFilename
+    val failed = downloadState.failed
+    val offline = downloadState.offline
+    val unavailableOffline = offline && !book.isDownloaded
+    val hasActions = !offline
     val canOpenDetails = !isDownloading && !unavailableOffline
     var showActions by remember(book.id) { mutableStateOf(false) }
     var showStatusMenu by remember(book.id) { mutableStateOf(false) }
@@ -10893,7 +10978,7 @@ private fun LibraryBookCard(
                 }
                 book.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 BookAvailableFormatsLabel(book)
-                Text(nativeBookStatus(book, state.isOfflineSnapshot), style = MaterialTheme.typography.bodySmall)
+                Text(nativeBookStatus(book, offline), style = MaterialTheme.typography.bodySmall)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -10916,7 +11001,7 @@ private fun LibraryBookCard(
                             enabled = !isDownloading
                         ) { Text(stringResource(R.string.browse_delete_local)) }
                         isDownloading -> OutlinedButton(onClick = { onCancelDownload(book) }) { Text(stringResource(R.string.common_cancel)) }
-                        fileId != null && !book.isServerMissing && !state.isOfflineSnapshot -> OutlinedButton(onClick = { onDownload(book) }) {
+                        fileId != null && !book.isServerMissing && !offline -> OutlinedButton(onClick = { onDownload(book) }) {
                             Text(
                                 if (failed) {
                                     stringResource(R.string.common_retry)
@@ -10981,7 +11066,7 @@ private fun LibraryBookCard(
                                 DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; onClearFailedDownload(book) })
                             }
                             book.isDownloaded -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; onDeleteLocalCopy(book) })
-                            fileId != null && !book.isServerMissing && !state.isOfflineSnapshot -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; onDownload(book) })
+                            fileId != null && !book.isServerMissing && !offline -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; onDownload(book) })
                         }
                     }
                     onMarkAsStatus?.let { markAsStatus ->
@@ -11286,7 +11371,7 @@ internal fun BookDetails(
         }
     }
     val fileId = displayBook.fileId
-    val downloadProgress = fileId?.let(state.downloadProgressByFileId::get)
+    val downloadProgress = fileId?.let { currentDownloadProgress(state)[it] }
     val downloadFailed = fileId != null && fileId in state.failedDownloadFileIds
     val permissionDenied = fileId != null && fileId in state.permissionDeniedDownloadFileIds
     val unavailableOffline = state.isOfflineSnapshot && !displayBook.isDownloaded
@@ -13983,7 +14068,7 @@ private fun SeriesDetails(
     val seriesDownloadProgress = collectionDownloadProgress(
         fileIds = seriesProgressFileIds,
         downloadingFileIds = downloadState?.downloadingFileIds.orEmpty(),
-        progressByFileId = downloadState?.downloadProgressByFileId.orEmpty(),
+        progressByFileId = downloadState?.let { currentDownloadProgress(it) }.orEmpty(),
         completedFileIds = seriesLocalCopies.mapNotNullTo(mutableSetOf()) { it.fileId }
     )
     LaunchedEffect(showSeriesFileSelection, seriesDownloadCandidates) {
@@ -14241,7 +14326,7 @@ private fun SeriesDetails(
                         book = book,
                         coverLoader = coverLoader,
                         onClick = { onBookSelected(book) },
-                        downloadState = downloadState,
+                        downloadState = downloadState.cardDownloadState(book),
                         onDownload = onDownload?.let { download -> { download(book) } },
                         onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
                         onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
