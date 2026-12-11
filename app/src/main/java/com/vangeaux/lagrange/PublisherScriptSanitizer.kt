@@ -32,16 +32,23 @@ private val SCRIPT_URL_ATTRIBUTE = Regex(
     """(\s(?:href|src|xlink:href|action|formaction|poster)\s*=\s*["']?)\s*(?:javascript|vbscript)\s*:[^"'\s>]*""",
     RegexOption.IGNORE_CASE
 )
-private val SCRIPT_REFRESH_META = Regex(
-    """<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*content\s*=\s*["'][^"']*(?:javascript|vbscript)\s*:[^"']*["'][^>]*/?>""",
-    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+private val META_TAG = Regex(
+    """<meta\b[^>]*>""",
+    RegexOption.IGNORE_CASE
+)
+private val META_ATTRIBUTE = Regex(
+    """([a-z_:][a-z0-9_:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""",
+    RegexOption.IGNORE_CASE
+)
+private val SCRIPT_SCHEME = Regex(
+    """(?:javascript|vbscript)\s*:""",
+    RegexOption.IGNORE_CASE
 )
 private const val PUBLISHER_FOOTNOTE_VISIBILITY_STYLE_ID =
     "lagrange-publisher-footnote-visibility"
 private const val PUBLISHER_FOOTNOTE_VISIBILITY_STYLE = """
 <style id="$PUBLISHER_FOOTNOTE_VISIBILITY_STYLE_ID">
-note aside,[epub\:type~="footnote"],[epub\:type~="endnote"],
-[role~="doc-footnote"],[role~="doc-endnote"]{display:none !important;}
+note aside{display:none !important;}
 </style>
 """
 
@@ -53,18 +60,40 @@ internal fun sanitizePublisherScripts(source: String): PublisherScriptSanitizati
     }
     var sanitized = source
         .replace(SCRIPT_BLOCK, "")
-        .replace(SCRIPT_REFRESH_META, "")
         .replace(INLINE_EVENT_ATTRIBUTE, "")
         .replace(SCRIPT_URL_ATTRIBUTE, "$1#")
-    if (sanitized.contains("<note", ignoreCase = true) ||
-        sanitized.contains("<aside", ignoreCase = true)
-    ) {
+    sanitized = stripScriptRefreshMeta(sanitized)
+    if (sanitized.contains("<note", ignoreCase = true)) {
         sanitized = injectPublisherFootnoteVisibilityStyle(sanitized)
     }
     return PublisherScriptSanitizationResult(
         content = sanitized,
         changed = sanitized != source
     )
+}
+
+private fun stripScriptRefreshMeta(source: String): String =
+    META_TAG.replace(source) { match ->
+        val tag = match.value
+        val isRefresh = metaAttributeValue(tag, "http-equiv")
+            ?.trim()
+            ?.equals("refresh", ignoreCase = true) == true
+        val content = metaAttributeValue(tag, "content")
+        if (isRefresh && content != null && SCRIPT_SCHEME.containsMatchIn(content)) {
+            ""
+        } else {
+            tag
+        }
+    }
+
+private fun metaAttributeValue(tag: String, attribute: String): String? {
+    for (match in META_ATTRIBUTE.findAll(tag)) {
+        if (!match.groupValues[1].equals(attribute, ignoreCase = true)) continue
+        return match.groups[2]?.value
+            ?: match.groups[3]?.value
+            ?: match.groups[4]?.value
+    }
+    return null
 }
 
 private fun injectPublisherFootnoteVisibilityStyle(source: String): String {

@@ -13,11 +13,13 @@ class PublisherScriptSanitizerTest {
             <html xmlns:epub="http://www.idpf.org/2007/ops">
               <head><script src="script.js"></script></head>
               <body>
-                <a epub:type="noteref" href="#note1"
-                   ontouchstart="show()" ONTOUCHEND="hide()">
-                  <img zy-footnote="note text"/>
-                </a>
-                <aside epub:type="footnote" id="note1">note text</aside>
+                <note>
+                  <a epub:type="noteref" href="#note1"
+                     ontouchstart="show()" ONTOUCHEND="hide()">
+                    <img zy-footnote="note text"/>
+                  </a>
+                  <aside epub:type="footnote" id="note1">note text</aside>
+                </note>
               </body>
             </html>
         """.trimIndent()
@@ -35,14 +37,17 @@ class PublisherScriptSanitizerTest {
             result.content.contains("lagrange-publisher-footnote-visibility")
         )
         assertTrue(result.content.contains("display:none !important"))
-        assertTrue(result.content.contains("""[role~="doc-footnote"]"""))
+        assertFalse(result.content.contains("""[epub\:type~="footnote"]"""))
+        assertFalse(result.content.contains("""[role~="doc-footnote"]"""))
     }
 
     @Test
-    fun `inline javascript urls and refresh metas are neutralized`() {
+    fun `inline javascript urls and refresh metas are neutralized independent of attribute order`() {
         val source = """
             <html><head>
               <meta http-equiv="refresh" content="0;url=javascript:alert(1)">
+              <meta content="0;url=vbscript:bad()" http-equiv="refresh">
+              <meta content="30" http-equiv="refresh">
             </head><body>
               <a href="javascript:alert(2)">link</a>
               <form action='vbscript:bad()'></form>
@@ -54,7 +59,30 @@ class PublisherScriptSanitizerTest {
         assertTrue(result.changed)
         assertFalse(result.content.contains("javascript:", ignoreCase = true))
         assertFalse(result.content.contains("vbscript:", ignoreCase = true))
-        assertFalse(result.content.contains("http-equiv=\"refresh\"", ignoreCase = true))
+        assertTrue(result.content.contains("content=\"30\" http-equiv=\"refresh\""))
+    }
+
+    @Test
+    fun `standard semantic footnote targets remain in the chapter`() {
+        val source = """
+            <html xmlns:epub="http://www.idpf.org/2007/ops">
+              <head><script src="reader.js"></script></head>
+              <body>
+                <aside epub:type="footnote" id="aside-note">Aside note</aside>
+                <div role="doc-endnote" id="div-note">Div note</div>
+              </body>
+            </html>
+        """.trimIndent()
+
+        val result = sanitizePublisherScripts(source)
+
+        assertTrue(result.changed)
+        assertFalse(result.content.contains("<script", ignoreCase = true))
+        assertTrue(result.content.contains("""<aside epub:type="footnote""""))
+        assertTrue(result.content.contains("""<div role="doc-endnote""""))
+        assertFalse(
+            result.content.contains("lagrange-publisher-footnote-visibility")
+        )
     }
 
     @Test
