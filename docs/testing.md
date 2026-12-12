@@ -71,6 +71,10 @@ On a connected device, switch between configured BookOrbit, Komga, Kavita, and G
 
 Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/provider-checklists/kavita.md`](provider-checklists/kavita.md), and [`docs/provider-checklists/grimmory.md`](provider-checklists/grimmory.md) for provider-specific catalog, format, progress, download, authentication, and offline-reader validation. Use [`docs/provider-checklists/module-function-matrix.md`](provider-checklists/module-function-matrix.md) to confirm provider-exclusive actions remain unavailable when the selected provider lacks the capability.
 
+### Home, Library, and Series visual refresh
+
+On Home, Library → Browse, and More → Series, verify the shared top bar, Home shelf spacing, card surfaces, section/grid headings, filter controls, and selected states across Light, Charcoal, Warm Black, OLED Black, and Colour E-ink themes. At narrow widths and increased text scale, confirm titles and filter/count rows remain readable without clipping, and selection/action semantics remain available. Capture the exact destination after navigation; compile, lint, or APK assembly alone is not visual validation.
+
 ### Settings and reader options
 
 Verify Settings contains Appearance, General, Library, Downloads & Offline, and Network & Sync without duplicate About or Account & Server entries. Change a library reader preference and confirm it remains scoped to that library after reopening.

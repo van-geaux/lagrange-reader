@@ -82,6 +82,7 @@ This document contains current interaction contracts, design rules, and unresolv
 - Preserve meaningful touch targets and TalkBack semantics even when compacting visual layout.
 - Prefer reusable Compose components and theme tokens over screen-local spacing and styling.
 - Keep action rows stable at narrow widths; move optional actions into More rather than wrapping required actions.
+- The Home, Library, and Series browsing shell uses semantic Material 3 tokens: the shared top bar blends with the page background, navigation and filters use tonal hierarchy, cards use layered surfaces, and selected states use the secondary accent. Screen and section headings use the sans-serif title hierarchy; Home shelves retain stable See all actions and card identity.
 - Wrap reader-option choice groups onto additional rows when the available width is insufficient; do not require horizontal swiping to discover the complete set of choices.
 - Preserve per-library cover aspect ratios and bottom alignment for portrait and square covers in book and series shelves and grids. When a series cover's library cannot be determined unambiguously, retain its existing portrait default.
 - Keep reader controls, tutorial regions, orientation behavior, keep-awake behavior, and Preview isolation consistent across supported formats.

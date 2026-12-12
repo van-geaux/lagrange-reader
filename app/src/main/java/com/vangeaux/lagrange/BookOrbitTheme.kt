@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.sp
 private val OrbitNavy = Color(0xFF102A43)
 private val OrbitNavyDeep = Color(0xFF071B2B)
 private val OrbitAmber = Color(0xFFF0B429)
-private val OrbitPaper = Color(0xFFFAF6ED)
-private val OrbitSurface = Color(0xFFFFFCF6)
+private val OrbitPaper = Color(0xFFF8F7F4)
+private val OrbitSurface = Color.White
 private val OrbitSlate = Color(0xFF486581)
 private val OrbitMist = Color(0xFFD9E2EC)
 
@@ -44,6 +44,13 @@ private val LightColors = lightColorScheme(
     onBackground = OrbitNavyDeep,
     surface = OrbitSurface,
     onSurface = OrbitNavyDeep,
+    surfaceDim = Color(0xFFE8E6E2),
+    surfaceBright = Color.White,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF0F1F2),
+    surfaceContainer = Color(0xFFE9ECEF),
+    surfaceContainerHigh = Color(0xFFE1E5E8),
+    surfaceContainerHighest = Color(0xFFD8DEE3),
     surfaceVariant = Color(0xFFEAF0F3),
     onSurfaceVariant = Color(0xFF40515D),
     outline = Color(0xFF71828D),
@@ -106,11 +113,18 @@ private val CharcoalColors = darkColorScheme(
     onSecondaryContainer = Color(0xFFFFDEA1),
     tertiary = Color(0xFFC7C7CC),
     onTertiary = Color(0xFF2A292D),
-    background = Color(0xFF0D0D0F),
+    background = Color(0xFF0D0F12),
     onBackground = Color(0xFFF1F1F3),
-    surface = Color(0xFF151517),
+    surface = Color(0xFF15181C),
     onSurface = Color(0xFFF1F1F3),
-    surfaceVariant = Color(0xFF222226),
+    surfaceDim = Color(0xFF0D0F12),
+    surfaceBright = Color(0xFF303740),
+    surfaceContainerLowest = Color(0xFF0B0D10),
+    surfaceContainerLow = Color(0xFF191D22),
+    surfaceContainer = Color(0xFF1D2228),
+    surfaceContainerHigh = Color(0xFF252B32),
+    surfaceContainerHighest = Color(0xFF303740),
+    surfaceVariant = Color(0xFF22272D),
     onSurfaceVariant = Color(0xFFC8C7CC),
     outline = Color(0xFF929198),
     outlineVariant = Color(0xFF424147),
@@ -135,6 +149,13 @@ private val WarmBlackColors = darkColorScheme(
     onBackground = Color(0xFFF4EEE6),
     surface = Color(0xFF191612),
     onSurface = Color(0xFFF4EEE6),
+    surfaceDim = Color(0xFF100E0B),
+    surfaceBright = Color(0xFF393228),
+    surfaceContainerLowest = Color(0xFF100E0B),
+    surfaceContainerLow = Color(0xFF211C17),
+    surfaceContainer = Color(0xFF27211B),
+    surfaceContainerHigh = Color(0xFF302A22),
+    surfaceContainerHighest = Color(0xFF393228),
     surfaceVariant = Color(0xFF28231D),
     onSurfaceVariant = Color(0xFFD1C6B9),
     outline = Color(0xFF9D9184),
@@ -160,6 +181,13 @@ private val OledBlackColors = darkColorScheme(
     onBackground = Color(0xFFF5F5F6),
     surface = Color(0xFF101010),
     onSurface = Color(0xFFF5F5F6),
+    surfaceDim = Color.Black,
+    surfaceBright = Color(0xFF202020),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF101010),
+    surfaceContainer = Color(0xFF141414),
+    surfaceContainerHigh = Color(0xFF181818),
+    surfaceContainerHighest = Color(0xFF202020),
     surfaceVariant = Color(0xFF1C1C1E),
     onSurfaceVariant = Color(0xFFCECDD2),
     outline = Color(0xFF96959B),
@@ -182,7 +210,7 @@ internal fun appColorSchemeForTheme(
     AppThemeMode.OLED_BLACK -> OledBlackColors
 }
 
-private val OrbitTypography = Typography(
+internal val OrbitTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
@@ -191,28 +219,27 @@ private val OrbitTypography = Typography(
         letterSpacing = (-0.6).sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 25.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.2).sp
+        fontSize = 24.sp,
+        lineHeight = 30.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        lineHeight = 25.sp
+        lineHeight = 26.sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 21.sp
+        fontSize = 16.sp,
+        lineHeight = 22.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 15.sp,
-        lineHeight = 23.sp
+        fontSize = 16.sp,
+        lineHeight = 24.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -222,7 +249,7 @@ private val OrbitTypography = Typography(
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontSize = 12.sp,
-        lineHeight = 16.sp
+        lineHeight = 17.sp
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -233,19 +260,19 @@ private val OrbitTypography = Typography(
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 1.2.sp
+        letterSpacing = 0.1.sp
     )
 )
 
 private val OrbitShapes = Shapes(
     extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
     small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
 )
 
 @Composable

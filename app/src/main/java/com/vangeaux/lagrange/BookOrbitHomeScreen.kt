@@ -122,7 +122,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
@@ -916,13 +916,13 @@ internal fun localBooksShelf(
     books: List<BookSummary>,
     libraryId: String? = null,
     limit: Int = 12
-): List<BookSummary> = books
-    .asSequence()
-    .filter { it.isDownloaded && (libraryId == null || it.libraryId == libraryId) }
-    .distinctBy { it.id }
-    .sortedWith(compareBy<BookSummary> { it.title.lowercase() }.thenBy { it.id })
-    .take(limit)
-    .toList()
+): List<BookSummary> = boundedSortedPreview(
+    items = books.asSequence()
+        .filter { it.isDownloaded && (libraryId == null || it.libraryId == libraryId) }
+        .distinctBy { it.id },
+    limit = limit,
+    comparator = compareBy<BookSummary> { it.title.lowercase() }.thenBy { it.id }
+)
 
 internal fun homeLocalBooksPreview(
     catalogHomeBooks: List<BookSummary>,
@@ -934,12 +934,10 @@ internal fun homeLocalBooksPreview(
     val sourceBooks = if (downloadedBooks == null || libraryId == null) {
         downloadedBooks ?: scopedCatalog
     } else {
+        val catalogIndex = HomeCatalogIndex(scopedCatalog)
         downloadedBooks.mapNotNull { localBook ->
-            val catalogBook = scopedCatalog.firstOrNull { catalog ->
-                catalog.id == localBook.id ||
-                    (catalog.fileId != null && catalog.fileId == localBook.fileId)
-            }
-            catalogBook?.copy(
+            val catalogBook = catalogIndex.firstMatch(localBook) ?: return@mapNotNull null
+            catalogBook.copy(
                 localPath = localBook.localPath,
                 updatedAtMillis = localBook.updatedAtMillis ?: catalogBook.updatedAtMillis
             )
@@ -2713,12 +2711,20 @@ private fun BrowserBottomNavigation(
             disabledTextColor = MaterialTheme.colorScheme.outline
         )
     } else {
-        NavigationBarItemDefaults.colors()
+        NavigationBarItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.secondary,
+            selectedTextColor = MaterialTheme.colorScheme.secondary,
+            indicatorColor = Color.Transparent,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            disabledIconColor = MaterialTheme.colorScheme.outline,
+            disabledTextColor = MaterialTheme.colorScheme.outline
+        )
     }
     NavigationBar(
         modifier = Modifier.testTag("browser_bottom_navigation"),
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = if (colorEink) 0.dp else NavigationBarDefaults.Elevation
+        containerColor = MaterialTheme.colorScheme.background,
+        tonalElevation = 0.dp
     ) {
         NavigationBarItem(
             selected = destination == BrowserDestination.HOME,
@@ -3127,7 +3133,7 @@ private fun SeriesCatalogScreen(
                     top = CATALOG_GRID_PADDING,
                     end = CATALOG_GRID_PADDING
                 ),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -3136,9 +3142,13 @@ private fun SeriesCatalogScreen(
                 } else {
                     stringResource(R.string.browse_browse_every_series)
                 },
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                modifier = Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            OutlinedButton(onClick = { showFilter = true }) {
+            FilledTonalButton(onClick = { showFilter = true }) {
                 Text(
                     if (filter.isActive) {
                         stringResource(R.string.browse_filter_active)
@@ -3163,8 +3173,8 @@ private fun SeriesCatalogScreen(
                 end = catalogGridEndPadding(hasJumpRail),
                 bottom = CATALOG_GRID_PADDING
             ),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
         if (isLoading) item(span = { GridItemSpan(maxLineSpan) }) { LoadingFeedRow(stringResource(R.string.browse_loading_series)) }
         if (!isLoading && items.isEmpty()) {
@@ -3187,11 +3197,14 @@ private fun SeriesCatalogScreen(
                     .fillMaxWidth()
                     .testTag("series_card_${series.id}")
                     .clickable { onSeriesSelected(series) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                shape = MaterialTheme.shapes.medium
             ) {
                 Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SeriesCatalogCover(
                         url = series.coverUrl,
@@ -3846,12 +3859,19 @@ private fun BookPosterCard(
                 if (!enabled) disabled()
                 selectedStateDescription?.let { stateDescription = it }
             },
-        colors = CardDefaults.cardColors(containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface),
-        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        ),
+        shape = MaterialTheme.shapes.medium,
+        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.secondary) else null
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             BookCardCoverSlot(book, coverLoader) {
                 if (hasActions) {
@@ -8046,38 +8066,37 @@ private fun HomeFeed(
         localFallbackEnabled = localOnDeckEnabled,
         hasProviderOwnedShelves = serverShelves.isServerProvided
     )
-    val currentlyReadingAll = remember(libraryScopedBooks, serverShelves) {
+    val currentlyReading = remember(libraryScopedBooks, serverShelves) {
         if (serverShelves.isServerProvided) {
-            sortCurrentlyReadingBooks(
-                serverShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty()
+            boundedSortedPreview(
+                items = serverShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty().asSequence(),
+                limit = HOME_PREVIEW_LIMIT,
+                comparator = currentlyReadingShelfComparator()
             )
         } else {
-            currentlyReadingBooks(libraryScopedBooks, limit = null)
+            currentlyReadingBooks(libraryScopedBooks, limit = HOME_PREVIEW_LIMIT)
         }
     }
-    val onDeckAll = remember(
-        libraryScopedBooks,
-        serverShelves,
-        onDeckEnabled
-    ) {
+    val onDeck = remember(libraryScopedBooks, serverShelves, onDeckEnabled) {
         if (!onDeckEnabled) emptyList()
         else if (serverShelves.providesBooks(HomeSection.ON_DECK)) {
             visibleProviderOnDeckBooks(
                 providerBooks = serverShelves.booksBySection[HomeSection.ON_DECK].orEmpty(),
                 currentBooks = libraryScopedBooks
-            )
+            ).take(HOME_PREVIEW_LIMIT)
         } else generatedOnDeckBooks(
             books = libraryScopedBooks,
             enabled = true,
-            limit = null
+            limit = HOME_PREVIEW_LIMIT
         )
     }
-    val wantToReadAll = remember(libraryScopedBooks, serverShelves) {
-        if (serverShelves.isServerProvided) serverShelves.booksBySection[HomeSection.WANT_TO_READ].orEmpty()
-        else wantToReadBooks(libraryScopedBooks, limit = null)
+    val wantToRead = remember(libraryScopedBooks, serverShelves) {
+        if (serverShelves.isServerProvided) {
+            serverShelves.booksBySection[HomeSection.WANT_TO_READ].orEmpty().take(HOME_PREVIEW_LIMIT)
+        } else {
+            wantToReadBooks(libraryScopedBooks, limit = HOME_PREVIEW_LIMIT)
+        }
     }
-    val currentlyReading = currentlyReadingAll.take(HOME_PREVIEW_LIMIT)
-    val onDeck = onDeckAll.take(HOME_PREVIEW_LIMIT)
     val onDeckSeriesAll = if (serverShelves.isServerProvided) {
         val seriesBooks = visibleProviderOnDeckBooks(
             providerBooks = serverShelves.seriesBySection[HomeSection.ON_DECK].orEmpty(),
@@ -8085,7 +8104,6 @@ private fun HomeFeed(
         )
         seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
     } else emptyList()
-    val wantToRead = wantToReadAll.take(HOME_PREVIEW_LIMIT)
     val localRecency = if (serverShelves.isServerProvided || libraryScopedBooks.isEmpty()) {
         null
     } else key(state.serverUrl, state.profileId, localBooksLibraryId) {
@@ -8103,9 +8121,9 @@ private fun HomeFeed(
         return seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
     }
 
-    val recentlyReadAll = if (serverShelves.isServerProvided) {
-        serverShelves.booksBySection[HomeSection.RECENTLY_READ].orEmpty()
-    } else recentlyReadBooks(libraryScopedBooks, limit = null)
+    val recentlyRead = if (serverShelves.isServerProvided) {
+        serverShelves.booksBySection[HomeSection.RECENTLY_READ].orEmpty().take(HOME_PREVIEW_LIMIT)
+    } else recentlyReadBooks(libraryScopedBooks, limit = HOME_PREVIEW_LIMIT)
     val recentlyAddedBooks = if (serverShelves.isServerProvided) {
         serverShelves.booksBySection[HomeSection.RECENTLY_ADDED_BOOKS].orEmpty().take(HOME_PREVIEW_LIMIT)
     } else localRecency?.addedBooks.orEmpty()
@@ -8113,7 +8131,6 @@ private fun HomeFeed(
     val updatedSeries = if (serverShelves.isServerProvided) {
         providerSeriesShelf(HomeSection.RECENTLY_UPDATED_SERIES).take(HOME_PREVIEW_LIMIT)
     } else localRecency?.updatedSeries.orEmpty()
-    val recentlyRead = recentlyReadAll.take(HOME_PREVIEW_LIMIT)
     val localBooks = remember(libraryScopedBooks, downloadedLocalBooks, localBooksLibraryId) {
         homeLocalBooksPreview(
             catalogHomeBooks = libraryScopedBooks,
@@ -8246,7 +8263,7 @@ private fun BookShelf(
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onSeeAll: (() -> Unit)? = null
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ShelfTitle(title, onSeeAll)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -8282,7 +8299,7 @@ private fun SeriesShelf(
     onSeriesSelected: (String) -> Unit,
     onSeeAll: (() -> Unit)? = null
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ShelfTitle(title, onSeeAll)
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -8304,15 +8321,27 @@ private fun SeriesShelf(
 private fun ShelfTitle(title: String, onSeeAll: (() -> Unit)? = null) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         if (onSeeAll != null) {
             TextButton(
                 onClick = onSeeAll,
                 modifier = Modifier.testTag("home_see_all_${title.lowercase().replace(' ', '_')}")
-            ) { Text(stringResource(R.string.browse_see_all)) }
+            ) {
+                Text(
+                    stringResource(R.string.browse_see_all),
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
         }
     }
 }
@@ -8346,13 +8375,16 @@ private fun ShelfBookCard(
     Column(
         modifier = Modifier
             .width(LocalLibraryCardSize.current.shelfWidth)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .testTag("book_card_${book.id}")
             .then(modifier)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = if (hasActions) ({ showActions = true }) else null
-            ),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            )
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         BookCardCoverSlot(book, coverLoader) {
             if (hasActions) {
@@ -9455,8 +9487,8 @@ private fun HomeSeriesSectionScreen(
         columns = GridCells.Adaptive(minSize = LocalLibraryCardSize.current.gridMinSize),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(CATALOG_GRID_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         if (series.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -9473,11 +9505,14 @@ private fun HomeSeriesSectionScreen(
                     .fillMaxWidth()
                     .testTag("series_card_${item.id}")
                     .clickable { onSeriesSelected(item) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                shape = MaterialTheme.shapes.medium
             ) {
                 Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SeriesCatalogCover(
                         url = item.coverUrl,
@@ -10279,6 +10314,7 @@ private fun LibraryBooksCount(
                 else -> stringResource(R.string.browse_books_count, bookCount)
             },
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -10294,13 +10330,14 @@ private fun LibraryBooksFilterAndCollapse(
     onToggleSeriesCollapse: () -> Unit
 ) {
     if (onFilterClick != null) {
-        OutlinedButton(onClick = onFilterClick) {
+        FilledTonalButton(onClick = onFilterClick) {
             Text(
                 if (filterActive) {
                     stringResource(R.string.browse_filter_active)
                 } else {
                     stringResource(R.string.browse_filter)
-                }
+                },
+                style = MaterialTheme.typography.labelLarge
             )
         }
     }
@@ -14367,22 +14404,23 @@ internal fun onDeckBooks(
         .groupBy { it.seriesId ?: it.seriesName.orEmpty() }
         .values
         .mapNotNull { seriesBooks ->
-            val ordered = seriesBooks.sortedWith(
-                compareBy<BookSummary> { it.seriesIndex ?: Double.MAX_VALUE }
-                    .thenBy { it.title.lowercase() }
-                    .thenBy { it.id }
-            )
-            if (ordered.none { it.readStatus == BookReadStatus.READ }) {
+            if (seriesBooks.none { it.readStatus == BookReadStatus.READ }) {
                 return@mapNotNull null
             }
-            ordered
-                .firstOrNull { it.readStatus != BookReadStatus.READ }
+            seriesBooks.asSequence()
+                .filter { it.readStatus != BookReadStatus.READ }
+                .minWithOrNull(onDeckBookComparator())
                 ?.takeUnless {
                     it.readStatus in setOf(BookReadStatus.READING, BookReadStatus.REREADING)
                 }
         }
         .let { result -> limit?.let(result::take) ?: result }
 }
+
+private fun onDeckBookComparator(): Comparator<BookSummary> =
+    compareBy<BookSummary> { it.seriesIndex ?: Double.MAX_VALUE }
+        .thenBy { it.title.lowercase() }
+        .thenBy { it.id }
 
 internal fun visibleProviderOnDeckBooks(
     providerBooks: List<BookSummary>,
@@ -14428,25 +14466,22 @@ private fun BookSummary.shouldBeHiddenFromProviderOnDeck(): Boolean =
 internal fun wantToReadBooks(
     books: List<BookSummary>,
     limit: Int? = HOME_PREVIEW_LIMIT
-): List<BookSummary> {
-    return books
-        .filter { it.readStatus == BookReadStatus.WANT_TO_READ }
-        .sortedWith(readingStateShelfComparator())
-        .let { result -> limit?.let(result::take) ?: result }
-}
+): List<BookSummary> = boundedSortedPreview(
+    items = books.asSequence().filter { it.readStatus == BookReadStatus.WANT_TO_READ },
+    limit = limit,
+    comparator = readingStateShelfComparator()
+)
 
 internal fun currentlyReadingBooks(
     books: List<BookSummary>,
     limit: Int? = HOME_PREVIEW_LIMIT
-): List<BookSummary> {
-    return books
-        .filter {
-            it.readStatus == BookReadStatus.READING ||
-                it.readStatus == BookReadStatus.REREADING
-        }
-        .let(::sortCurrentlyReadingBooks)
-        .let { result -> limit?.let(result::take) ?: result }
-}
+): List<BookSummary> = boundedSortedPreview(
+    items = books.asSequence().filter {
+        it.readStatus == BookReadStatus.READING || it.readStatus == BookReadStatus.REREADING
+    },
+    limit = limit,
+    comparator = currentlyReadingShelfComparator()
+)
 
 internal fun generatedOnDeckBooks(
     books: List<BookSummary>,
@@ -14466,26 +14501,25 @@ internal fun homeSeriesSeeAllSourceBooks(
 }
 
 internal fun sortCurrentlyReadingBooks(books: List<BookSummary>): List<BookSummary> =
-    books.sortedWith(
-        compareByDescending<BookSummary> { it.lastReadAtMillis != null }
-            .thenByDescending { it.lastReadAtMillis ?: 0L }
-            .thenBy { it.currentlyReadingTieOrder ?: Int.MAX_VALUE }
-            .thenBy { it.libraryId }
-            .thenBy { it.id }
-    )
+    books.sortedWith(currentlyReadingShelfComparator())
+
+private fun currentlyReadingShelfComparator(): Comparator<BookSummary> =
+    compareByDescending<BookSummary> { it.lastReadAtMillis != null }
+        .thenByDescending { it.lastReadAtMillis ?: 0L }
+        .thenBy { it.currentlyReadingTieOrder ?: Int.MAX_VALUE }
+        .thenBy { it.libraryId }
+        .thenBy { it.id }
 
 internal fun recentlyReadBooks(
     books: List<BookSummary>,
     limit: Int? = HOME_PREVIEW_LIMIT
-): List<BookSummary> {
-    return books
-        .filter {
-            it.readStatus == BookReadStatus.READ ||
-                it.readStatus == BookReadStatus.SKIMMED
-        }
-        .sortedWith(readingStateShelfComparator())
-        .let { result -> limit?.let(result::take) ?: result }
-}
+): List<BookSummary> = boundedSortedPreview(
+    items = books.asSequence().filter {
+        it.readStatus == BookReadStatus.READ || it.readStatus == BookReadStatus.SKIMMED
+    },
+    limit = limit,
+    comparator = readingStateShelfComparator()
+)
 
 private fun readingStateShelfComparator(): Comparator<BookSummary> =
     compareByDescending<BookSummary> { it.lastReadAtMillis ?: 0L }
