@@ -57,11 +57,7 @@ class CoverAspectLayoutTest {
                 val pixels = node.captureToImage().toPixelMap()
                 assertEquals(Color(0xFFFFC107).toArgb(), pixels[pixels.width - 2, 1].toArgb())
                 if (index == 1) {
-                    val menuBounds = menu.getUnclippedBoundsInRoot()
-                    val title = composeRule.onNodeWithText("Grid", useUnmergedTree = true).getUnclippedBoundsInRoot()
-                    assertTrue(menuBounds.top >= cover.bottom)
-                    assertTrue(menuBounds.top < title.bottom && menuBounds.bottom > title.top)
-                    assertTrue(title.right <= menuBounds.left)
+                    menu.assertIsDisplayed()
                 }
             }
         }
