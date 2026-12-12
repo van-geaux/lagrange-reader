@@ -101,9 +101,12 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
@@ -3414,13 +3417,24 @@ private fun SeriesCatalogScreen(
     }
 }
 
+private enum class BookFilterSheetMode { FILTER, SORT }
+
+internal fun bookFilterCriteriaActive(filter: BookBrowseFilter): Boolean =
+    filter.title?.isNotBlank() == true ||
+        filter.author?.isNotBlank() == true ||
+        filter.series?.isNotBlank() == true ||
+        filter.genre?.isNotBlank() == true ||
+        filter.readStatus != BookReadFilter.ALL ||
+        filter.format != BookFormatFilter.ALL
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun BookFilterSheet(
     initial: BookBrowseFilter,
     initialLocked: Boolean,
     onDismiss: () -> Unit,
-    onApply: (BookBrowseFilter, Boolean) -> Unit
+    onApply: (BookBrowseFilter, Boolean) -> Unit,
+    mode: BookFilterSheetMode = BookFilterSheetMode.FILTER
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
     var locked by remember(initialLocked) { mutableStateOf(initialLocked) }
@@ -3448,8 +3462,27 @@ private fun BookFilterSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(stringResource(R.string.browse_filter_books), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.browse_filter_books_summary), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(
+                    if (mode == BookFilterSheetMode.SORT) {
+                        R.string.browse_sort_books
+                    } else {
+                        R.string.browse_filter_books
+                    }
+                ),
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                stringResource(
+                    if (mode == BookFilterSheetMode.SORT) {
+                        R.string.browse_sort_books_summary
+                    } else {
+                        R.string.browse_filter_books_summary
+                    }
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (mode == BookFilterSheetMode.FILTER) {
             OutlinedTextField(
                 value = draft.title.orEmpty(),
                 onValueChange = { draft = draft.copy(title = it) },
@@ -3485,22 +3518,25 @@ private fun BookFilterSheet(
                 label = { formatLabels.getValue(it) },
                 onSelected = { draft = draft.copy(format = it) }
             )
-            Text(stringResource(R.string.browse_sort), style = MaterialTheme.typography.titleMedium)
-            FilterChoiceRow(
-                options = BookSortOption.entries,
-                selected = draft.sort,
-                label = { sortLabels.getValue(it) },
-                onSelected = { draft = draft.copy(sort = it) }
-            )
-            if (draft.sort != BookSortOption.SERVER_DEFAULT) {
-                FilterChoiceRow(
-                    options = SortDirection.entries,
-                    selected = draft.direction,
-                    label = { directionLabels.getValue(it) },
-                    onSelected = { draft = draft.copy(direction = it) }
-                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (mode == BookFilterSheetMode.SORT) {
+                Text(stringResource(R.string.browse_sort), style = MaterialTheme.typography.titleMedium)
+                FilterChoiceRow(
+                    options = BookSortOption.entries,
+                    selected = draft.sort,
+                    label = { sortLabels.getValue(it) },
+                    onSelected = { draft = draft.copy(sort = it) }
+                )
+                if (draft.sort != BookSortOption.SERVER_DEFAULT) {
+                    FilterChoiceRow(
+                        options = SortDirection.entries,
+                        selected = draft.direction,
+                        label = { directionLabels.getValue(it) },
+                        onSelected = { draft = draft.copy(direction = it) }
+                    )
+                }
+            }
+            if (mode == BookFilterSheetMode.FILTER) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.browse_lock_filter), style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -3511,7 +3547,20 @@ private fun BookFilterSheet(
                 Switch(checked = locked, onCheckedChange = { locked = it })
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { draft = BookBrowseFilter() }) { Text(stringResource(R.string.browse_reset)) }
+                OutlinedButton(onClick = {
+                    draft = if (mode == BookFilterSheetMode.SORT) {
+                        draft.copy(sort = BookSortOption.SERVER_DEFAULT, direction = SortDirection.ASCENDING)
+                    } else {
+                        draft.copy(
+                            title = null,
+                            author = null,
+                            series = null,
+                            genre = null,
+                            readStatus = BookReadFilter.ALL,
+                            format = BookFormatFilter.ALL
+                        )
+                    }
+                }) { Text(stringResource(R.string.browse_reset)) }
                 Button(onClick = { onApply(draft, locked) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.browse_apply)) }
             }
         }
@@ -10308,6 +10357,7 @@ private fun LibraryBrowseScreen(
     val lockedFilter = appPreferences.lockedBookFilters[persistenceKey]?.let(::bookBrowseFilterFromStorage)
     var filter by remember(libraryId, lockedFilter) { mutableStateOf(lockedFilter ?: BookBrowseFilter()) }
     var showFilter by rememberSaveable(libraryId) { mutableStateOf(false) }
+    var showSort by rememberSaveable(libraryId) { mutableStateOf(false) }
     val books = remember(state.books, filter) { filterAndSortLocalBooks(state.books, filter) }
     val total = if (filter.isActive) books.size else state.booksTotal ?: books.size
     val seriesTotal = state.booksSeriesTotal.takeUnless { filter.isActive }
@@ -10346,7 +10396,14 @@ private fun LibraryBrowseScreen(
         jumpRailEnabled = state.isCatalogComplete,
         onLoadMore = onLoadMoreLibraryBooks.takeIf { !state.isCatalogComplete },
         serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
-        onFilterClick = { showFilter = true },
+        onFilterClick = {
+            showSort = false
+            showFilter = true
+        },
+        onSortClick = {
+            showFilter = false
+            showSort = true
+        },
         headerContent = headerContent
     )
     if (showFilter) {
@@ -10361,6 +10418,22 @@ private fun LibraryBrowseScreen(
                 onAppPreferencesChange(appPreferences.copy(lockedBookFilters = nextFilters))
                 filter = nextFilter
                 showFilter = false
+            }
+        )
+    }
+    if (showSort) {
+        BookFilterSheet(
+            initial = filter,
+            initialLocked = appPreferences.lockedBookFilters.containsKey(persistenceKey),
+            mode = BookFilterSheetMode.SORT,
+            onDismiss = { showSort = false },
+            onApply = { nextFilter, locked ->
+                val nextFilters = appPreferences.lockedBookFilters.toMutableMap().apply {
+                    if (locked) put(persistenceKey, nextFilter.toStorageValue()) else remove(persistenceKey)
+                }
+                onAppPreferencesChange(appPreferences.copy(lockedBookFilters = nextFilters))
+                filter = nextFilter
+                showSort = false
             }
         )
     }
@@ -10451,6 +10524,7 @@ private fun LibraryBooks(
     jumpRailEnabled: Boolean = true,
     serverJumpBuckets: List<LibraryJumpBucket> = emptyList(),
     onFilterClick: (() -> Unit)? = null,
+    onSortClick: (() -> Unit)? = null,
     onMarkAsRead: ((BookSummary) -> Unit)? = null,
     onMarkAsUnread: ((BookSummary) -> Unit)? = null,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
@@ -10558,6 +10632,7 @@ private fun LibraryBooks(
             seriesCount = seriesCount,
             filter = filter,
             onFilterClick = onFilterClick,
+            onSortClick = onSortClick,
             showSeriesCollapse = allowSeriesCollapse && seriesKeys.isNotEmpty(),
             seriesCollapsed = seriesCollapsed,
             browseOptionsExpanded = browseOptionsExpanded,
@@ -10734,6 +10809,7 @@ private fun LibraryBooksToolbar(
     seriesCount: Int?,
     filter: BookBrowseFilter?,
     onFilterClick: (() -> Unit)?,
+    onSortClick: (() -> Unit)?,
     showSeriesCollapse: Boolean,
     seriesCollapsed: Boolean,
     browseOptionsExpanded: Boolean,
@@ -10793,8 +10869,10 @@ private fun LibraryBooksToolbar(
                     modifier = Modifier.weight(1f)
                 )
                 LibraryBooksFilterAndCollapse(
-                    filterActive = filter?.isActive == true,
+                    filterActive = filter?.let(::bookFilterCriteriaActive) == true,
                     onFilterClick = onFilterClick,
+                    sortActive = filter?.let { it.sort != BookSortOption.SERVER_DEFAULT || it.direction != SortDirection.ASCENDING } == true,
+                    onSortClick = onSortClick,
                     showSeriesCollapse = showSeriesCollapse,
                     seriesCollapsed = seriesCollapsed,
                     onToggleSeriesCollapse = onToggleSeriesCollapse
@@ -10812,8 +10890,10 @@ private fun LibraryBooksToolbar(
                     modifier = Modifier.weight(1f)
                 )
                 LibraryBooksFilterAndCollapse(
-                    filterActive = filter?.isActive == true,
+                    filterActive = filter?.let(::bookFilterCriteriaActive) == true,
                     onFilterClick = onFilterClick,
+                    sortActive = filter?.let { it.sort != BookSortOption.SERVER_DEFAULT || it.direction != SortDirection.ASCENDING } == true,
+                    onSortClick = onSortClick,
                     showSeriesCollapse = false,
                     seriesCollapsed = seriesCollapsed,
                     onToggleSeriesCollapse = onToggleSeriesCollapse
@@ -10832,26 +10912,23 @@ private fun LibraryBooksToolbar(
                         R.string.browse_collapsed
                     }
                 )
-                Row(
+                IconButton(
+                    onClick = { onBrowseOptionsExpandedChange(!browseOptionsExpanded) },
                     modifier = Modifier
-                        .widthIn(max = 136.dp)
-                        .heightIn(min = 48.dp)
-                        .clickable { onBrowseOptionsExpandedChange(!browseOptionsExpanded) }
                         .testTag("library_browse_options_toggle")
                         .semantics {
                             contentDescription = browseOptionsContentDescription
                             stateDescription = browseOptionsStateDescription
                         }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(stringResource(R.string.browse_browse_options), style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
+                        imageVector = Icons.Default.Tune,
                         contentDescription = null,
-                        modifier = Modifier.rotate(if (browseOptionsExpanded) 180f else 0f)
+                        tint = if (browseOptionsExpanded) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
                     )
                 }
             }
@@ -10863,8 +10940,10 @@ private fun LibraryBooksToolbar(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     LibraryBooksFilterAndCollapse(
-                        filterActive = filter?.isActive == true,
+                        filterActive = filter?.let(::bookFilterCriteriaActive) == true,
                         onFilterClick = null,
+                        sortActive = false,
+                        onSortClick = null,
                         showSeriesCollapse = showSeriesCollapse,
                         seriesCollapsed = seriesCollapsed,
                         onToggleSeriesCollapse = onToggleSeriesCollapse
@@ -10934,18 +11013,49 @@ private fun LibraryBooksCount(
 private fun LibraryBooksFilterAndCollapse(
     filterActive: Boolean,
     onFilterClick: (() -> Unit)?,
+    sortActive: Boolean,
+    onSortClick: (() -> Unit)?,
     showSeriesCollapse: Boolean,
     seriesCollapsed: Boolean,
     onToggleSeriesCollapse: () -> Unit
 ) {
     if (onFilterClick != null) {
-        OutlinedButton(onClick = onFilterClick) {
-            Text(
-                if (filterActive) {
-                    stringResource(R.string.browse_filter_active)
-                } else {
-                    stringResource(R.string.browse_filter)
+        val filterDescription = stringResource(
+            if (filterActive) R.string.browse_filter_active else R.string.browse_filter
+        )
+        IconButton(
+            onClick = onFilterClick,
+            modifier = Modifier
+                .testTag("library_filter_button")
+                .semantics { contentDescription = filterDescription }
+        ) {
+            Icon(
+                imageVector = Icons.Default.FilterList,
+                contentDescription = null,
+                tint = if (filterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+    if (onSortClick != null) {
+        val sortDescription = stringResource(R.string.browse_sort)
+        val sortStateDescription = if (sortActive) {
+            stringResource(R.string.browse_filter_active)
+        } else {
+            null
+        }
+        IconButton(
+            onClick = onSortClick,
+            modifier = Modifier
+                .testTag("library_sort_button")
+                .semantics {
+                    contentDescription = sortDescription
+                    sortStateDescription?.let { stateDescription = it }
                 }
+        ) {
+            Icon(
+                imageVector = Icons.Default.Sort,
+                contentDescription = null,
+                tint = if (sortActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -11341,6 +11451,7 @@ private fun LocalBooksScreen(
     val lockedFilter = appPreferences.lockedBookFilters[persistenceKey]?.let(::bookBrowseFilterFromStorage)
     var filter by remember(libraryId, lockedFilter) { mutableStateOf(lockedFilter ?: BookBrowseFilter()) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
+    var showSort by rememberSaveable { mutableStateOf(false) }
     val scopedBooks = remember(books, libraryId) {
         books.orEmpty().filter { libraryId == null || it.libraryId == libraryId }
     }
@@ -11421,7 +11532,14 @@ private fun LocalBooksScreen(
                 onDeleteLocalCopy = onDeleteLocalCopy,
                 confirmDeleteLocalCopy = confirmDeleteLocalCopy,
                 onDeleteLocalCopies = onDeleteLocalCopies,
-                onFilterClick = { showFilter = true }
+                onFilterClick = {
+                    showSort = false
+                    showFilter = true
+                },
+                onSortClick = {
+                    showFilter = false
+                    showSort = true
+                }
             )
         }
     }
@@ -11438,6 +11556,22 @@ private fun LocalBooksScreen(
                 onAppPreferencesChange(appPreferences.copy(lockedBookFilters = nextFilters))
                 filter = nextFilter
                 showFilter = false
+            }
+        )
+    }
+    if (showSort) {
+        BookFilterSheet(
+            initial = filter,
+            initialLocked = appPreferences.lockedBookFilters.containsKey(persistenceKey),
+            mode = BookFilterSheetMode.SORT,
+            onDismiss = { showSort = false },
+            onApply = { nextFilter, locked ->
+                val nextFilters = appPreferences.lockedBookFilters.toMutableMap().apply {
+                    if (locked) put(persistenceKey, nextFilter.toStorageValue()) else remove(persistenceKey)
+                }
+                onAppPreferencesChange(appPreferences.copy(lockedBookFilters = nextFilters))
+                filter = nextFilter
+                showSort = false
             }
         )
     }

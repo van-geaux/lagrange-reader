@@ -74,6 +74,8 @@
     <string name="browse_no_series">No series found.</string>
     <string name="browse_filter_books">Filter books</string>
     <string name="browse_filter_books_summary">These controls map to BookOrbit\'s readProgress, format, and sort fields.</string>
+    <string name="browse_sort_books">Sort books</string>
+    <string name="browse_sort_books_summary">Choose the field and direction used to order these books.</string>
     <string name="browse_title_contains">Title contains</string>
     <string name="browse_author_contains">Author contains</string>
     <string name="browse_series_contains">Series contains</string>
