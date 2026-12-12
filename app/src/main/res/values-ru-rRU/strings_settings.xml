@@ -10,6 +10,14 @@
     <!-- General preferences -->
     <string name="settings_lock_orientation">Заблокировать ориентацию</string>
     <string name="settings_lock_orientation_summary">Сохранить текущую ориентацию экрана</string>
+    <string name="settings_tablet_mode">Режим планшета</string>
+    <string name="settings_tablet_mode_summary">Использовать интерфейс для планшетов. Автоматический режим определяет планшет по соотношению сторон окна.</string>
+    <string name="settings_tablet_mode_active">Сейчас включён интерфейс планшета.</string>
+    <string name="settings_tablet_mode_inactive">Сейчас используется интерфейс телефона.</string>
+    <string name="settings_tablet_mode_auto">Автоматически</string>
+    <string name="settings_tablet_mode_always">Всегда</string>
+    <string name="settings_tablet_mode_landscape_only">Только альбомная ориентация</string>
+    <string name="settings_tablet_mode_never">Никогда</string>
     <string name="settings_immersive_hide_nav">На весь экран: скрыть панель навигации</string>
     <string name="settings_immersive_hide_nav_summary">Действует в режиме чтения EPUB, PDF и комиксов во всех библиотеках.</string>
     <string name="settings_immersive_hide_status">На весь экран: скрыть строку состояния</string>

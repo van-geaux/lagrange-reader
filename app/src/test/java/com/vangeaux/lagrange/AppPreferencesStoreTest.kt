@@ -8,6 +8,11 @@ import org.junit.Test
 
 class AppPreferencesStoreTest {
     @Test
+    fun `tablet layout mode defaults to automatic`() {
+        assertEquals(TabletLayoutMode.AUTO, AppPreferences().tabletLayoutMode)
+    }
+
+    @Test
     fun `publisher scripts are blocked and the first notice is shown by default`() {
         val preferences = AppPreferences()
 

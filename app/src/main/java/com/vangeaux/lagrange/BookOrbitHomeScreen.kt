@@ -370,6 +370,7 @@ private fun <T> browserRouteProperty(
 private enum class OptionsDialog {
     THEME,
     OPENING_SCREEN,
+    TABLET_MODE,
     LIBRARY_CARD_SIZE,
     CELLULAR_DOWNLOADS,
     BACKGROUND_REFRESH,
@@ -4299,6 +4300,11 @@ internal fun OptionsScreen(
         DefaultOpeningScreen.values().toList(),
         DefaultOpeningScreen::displayNameRes
     )
+    val tabletModeLabels = preferenceChoiceLabels(
+        TabletLayoutMode.values().toList(),
+        TabletLayoutMode::displayNameRes
+    )
+    val tabletLayoutState = TabletLayout.state
     val libraryCardSizeLabels = preferenceChoiceLabels(
         LibraryCardSize.values().toList(),
         LibraryCardSize::displayNameRes
@@ -4529,6 +4535,23 @@ internal fun OptionsScreen(
                 onCheckedChange = {
                     onPreferencesChange(preferences.copy(lockOrientation = it))
                 }
+            )
+        }
+        if (selectedCategory == OptionsCategory.GENERAL) item(key = "tablet-mode") {
+            val effectiveSummary = stringResource(
+                if (tabletLayoutState.enabled) {
+                    R.string.settings_tablet_mode_active
+                } else {
+                    R.string.settings_tablet_mode_inactive
+                }
+            )
+            AppPreferenceSelectionRow(
+                title = stringResource(R.string.settings_tablet_mode),
+                value = tabletModeLabels.getValue(preferences.tabletLayoutMode),
+                summary = stringResource(R.string.settings_tablet_mode_summary) +
+                    " " + effectiveSummary,
+                testTag = "options-tablet-mode",
+                onClick = { openDialog = OptionsDialog.TABLET_MODE }
             )
         }
         if (selectedCategory == OptionsCategory.GENERAL) item(key = "immersive-reading-navigation") {
@@ -5202,6 +5225,17 @@ internal fun OptionsScreen(
             label = { openingScreenLabels.getValue(it) },
             onSelect = {
                 onPreferencesChange(preferences.copy(defaultOpeningScreen = it))
+                openDialog = null
+            },
+            onDismiss = { openDialog = null }
+        )
+        OptionsDialog.TABLET_MODE -> AppPreferenceChoiceDialog(
+            title = stringResource(R.string.settings_tablet_mode),
+            choices = TabletLayoutMode.values().toList(),
+            selected = preferences.tabletLayoutMode,
+            label = { tabletModeLabels.getValue(it) },
+            onSelect = {
+                onPreferencesChange(preferences.copy(tabletLayoutMode = it))
                 openDialog = null
             },
             onDismiss = { openDialog = null }

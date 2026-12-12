@@ -27,6 +27,16 @@ enum class DefaultOpeningScreen(
     LOCAL_BOOKS("Local books", R.string.settings_opening_local_books)
 }
 
+enum class TabletLayoutMode(
+    val displayName: String,
+    @StringRes val displayNameRes: Int
+) {
+    AUTO("Auto", R.string.settings_tablet_mode_auto),
+    ALWAYS("Always", R.string.settings_tablet_mode_always),
+    LANDSCAPE_ONLY("Landscape only", R.string.settings_tablet_mode_landscape_only),
+    NEVER("Never", R.string.settings_tablet_mode_never)
+}
+
 enum class CellularDownloadPolicy(
     val displayName: String,
     @StringRes val displayNameRes: Int
@@ -72,6 +82,7 @@ data class AppPreferences(
     val lockedOrientation: LockedOrientation = LockedOrientation.PORTRAIT,
     val themeMode: AppThemeMode = AppThemeMode.FOLLOW_SYSTEM,
     val defaultOpeningScreen: DefaultOpeningScreen = DefaultOpeningScreen.HOME,
+    val tabletLayoutMode: TabletLayoutMode = TabletLayoutMode.AUTO,
     val reduceMotion: Boolean = false,
     val hideNavigationBarWhileReading: Boolean = true,
     val hideStatusBarWhileReading: Boolean = false,
@@ -117,6 +128,9 @@ internal class AppPreferencesStore(context: Context) {
         themeMode = appThemeModeFromStorage(preferences.getString(THEME_MODE_KEY, null)),
         defaultOpeningScreen = defaultOpeningScreenFromStorage(
             preferences.getString(DEFAULT_OPENING_SCREEN_KEY, null)
+        ),
+        tabletLayoutMode = tabletLayoutModeFromStorage(
+            preferences.getString(TABLET_LAYOUT_MODE_KEY, null)
         ),
         reduceMotion = preferences.getBoolean(REDUCE_MOTION_KEY, false),
         hideNavigationBarWhileReading = preferences.getBoolean(HIDE_NAVIGATION_BAR_WHILE_READING_KEY, true),
@@ -224,6 +238,10 @@ internal class AppPreferencesStore(context: Context) {
             .putString(
                 DEFAULT_OPENING_SCREEN_KEY,
                 defaultOpeningScreenStorageValue(value.defaultOpeningScreen)
+            )
+            .putString(
+                TABLET_LAYOUT_MODE_KEY,
+                tabletLayoutModeStorageValue(value.tabletLayoutMode)
             )
             .putBoolean(REDUCE_MOTION_KEY, value.reduceMotion)
             .putBoolean(HIDE_NAVIGATION_BAR_WHILE_READING_KEY, value.hideNavigationBarWhileReading)
@@ -446,6 +464,7 @@ internal class AppPreferencesStore(context: Context) {
         const val LOCKED_ORIENTATION_KEY = "locked_orientation"
         const val THEME_MODE_KEY = "theme_mode"
         const val DEFAULT_OPENING_SCREEN_KEY = "default_opening_screen"
+        const val TABLET_LAYOUT_MODE_KEY = "tablet_layout_mode"
         const val REDUCE_MOTION_KEY = "reduce_motion"
         const val HIDE_NAVIGATION_BAR_WHILE_READING_KEY = "hide_navigation_bar_while_reading"
         const val HIDE_STATUS_BAR_WHILE_READING_KEY = "hide_status_bar_while_reading"
@@ -622,6 +641,16 @@ internal fun appThemeModeFromStorage(value: String?): AppThemeMode = when (value
     "oled_black" -> AppThemeMode.OLED_BLACK
     else -> AppThemeMode.FOLLOW_SYSTEM
 }
+
+internal fun tabletLayoutModeStorageValue(value: TabletLayoutMode): String = value.name.lowercase()
+
+internal fun tabletLayoutModeFromStorage(value: String?): TabletLayoutMode =
+    when (value?.trim()?.lowercase()) {
+        "always" -> TabletLayoutMode.ALWAYS
+        "landscape_only" -> TabletLayoutMode.LANDSCAPE_ONLY
+        "never" -> TabletLayoutMode.NEVER
+        else -> TabletLayoutMode.AUTO
+    }
 
 internal fun defaultOpeningScreenStorageValue(value: DefaultOpeningScreen): String = value.name.lowercase()
 

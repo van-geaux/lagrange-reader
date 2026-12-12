@@ -211,45 +211,47 @@ class MainActivity : ComponentActivity() {
                 LocalReduceMotion provides appPreferences.reduceMotion
             ) {
                 BookOrbitTheme(themeMode = appPreferences.themeMode) {
-                    BookOrbitApp(
-                        screen = screen,
-                        coordinator = graph.coordinator,
-                        audioPlaybackController = audioPlaybackController,
-                        appPreferences = appPreferences,
-                        onAppPreferencesChange = { updated ->
-                            val persisted = preferencesForOrientationLockChange(
-                                previous = appPreferences,
-                                updated = updated,
-                                currentConfigurationOrientation =
-                                    resources.configuration.orientation
-                            )
-                            val refreshPolicyChanged =
-                                persisted.backgroundRefreshNetworkPolicy !=
-                                    appPreferences.backgroundRefreshNetworkPolicy ||
-                                    persisted.offlineCacheLibraryIds != appPreferences.offlineCacheLibraryIds ||
-                                    persisted.offlineCacheDetailsEnabled != appPreferences.offlineCacheDetailsEnabled ||
-                                    persisted.offlineCacheCoversEnabled != appPreferences.offlineCacheCoversEnabled ||
-                                    persisted.offlineCacheAutoRefreshEnabled !=
-                                    appPreferences.offlineCacheAutoRefreshEnabled
-                            val audioInterruptionPolicyChanged =
-                                persisted.pauseAudiobookForAudioInterruptions !=
-                                    appPreferences.pauseAudiobookForAudioInterruptions
-                            preferencesStore.save(persisted)
-                            appPreferences = persisted
-                            if (audioInterruptionPolicyChanged) {
-                                audioPlaybackController.updateAudioInterruptionPolicy(
-                                    persisted.pauseAudiobookForAudioInterruptions
+                    ProvideTabletLayout(appPreferences.tabletLayoutMode) {
+                        BookOrbitApp(
+                            screen = screen,
+                            coordinator = graph.coordinator,
+                            audioPlaybackController = audioPlaybackController,
+                            appPreferences = appPreferences,
+                            onAppPreferencesChange = { updated ->
+                                val persisted = preferencesForOrientationLockChange(
+                                    previous = appPreferences,
+                                    updated = updated,
+                                    currentConfigurationOrientation =
+                                        resources.configuration.orientation
                                 )
-                            }
-                            if (refreshPolicyChanged) {
-                                graph.coordinator.reconfigureBackgroundRefresh()
-                            }
-                        },
-                        releaseDownloadState = releaseDownloadState.value,
-                        onDownloadReleaseUpdate = ::downloadReleaseApk,
-                        onOpenReleasePage = ::openGitHubReleasePage,
-                        onClearReleaseDownloadState = ::cancelReleaseDownload
-                    )
+                                val refreshPolicyChanged =
+                                    persisted.backgroundRefreshNetworkPolicy !=
+                                        appPreferences.backgroundRefreshNetworkPolicy ||
+                                        persisted.offlineCacheLibraryIds != appPreferences.offlineCacheLibraryIds ||
+                                        persisted.offlineCacheDetailsEnabled != appPreferences.offlineCacheDetailsEnabled ||
+                                        persisted.offlineCacheCoversEnabled != appPreferences.offlineCacheCoversEnabled ||
+                                        persisted.offlineCacheAutoRefreshEnabled !=
+                                        appPreferences.offlineCacheAutoRefreshEnabled
+                                val audioInterruptionPolicyChanged =
+                                    persisted.pauseAudiobookForAudioInterruptions !=
+                                        appPreferences.pauseAudiobookForAudioInterruptions
+                                preferencesStore.save(persisted)
+                                appPreferences = persisted
+                                if (audioInterruptionPolicyChanged) {
+                                    audioPlaybackController.updateAudioInterruptionPolicy(
+                                        persisted.pauseAudiobookForAudioInterruptions
+                                    )
+                                }
+                                if (refreshPolicyChanged) {
+                                    graph.coordinator.reconfigureBackgroundRefresh()
+                                }
+                            },
+                            releaseDownloadState = releaseDownloadState.value,
+                            onDownloadReleaseUpdate = ::downloadReleaseApk,
+                            onOpenReleasePage = ::openGitHubReleasePage,
+                            onClearReleaseDownloadState = ::cancelReleaseDownload
+                        )
+                    }
                 }
             }
         }

@@ -12,6 +12,14 @@
     <!-- General preferences -->
     <string name="settings_lock_orientation">Lock orientation</string>
     <string name="settings_lock_orientation_summary">Keep the orientation currently in use</string>
+    <string name="settings_tablet_mode">Tablet mode</string>
+    <string name="settings_tablet_mode_summary">Use a layout designed for tablets. Auto detects tablets from the window aspect ratio.</string>
+    <string name="settings_tablet_mode_active">Tablet layout is currently active.</string>
+    <string name="settings_tablet_mode_inactive">Phone layout is currently active.</string>
+    <string name="settings_tablet_mode_auto">Auto</string>
+    <string name="settings_tablet_mode_always">Always</string>
+    <string name="settings_tablet_mode_landscape_only">Landscape only</string>
+    <string name="settings_tablet_mode_never">Never</string>
     <string name="settings_immersive_hide_nav">Immersive reading: hide navigation bar</string>
     <string name="settings_immersive_hide_nav_summary">Apply this setting to EPUB, PDF, and comic readers across all libraries.</string>
     <string name="settings_immersive_hide_status">Immersive reading: hide status bar</string>
