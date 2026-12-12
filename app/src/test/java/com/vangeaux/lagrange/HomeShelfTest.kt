@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.ui.unit.dp
 import com.vangeaux.lagrange.provider.komga.komgaReadState
 import com.vangeaux.lagrange.provider.komga.komgaReadActivityMillis
 import com.vangeaux.lagrange.provider.komga.komgaReaderProgressBook
@@ -18,6 +19,7 @@ import com.vangeaux.lagrange.provider.komga.komgaBookSearchPath
 import com.vangeaux.lagrange.provider.komga.komgaSeriesSearchPayload
 import com.vangeaux.lagrange.provider.komga.komgaSeriesSearchPath
 import com.vangeaux.lagrange.provider.komga.komgaHttpClientFollowsRedirects
+import androidx.compose.ui.unit.dp
 import com.vangeaux.lagrange.provider.komga.komgaHomeSeriesPath
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -241,6 +243,65 @@ class HomeShelfTest {
     }
 
     @Test
+    fun `local-books Home currently-reading shelf uses downloaded progress only`() {
+        val catalogBook = seriesBook("catalog-book", 1.0, status = BookReadStatus.READING)
+            .copy(lastReadAtMillis = 100L)
+        val downloadedBook = seriesBook("downloaded-book", 2.0, status = BookReadStatus.READING)
+            .copy(lastReadAtMillis = 200L)
+        val completedDownload = seriesBook("completed-download", 3.0, status = BookReadStatus.READ)
+        val downloadedBooks = listOf(completedDownload, downloadedBook)
+
+        assertEquals(
+            listOf(downloadedBook),
+            homeCurrentlyReadingBooks(
+                books = listOf(catalogBook),
+                providerShelves = HomeShelfData(),
+                downloadedLocalBooks = downloadedBooks,
+                usesLocalBooksAsHome = true
+            )
+        )
+        assertEquals(
+            listOf(catalogBook),
+            homeCurrentlyReadingBooks(
+                books = listOf(catalogBook),
+                providerShelves = HomeShelfData(),
+                downloadedLocalBooks = downloadedBooks,
+                usesLocalBooksAsHome = false
+            )
+        )
+        assertEquals(
+            emptyList<BookSummary>(),
+            homeCurrentlyReadingBooks(
+                books = emptyList(),
+                providerShelves = HomeShelfData(),
+                downloadedLocalBooks = listOf(completedDownload),
+                usesLocalBooksAsHome = true
+            )
+        )
+    }
+
+    @Test
+    fun `local-books Home projects currently reading only when requested`() {
+        val reading = seriesBook("downloaded-reading", 1.0, status = BookReadStatus.READING)
+        val unread = seriesBook("downloaded-unread", 2.0, status = BookReadStatus.UNREAD)
+
+        assertEquals(
+            listOf(reading),
+            localBooksScreenCurrentlyReadingBooks(
+                books = listOf(reading, unread),
+                showCurrentlyReading = true
+            )
+        )
+        assertEquals(
+            emptyList<BookSummary>(),
+            localBooksScreenCurrentlyReadingBooks(
+                books = listOf(reading, unread),
+                showCurrentlyReading = false
+            )
+        )
+    }
+
+    @Test
     fun `currently reading breaks equal timestamps consistently regardless of input order`() {
         val first = seriesBook("book-a", 1.0, status = BookReadStatus.READING)
             .copy(lastReadAtMillis = 1_000L)
@@ -253,6 +314,20 @@ class HomeShelfTest {
         assertEquals(expected, currentlyReadingBooks(expected, limit = null))
         assertEquals(expected, currentlyReadingBooks(expected.reversed(), limit = null))
         assertEquals(expected, sortCurrentlyReadingBooks(expected.reversed()))
+    }
+
+    @Test
+    fun `local-books Home shows the full currently-reading shelf`() {
+        val previewLimit = 8
+        val books = (0..previewLimit).map { index ->
+            seriesBook("reading-$index", index.toDouble(), status = BookReadStatus.READING)
+        }
+
+        assertEquals(books, homeCurrentlyReadingShelfBooks(books, usesLocalBooksAsHome = true))
+        assertEquals(
+            books.take(previewLimit),
+            homeCurrentlyReadingShelfBooks(books, usesLocalBooksAsHome = false)
+        )
     }
 
     @Test
@@ -1160,6 +1235,45 @@ class HomeShelfTest {
                 downloadedBooks = listOf(onHold, unread, currentlyReading, finished)
             ).map { it.id }
         )
+    }
+
+    @Test
+    fun `home local books preview caps cards to two adaptive rows`() {
+        val books = (0 until 12).map { index ->
+            seriesBook("grid-$index", index.toDouble())
+        }
+
+        assertEquals(books.take(4), homeLocalBooksGridPreview(books, 328.dp, 105.dp))
+        assertEquals(books.take(8), homeLocalBooksGridPreview(books, 568.dp, 105.dp))
+        assertEquals(books.take(2), homeLocalBooksGridPreview(books, 100.dp, 105.dp))
+    }
+
+    @Test
+    fun `home local shelf enriches downloaded entries from active catalog books`() {
+        val coverUrl = "https://catalog.example/covers/book-1.jpg"
+        val catalogBook = BookSummary(
+            libraryId = "opds-root",
+            id = "book-1",
+            fileId = "acquisition-1",
+            title = "Catalog title",
+            coverUrl = coverUrl
+        )
+        val localBook = BookSummary(
+            libraryId = "",
+            id = "book-1",
+            fileId = "acquisition-1",
+            title = "Local title",
+            localPath = "/downloads/book-1.epub"
+        )
+
+        val result = homeLocalBooksPreview(
+            catalogHomeBooks = listOf(catalogBook),
+            downloadedBooks = listOf(localBook)
+        ).single()
+
+        assertEquals(coverUrl, result.coverUrl)
+        assertEquals("Catalog title", result.title)
+        assertEquals("/downloads/book-1.epub", result.localPath)
     }
 
     @Test

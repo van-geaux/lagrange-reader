@@ -43,6 +43,7 @@ interface BookCatalogModule {
     suspend fun loadCachedLibraryCatalog(libraryId: String): LibraryBooksPage?
     suspend fun refreshLibraryCatalog(libraryId: String, firstPage: LibraryBooksPage? = null): LibraryBooksPage
     suspend fun searchBooks(query: String): List<BookSummary>
+    suspend fun isSearchAvailable(): Boolean = true
 }
 
 interface SeriesCatalogModule {
@@ -52,6 +53,9 @@ interface SeriesCatalogModule {
 
 interface HomeShelfModule {
     val deferInitialCatalogLoad: Boolean
+        get() = false
+    /** True when the provider's Home destination should render local downloads instead of shelves. */
+    val usesLocalBooksAsHome: Boolean
         get() = false
     suspend fun loadCachedHomeBooks(): List<BookSummary>
     suspend fun loadHomeShelfPreferences(): HomeShelfPreferences = HomeShelfPreferences()
@@ -136,6 +140,7 @@ interface ReadingStatusModule {
 }
 
 interface ReadingProgressModule {
+    val refreshesLocalBooksHomeAfterProgress: Boolean get() = false
     suspend fun queueProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?)
     suspend fun pendingProgressCount(): Int
     suspend fun syncPendingProgress(): SyncAttemptResult
@@ -204,6 +209,7 @@ interface BackgroundCacheModule {
 data class ProviderFeatureAvailability(
     val serverHostedSignIn: Boolean = false,
     val libraryBookCatalog: Boolean = true,
+    val libraryRecommendations: Boolean = true,
     val seriesCatalog: Boolean = true,
     val achievements: Boolean = true,
     val statistics: Boolean = true,
@@ -212,7 +218,8 @@ data class ProviderFeatureAvailability(
     val authors: Boolean = true,
     val userRating: Boolean = true,
     val extendedReadingStatuses: Boolean = true,
-    val readingStatusOptions: List<BookReadStatus> = BOOK_READ_STATUS_OPTIONS
+    val readingStatusOptions: List<BookReadStatus> = BOOK_READ_STATUS_OPTIONS,
+    val libraryCatalogNavigation: Boolean = false
 )
 
 data class ProviderModules(

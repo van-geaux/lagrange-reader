@@ -427,13 +427,28 @@ private fun BookOrbitDestination(
                 onOpenServerSignIn = coordinator::openServerSignIn
             )
         }
-        is AppScreen.Browser -> CompositionLocalProvider(
-            LocalLibraryCardSize provides appPreferences.libraryCardSize
-        ) {
+        is AppScreen.Browser -> {
+            val browserState = screen.browserState
+            var librarySearchAvailable by remember(browserState.serverUrl, browserState.profileId) {
+                mutableStateOf(false)
+            }
+            LaunchedEffect(
+                browserState.serverUrl,
+                browserState.profileId,
+                browserState.catalogRefreshedAtMillis
+            ) {
+                librarySearchAvailable = coordinator.librarySearchAvailable()
+            }
+            CompositionLocalProvider(
+                LocalLibraryCardSize provides appPreferences.libraryCardSize,
+                LocalLibrarySearchAvailable provides librarySearchAvailable
+            ) {
             NativeLibraryBrowserScreen(
             state = screen.browserState,
             onRefresh = coordinator::refreshBrowser,
             onLoadMoreLibraryBooks = coordinator::loadMoreLibraryBooks,
+            onNavigateCatalogFeed = coordinator::openCatalogFeedPath,
+            onNavigateCatalogBack = coordinator::navigateBackCatalogFeed,
             onSignIn = coordinator::beginSignIn,
             onSignOut = coordinator::signOut,
             onNewServer = coordinator::clearServer,
@@ -458,7 +473,10 @@ private fun BookOrbitDestination(
             seriesDetailLoader = coordinator::loadSeriesDetail,
             seriesCatalogLoader = coordinator::loadSeriesCatalog,
             libraryBookCatalogAvailable = coordinator.libraryBookCatalogAvailable(),
+            libraryRecommendationsAvailable = coordinator.libraryRecommendationsAvailable(),
+            libraryCatalogNavigationAvailable = coordinator.libraryCatalogNavigationAvailable(),
             seriesCatalogAvailable = coordinator.seriesCatalogAvailable(),
+            homeUsesLocalBooksAsHome = coordinator.homeUsesLocalBooksAsHome(),
             smartScopesLoader = coordinator::loadSmartScopes,
             smartScopesAvailable = coordinator.smartScopesAvailable(),
             collectionsLoader = coordinator::loadCollections,
@@ -526,6 +544,7 @@ private fun BookOrbitDestination(
                 }
             }
             )
+            }
         }
         is AppScreen.ReaderLoading -> ReaderLoadingScreen(
             book = screen.book,
@@ -2892,6 +2911,15 @@ private fun localizedBookStatus(
         parts += context.getString(R.string.shell_status_not_available_offline)
     }
     return parts.joinToString(" | ")
+}
+
+internal fun normalizeOpdsFeedUrl(value: String): String? {
+    val raw = value.trim()
+    if (raw.isBlank()) return null
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("http", ignoreCase = true) && !uri.scheme.equals("https", ignoreCase = true)) return null
+    if (uri.host.isNullOrBlank() || uri.userInfo != null || uri.fragment != null) return null
+    return raw
 }
 
 internal fun normalizeServerUrl(value: String): String? {

@@ -118,13 +118,16 @@
     <string name="browse_download_library">Download library</string>
     <string name="browse_recommended">Recommended</string>
     <string name="browse_browse">Browse</string>
+    <string name="browse_catalog_root">Root</string>
+    <string name="browse_catalog_folders">Folders</string>
+    <string name="browse_expand_catalog_directories">Expand OPDS folders</string>
+    <string name="browse_collapse_catalog_directories">Collapse OPDS folders</string>
     <string name="browse_delete_local_books">Delete local books</string>
     <string name="browse_select_library_for_genre">Select a library before filtering books by genre.</string>
     <string name="browse_genre_load_failed">Unable to load books in this genre.</string>
     <string name="browse_updating_cached_catalog">Updating cached catalog...</string>
     <string name="browse_caching_full_library">Caching full library...</string>
     <string name="browse_load_more">Load more</string>
-    <string name="browse_incremental_catalog_available">More books are available. Load more to continue syncing this library.</string>
     <string name="browse_mark_read">Mark read</string>
     <string name="browse_mark_unread">Mark unread</string>
     <string name="browse_clear_selection">Clear selection</string>
