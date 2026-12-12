@@ -1620,7 +1620,12 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
 
     override suspend fun loadLocalBooks(): List<BookSummary> = withContext(Dispatchers.IO) {
         val serverUrl = getServerUrl().orEmpty()
-        val downloads = downloadStore.readAll(serverUrl)
+        val localAccess = LocalDownloadAccess(context)
+        val localDownloads = downloadStore.readAll(serverUrl)
+            .filter { it.status == DownloadRecordStatus.COMPLETE && localAccess.exists(it.localPath) }
+        // With no local copy there is nothing to describe, so the saved catalogue isn't read.
+        // Screens reload an empty shelf on every visit, which keeps that cheap.
+        if (localDownloads.isEmpty()) return@withContext emptyList()
         val catalogBooks = libraryCatalogStore.readAllBooks(serverUrl)
         val snapshotBooks = catalogBooks.ifEmpty {
             browserSnapshotStore.read(serverUrl)
@@ -1629,9 +1634,7 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                 ?.flatten()
                 .orEmpty()
         }
-        val localAccess = LocalDownloadAccess(context)
-        downloads
-            .filter { it.status == DownloadRecordStatus.COMPLETE && localAccess.exists(it.localPath) }
+        localDownloads
             .sortedByDescending { it.downloadedAtMillis }
             .map { record ->
                 val snapshotBook = selectLocalBookMetadata(snapshotBooks, record)

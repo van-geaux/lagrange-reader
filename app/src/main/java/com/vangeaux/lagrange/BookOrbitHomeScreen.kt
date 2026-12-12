@@ -8088,34 +8088,48 @@ internal class LocalBooksShelfCache(
     private val maxAgeMillis: Long = 60_000L,
     private val clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
 ) {
-    private class Entry(val key: Any, val books: List<BookSummary>, val loadedAtMillis: Long)
+    private class Entry(val key: LocalBooksShelfKey, val books: List<BookSummary>, val loadedAtMillis: Long)
 
     @Volatile
     private var entry: Entry? = null
 
-    fun cached(key: Any): List<BookSummary>? = entry?.takeIf { it.key == key }?.books
+    /**
+     * The last shelf loaded for this account, even from an older revision of its local copies.
+     * A screen shows it until the reload lands, so the shelf doesn't vanish when local copies
+     * changed while the screen was closed.
+     */
+    fun cached(key: LocalBooksShelfKey): List<BookSummary>? =
+        entry?.takeIf { it.key.account == key.account }?.books
 
-    fun fresh(key: Any): List<BookSummary>? =
+    /** The last shelf, only when it was loaded for this revision and isn't too old to trust. */
+    fun fresh(key: LocalBooksShelfKey): List<BookSummary>? =
         entry?.takeIf { it.key == key && clock() - it.loadedAtMillis < maxAgeMillis }?.books
 
     /**
      * Keeps [books] for [key]. An empty shelf is not kept, and drops what was: the loader reports
-     * a failure as an empty shelf, and an empty one is cheap to load again.
+     * a failure, such as a removed card, as an empty shelf, and with no local copies a reload
+     * doesn't read the saved catalogue.
      */
-    fun store(key: Any, books: List<BookSummary>) {
+    fun store(key: LocalBooksShelfKey, books: List<BookSummary>) {
         entry = if (books.isEmpty()) null else Entry(key, books, clock())
     }
 }
 
 private val localBooksShelfCache = LocalBooksShelfCache()
 
+/** Which account a local-books shelf belongs to, and which revision of its local copies. */
+internal data class LocalBooksShelfKey(val account: Any, val revision: Int)
+
 /**
  * Downloads are stored per account, and a profile keeps its server URL and ID when another
  * account signs in to it, so the session generation keeps one account's shelf from showing for
  * the next.
  */
-internal fun localBooksShelfKey(state: BrowserState): Any =
-    listOf(state.serverUrl, state.profileId, state.sessionGeneration, state.localBooksRevision)
+internal fun localBooksShelfKey(state: BrowserState): LocalBooksShelfKey =
+    LocalBooksShelfKey(
+        account = listOf(state.serverUrl, state.profileId, state.sessionGeneration),
+        revision = state.localBooksRevision
+    )
 
 @Composable
 private fun rememberLocalBooksShelf(
@@ -8124,8 +8138,10 @@ private fun rememberLocalBooksShelf(
 ): List<BookSummary>? {
     val shelfKey = localBooksShelfKey(state)
     // A new revision keeps showing the last shelf until the reload lands, so it doesn't blink
-    // empty. A new account starts over from its own cache instead of the last account's shelf.
-    return key(state.serverUrl, state.profileId, state.sessionGeneration) {
+    // empty, both on an open screen (produceState keeps its value when its key changes) and on
+    // one opened afterwards (the cache hands back the account's last shelf). A new account
+    // starts over from its own cache instead of the last account's shelf.
+    return key(shelfKey.account) {
         produceState(initialValue = localBooksShelfCache.cached(shelfKey), shelfKey) {
             localBooksShelfCache.fresh(shelfKey)?.let { books ->
                 value = books

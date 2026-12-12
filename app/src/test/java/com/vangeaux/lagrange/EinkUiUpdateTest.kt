@@ -111,7 +111,7 @@ class EinkUiUpdateTest {
     fun `local books shelf is kept per key until it is old`() {
         var now = 1_000L
         val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { now })
-        val key = listOf("server", "profile", 3)
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 0)
         val books = listOf(book)
 
         assertNull(cache.cached(key))
@@ -119,16 +119,30 @@ class EinkUiUpdateTest {
 
         assertSame(books, cache.cached(key))
         assertSame(books, cache.fresh(key))
-        assertNull(cache.cached(listOf("server", "profile", 4)))
+        assertNull(cache.cached(LocalBooksShelfKey(account = listOf("server", "profile", 4), revision = 0)))
         now += 60_000L
         assertNull(cache.fresh(key))
         assertSame(books, cache.cached(key))
     }
 
     @Test
+    fun `a screen opened after local copies changed starts from the account's last shelf`() {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        val books = listOf(book)
+        cache.store(key, books)
+
+        val changed = key.copy(revision = 2)
+
+        // Shown until the reload lands, but never taken as the new revision's result.
+        assertSame(books, cache.cached(changed))
+        assertNull(cache.fresh(changed))
+    }
+
+    @Test
     fun `an empty local books shelf is not kept`() {
         val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
-        val key = listOf("server", "profile", 3)
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 0)
         cache.store(key, listOf(book))
 
         // The loader reports a failure as an empty shelf; it must not stand in for a minute.
@@ -176,8 +190,10 @@ class EinkUiUpdateTest {
 
         assertEquals(localBooksShelfKey(state), localBooksShelfKey(state.copy(isRefreshing = true)))
         assertNotEquals(localBooksShelfKey(state), localBooksShelfKey(state.copy(sessionGeneration = 1)))
+        assertNotEquals(localBooksShelfKey(state).account, localBooksShelfKey(state.copy(sessionGeneration = 1)).account)
         assertNotEquals(localBooksShelfKey(state), localBooksShelfKey(state.copy(localBooksRevision = 3)))
-        assertNotEquals(localBooksShelfKey(state), localBooksShelfKey(state.copy(profileId = "other")))
+        assertEquals(localBooksShelfKey(state).account, localBooksShelfKey(state.copy(localBooksRevision = 3)).account)
+        assertNotEquals(localBooksShelfKey(state).account, localBooksShelfKey(state.copy(profileId = "other")).account)
     }
 
     @Test
