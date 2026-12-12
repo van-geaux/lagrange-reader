@@ -289,8 +289,8 @@ internal fun ReadiumFullAudioPlayer(
             val groupScale = fullPlayerGroupScale(maxHeight.value, landscape = false)
             val contentPadding = (24f * groupScale).coerceAtLeast(16f).dp
             val verticalPadding = (8f * groupScale).coerceAtLeast(4f).dp
-            val sectionGap = (8f * groupScale).coerceAtLeast(4f).dp
-            val controlGap = (12f * groupScale).coerceAtLeast(6f).dp
+            val sectionGap = (4f * groupScale).coerceAtLeast(2f).dp
+            val controlGap = (6f * groupScale).coerceAtLeast(2f).dp
             val coverFraction = (0.5f * groupScale).coerceAtLeast(0.36f)
             val primaryControlSize = (76f * groupScale).coerceAtLeast(64f).dp
             val secondaryControlSize = (76f * groupScale).coerceAtLeast(64f).dp
@@ -438,11 +438,13 @@ internal fun ReadiumFullAudioPlayer(
             )
             Spacer(Modifier.height(sectionGap))
             ModernMediaSurface(
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                color = Color.Transparent,
+                tonalElevation = 0.dp
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     AudioSeekBar(
                         positionMs = overallSeekPosition,
@@ -907,7 +909,7 @@ private fun FullPlayerLandscape(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val groupScale = fullPlayerGroupScale(maxHeight.value, landscape = true)
             val contentPadding = (16f * groupScale).coerceAtLeast(8f).dp
-            val controlGap = (8f * groupScale).coerceAtLeast(2f).dp
+            val controlGap = (4f * groupScale).coerceAtLeast(1f).dp
             val secondaryControlSize = 64.dp
             val primaryControlSize = (72f * groupScale).coerceAtLeast(64f).dp
             val titleStyle = MaterialTheme.typography.titleLarge.copy(
@@ -1051,13 +1053,15 @@ private fun FullPlayerLandscape(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height((8f * groupScale).coerceAtLeast(2f).dp))
+                Spacer(Modifier.height((2f * groupScale).coerceAtLeast(1f).dp))
                 ModernMediaSurface(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color.Transparent,
+                    tonalElevation = 0.dp
                 ) {
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         AudioSeekBar(
                             positionMs = overallPosition,

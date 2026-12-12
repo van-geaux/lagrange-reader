@@ -4080,7 +4080,10 @@ internal fun BookPosterCard(
             modifier = Modifier.padding(if (isSelected) 4.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            BookCardCoverSlot(book, coverLoader)
+            Box {
+                BookCardCoverSlot(book, coverLoader)
+                Box(Modifier.align(Alignment.BottomEnd)) { actions() }
+            }
             BookAvailableFormatsLabel(book)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -4090,7 +4093,6 @@ internal fun BookPosterCard(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium
                 )
-                actions()
             }
             if (isBookCard) {
                 book.seriesName?.takeIf { it.isNotBlank() }?.let { seriesName ->
@@ -8945,7 +8947,10 @@ private fun ShelfBookCard(
         modifier = Modifier.width(LocalLibraryCardSize.current.shelfWidth).then(bookTap),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        BookCardCoverSlot(book, coverLoader)
+        Box {
+            BookCardCoverSlot(book, coverLoader)
+            Box(Modifier.align(Alignment.BottomEnd)) { actions() }
+        }
         BookAvailableFormatsLabel(book)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -8955,7 +8960,6 @@ private fun ShelfBookCard(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium
             )
-            actions()
         }
         if (supportingText != null) {
             Text(
