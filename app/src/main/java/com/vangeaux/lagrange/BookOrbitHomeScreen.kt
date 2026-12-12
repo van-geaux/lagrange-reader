@@ -131,6 +131,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -1891,9 +1894,58 @@ internal fun NativeLibraryBrowserScreen(
         activeBookGenre == null &&
             activeSeriesGenre == null &&
             selectedAuthor == null
+    val tabletLayoutEnabled = TabletLayout.state.enabled
+    val openHome = {
+        destination = BrowserDestination.HOME
+        query = ""
+        selectedCollection = null
+        selectedBook = null
+        selectedAuthor = null
+        selectedSeriesKey = null
+    }
+    val openLibraries = {
+        destination = BrowserDestination.LIBRARY
+        showLibraryPicker = state.selectedLibraryId == null
+        libraryTab = LibraryTab.RECOMMENDED
+        selectedCollection = null
+        query = ""
+        selectedBook = null
+        selectedAuthor = null
+        selectedSeriesKey = null
+    }
+    val openMore = { showMoreMenu = true }
 
-    Scaffold(
-        topBar = {
+    Row(modifier = Modifier.fillMaxSize()) {
+        if (tabletLayoutEnabled) {
+            TabletBrowserNavigationRail(
+                destination = destination,
+                showPrimaryItems = showBrowserBottomNavigation,
+                searchSelected = isSearchOpen,
+                profileExpanded = showProfileMenu,
+                onSearch = { isSearchOpen = true },
+                onHome = openHome,
+                onLibraries = openLibraries,
+                onMore = openMore,
+                onProfile = { showProfileMenu = true },
+                onDismissProfile = { showProfileMenu = false },
+                onSessionAction = {
+                    showProfileMenu = false
+                    if (state.isOfflineSnapshot) onSignIn() else onSignOut()
+                },
+                sessionActionLabel = sessionActionLabel,
+                onOptions = openOptions,
+                onStatistics = if (statisticsAvailable) openStatistics else ({}),
+                showStatistics = statisticsAvailable,
+                onAchievements = if (achievementsAvailable) openAchievements else ({}),
+                showAchievements = achievementsAvailable,
+                onFaq = openFaq,
+                onAbout = openAbout,
+                onChangeServer = openChangeServerEditor
+            )
+        }
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            topBar = {
             when {
                 isSearchOpen && selectedBook == null -> BrowserTopBar(
                     title = stringResource(R.string.browse_search),
@@ -2129,44 +2181,12 @@ internal fun NativeLibraryBrowserScreen(
                 }
             ) {
                 bottomOverlay?.invoke()
-                if (showBrowserBottomNavigation) {
+                if (!tabletLayoutEnabled && showBrowserBottomNavigation) {
                     BrowserBottomNavigation(
                         destination = destination,
-                        searchOpen = isSearchOpen,
-                        onHome = {
-                            showHomeLibraryPicker = false
-                            isSearchOpen = false
-                            destination = BrowserDestination.HOME
-                            query = ""
-                            selectedCollection = null
-                            selectedBook = null
-                            selectedAuthor = null
-                            selectedSeriesKey = null
-                        },
-                        onLibraries = {
-                            isSearchOpen = false
-                            destination = BrowserDestination.LIBRARY
-                            showLibraryPicker = state.selectedLibraryId == null
-                            selectedCollection = null
-                            query = ""
-                            selectedBook = null
-                            selectedAuthor = null
-                            selectedSeriesKey = null
-                        },
-                        onSearch = {
-                            selectedBook = null
-                            isSearchOpen = true
-                        },
-                        onDownloads = {
-                            isSearchOpen = false
-                            selectedBook = null
-                            selectedAuthor = null
-                            selectedSeriesKey = null
-                            selectedCollection = null
-                            localBooksLibraryId = null
-                            query = ""
-                            destination = BrowserDestination.LOCAL_BOOKS
-                        }
+                        onHome = openHome,
+                        onLibraries = openLibraries,
+                        onMore = openMore
                     )
                 }
             }
@@ -2722,6 +2742,7 @@ internal fun NativeLibraryBrowserScreen(
             }
         }
     }
+    }
 }
 
 internal fun serverUrlsMatch(current: String, candidate: String): Boolean {
@@ -2754,6 +2775,7 @@ private fun BrowserTopBar(
     titleContent: (@Composable () -> Unit)? = null,
     onMore: (() -> Unit)? = null
 ) {
+    val showTopBarActions = !TabletLayout.state.enabled
     BookOrbitTopBar(
         title = title,
         showBrand = showBrand,
@@ -2761,84 +2783,35 @@ private fun BrowserTopBar(
         titleContent = titleContent,
         navigationIcon = navigationIcon,
         actions = {
-            if (onMore != null) {
-                IconButton(onClick = onMore) {
-                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.browse_more))
-                }
-            }
-            if (showSearchAction) {
+            if (
+                showTopBarActions &&
+                shouldShowBrowserSearchAction(showSearchAction, LocalLibrarySearchAvailable.current)
+            ) {
                 IconButton(onClick = onSearch) {
                     Icon(Icons.Default.Search, contentDescription = stringResource(R.string.browse_search))
                 }
             }
-            Box {
-                IconButton(onClick = onProfile) {
-                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.browse_account_and_settings))
-                }
-                DropdownMenu(
-                    expanded = profileExpanded,
-                    onDismissRequest = onDismissProfile
-                ) {
-                    if (showStatistics) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_statistics)) },
-                            leadingIcon = { Icon(Icons.Default.Insights, contentDescription = null) },
-                            onClick = {
-                                onDismissProfile()
-                                onStatistics()
-                            }
+            if (showTopBarActions) {
+                Box {
+                    IconButton(onClick = onProfile) {
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.browse_account_and_settings)
                         )
                     }
-                    if (showAchievements) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_achievements)) },
-                            leadingIcon = { Icon(Icons.Default.EmojiEvents, contentDescription = null) },
-                            onClick = {
-                                onDismissProfile()
-                                onAchievements()
-                            }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.browse_faq)) },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
-                        onClick = {
-                            onDismissProfile()
-                            onFaq()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.browse_options)) },
-                        leadingIcon = {
-                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.browse_cd_options))
-                        },
-                        onClick = {
-                            onDismissProfile()
-                            onOptions()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.browse_about)) },
-                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
-                        onClick = {
-                            onDismissProfile()
-                            onAbout()
-                        }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .testTag("profile-session-divider")
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.common_change_server)) },
-                        leadingIcon = { Icon(Icons.Default.SwapHoriz, contentDescription = null) },
-                        onClick = onChangeServer
-                    )
-                    DropdownMenuItem(
-                        text = { Text(sessionActionLabel) },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
-                        onClick = onSessionAction
+                    BrowserProfileMenu(
+                        expanded = profileExpanded,
+                        onDismissRequest = onDismissProfile,
+                        onSessionAction = onSessionAction,
+                        sessionActionLabel = sessionActionLabel,
+                        onOptions = onOptions,
+                        onStatistics = onStatistics,
+                        showStatistics = showStatistics,
+                        onAchievements = onAchievements,
+                        showAchievements = showAchievements,
+                        onFaq = onFaq,
+                        onAbout = onAbout,
+                        onChangeServer = onChangeServer
                     )
                 }
             }
@@ -2847,13 +2820,223 @@ private fun BrowserTopBar(
 }
 
 @Composable
-private fun BrowserBottomNavigation(
+private fun BrowserProfileMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    onSessionAction: () -> Unit,
+    sessionActionLabel: String,
+    onOptions: () -> Unit,
+    onStatistics: () -> Unit,
+    showStatistics: Boolean,
+    onAchievements: () -> Unit,
+    showAchievements: Boolean,
+    onFaq: () -> Unit,
+    onAbout: () -> Unit,
+    onChangeServer: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest
+    ) {
+        if (showStatistics) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browse_statistics)) },
+                leadingIcon = { Icon(Icons.Default.Insights, contentDescription = null) },
+                onClick = {
+                    onDismissRequest()
+                    onStatistics()
+                }
+            )
+        }
+        if (showAchievements) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browse_achievements)) },
+                leadingIcon = { Icon(Icons.Default.EmojiEvents, contentDescription = null) },
+                onClick = {
+                    onDismissRequest()
+                    onAchievements()
+                }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browse_faq)) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
+            onClick = {
+                onDismissRequest()
+                onFaq()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browse_options)) },
+            leadingIcon = {
+                Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.browse_cd_options))
+            },
+            onClick = {
+                onDismissRequest()
+                onOptions()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browse_about)) },
+            leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+            onClick = {
+                onDismissRequest()
+                onAbout()
+            }
+        )
+        HorizontalDivider(
+            modifier = Modifier
+                .padding(horizontal = 8.dp)
+                .testTag("profile-session-divider")
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.common_change_server)) },
+            leadingIcon = { Icon(Icons.Default.SwapHoriz, contentDescription = null) },
+            onClick = onChangeServer
+        )
+        DropdownMenuItem(
+            text = { Text(sessionActionLabel) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
+            onClick = onSessionAction
+        )
+    }
+}
+
+@Composable
+private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
-    searchOpen: Boolean,
+    showPrimaryItems: Boolean,
+    searchSelected: Boolean,
+    profileExpanded: Boolean,
+    onSearch: () -> Unit,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
-    onSearch: () -> Unit,
-    onDownloads: () -> Unit
+    onMore: () -> Unit,
+    onProfile: () -> Unit,
+    onDismissProfile: () -> Unit,
+    onSessionAction: () -> Unit,
+    sessionActionLabel: String,
+    onOptions: () -> Unit,
+    onStatistics: () -> Unit,
+    showStatistics: Boolean,
+    onAchievements: () -> Unit,
+    showAchievements: Boolean,
+    onFaq: () -> Unit,
+    onAbout: () -> Unit,
+    onChangeServer: () -> Unit
+) {
+    val colorEink = LocalColorEinkTheme.current
+    val itemColors = if (colorEink) {
+        NavigationRailItemDefaults.colors(
+            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            indicatorColor = MaterialTheme.colorScheme.primary,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurface,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurface,
+            disabledIconColor = MaterialTheme.colorScheme.outline,
+            disabledTextColor = MaterialTheme.colorScheme.outline
+        )
+    } else {
+        NavigationRailItemDefaults.colors()
+    }
+
+    NavigationRail(
+        modifier = Modifier
+            .fillMaxHeight()
+            .testTag("browser_tablet_navigation"),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        NavigationRailItem(
+            modifier = Modifier.testTag("tablet_navigation_search"),
+            selected = searchSelected,
+            onClick = onSearch,
+            icon = { Icon(Icons.Default.Search, contentDescription = null) },
+            label = { Text(stringResource(R.string.browse_search)) },
+            colors = itemColors
+        )
+        if (showPrimaryItems) {
+            NavigationRailItem(
+                modifier = Modifier.testTag("tablet_navigation_home"),
+                selected = destination == BrowserDestination.HOME,
+                onClick = onHome,
+                icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                label = { Text(stringResource(R.string.browse_home)) },
+                colors = itemColors
+            )
+            NavigationRailItem(
+                modifier = Modifier.testTag("tablet_navigation_libraries"),
+                selected = destination == BrowserDestination.LIBRARY,
+                onClick = onLibraries,
+                icon = {
+                    Icon(
+                        Icons.Default.LocalLibrary,
+                        contentDescription = stringResource(R.string.browse_cd_libraries)
+                    )
+                },
+                label = { Text(stringResource(R.string.browse_libraries)) },
+                colors = itemColors
+            )
+            NavigationRailItem(
+                modifier = Modifier.testTag("tablet_navigation_more"),
+                selected = destination.isMoreNavigationDestination(),
+                onClick = onMore,
+                icon = { Icon(Icons.Default.MoreVert, contentDescription = null) },
+                label = { Text(stringResource(R.string.browse_more)) },
+                colors = itemColors
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Box {
+            NavigationRailItem(
+                modifier = Modifier.testTag("tablet_navigation_profile"),
+                selected = profileExpanded,
+                onClick = onProfile,
+                icon = {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.browse_account_and_settings)
+                    )
+                },
+                label = { Text(stringResource(R.string.browse_account_and_settings)) },
+                colors = itemColors
+            )
+            BrowserProfileMenu(
+                expanded = profileExpanded,
+                onDismissRequest = onDismissProfile,
+                onSessionAction = onSessionAction,
+                sessionActionLabel = sessionActionLabel,
+                onOptions = onOptions,
+                onStatistics = onStatistics,
+                showStatistics = showStatistics,
+                onAchievements = onAchievements,
+                showAchievements = showAchievements,
+                onFaq = onFaq,
+                onAbout = onAbout,
+                onChangeServer = onChangeServer
+            )
+        }
+    }
+}
+
+private fun BrowserDestination.isMoreNavigationDestination(): Boolean = when (this) {
+    BrowserDestination.COLLECTIONS,
+    BrowserDestination.SERIES,
+    BrowserDestination.AUTHORS,
+    BrowserDestination.LOCAL_BOOKS,
+    BrowserDestination.ANNOTATIONS,
+    BrowserDestination.STATISTICS,
+    BrowserDestination.ACHIEVEMENTS,
+    BrowserDestination.OPTIONS,
+    BrowserDestination.ABOUT -> true
+    else -> false
+}
+
+@Composable
+private fun BrowserBottomNavigation(
+    destination: BrowserDestination,
+    onHome: () -> Unit,
+    onLibraries: () -> Unit,
+    onMore: () -> Unit
 ) {
     val colorEink = LocalColorEinkTheme.current
     val itemColors = if (colorEink) {
@@ -2881,7 +3064,7 @@ private fun BrowserBottomNavigation(
         tonalElevation = 0.dp
     ) {
         NavigationBarItem(
-            selected = !searchOpen && destination == BrowserDestination.HOME,
+            selected = destination == BrowserDestination.HOME,
             onClick = onHome,
             modifier = Modifier.testTag("nav-home"),
             icon = { Icon(Icons.Default.Home, contentDescription = null) },
@@ -2889,7 +3072,7 @@ private fun BrowserBottomNavigation(
             colors = itemColors
         )
         NavigationBarItem(
-            selected = !searchOpen && destination == BrowserDestination.LIBRARY,
+            selected = destination == BrowserDestination.LIBRARY,
             onClick = onLibraries,
             modifier = Modifier.testTag("nav-library"),
             icon = { Icon(Icons.Default.LocalLibrary, contentDescription = null) },
@@ -2897,19 +3080,10 @@ private fun BrowserBottomNavigation(
             colors = itemColors
         )
         NavigationBarItem(
-            selected = searchOpen,
-            onClick = onSearch,
-            modifier = Modifier.testTag("nav-search"),
-            icon = { Icon(Icons.Default.Search, contentDescription = null) },
-            label = { Text(stringResource(R.string.browse_search), maxLines = 1) },
-            colors = itemColors
-        )
-        NavigationBarItem(
-            selected = !searchOpen && destination == BrowserDestination.LOCAL_BOOKS,
-            onClick = onDownloads,
-            modifier = Modifier.testTag("nav-downloads"),
-            icon = { Icon(Icons.Default.DownloadForOffline, contentDescription = null) },
-            label = { Text(stringResource(R.string.browse_downloads), maxLines = 1) },
+            selected = destination.isMoreNavigationDestination(),
+            onClick = onMore,
+            icon = { Icon(Icons.Default.MoreVert, contentDescription = null) },
+            label = { Text(stringResource(R.string.browse_more)) },
             colors = itemColors
         )
     }

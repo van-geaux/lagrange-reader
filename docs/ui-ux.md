@@ -86,6 +86,7 @@ This document contains current interaction contracts, design rules, and unresolv
 - The full audiobook player groups book and chapter progress on one surface in both orientations and disables seeking when the corresponding duration is unavailable. Opening and collapsing the player uses the same playback session.
 - EPUB, PDF, and comic reader overlays label the position list and Settings actions without changing the reading viewport. The narration action remains conditional on format and playback availability.
 - The main application exposes a Tablet mode preference with Auto, Always, Landscape only, and Never. Auto is the default and treats windows with a long-to-short side ratio up to 17:10 as tablet-like. The resolved state is provided at the Compose root; reader page layouts remain outside this setting.
+- Tablet mode replaces the main-app bottom navigation with a left navigation rail. Search is first, Home, Libraries, and More retain their existing actions and visibility, and the user-profile menu is last.
 - Preserve meaningful touch targets and TalkBack semantics even when compacting visual layout.
 - Prefer reusable Compose components and theme tokens over screen-local spacing and styling.
 - Keep action rows stable at narrow widths; move optional actions into More rather than wrapping required actions.
