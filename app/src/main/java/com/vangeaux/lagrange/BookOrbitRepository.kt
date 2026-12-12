@@ -1658,6 +1658,8 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                         ?: metadataBook.format,
                     mediaKind = record.mediaKind,
                     localPath = record.localPath,
+                    offlineSizeBytes = localAccess.length(record.localPath)
+                        .takeIf { it > 0L } ?: record.sizeBytes,
                     downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
                     downloadedFormats = listOfNotNull(
                         normalizedDownloadedFormat(record.mimeType, record.mediaKind, record.localPath)
@@ -1671,6 +1673,8 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                     format = record.mimeType,
                     mediaKind = record.mediaKind,
                     localPath = record.localPath,
+                    offlineSizeBytes = localAccess.length(record.localPath)
+                        .takeIf { it > 0L } ?: record.sizeBytes,
                     downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
                     downloadedFormats = listOfNotNull(
                         normalizedDownloadedFormat(record.mimeType, record.mediaKind, record.localPath)

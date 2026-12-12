@@ -146,6 +146,7 @@ class AppCoordinator internal constructor(
     , private val savedLoginCredentialsStore: SavedLoginCredentialsRepository? = null
     , private val activeProfileIdProvider: (() -> String?)? = null
 ) {
+    private val lastOpenedFormatStore = uiContext?.let(::LastOpenedFormatStore)
     private fun uiText(id: Int, fallback: String, vararg args: Any): String =
         uiContext?.getString(id, *args) ?: fallback
     // WorkManager (or any other durable executor) is the execution authority for downloads.
@@ -2107,6 +2108,16 @@ class AppCoordinator internal constructor(
         openBook(book, ReaderLaunchMode.NORMAL)
     }
 
+    fun continueBook(book: BookSummary) {
+        scope.launch {
+            val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+            val providerId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
+            val last = lastOpenedFormatStore?.read("$providerId|$serverUrl", book)
+            val format = continueFormatCandidate(providerId, book, last)
+            openBook(if (format == null) book else book.withContinueFormat(format), ReaderLaunchMode.NORMAL)
+        }
+    }
+
     fun previewBook(book: BookSummary) {
         openBook(book, ReaderLaunchMode.PREVIEW)
     }
@@ -2244,6 +2255,9 @@ class AppCoordinator internal constructor(
                         ?: throw UserFacingException(
                         uiText(R.string.error_audiobook_unavailable, "Audiobook playback is unavailable.")
                     )
+                    if (launchMode == ReaderLaunchMode.NORMAL) {
+                        lastOpenedFormatStore?.record(activeFormatScope(), readerState.book)
+                    }
                     saveActiveReader(readerState.book, launchMode)
                     if (!opener(readerState, true)) {
                         clearActiveReader()
@@ -2251,6 +2265,7 @@ class AppCoordinator internal constructor(
                     }
                 } else {
                     if (launchMode == ReaderLaunchMode.NORMAL) {
+                        lastOpenedFormatStore?.record(activeFormatScope(), readerState.book)
                         saveActiveReader(readerState.book)
                     }
                     _screen.value = AppScreen.Reader(readerState)
@@ -3837,6 +3852,12 @@ class AppCoordinator internal constructor(
             fileId = fileId,
             mediaKind = mediaKind
         )
+    }
+
+    private suspend fun activeFormatScope(): String {
+        val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+        val providerId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
+        return "$providerId|$serverUrl"
     }
 
     private fun BookSummary.readingActivityKey() = ReadingActivityKey(libraryId, id)

@@ -341,6 +341,8 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
                     format = record.mimeType,
                     mediaKind = record.mediaKind,
                     localPath = record.localPath,
+                    offlineSizeBytes = localDownloadAccess.length(record.localPath)
+                        .takeIf { it > 0L } ?: record.sizeBytes,
                     updatedAtMillis = record.sourceUpdatedAtMillis
                 )
             }

@@ -1265,6 +1265,7 @@ internal fun NativeLibraryBrowserScreen(
     statisticsAvailable: Boolean = true,
     catalogImageLoader: suspend (String) -> ByteArray?,
     onBookOpen: (BookSummary) -> Unit,
+    onContinueBook: (BookSummary) -> Unit = {},
     onPreview: (BookSummary) -> Unit,
     onDownload: (BookSummary) -> Unit,
     onDownloadSingleFile: (BookSummary) -> Unit = onDownload,
@@ -2560,6 +2561,7 @@ internal fun NativeLibraryBrowserScreen(
                         detailReturnDestination = BrowserDestination.HOME
                         selectedBook = book
                     },
+                    onContinueBook = onContinueBook,
                     localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
                     onHomeSectionSelected = { openHomeSection(it, BrowserDestination.HOME) },
                     onSeriesSelected = { seriesKey ->
@@ -4201,7 +4203,11 @@ internal fun BookPosterCard(
             }
             status?.let {
                 Text(
-                    it,
+                    if (book.offlineSizeBytes != null && book.isDownloaded) {
+                        stringResource(R.string.browse_offline_with_size, formatByteSize(book.offlineSizeBytes))
+                    } else {
+                        it
+                    },
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelMedium
                 )
@@ -8196,6 +8202,7 @@ private fun LazyListScope.nowReadingItems(
     state: BrowserState,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
+    onContinueBook: (BookSummary) -> Unit,
     onOpenLibrary: () -> Unit,
     onSeeAll: () -> Unit,
     onDownload: ((BookSummary) -> Unit)?,
@@ -8253,6 +8260,16 @@ private fun LazyListScope.nowReadingItems(
                 onMarkAsStatus = onMarkAsStatus.takeUnless { state.isOfflineSnapshot },
                 onRemoveFromCurrentlyReading = if (state.isOfflineSnapshot) null else { { onRemoveFromCurrentlyReading(book) } }
             )
+            if (isLead) {
+                OutlinedButton(
+                    onClick = { onContinueBook(book) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("continue-now-reading")
+                ) {
+                    Text(stringResource(R.string.browse_continue))
+                }
+            }
         }
     }
     if (books.size > NOW_READING_PREVIEW_LIMIT) item(key = "now-reading-see-all") {
@@ -8276,6 +8293,7 @@ private fun ReadingHomeScreen(
     onOpenLibrary: () -> Unit,
     onLibraryTileSelected: (String) -> Unit,
     onBookSelected: (BookSummary) -> Unit,
+    onContinueBook: (BookSummary) -> Unit,
     localOnDeckEnabled: Boolean,
     onHomeSectionSelected: (HomeSection) -> Unit,
     onSeriesSelected: (String) -> Unit,
@@ -8319,6 +8337,7 @@ private fun ReadingHomeScreen(
                 state = state,
                 coverLoader = coverLoader,
                 onBookSelected = onBookSelected,
+                onContinueBook = onContinueBook,
                 onOpenLibrary = onOpenLibrary,
                 onSeeAll = { onHomeSectionSelected(HomeSection.CURRENTLY_READING) },
                 onDownload = onDownload,
@@ -11487,7 +11506,10 @@ private fun LocalBooksScreen(
             )
         }
         Text(
-            stringResource(R.string.browse_available_offline),
+            stringResource(
+                R.string.browse_available_offline_with_size,
+                formatByteSize(books.orEmpty().mapNotNull { it.offlineSizeBytes }.sum())
+            ),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag("downloads-offline-section")

@@ -101,6 +101,9 @@
     <string name="browse_read_offline">Read · Offline</string>
     <string name="browse_read">Read</string>
     <string name="browse_offline">Offline</string>
+    <string name="browse_offline_with_size">Offline · %1$s</string>
+    <string name="browse_available_offline_with_size">Available offline · %1$s</string>
+    <string name="browse_continue">Continue</string>
     <string name="browse_in_progress">In progress</string>
     <string name="browse_selected">Selected</string>
     <string name="browse_mark_as_read">Mark as read</string>

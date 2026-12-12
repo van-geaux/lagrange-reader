@@ -491,6 +491,7 @@ private fun BookOrbitDestination(
             statisticsAvailable = coordinator.statisticsAvailable(),
             catalogImageLoader = coordinator::loadCatalogImage,
             onBookOpen = coordinator::openBook,
+            onContinueBook = coordinator::continueBook,
             onPreview = coordinator::previewBook,
             onDownload = coordinator::downloadBook,
             onDownloadSingleFile = coordinator::downloadSingleFile,
