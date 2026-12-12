@@ -708,7 +708,9 @@ class DownloadStore private constructor(
         atMillis: Long = System.currentTimeMillis()
     ): Boolean = mutex.withLock {
         val scope = currentScope(serverUrl)
-        val records = readSanitizedUnlocked(serverUrl, scope)
+        // Readers call this on every saved page. Sanitizing probes every removable-storage copy
+        // through its provider, which takes seconds on a large library, and a timestamp needs none of it.
+        val records = readUnlocked()
         var changed = false
         val updated = records.map { record ->
             if (record.inScope(serverUrl, scope) && record.fileId == fileId) {
