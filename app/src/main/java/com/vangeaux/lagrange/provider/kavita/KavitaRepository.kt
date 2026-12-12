@@ -150,16 +150,7 @@ internal class KavitaRepository(context: Context) : BookOrbitDataSource, Profile
         automaticPolicy: AutomaticDownloadPolicy?,
         removeServerUrl: Boolean
     ) = withContext(NonCancellable) {
-        val actions = mutableListOf(
-            KavitaCleanupAction("connection selection") {
-                val editor = preferences.edit().remove(SELECTED_LIBRARY_KEY)
-                if (removeServerUrl) editor.remove(SERVER_URL_KEY)
-                check(editor.commit()) { "Unable to clear Kavita connection selection." }
-            },
-            KavitaCleanupAction("browser snapshot") { browserSnapshotStore.clear() },
-            KavitaCleanupAction("home snapshot") { homeSnapshotStore.clear() },
-            KavitaCleanupAction("series catalog snapshot") { seriesSnapshotStore.clear() }
-        )
+        val actions = accountCatalogCleanupActions(removeServerUrl).toMutableList()
         readerScope?.let { scope ->
             actions += KavitaCleanupAction("EPUB resume state") {
                 clearEpubResumeStateForScope(appContext, scope)
@@ -176,6 +167,26 @@ internal class KavitaRepository(context: Context) : BookOrbitDataSource, Profile
             }
         }
         runBestEffortKavitaCleanup(actions, ::logCleanupFailure)
+    }
+
+    private fun accountCatalogCleanupActions(removeServerUrl: Boolean) = listOf(
+        KavitaCleanupAction("connection selection") {
+            val editor = preferences.edit().remove(SELECTED_LIBRARY_KEY)
+            if (removeServerUrl) editor.remove(SERVER_URL_KEY)
+            check(editor.commit()) { "Unable to clear Kavita connection selection." }
+        },
+        KavitaCleanupAction("browser snapshot") { browserSnapshotStore.clear() },
+        KavitaCleanupAction("home snapshot") { homeSnapshotStore.clear() },
+        KavitaCleanupAction("series catalog snapshot") { seriesSnapshotStore.clear() }
+    )
+
+    override suspend fun beginInteractiveSignIn() {
+        // The web sign-in must not ride on the previous account's saved token or cookies.
+        authModule.clearCredentials()
+    }
+
+    override suspend fun discardPreviousAccountState() = withContext(Dispatchers.IO + NonCancellable) {
+        runBestEffortKavitaCleanup(accountCatalogCleanupActions(removeServerUrl = false), ::logCleanupFailure)
     }
 
     private fun logCleanupFailure(name: String, error: Exception) =

@@ -844,8 +844,19 @@ data class BrowserState(
     val localBooksRevision: Int = 0,
     val debugPendingProgressCount: Int = 0,
     val isOfflineSnapshot: Boolean = false,
+    /** Persistent top banner shown by server loss-friendly mode; null outside that mode. */
+    val offlineSessionNotice: OfflineSessionNotice? = null,
     val message: String? = null
 )
+
+/** Why a synced account is being shown from its offline library in server loss-friendly mode. */
+enum class OfflineSessionNotice {
+    /** The server rejected or lost the session; the user must sign in again to sync. */
+    SIGNED_OUT,
+
+    /** The server could not be reached; the saved session may still be valid. */
+    SERVER_UNREACHABLE
+}
 
 /** Provider-owned Home shelf choices that can be safely reflected by the native client. */
 enum class HomeShelfPreferenceSource {

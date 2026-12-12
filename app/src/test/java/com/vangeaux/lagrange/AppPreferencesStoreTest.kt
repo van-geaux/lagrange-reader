@@ -8,6 +8,11 @@ import org.junit.Test
 
 class AppPreferencesStoreTest {
     @Test
+    fun `server loss-friendly mode defaults to enabled`() {
+        assertEquals(true, AppPreferences().serverLossFriendlyMode)
+    }
+
+    @Test
     fun `publisher scripts are blocked and the first notice is shown by default`() {
         val preferences = AppPreferences()
 

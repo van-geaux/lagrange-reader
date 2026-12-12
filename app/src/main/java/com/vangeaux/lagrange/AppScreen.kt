@@ -20,7 +20,9 @@ sealed interface AppScreen {
         val oidcSignIn: OidcSignInState? = null,
         val savedUsername: String? = null,
         val savedPassword: String? = null,
-        val rememberCredentials: Boolean = false
+        val rememberCredentials: Boolean = false,
+        /** The active profile has a synced account whose offline library can be opened. */
+        val offlineLibraryAvailable: Boolean = false
     ) : AppScreen
 
     data class Browser(

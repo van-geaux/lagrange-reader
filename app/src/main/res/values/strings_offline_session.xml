@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Server loss-friendly mode: settings -->
+    <string name="settings_server_loss_friendly_mode">Server loss-friendly mode</string>
+    <string name="settings_server_loss_friendly_mode_summary">If the server is unreachable or signs you out, open Home with the library already synced to this device instead of the sign-in screen. Reading positions are kept on this device. Signing out from the profile menu still signs you out fully.</string>
+
+    <!-- Server loss-friendly mode: Home banner -->
+    <string name="offline_session_signed_out_title">Not signed in</string>
+    <string name="offline_session_signed_out_body">Showing the library saved on this device. Downloaded books open normally and your reading position is kept here.</string>
+    <string name="offline_session_server_unreachable_title">Server unavailable</string>
+    <string name="offline_session_server_unreachable_body">Showing the library saved on this device. Downloaded books open normally and your reading position is kept here.</string>
+    <string name="offline_session_banner_description">Offline library notice</string>
+
+    <!-- Server loss-friendly mode: sign-in screen -->
+    <string name="login_offline_library_title">Offline library on this device</string>
+    <string name="login_offline_library_summary">This server account has been synced here before. With server loss-friendly mode on, you can open its offline library without signing in.</string>
+    <string name="login_open_offline_library">Open offline library</string>
+
+    <!-- Server loss-friendly mode: messages -->
+    <string name="error_offline_session_open_book_sign_in">Sign in again to open %1$s. Only books downloaded to this device can open while you are signed out.</string>
+    <string name="error_offline_session_library_unavailable">No offline library is saved on this device for this account yet.</string>
+    <string name="error_offline_session_saved_password_rejected">The saved password was rejected. Showing your offline library. Sign in again to reconnect.</string>
+</resources>

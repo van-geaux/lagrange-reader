@@ -9,6 +9,8 @@ import com.vangeaux.lagrange.provider.bookorbit.BookOrbitModuleSet
 
 import com.vangeaux.lagrange.provider.*
 import com.vangeaux.lagrange.epubtts.EpubTtsModuleImpl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AppGraph private constructor(
     private val dependencies: Dependencies
@@ -132,6 +134,24 @@ class AppGraph private constructor(
                 , bookOrbitOidcModuleResolver = ::resolveProviderBookOrbitOidcModule
                 , uiContext = uiContext
                 , savedLoginCredentialsStore = SavedLoginCredentialsStore(context)
+                , serverLossFriendlyModeProvider = preferencesStore::readServerLossFriendlyMode
+                , syncedAccountProvider = {
+                    // An active binding is written only after an authoritative identity
+                    // response. Signing out, starting another sign-in and switching away from
+                    // the profile all deactivate it, so it marks a profile whose account was
+                    // synced here and has stayed in use since.
+                    serverProfileStore.activeId()
+                        ?.let { profileId -> AuthenticatedAccountScopeStore(context).read(profileId) }
+                        ?.isNotBlank() == true
+                }
+                , accountScopeProvider = {
+                    serverProfileStore.activeId()
+                        ?.let { profileId -> AuthenticatedAccountScopeStore(context).read(profileId) }
+                }
+                , sessionConfirmedListener = { profileId ->
+                    // Automatic downloads that paused for sign-in otherwise wait a whole day.
+                    withContext(Dispatchers.IO) { resumeAutomaticDownloadsAfterSignIn(context, profileId) }
+                }
             ).also {
                 it.setSessionHistoryStore(sessionHistoryStore)
                 it.setEpubTtsPlaybackCloser {

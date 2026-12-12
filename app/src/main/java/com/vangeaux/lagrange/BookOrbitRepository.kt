@@ -406,6 +406,12 @@ interface BookOrbitDataSource {
     suspend fun completeInteractiveSignIn() {}
     /** The interactive sign-in was closed without signing in. */
     suspend fun cancelInteractiveSignIn() {}
+    /**
+     * Another account has signed in on the active profile while server loss-friendly mode kept
+     * the previous account's local state. Drops what sign-out would have cleared for that account
+     * (unsynced queues, cached library snapshots) and keeps the new session and its binding.
+     */
+    suspend fun discardPreviousAccountState() {}
     suspend fun getServerUrl(): String?
     suspend fun setServerUrl(serverUrl: String)
     suspend fun clearServer()
@@ -915,6 +921,21 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         mutateCatalogImageSession { CatalogImageCoordinator.interactiveSignInProfileKey = null }
         rememberAuthenticatedAccount()
     }
+
+    override suspend fun discardPreviousAccountState() = withContext(Dispatchers.IO + NonCancellable) {
+        lastHomeShelfPreferences = null
+        bestEffortRuntimeCleanup("clear selected library") {
+            context.dataStore.edit { prefs -> prefs.remove(Keys.SELECTED_LIBRARY_ID) }
+        }
+        val workManager = WorkManager.getInstance(context)
+        bestEffortRuntimeCleanup("cancel previous account work") {
+            workManager.cancelUniqueWork("bookorbit-progress-sync")
+            workManager.cancelUniqueWork("bookorbit-reading-session-sync")
+            workManager.cancelUniqueWork("bookorbit-annotation-sync")
+        }
+        clearAccountQueues()
+        clearAccountCatalogSnapshots()
+    }
     override suspend fun clearSession() {
         lastHomeShelfPreferences = null
         val automaticServerUrl = runCatching { getServerUrl() }.getOrNull()
@@ -999,11 +1020,7 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
             OfflineCacheSyncWorker.cancel(context)
         }
         // DownloadStore is device-shared local content; do not remove completed files on logout.
-        bestEffortRuntimeCleanup("clear progress queue") { queueStore.clear() }
-        bestEffortRuntimeCleanup("clear reading session queue") { readingSessionQueueStore.clear() }
-        bestEffortRuntimeCleanup("clear annotation queue") { annotationMutationQueueStore.clear() }
-        bestEffortRuntimeCleanup("clear annotation mappings") { annotationLocalIdMappingStore.clear() }
-        bestEffortRuntimeCleanup("clear last synced progress") { lastSyncedProgressStore.clear() }
+        clearAccountQueues()
         if (clearReaderResumeState) {
             bestEffortRuntimeCleanup("clear reading activity") {
                 activeReaderScope?.let { scope ->
@@ -1015,10 +1032,7 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                 }
             }
         }
-        bestEffortRuntimeCleanup("clear browser snapshot") { browserSnapshotStore.clear() }
-        bestEffortRuntimeCleanup("clear catalog snapshot") { catalogSnapshotStore.clear() }
-        bestEffortRuntimeCleanup("clear library catalog") { libraryCatalogStore.clear() }
-        bestEffortRuntimeCleanup("clear book detail cache") { bookDetailCacheStore.clear() }
+        clearAccountCatalogSnapshots()
         activeReaderScope?.let { scope ->
             bestEffortRuntimeCleanup("clear active reader") { activeReaderStore.clear(scope) }
             if (clearReaderResumeState) {
@@ -1028,6 +1042,22 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
             }
         }
         credentialFailure?.let { throw it }
+    }
+
+    /** Unsynced work of the signed-in account; it must never be sent under another account. */
+    private suspend fun clearAccountQueues() {
+        bestEffortRuntimeCleanup("clear progress queue") { queueStore.clear() }
+        bestEffortRuntimeCleanup("clear reading session queue") { readingSessionQueueStore.clear() }
+        bestEffortRuntimeCleanup("clear annotation queue") { annotationMutationQueueStore.clear() }
+        bestEffortRuntimeCleanup("clear annotation mappings") { annotationLocalIdMappingStore.clear() }
+        bestEffortRuntimeCleanup("clear last synced progress") { lastSyncedProgressStore.clear() }
+    }
+
+    private suspend fun clearAccountCatalogSnapshots() {
+        bestEffortRuntimeCleanup("clear browser snapshot") { browserSnapshotStore.clear() }
+        bestEffortRuntimeCleanup("clear catalog snapshot") { catalogSnapshotStore.clear() }
+        bestEffortRuntimeCleanup("clear library catalog") { libraryCatalogStore.clear() }
+        bestEffortRuntimeCleanup("clear book detail cache") { bookDetailCacheStore.clear() }
     }
 
     private suspend fun bestEffortRuntimeCleanup(

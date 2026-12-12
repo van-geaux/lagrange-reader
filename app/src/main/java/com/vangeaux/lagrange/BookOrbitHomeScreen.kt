@@ -1448,6 +1448,15 @@ internal fun NativeLibraryBrowserScreen(
     } else {
         stringResource(R.string.browse_log_out)
     }
+    // Server loss-friendly mode keeps the account while offline; this is the deliberate sign-out.
+    val offlineSignOut: (() -> Unit)? = if (state.offersSignOutWhileOffline()) {
+        {
+            showProfileMenu = false
+            onSignOut()
+        }
+    } else {
+        null
+    }
     val openOptions = {
         showProfileMenu = false
         showMoreMenu = false
@@ -1810,6 +1819,7 @@ internal fun NativeLibraryBrowserScreen(
 
     Scaffold(
         topBar = {
+            Column {
             when {
                 isSearchOpen -> BrowserTopBar(
                     title = stringResource(R.string.browse_search),
@@ -1829,6 +1839,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1856,6 +1867,7 @@ internal fun NativeLibraryBrowserScreen(
                     onDismissProfile = { showProfileMenu = false },
                     onSessionAction = { showProfileMenu = false; if (state.isOfflineSnapshot) onSignIn() else onSignOut() },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1883,6 +1895,7 @@ internal fun NativeLibraryBrowserScreen(
                     onDismissProfile = { showProfileMenu = false },
                     onSessionAction = { showProfileMenu = false; if (state.isOfflineSnapshot) onSignIn() else onSignOut() },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1906,6 +1919,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1927,6 +1941,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1948,6 +1963,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -1969,6 +1985,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -2021,6 +2038,7 @@ internal fun NativeLibraryBrowserScreen(
                         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
                     },
                     sessionActionLabel = sessionActionLabel,
+                    onOfflineSignOut = offlineSignOut,
                     onOptions = openOptions,
                     onStatistics = if (statisticsAvailable) openStatistics else ({}),
                     showStatistics = statisticsAvailable,
@@ -2030,6 +2048,14 @@ internal fun NativeLibraryBrowserScreen(
                     onAbout = openAbout,
                     onChangeServer = openChangeServerEditor
                 )
+            }
+            state.offlineSessionNotice?.takeIf { state.isOfflineSnapshot }?.let { notice ->
+                OfflineSessionBanner(
+                    notice = notice,
+                    onSignIn = onSignIn,
+                    onRetry = onRefresh
+                )
+            }
             }
         },
         bottomBar = {
@@ -2594,6 +2620,7 @@ private fun BrowserTopBar(
     onDismissProfile: () -> Unit,
     onSessionAction: () -> Unit,
     sessionActionLabel: String,
+    onOfflineSignOut: (() -> Unit)? = null,
     onOptions: () -> Unit = {},
     onStatistics: () -> Unit = {},
     showStatistics: Boolean = true,
@@ -2688,6 +2715,14 @@ private fun BrowserTopBar(
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
                         onClick = onSessionAction
                     )
+                    onOfflineSignOut?.let { signOut ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_log_out)) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
+                            onClick = signOut,
+                            modifier = Modifier.testTag("profile-offline-sign-out")
+                        )
+                    }
                 }
             }
         }
@@ -4821,6 +4856,17 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
                 testTag = "options-confirm-local-delete",
                 onCheckedChange = {
                     onPreferencesChange(preferences.copy(confirmDeleteLocalCopy = it))
+                }
+            )
+        }
+        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "server-loss-friendly-mode") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_server_loss_friendly_mode),
+                summary = stringResource(R.string.settings_server_loss_friendly_mode_summary),
+                checked = preferences.serverLossFriendlyMode,
+                testTag = "options-server-loss-friendly-mode",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(serverLossFriendlyMode = it))
                 }
             )
         }

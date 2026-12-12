@@ -424,7 +424,13 @@ private fun BookOrbitDestination(
                 onNewServer = coordinator::clearServer,
                 onSubmit = coordinator::submitLogin,
                 onOpenOidcSignIn = coordinator::openOidcSignIn,
-                onOpenServerSignIn = coordinator::openServerSignIn
+                onOpenServerSignIn = coordinator::openServerSignIn,
+                offlineLibraryAvailable = screen.offlineLibraryAvailable,
+                serverLossFriendlyMode = appPreferences.serverLossFriendlyMode,
+                onServerLossFriendlyModeChange = { enabled ->
+                    onAppPreferencesChange(appPreferences.copy(serverLossFriendlyMode = enabled))
+                },
+                onOpenOfflineLibrary = coordinator::openOfflineLibrary
             )
         }
         is AppScreen.Browser -> CompositionLocalProvider(

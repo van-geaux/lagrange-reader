@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLException
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
 import com.vangeaux.lagrange.core.DownloadModule
@@ -145,6 +146,25 @@ class AppCoordinator internal constructor(
     , private val uiContext: Context? = null
     , private val savedLoginCredentialsStore: SavedLoginCredentialsRepository? = null
     , private val activeProfileIdProvider: (() -> String?)? = null
+    /**
+     * Server loss-friendly mode. The app reads the user setting (on by default); this test
+     * default keeps the historical sign-in routing.
+     */
+    , private val serverLossFriendlyModeProvider: () -> Boolean = { false }
+    /** True when the active profile still holds the account binding of an earlier sign-in. */
+    , private val syncedAccountProvider: () -> Boolean = { false }
+    /**
+     * The active profile's account binding, or null when none is active. Server loss-friendly
+     * mode compares it across a sign-in to tell when another account signed in.
+     */
+    , private val accountScopeProvider: () -> String? = { null }
+    /**
+     * Called after the server confirms the session (at startup, after a sign-in, and when a
+     * refresh in server loss-friendly mode finds the session working again), so work that paused
+     * for sign-in, such as automatic downloads, can resume. Receives the profile that was active
+     * when the session was confirmed. Must be cheap when idle.
+     */
+    , private val sessionConfirmedListener: (suspend (profileId: String?) -> Unit)? = null
 ) {
     private fun uiText(id: Int, fallback: String, vararg args: Any): String =
         uiContext?.getString(id, *args) ?: fallback
@@ -793,11 +813,14 @@ class AppCoordinator internal constructor(
             val sessionModule = providerSessionModule()
             val restoredProfileSession =
                 sessionModule?.restoreCurrentProfileSession() ?: true
-            if (!restoredProfileSession) {
+            // Server loss-friendly mode: a synced account that was never signed out on purpose
+            // keeps its offline library even when the provider has no session to restore.
+            val canUseLocalAccountState = restoredProfileSession || lossFriendlyAvailable()
+            if (!canUseLocalAccountState) {
                 allowCachedLoginFallback = false
             }
 
-            if (restoredProfileSession) {
+            if (canUseLocalAccountState) {
                 try {
                     loadLocalReadingActivity(serverUrl)
                 } catch (error: CancellationException) {
@@ -807,7 +830,7 @@ class AppCoordinator internal constructor(
                 }
             }
 
-            val localAudioState = if (restoredProfileSession) {
+            val localAudioState = if (canUseLocalAccountState) {
                 restoreActiveReaderStateThroughSharedLifecycle(localOnly = true)
             } else {
                 null
@@ -819,11 +842,12 @@ class AppCoordinator internal constructor(
                 readerState
             }
 
-            val startupCache = if (restoredProfileSession && allowCachedLoginFallback) {
+            val startupCache = if (canUseLocalAccountState && allowCachedLoginFallback) {
                 cacheModule()?.loadCachedBrowserState() ?: repository.loadCachedBrowserState()
             } else {
                 null
             }
+            startupSessionCheckInFlight = startupCache != null
             if (startupCache != null) {
                 showBrowser(
                     startupCache.copy(
@@ -856,7 +880,11 @@ class AppCoordinator internal constructor(
                     )
                 )
             }
-            val sessionState = loginModule()?.getSessionState() ?: repository.getSessionState()
+            val sessionState = try {
+                loginModule()?.getSessionState() ?: repository.getSessionState()
+            } finally {
+                startupSessionCheckInFlight = false
+            }
             if (startupCache != null) {
                 val currentBrowser = (_screen.value as? AppScreen.Browser)?.browserState
                     ?: return@launch
@@ -869,6 +897,7 @@ class AppCoordinator internal constructor(
             when (sessionState) {
                 SessionState.Authenticated -> {
                     allowCachedLoginFallback = true
+                    markAuthenticatedSession()
                     restoreActiveReaderStateThroughSharedLifecycle(localOnly = false)?.let { readerState ->
                         if (readerState.book.mediaKind != MediaKind.AUDIO) {
                             _screen.value = AppScreen.Reader(readerState)
@@ -881,6 +910,10 @@ class AppCoordinator internal constructor(
                 SessionState.Unauthenticated -> {
                     allowCachedLoginFallback = false
                     if (trySavedCredentialLogin(PostLoginDestination.Browser)) return@launch
+                    if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)) {
+                        localAudioState?.let(::restoreAudioInBackground)
+                        return@launch
+                    }
                     showLogin(
                         message = uiText(
                             R.string.error_session_saved_expired,
@@ -891,22 +924,32 @@ class AppCoordinator internal constructor(
                 }
                 SessionState.Unavailable -> {
                     localAudioState?.let(::restoreAudioInBackground)
-                    val cached = if (restoredProfileSession && allowCachedLoginFallback) {
+                    val cached = if (canUseLocalAccountState && allowCachedLoginFallback) {
                         cacheModule()?.loadCachedBrowserState() ?: repository.loadCachedBrowserState()
                     } else {
                         null
                     }
                     if (cached != null) {
+                        // The session check could not reach the server.
+                        lossFriendlyServerUnreachable = true
                         showBrowser(
                             cached.copy(
                                 isOfflineSnapshot = true,
-                                message = uiText(
-                                    R.string.error_cached_snapshot_server_unavailable,
-                                    "Showing the last cached library snapshot while the server is unavailable."
-                                )
+                                offlineSessionNotice = OfflineSessionNotice.SERVER_UNREACHABLE,
+                                // The loss-friendly banner already explains the offline state.
+                                message = if (lossFriendlyAvailable()) {
+                                    null
+                                } else {
+                                    uiText(
+                                        R.string.error_cached_snapshot_server_unavailable,
+                                        "Showing the last cached library snapshot while the server is unavailable."
+                                    )
+                                }
                             )
                         )
-                    } else {
+                    } else if (
+                        !routeSessionLossToOfflineLibrary(OfflineSessionNotice.SERVER_UNREACHABLE)
+                    ) {
                         showLogin(
                             message = uiText(
                                 R.string.error_server_unavailable_retry_login,
@@ -964,6 +1007,7 @@ class AppCoordinator internal constructor(
         targetProfileId: String? = null
     ) {
         scope.launch {
+            awaitSavedCredentialLogin()
             autoLoginAttemptedProfileId = null
             val oldServerUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
             val oldProviderId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
@@ -1072,6 +1116,7 @@ class AppCoordinator internal constructor(
 
     fun clearServer() {
         scope.launch {
+            awaitSavedCredentialLogin()
             acceptAudioProgress = false
             oidcJob?.cancel()
             oidcJob = null
@@ -1217,10 +1262,40 @@ class AppCoordinator internal constructor(
         if (autoLoginAttemptedProfileId == profileId) return false
         val credentials = store.read(profileId) ?: return false
         autoLoginAttemptedProfileId = profileId
+        return savedCredentialLoginLock.withLock {
+            savedCredentialLogin(profileId, store, credentials, destination)
+        }
+    }
+
+    /**
+     * Held while a saved-credential sign-in runs. Server loss-friendly mode keeps the offline
+     * library on screen meanwhile, so the user can sign out or leave the server; those wait for
+     * it, or a late answer would sign the account back in or land on the next server.
+     */
+    private val savedCredentialLoginLock = Mutex()
+
+    private suspend fun awaitSavedCredentialLogin() {
+        savedCredentialLoginLock.withLock { }
+    }
+
+    private suspend fun savedCredentialLogin(
+        profileId: String,
+        store: SavedLoginCredentialsRepository,
+        credentials: SavedLoginCredentials,
+        destination: PostLoginDestination
+    ): Boolean {
         pendingPostLoginDestination = destination
-        _screen.value = AppScreen.Startup(
-            uiText(R.string.login_using_saved_credentials, "Signing in with saved credentials...")
-        )
+        rememberAccountBeforeSignIn()
+        // Server loss-friendly mode: an automatic sign-in attempt must never wipe a synced
+        // account's session, queues or offline library, whatever the failure.
+        val protectSyncedAccount = lossFriendlyAvailable()
+        // Keep the offline library on screen while the background attempt runs.
+        val keepCurrentScreen = protectSyncedAccount && _screen.value is AppScreen.Browser
+        if (!keepCurrentScreen) {
+            _screen.value = AppScreen.Startup(
+                uiText(R.string.login_using_saved_credentials, "Signing in with saved credentials...")
+            )
+        }
         return try {
             loginModule()?.login(credentials.username, credentials.password)
                 ?: repository.login(
@@ -1228,11 +1303,49 @@ class AppCoordinator internal constructor(
                     password = credentials.password
                 )
             providerSessionModule()?.saveCurrentProfileSession()
-            if ((loginModule()?.getSessionState() ?: repository.getSessionState()) ==
-                SessionState.Authenticated
-            ) {
+            val confirmedState = loginModule()?.getSessionState() ?: repository.getSessionState()
+            if (confirmedState == SessionState.Authenticated) {
                 allowCachedLoginFallback = true
                 resumeAfterLogin()
+            } else if (protectSyncedAccount) {
+                val rejected = confirmedState == SessionState.Unauthenticated
+                if (rejected) store.clear(profileId) else autoLoginAttemptedProfileId = null
+                val routed = routeSessionLossToOfflineLibrary(
+                    notice = if (rejected) {
+                        OfflineSessionNotice.SIGNED_OUT
+                    } else {
+                        OfflineSessionNotice.SERVER_UNREACHABLE
+                    },
+                    message = if (rejected) {
+                        uiText(
+                            R.string.error_offline_session_saved_password_rejected,
+                            "The saved password was rejected. Showing your offline library. Sign in again to reconnect."
+                        )
+                    } else {
+                        null
+                    },
+                    destination = destination
+                )
+                if (!routed) {
+                    showLogin(
+                        // Only a rejected session means the password was rejected; otherwise
+                        // the server did not confirm the sign-in.
+                        message = if (rejected) {
+                            uiText(
+                                R.string.login_saved_credentials_failed,
+                                "The saved password was rejected. Enter it again."
+                            )
+                        } else {
+                            uiText(
+                                R.string.error_login_not_confirmed,
+                                "The server did not confirm the new sign-in. Check the server and try again."
+                            )
+                        },
+                        destination = destination,
+                        savedUsernameOverride = credentials.username,
+                        savedPasswordOverride = if (rejected) "" else null
+                    )
+                }
             } else {
                 store.clear(profileId)
                 loginModule()?.clearSession() ?: repository.clearSession()
@@ -1251,7 +1364,19 @@ class AppCoordinator internal constructor(
             throw error
         } catch (error: InvalidCredentialsException) {
             store.clear(profileId)
-            runCatching { loginModule()?.clearSession() ?: repository.clearSession() }
+            if (protectSyncedAccount) {
+                val routed = routeSessionLossToOfflineLibrary(
+                    notice = OfflineSessionNotice.SIGNED_OUT,
+                    message = uiText(
+                        R.string.error_offline_session_saved_password_rejected,
+                        "The saved password was rejected. Showing your offline library. Sign in again to reconnect."
+                    ),
+                    destination = destination
+                )
+                if (routed) return true
+            } else {
+                runCatching { loginModule()?.clearSession() ?: repository.clearSession() }
+            }
             showLogin(
                 message = uiText(
                     R.string.login_saved_credentials_failed,
@@ -1262,7 +1387,17 @@ class AppCoordinator internal constructor(
             )
             true
         } catch (error: Throwable) {
-            runCatching { loginModule()?.clearSession() ?: repository.clearSession() }
+            if (protectSyncedAccount) {
+                // Network or server trouble is not a password rejection, so the saved password
+                // stays and a later Sign in or retry may try it again. The previous session was
+                // already rejected, so the user is signed out.
+                autoLoginAttemptedProfileId = null
+                if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT, destination = destination)) {
+                    return true
+                }
+            } else {
+                runCatching { loginModule()?.clearSession() ?: repository.clearSession() }
+            }
             showLogin(
                 message = userMessage(
                     error,
@@ -1477,18 +1612,23 @@ class AppCoordinator internal constructor(
     fun beginSignIn() {
         scope.launch {
             allowCachedLoginFallback = false
+            // Server loss-friendly mode: signing in finishes what the lost session interrupted,
+            // such as opening or downloading a book.
+            val destination = pendingPostLoginDestination.takeIf { lossFriendlySignedOut && lossFriendlyAvailable() }
+                ?: PostLoginDestination.Browser
             showLogin(
                 message = uiText(
                     R.string.error_sign_in_refresh_libraries,
                     "Sign in to refresh your libraries and online content."
                 ),
-                destination = PostLoginDestination.Browser
+                destination = destination
             )
         }
     }
 
     fun signOut() {
         scope.launch {
+            awaitSavedCredentialLogin()
             acceptAudioProgress = false
             oidcJob?.cancel()
             oidcJob = null
@@ -1516,7 +1656,11 @@ class AppCoordinator internal constructor(
             val current = _screen.value as? AppScreen.Login ?: return@launch
             oidcJob?.cancel()
             oidcJob = null
-            if (serverHostedSignInAvailable()) {
+            // In server loss-friendly mode the synced account binding and its offline library
+            // stay until a sign-in succeeds; the server already rejected the old session.
+            // beginInteractiveSignIn() still drops the old credentials, so they cannot ride
+            // along with the new web session.
+            if (serverHostedSignInAvailable() && !lossFriendlyAvailable()) {
                 loginModule()?.clearSession()
             }
             runCatching { repository.beginInteractiveSignIn() }
@@ -1652,8 +1796,25 @@ class AppCoordinator internal constructor(
                 )
             }
             runCatching {
+                // Server loss-friendly mode: while the offline library stands in for a lost
+                // session or an unreachable server, a library response proves nothing (Komga
+                // answers library requests from its cache after a 401 or a network error), so
+                // the server is asked about the session first.
+                val sessionChecked =
+                    lossFriendlyAvailable() && (lossFriendlySignedOut || lossFriendlyServerUnreachable)
+                if (sessionChecked) {
+                    when (sessionStateOrUnavailable()) {
+                        // A web sign-in can finish without resumeAfterLogin(); compare accounts here
+                        // too. The previous account's library must not stand in if this load fails.
+                        SessionState.Authenticated -> if (discardPreviousAccountStateIfChanged()) previous = null
+                        SessionState.Unauthenticated -> throw AuthenticationRequiredException()
+                        SessionState.Unavailable -> throw SessionCheckUnreachableException()
+                    }
+                }
                 loadLocalReadingActivity(serverUrl)
                 val libraries = libraryModule()?.loadLibraries() ?: repository.loadLibraries()
+                // Only a session the server confirmed resumes work that paused for sign-in.
+                markAuthenticatedSession(resumePausedWork = sessionChecked)
                 val selectedLibrary = resolveSelectedLibraryId(
                     preferredId = serverSelectionModule()?.getSelectedLibraryId() ?: repository.getSelectedLibraryId(),
                     libraries = libraries
@@ -1840,7 +2001,13 @@ class AppCoordinator internal constructor(
                 }
             }.onFailure { error ->
 
+                // A sign-out, a server change or a newer load cancelled this one and owns the
+                // screen now; a cached snapshot must not be drawn over it.
+                if (error is CancellationException) return@onFailure
                 if (error is AuthenticationRequiredException) {
+                    if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)) {
+                        return@onFailure
+                    }
                     showLogin(
                         message = uiText(
                         R.string.error_session_expired_browsing,
@@ -1875,6 +2042,12 @@ class AppCoordinator internal constructor(
                         error,
                         uiText(R.string.error_refresh_failed, "Refresh failed.")
                     )
+                    // Server loss-friendly mode: only a failure to reach the server earns the
+                    // "Server unavailable" banner. A banner replaces the snapshot message.
+                    val unreachable = isServerUnreachableError(error)
+                    // Any other failure came from a server that answered.
+                    lossFriendlyServerUnreachable = unreachable
+                    val lossFriendlyBanner = lossFriendlyAvailable() && (lossFriendlySignedOut || unreachable)
                     showBrowser(
                         cached.copy(
                             homeShelves = if (providerHomeModule?.deferInitialCatalogLoad == true) {
@@ -1892,11 +2065,15 @@ class AppCoordinator internal constructor(
                                 cached.homeShelves
                             },
                             isOfflineSnapshot = true,
-                            message = uiText(
-                                R.string.error_cached_snapshot_refresh_failed,
-                                "Showing the last cached library snapshot. $refreshDetail",
-                                refreshDetail
-                            )
+                            message = if (lossFriendlyBanner) {
+                                null
+                            } else {
+                                uiText(
+                                    R.string.error_cached_snapshot_refresh_failed,
+                                    "Showing the last cached library snapshot. $refreshDetail",
+                                    refreshDetail
+                                )
+                            }
                         )
                     )
                 } else if (previous != null) {
@@ -2000,6 +2177,14 @@ class AppCoordinator internal constructor(
                 )
             }.onFailure { error ->
                 if (error is AuthenticationRequiredException) {
+                    if (
+                        routeSessionLossToOfflineLibrary(
+                            notice = OfflineSessionNotice.SIGNED_OUT,
+                            destination = PostLoginDestination.SelectLibrary(libraryId)
+                        )
+                    ) {
+                        return@onFailure
+                    }
                     showLogin(
                         message = uiText(
                             R.string.error_session_expired_library,
@@ -2312,19 +2497,34 @@ class AppCoordinator internal constructor(
                 if (error.message == AUDIO_OPEN_CANCELLED_MESSAGE) {
                     return@onFailure
                 }
+                val reopenDestination =
+                    PostLoginDestination.OpenBook(book, launchMode, openAtPublicationEnd, seriesBooksSeed)
+                // Server loss-friendly mode: a lost session moves to the offline library and
+                // still opens a downloaded copy instead of stopping at the sign-in screen.
+                var retryLocalAfterSessionLoss = false
                 if (error is AuthenticationRequiredException) {
-                    showLogin(
-                        message = uiText(
-                            R.string.error_session_expired_reopen_book,
-                            "Your session expired. Sign in again to reopen ${book.title}.",
-                            book.title
-                        ),
-                        destination = PostLoginDestination.OpenBook(book, launchMode, openAtPublicationEnd, seriesBooksSeed)
-                    )
-                    return@onFailure
+                    if (
+                        !routeSessionLossToOfflineLibrary(
+                            notice = OfflineSessionNotice.SIGNED_OUT,
+                            destination = reopenDestination
+                        )
+                    ) {
+                        showLogin(
+                            message = uiText(
+                                R.string.error_session_expired_reopen_book,
+                                "Your session expired. Sign in again to reopen ${book.title}.",
+                                book.title
+                            ),
+                            destination = reopenDestination
+                        )
+                        return@onFailure
+                    }
+                    retryLocalAfterSessionLoss = true
                 }
                 val offlineOpen = lastBrowserState?.isOfflineSnapshot == true
-                val canRetryLocal = launchMode == ReaderLaunchMode.NORMAL && !offlineOpen && !presentationStarted
+                val canRetryLocal = launchMode == ReaderLaunchMode.NORMAL &&
+                    !presentationStarted &&
+                    (!offlineOpen || retryLocalAfterSessionLoss)
                 val finalError = if (canRetryLocal) {
                     val localAttempt = try {
                         val state = repository.buildReaderState(
@@ -2351,13 +2551,31 @@ class AppCoordinator internal constructor(
                     error
                 }
                 if (finalError is AuthenticationRequiredException) {
+                    val offlineLibraryShown = retryLocalAfterSessionLoss ||
+                        routeSessionLossToOfflineLibrary(
+                            notice = OfflineSessionNotice.SIGNED_OUT,
+                            destination = reopenDestination
+                        )
+                    val offlineBrowser = lastBrowserState
+                    if (offlineLibraryShown && offlineBrowser != null) {
+                        navigateToBrowser(
+                            offlineBrowser.copy(
+                                message = uiText(
+                                    R.string.error_offline_session_open_book_sign_in,
+                                    "Sign in again to open ${book.title}. Only books downloaded to this device can open while you are signed out.",
+                                    book.title
+                                )
+                            )
+                        )
+                        return@onFailure
+                    }
                     showLogin(
                         message = uiText(
                             R.string.error_session_expired_reopen_book,
                             "Your session expired. Sign in again to reopen ${book.title}.",
                             book.title
                         ),
-                        destination = PostLoginDestination.OpenBook(book, launchMode, openAtPublicationEnd, seriesBooksSeed)
+                        destination = reopenDestination
                     )
                     return@onFailure
                 }
@@ -2551,18 +2769,52 @@ class AppCoordinator internal constructor(
                     failed = false,
                     message = null
                 )
+                val expiredMessage = book?.let { expiredBook ->
+                    uiText(
+                        R.string.error_session_expired_downloading_book,
+                        "Your session expired. Sign in again to continue downloading ${expiredBook.title}.",
+                        expiredBook.title
+                    )
+                } ?: uiText(
+                    R.string.error_session_expired_downloading,
+                    "Your session expired. Sign in again to continue downloading."
+                )
+                val downloadDestination =
+                    book?.let(PostLoginDestination::DownloadBook) ?: PostLoginDestination.Browser
+                // Server loss-friendly mode: a download worker's 401 must not replace an open
+                // reader or the offline library with the sign-in screen, and like other
+                // secondary requests it confirms the session once before signing anyone out.
+                if (lossFriendlyAvailable()) {
+                    val alreadySignedOut =
+                        lossFriendlySignedOut && lastBrowserState?.isOfflineSnapshot == true
+                    when (if (alreadySignedOut) SessionState.Unauthenticated else confirmSessionOnce()) {
+                        // The session is fine, or another 401 is already confirming it (and
+                        // decides what to show), or the profile changed. Either way this
+                        // download failed; it stays retryable.
+                        null, SessionState.Authenticated -> {
+                            markDownloadFailedAfterAuthError(fileId, book)
+                            return
+                        }
+                        SessionState.Unauthenticated -> if (
+                            routeSessionLossToOfflineLibrary(
+                                notice = OfflineSessionNotice.SIGNED_OUT,
+                                message = expiredMessage,
+                                destination = downloadDestination
+                            )
+                        ) {
+                            return
+                        }
+                        SessionState.Unavailable -> {
+                            markDownloadFailedAfterAuthError(fileId, book)
+                            if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SERVER_UNREACHABLE)) {
+                                return
+                            }
+                        }
+                    }
+                }
                 showLogin(
-                    message = book?.let { expiredBook ->
-                        uiText(
-                            R.string.error_session_expired_downloading_book,
-                            "Your session expired. Sign in again to continue downloading ${expiredBook.title}.",
-                            expiredBook.title
-                        )
-                    } ?: uiText(
-                        R.string.error_session_expired_downloading,
-                        "Your session expired. Sign in again to continue downloading."
-                    ),
-                    destination = book?.let(PostLoginDestination::DownloadBook) ?: PostLoginDestination.Browser
+                    message = expiredMessage,
+                    destination = downloadDestination
                 )
             }
             is DownloadOutcome.Failed -> {
@@ -3068,8 +3320,295 @@ class AppCoordinator internal constructor(
         }
     }
 
+    // region Server loss-friendly mode
+
+    /**
+     * Set when server loss-friendly mode has moved a lost session onto the offline library. Cleared
+     * only by a confirmed authenticated session, so fresh cache loads keep the signed-out notice.
+     */
+    private var lossFriendlySignedOut = false
+
+    /**
+     * True while bootstrap shows the cached library before the session check returns, so the
+     * default "server unavailable" banner does not flash (an extra full refresh on e-ink).
+     */
+    private var startupSessionCheckInFlight = false
+
+    /**
+     * Set when the offline library is shown because the server could not be reached, which is
+     * the only case that earns the "Server unavailable" banner. Cleared by a confirmed session.
+     */
+    private var lossFriendlyServerUnreachable = false
+
+    /**
+     * Account binding of the profile when a sign-in started in server loss-friendly mode, whose
+     * queued progress and offline library were kept. Compared once the sign-in is confirmed.
+     */
+    private var accountScopeBeforeSignIn: String? = null
+
+    private fun lossFriendlyModeEnabled(): Boolean =
+        runCatching { serverLossFriendlyModeProvider() }.getOrDefault(false)
+
+    private fun hasSyncedAccount(): Boolean =
+        runCatching { syncedAccountProvider() }.getOrDefault(false)
+
+    private fun currentAccountScope(): String? =
+        runCatching { accountScopeProvider() }.getOrNull()?.takeIf(String::isNotBlank)
+
+    /** The mode is on and the active profile's account was synced here and not signed out. */
+    private fun lossFriendlyAvailable(): Boolean = lossFriendlyModeEnabled() && hasSyncedAccount()
+
+    /**
+     * Ends the offline states of server loss-friendly mode. [resumePausedWork] is false when only
+     * a library response, not the server's session check or a sign-in, showed the session works.
+     */
+    private fun markAuthenticatedSession(resumePausedWork: Boolean = true) {
+        lossFriendlySignedOut = false
+        lossFriendlyServerUnreachable = false
+        if (!resumePausedWork) return
+        sessionConfirmedListener?.let { listener ->
+            // Capture the profile now: a quick profile switch must not resume another one.
+            val profileId = activeLoginProfileId()
+            scope.launch {
+                try {
+                    listener(profileId)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("AppCoordinator", "Unable to resume work after the session was confirmed", error)
+                }
+            }
+        }
+    }
+
+    /**
+     * Remembers whose local state server loss-friendly mode kept before a sign-in, so a different
+     * account signing in on this profile does not inherit it. The first capture wins until a
+     * sign-in is confirmed or the profile changes.
+     */
+    private fun rememberAccountBeforeSignIn() {
+        if (accountScopeBeforeSignIn == null && lossFriendlyModeEnabled()) {
+            accountScopeBeforeSignIn = currentAccountScope()
+        }
+    }
+
+    /**
+     * Called once a sign-in is confirmed. When another account signed in on this profile, drops
+     * what sign-out would have cleared for the previous one (queued and in-memory progress, the
+     * cached library, local reading activity and its playback) before Home loads. The same
+     * account keeps everything. Returns true when it dropped them.
+     */
+    private suspend fun discardPreviousAccountStateIfChanged(): Boolean {
+        val previous = accountScopeBeforeSignIn ?: return false
+        accountScopeBeforeSignIn = null
+        val current = currentAccountScope() ?: return false
+        if (current == previous) return false
+        val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+        _fullAudioPlayerBook.value = null
+        closeAccountBoundPlayback()
+        sessionHistoryStore?.clearServer(serverUrl)
+        lastBrowserState = null
+        latestProgressByTarget.clear()
+        queuedProgressByTarget.clear()
+        localReadingActivity.clear()
+        remoteReadingBaselines.clear()
+        readingShelfOrder = emptyList()
+        readingActivityServerUrl = null
+        readingActivityScopeKey = null
+        // A book to open or download belonged to the previous account.
+        pendingPostLoginDestination = null
+        try {
+            repository.discardPreviousAccountState()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w("AppCoordinator", "Unable to discard the previous account's local state", error)
+        }
+        return true
+    }
+
+    /** Asks the server about the session; any failure to get an answer counts as unavailable. */
+    private suspend fun sessionStateOrUnavailable(): SessionState = try {
+        loginModule()?.getSessionState() ?: repository.getSessionState()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        SessionState.Unavailable
+    }
+
+    /** A failure to reach the server at all, as opposed to an error the server returned. */
+    private fun isServerUnreachableError(error: Throwable): Boolean =
+        error is IOException &&
+            error !is HttpRequestException &&
+            error !is InvalidCredentialsException &&
+            error !is LoginRateLimitedException &&
+            error !is LoginVerificationException
+
+    private fun downloadFailedMessage(book: BookSummary?): String =
+        book?.let { failedBook ->
+            uiText(
+                R.string.error_download_failed,
+                "Download failed for ${failedBook.title}.",
+                failedBook.title
+            )
+        } ?: uiText(R.string.error_download_failed_this_title, "Download failed for this title.")
+
+    /** A download 401 that did not end the session leaves the download failed and retryable. */
+    private fun markDownloadFailedAfterAuthError(fileId: String, book: BookSummary?) {
+        epubImageLibraryDownloadCallbacks.remove(fileId)
+        updateDownloadState(
+            fileId = fileId,
+            isDownloading = false,
+            failed = true,
+            message = downloadFailedMessage(book)
+        )
+    }
+
+    /**
+     * Derives the banner only from coordinator state, so a notice copied along with an older
+     * browser state can never outlive the session condition that produced it.
+     */
+    private fun withOfflineSessionNotice(state: BrowserState): BrowserState {
+        // The mode covers only the active profile's synced account; anything else keeps the
+        // historical presentation.
+        if (!lossFriendlyAvailable()) {
+            return if (state.offlineSessionNotice == null) state else state.copy(offlineSessionNotice = null)
+        }
+        // While a lost session or an unreachable server is shown offline, reload states
+        // (closeReader, loadBrowser, selectLibrary) must not look online: that would hide the
+        // banner while a retry runs and offer the destructive profile-menu "Sign out" in place
+        // of "Sign in". Only a confirmed session ends these states.
+        val offline = state.isOfflineSnapshot || lossFriendlySignedOut || lossFriendlyServerUnreachable
+        val notice = when {
+            !offline -> null
+            lossFriendlySignedOut -> OfflineSessionNotice.SIGNED_OUT
+            startupSessionCheckInFlight -> null
+            // Other failures (a server error, an unexpected response) keep their own message.
+            lossFriendlyServerUnreachable -> OfflineSessionNotice.SERVER_UNREACHABLE
+            else -> null
+        }
+        return if (offline == state.isOfflineSnapshot && notice == state.offlineSessionNotice) {
+            state
+        } else {
+            state.copy(isOfflineSnapshot = offline, offlineSessionNotice = notice)
+        }
+    }
+
+    /** Shows something worth opening: libraries from a synced catalog or books on this device. */
+    private fun BrowserState.hasOfflineContent(): Boolean =
+        libraries.isNotEmpty() || books.isNotEmpty() || homeBooks.isNotEmpty()
+
+    private suspend fun loadLossFriendlyCachedState(): BrowserState? = try {
+        cacheModule()?.loadCachedBrowserState() ?: repository.loadCachedBrowserState()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w("AppCoordinator", "Unable to load the offline library for loss-friendly mode", error)
+        null
+    }
+
+    /**
+     * Moves an involuntary session loss onto the synced offline library instead of the sign-in
+     * screen. Returns false when the mode is off, the account was never synced here (or was
+     * signed out on purpose), or nothing is cached; callers then keep the historical sign-in.
+     * Never clears the session, queues, caches or account binding.
+     */
+    private suspend fun routeSessionLossToOfflineLibrary(
+        notice: OfflineSessionNotice,
+        message: String? = null,
+        destination: PostLoginDestination = PostLoginDestination.Browser
+    ): Boolean {
+        if (!lossFriendlyAvailable()) return false
+        val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+        val base = lastBrowserState?.takeIf { current ->
+            serverUrl.isBlank() || current.serverUrl.isBlank() || serverUrlsMatch(current.serverUrl, serverUrl)
+        }?.takeIf { it.hasOfflineContent() }
+            ?: loadLossFriendlyCachedState()?.takeIf { it.hasOfflineContent() }
+            ?: return false
+        when (notice) {
+            OfflineSessionNotice.SIGNED_OUT -> lossFriendlySignedOut = true
+            OfflineSessionNotice.SERVER_UNREACHABLE -> lossFriendlyServerUnreachable = true
+        }
+        // The offline library belongs to this account; keep it reachable for later refreshes.
+        allowCachedLoginFallback = true
+        // Every caller has finished any account transition. Offline routing never reaches
+        // loadBrowser(), which is otherwise what re-enables progress recording.
+        acceptAudioProgress = true
+        pendingPostLoginDestination = destination
+        showBrowser(
+            base.copy(
+                isRefreshing = false,
+                isLoadingLibraries = false,
+                isLoadingBooks = false,
+                isCatalogSyncing = false,
+                isOfflineSnapshot = true,
+                message = message ?: base.message
+            )
+        )
+        return true
+    }
+
+    /** Single-flight guard so a burst of image/detail/download 401s confirms the session only once. */
+    private val sessionLossCheckInFlight = AtomicBoolean(false)
+
+    /**
+     * Confirms the session after a stray 401. Returns null when another 401 is already
+     * confirming it, which decides what to show, or when the profile changed during the check,
+     * so the answer no longer applies to the active profile.
+     */
+    private suspend fun confirmSessionOnce(): SessionState? {
+        if (!sessionLossCheckInFlight.compareAndSet(false, true)) return null
+        try {
+            val profileId = activeLoginProfileId()
+            val state = sessionStateOrUnavailable()
+            return state.takeIf { activeLoginProfileId() == profileId }
+        } finally {
+            sessionLossCheckInFlight.set(false)
+        }
+    }
+
+    /**
+     * Server loss-friendly handling of a 401 from a secondary request (covers, details, ratings).
+     * One stray 401 must not sign a valid session out, so the session is confirmed first.
+     * Returns true when the loss was handled without the sign-in screen.
+     */
+    private suspend fun handleSecondarySessionLoss(): Boolean {
+        if (!lossFriendlyAvailable()) return false
+        if (lossFriendlySignedOut && lastBrowserState?.isOfflineSnapshot == true) return true
+        return when (confirmSessionOnce()) {
+            null, SessionState.Authenticated -> true
+            SessionState.Unauthenticated ->
+                routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)
+            SessionState.Unavailable ->
+                routeSessionLossToOfflineLibrary(OfflineSessionNotice.SERVER_UNREACHABLE)
+        }
+    }
+
+    /** Sign-in screen action: open the synced offline library while signed out. */
+    fun openOfflineLibrary() {
+        scope.launch {
+            if (_screen.value !is AppScreen.Login) return@launch
+            if (!routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)) {
+                (_screen.value as? AppScreen.Login)?.let { current ->
+                    _screen.value = current.copy(
+                        offlineLibraryAvailable = false,
+                        message = uiText(
+                            R.string.error_offline_session_library_unavailable,
+                            "No offline library is saved on this device for this account yet."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    // endregion
+
     private suspend fun recoverExpiredSession() {
         if (_screen.value is AppScreen.Login) {
+            return
+        }
+        if (handleSecondarySessionLoss()) {
             return
         }
         allowCachedLoginFallback = false
@@ -3466,7 +4005,7 @@ class AppCoordinator internal constructor(
     }
 
     private fun showBrowser(state: BrowserState) {
-        val profileScopedState = state.withLocalReadingActivity().copy(
+        val profileScopedState = withOfflineSessionNotice(state).withLocalReadingActivity().copy(
             profileId = serverProfileStore?.activeId() ?: state.profileId
         )
         val restored = restoredInterruptedDownloads
@@ -3493,7 +4032,7 @@ class AppCoordinator internal constructor(
     }
 
     private fun navigateToBrowser(state: BrowserState) {
-        val next = state.withLocalReadingActivity()
+        val next = withOfflineSessionNotice(state).withLocalReadingActivity()
         lastBrowserState = next
         _screen.value = AppScreen.Browser(browserState = next)
     }
@@ -3653,6 +4192,10 @@ class AppCoordinator internal constructor(
         serverSignInVerificationJob?.cancel()
         serverSignInVerificationJob = null
         allowCachedLoginFallback = true
+        // A signed-out notice belongs to the profile/session that lost it.
+        lossFriendlySignedOut = false
+        lossFriendlyServerUnreachable = false
+        accountScopeBeforeSignIn = null
         if (clearBrowserState) {
             lastBrowserState = null
         }
@@ -3665,6 +4208,7 @@ class AppCoordinator internal constructor(
         savedPasswordOverride: String? = null
     ) {
         pendingPostLoginDestination = destination
+        rememberAccountBeforeSignIn()
         val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
         val savedCredentials = currentSavedLoginCredentials()
         val savedUsername = savedUsernameOverride ?: savedCredentials?.username
@@ -3675,7 +4219,8 @@ class AppCoordinator internal constructor(
             message = message,
             savedUsername = savedUsername,
             savedPassword = savedPassword,
-            rememberCredentials = savedUsername != null && !savedPassword.isNullOrBlank()
+            rememberCredentials = savedUsername != null && !savedPassword.isNullOrBlank(),
+            offlineLibraryAvailable = hasSyncedAccount()
         )
     }
 
@@ -3735,7 +4280,9 @@ class AppCoordinator internal constructor(
         )
     }
 
-    private fun resumeAfterLogin() {
+    private suspend fun resumeAfterLogin() {
+        discardPreviousAccountStateIfChanged()
+        markAuthenticatedSession()
         val destination = pendingPostLoginDestination
         pendingPostLoginDestination = null
         when (destination) {
@@ -3985,3 +4532,9 @@ class AppCoordinator internal constructor(
     }
 
 }
+
+/**
+ * Server loss-friendly mode asked the server about the session and could not reach it. It is an
+ * IOException without a message, so a refresh treats it as an unreachable server.
+ */
+private class SessionCheckUnreachableException : IOException()
