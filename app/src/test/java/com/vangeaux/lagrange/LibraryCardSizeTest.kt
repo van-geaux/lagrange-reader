@@ -11,6 +11,9 @@ class LibraryCardSizeTest {
         assertEquals(110.dp, libraryCardGridMinSize(LibraryCardSize.MEDIUM))
         assertEquals(132.dp, libraryCardGridMinSize(LibraryCardSize.LARGE))
 
+        assertEquals(88.dp, libraryBookCardWidth(LibraryCardSize.SMALL))
+        assertEquals(110.dp, libraryBookCardWidth(LibraryCardSize.MEDIUM))
+        assertEquals(132.dp, libraryBookCardWidth(LibraryCardSize.LARGE))
         assertEquals(84.dp, libraryShelfCardWidth(LibraryCardSize.SMALL))
         assertEquals(105.dp, libraryShelfCardWidth(LibraryCardSize.MEDIUM))
         assertEquals(126.dp, libraryShelfCardWidth(LibraryCardSize.LARGE))

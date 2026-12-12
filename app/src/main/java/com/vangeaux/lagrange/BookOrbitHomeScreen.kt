@@ -421,6 +421,9 @@ internal fun libraryCardGridMinSize(size: LibraryCardSize): androidx.compose.ui.
         LibraryCardSize.LARGE -> 132.dp
     }
 
+internal fun libraryBookCardWidth(size: LibraryCardSize): androidx.compose.ui.unit.Dp =
+    libraryCardGridMinSize(size)
+
 internal fun libraryShelfCardWidth(size: LibraryCardSize): androidx.compose.ui.unit.Dp = when (size) {
         LibraryCardSize.SMALL -> 84.dp
         LibraryCardSize.MEDIUM -> 105.dp
@@ -3939,6 +3942,7 @@ internal fun BookPosterCard(
     onMarkAsUnread: (() -> Unit)? = null,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onDeleteLocalCopy: (() -> Unit)? = null,
+    cardWidth: androidx.compose.ui.unit.Dp? = null,
     isSelected: Boolean = false,
     onToggleSelection: (() -> Unit)? = null
 ) {
@@ -4056,7 +4060,7 @@ internal fun BookPosterCard(
     // Keep the shaped selection treatment without clipping the cover overlay.
     Box(
         modifier = Modifier
-            .fillMaxWidth()
+            .then(cardWidth?.let { Modifier.width(it) } ?: Modifier.fillMaxWidth())
             .then(if (isSelected) Modifier
                 .background(MaterialTheme.colorScheme.primaryContainer, CardDefaults.shape)
                 .border(2.dp, MaterialTheme.colorScheme.primary, CardDefaults.shape)
@@ -10630,6 +10634,7 @@ private fun LibraryBooks(
                 onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
                 onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
                 onDeleteLocalCopy = onDeleteLocalCopy?.let { delete -> { delete(book) } },
+                cardWidth = libraryBookCardWidth(LocalLibraryCardSize.current),
                 isSelected = book.id in selectedBookIds,
                 onToggleSelection = if (seriesKey == null && !state.isOfflineSnapshot) {
                     { selectedBookIds = if (book.id in selectedBookIds) selectedBookIds - book.id else selectedBookIds + book.id }
