@@ -5265,6 +5265,8 @@ class AppCoordinatorTest {
         val state = coordinator.browserStateOrFail()
         assertSignedOutOffline(state)
         assertTrue(state.message.orEmpty().contains("continue downloading ${book.title}"))
+        // The session loss stopped the download, so it stays retryable.
+        assertTrue(state.failedDownloadFileIds.contains(book.fileId))
     }
 
     @Test

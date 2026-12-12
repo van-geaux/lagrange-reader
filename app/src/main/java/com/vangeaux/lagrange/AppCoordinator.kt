@@ -2795,14 +2795,19 @@ class AppCoordinator internal constructor(
                             markDownloadFailedAfterAuthError(fileId, book)
                             return
                         }
-                        SessionState.Unauthenticated -> if (
-                            routeSessionLossToOfflineLibrary(
-                                notice = OfflineSessionNotice.SIGNED_OUT,
-                                message = expiredMessage,
-                                destination = downloadDestination
-                            )
-                        ) {
-                            return
+                        // The session loss stopped this download, so it stays failed and
+                        // retryable on the offline library and after signing in again.
+                        SessionState.Unauthenticated -> {
+                            markDownloadFailedAfterAuthError(fileId, book)
+                            if (
+                                routeSessionLossToOfflineLibrary(
+                                    notice = OfflineSessionNotice.SIGNED_OUT,
+                                    message = expiredMessage,
+                                    destination = downloadDestination
+                                )
+                            ) {
+                                return
+                            }
                         }
                         SessionState.Unavailable -> {
                             markDownloadFailedAfterAuthError(fileId, book)
@@ -3453,7 +3458,7 @@ class AppCoordinator internal constructor(
             )
         } ?: uiText(R.string.error_download_failed_this_title, "Download failed for this title.")
 
-    /** A download 401 that did not end the session leaves the download failed and retryable. */
+    /** A download stopped by a 401 stays failed and retryable, whether or not the session ended. */
     private fun markDownloadFailedAfterAuthError(fileId: String, book: BookSummary?) {
         epubImageLibraryDownloadCallbacks.remove(fileId)
         updateDownloadState(
