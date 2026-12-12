@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -723,6 +725,63 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Favorites").assertDoesNotExist()
         composeRule.onNodeWithText("Unread").assertDoesNotExist()
         composeRule.onNodeWithText("Scope Test Book").assertDoesNotExist()
+    }
+
+    @Test
+    fun tabletNavigationMergesMoreAndProfileIntoCategorizedMyPage() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = emptyList()
+        }
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                ProvideTabletLayout(TabletLayoutMode.ALWAYS) {
+                    BookOrbitApp(
+                        screen = AppScreen.Browser(
+                            BrowserState(
+                                serverUrl = "https://books.example.test",
+                                libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                                selectedLibraryId = "lib-1",
+                                books = emptyList()
+                            )
+                        ),
+                        coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_tablet_navigation").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("tablet_navigation_more").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("tablet_navigation_profile").assertCountEquals(0)
+
+        val railBounds = composeRule.onNodeWithTag("browser_tablet_navigation")
+            .fetchSemanticsNode().boundsInRoot
+        val searchBounds = composeRule.onNodeWithTag("tablet_navigation_search")
+            .fetchSemanticsNode().boundsInRoot
+        val myBounds = composeRule.onNodeWithTag("tablet_navigation_my")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(searchBounds.top < myBounds.top)
+        assertEquals(
+            (railBounds.top + railBounds.bottom) / 2f,
+            (searchBounds.top + myBounds.bottom) / 2f,
+            8f
+        )
+
+        composeRule.onNodeWithTag("tablet_navigation_my").performClick()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-section-content").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-local-books").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page")
+            .performScrollToNode(hasTestTag("my-page-section-app"))
+        composeRule.onNodeWithTag("my-page-section-app").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-options").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page")
+            .performScrollToNode(hasTestTag("my-page-section-account"))
+        composeRule.onNodeWithTag("my-page-section-account").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-change-server").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-session-action").performScrollTo().assertIsDisplayed()
     }
 
     @Test

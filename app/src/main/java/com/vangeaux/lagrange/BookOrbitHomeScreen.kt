@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -98,7 +99,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalLibrary
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
-
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.FilterList
@@ -269,6 +270,7 @@ internal enum class BrowserDestination {
     RECENTLY_READ,
     STATISTICS,
     ACHIEVEMENTS,
+    MY,
     OPTIONS,
     ABOUT
 }
@@ -354,6 +356,7 @@ internal fun browserRootBackDestination(destination: BrowserDestination): Browse
     BrowserDestination.LOCAL_BOOKS,
     BrowserDestination.STATISTICS,
     BrowserDestination.ACHIEVEMENTS,
+    BrowserDestination.MY,
     BrowserDestination.OPTIONS,
     BrowserDestination.ABOUT,
     BrowserDestination.DISCOVER -> BrowserDestination.HOME
@@ -1541,11 +1544,13 @@ internal fun NativeLibraryBrowserScreen(
     } else {
         stringResource(R.string.browse_log_out)
     }
-    val openOptions = {
+    val openBrowserRoot: (BrowserDestination) -> Unit = { nextDestination ->
         showProfileMenu = false
         showMoreMenu = false
-        destination = BrowserDestination.OPTIONS
+        isSearchOpen = false
+        destination = nextDestination
         query = ""
+        selectedCollection = null
         selectedAuthor = null
         selectedSeriesKey = null
         activeBookGenre = null
@@ -1554,47 +1559,22 @@ internal fun NativeLibraryBrowserScreen(
         genreSourceSeriesKey = null
         selectedBook = null
     }
-    val openStatistics = {
-        showProfileMenu = false
-        showMoreMenu = false
-        destination = BrowserDestination.STATISTICS
-        query = ""
-        selectedAuthor = null
-        selectedSeriesKey = null
-        activeBookGenre = null
-        activeSeriesGenre = null
-        genreSourceBook = null
-        genreSourceSeriesKey = null
-        selectedBook = null
+    val openCollections = { openBrowserRoot(BrowserDestination.COLLECTIONS) }
+    val openSeries = { openBrowserRoot(BrowserDestination.SERIES) }
+    val openAuthors = { openBrowserRoot(BrowserDestination.AUTHORS) }
+    val openAnnotations = { openBrowserRoot(BrowserDestination.ANNOTATIONS) }
+    val openLocalBooks = {
+        localBooksLibraryId = null
+        openBrowserRoot(BrowserDestination.LOCAL_BOOKS)
     }
-    val openAchievements = {
-        showProfileMenu = false
-        showMoreMenu = false
-        destination = BrowserDestination.ACHIEVEMENTS
-        query = ""
-        selectedAuthor = null
-        selectedSeriesKey = null
-        activeBookGenre = null
-        activeSeriesGenre = null
-        genreSourceBook = null
-        genreSourceSeriesKey = null
-        selectedBook = null
-    }
-    val openAbout = {
-        showProfileMenu = false
-        showMoreMenu = false
-        destination = BrowserDestination.ABOUT
-        query = ""
-        selectedAuthor = null
-        selectedSeriesKey = null
-        activeBookGenre = null
-        activeSeriesGenre = null
-        genreSourceBook = null
-        genreSourceSeriesKey = null
-        selectedBook = null
-    }
+    val openStatistics = { openBrowserRoot(BrowserDestination.STATISTICS) }
+    val openAchievements = { openBrowserRoot(BrowserDestination.ACHIEVEMENTS) }
+    val openMy = { openBrowserRoot(BrowserDestination.MY) }
+    val openOptions = { openBrowserRoot(BrowserDestination.OPTIONS) }
+    val openAbout = { openBrowserRoot(BrowserDestination.ABOUT) }
     val openFaq = {
         showProfileMenu = false
+        showMoreMenu = false
         context.startActivity(
             Intent(
                 Intent.ACTION_VIEW,
@@ -1604,7 +1584,13 @@ internal fun NativeLibraryBrowserScreen(
     }
     val openChangeServerEditor = {
         showProfileMenu = false
+        showMoreMenu = false
         showChangeServerEditor = true
+    }
+    val performSessionAction = {
+        showProfileMenu = false
+        showMoreMenu = false
+        if (state.isOfflineSnapshot) onSignIn() else onSignOut()
     }
     val collectionDetailBackEnabled = destination == BrowserDestination.COLLECTIONS &&
         selectedCollection != null &&
@@ -1675,42 +1661,13 @@ internal fun NativeLibraryBrowserScreen(
             MoreMenu(
                 seriesAvailable = seriesCatalogAvailable,
                 authorsAvailable = authorsAvailable,
-                onCollections = {
-                    showMoreMenu = false
-                    destination = BrowserDestination.COLLECTIONS
-                    showLibraryPicker = false
-                    selectedCollection = null
-                    query = ""
-                    selectedBook = null
-                    selectedSeriesKey = null
-                    selectedAuthor = null
-                    activeBookGenre = null
-                    activeSeriesGenre = null
-                },
-                onSeries = {
-                    showMoreMenu = false
-                    selectedBook = null
-                    destination = BrowserDestination.SERIES
-                    query = ""
-                    selectedAuthor = null
-                    selectedSeriesKey = null
-                },
-                onAuthors = {
-                    showMoreMenu = false
-                    selectedBook = null
-                    destination = BrowserDestination.AUTHORS
-                    query = ""
-                    selectedAuthor = null
-                    selectedSeriesKey = null
-                },
-                onAnnotations = {
-                    showMoreMenu = false
-                    selectedBook = null
-                    destination = BrowserDestination.ANNOTATIONS
-                    query = ""
-                    selectedAuthor = null
-                    selectedSeriesKey = null
-                }
+                collectionsAvailable = collectionsAvailable,
+                showLocalBooks = true,
+                onCollections = openCollections,
+                onSeries = openSeries,
+                onAuthors = openAuthors,
+                onAnnotations = openAnnotations,
+                onLocalBooks = openLocalBooks
             )
         }
     }
@@ -1921,26 +1878,10 @@ internal fun NativeLibraryBrowserScreen(
                 destination = destination,
                 showPrimaryItems = showBrowserBottomNavigation,
                 searchSelected = isSearchOpen,
-                profileExpanded = showProfileMenu,
                 onSearch = { isSearchOpen = true },
                 onHome = openHome,
                 onLibraries = openLibraries,
-                onMore = openMore,
-                onProfile = { showProfileMenu = true },
-                onDismissProfile = { showProfileMenu = false },
-                onSessionAction = {
-                    showProfileMenu = false
-                    if (state.isOfflineSnapshot) onSignIn() else onSignOut()
-                },
-                sessionActionLabel = sessionActionLabel,
-                onOptions = openOptions,
-                onStatistics = if (statisticsAvailable) openStatistics else ({}),
-                showStatistics = statisticsAvailable,
-                onAchievements = if (achievementsAvailable) openAchievements else ({}),
-                showAchievements = achievementsAvailable,
-                onFaq = openFaq,
-                onAbout = openAbout,
-                onChangeServer = openChangeServerEditor
+                onMy = openMy
             )
         }
         Scaffold(
@@ -2127,6 +2068,7 @@ internal fun NativeLibraryBrowserScreen(
                         destination == BrowserDestination.ANNOTATIONS -> stringResource(R.string.browse_annotations)
                         destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_downloads)
                         destination == BrowserDestination.ACHIEVEMENTS -> stringResource(R.string.browse_achievements)
+                        destination == BrowserDestination.MY -> stringResource(R.string.browse_my)
                         destination == BrowserDestination.OPTIONS -> stringResource(R.string.browse_options)
                         destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
                         else -> stringResource(R.string.browse_home)
@@ -2415,6 +2357,26 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     appPreferences = appPreferences,
                     onAppPreferencesChange = onAppPreferencesChange
+                )
+                destination == BrowserDestination.MY -> MyPageScreen(
+                    modifier = Modifier.padding(padding),
+                    seriesAvailable = seriesCatalogAvailable,
+                    authorsAvailable = authorsAvailable,
+                    statisticsAvailable = statisticsAvailable,
+                    achievementsAvailable = achievementsAvailable,
+                    sessionActionLabel = sessionActionLabel,
+                    onCollections = openCollections,
+                    onSeries = openSeries,
+                    onAuthors = openAuthors,
+                    onAnnotations = openAnnotations,
+                    onLocalBooks = openLocalBooks,
+                    onStatistics = openStatistics,
+                    onAchievements = openAchievements,
+                    onOptions = openOptions,
+                    onFaq = openFaq,
+                    onAbout = openAbout,
+                    onChangeServer = openChangeServerEditor,
+                    onSessionAction = performSessionAction
                 )
                 destination == BrowserDestination.STATISTICS -> StatisticsScreen(
                     loader = statisticsLoader,
@@ -2907,23 +2869,10 @@ private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
     showPrimaryItems: Boolean,
     searchSelected: Boolean,
-    profileExpanded: Boolean,
     onSearch: () -> Unit,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
-    onMore: () -> Unit,
-    onProfile: () -> Unit,
-    onDismissProfile: () -> Unit,
-    onSessionAction: () -> Unit,
-    sessionActionLabel: String,
-    onOptions: () -> Unit,
-    onStatistics: () -> Unit,
-    showStatistics: Boolean,
-    onAchievements: () -> Unit,
-    showAchievements: Boolean,
-    onFaq: () -> Unit,
-    onAbout: () -> Unit,
-    onChangeServer: () -> Unit
+    onMy: () -> Unit
 ) {
     val colorEink = LocalColorEinkTheme.current
     val itemColors = if (colorEink) {
@@ -2946,6 +2895,7 @@ private fun TabletBrowserNavigationRail(
             .testTag("browser_tablet_navigation"),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
+        Spacer(modifier = Modifier.weight(1f))
         NavigationRailItem(
             modifier = Modifier.testTag("tablet_navigation_search"),
             selected = searchSelected,
@@ -2976,49 +2926,26 @@ private fun TabletBrowserNavigationRail(
                 label = { Text(stringResource(R.string.browse_libraries)) },
                 colors = itemColors
             )
-            NavigationRailItem(
-                modifier = Modifier.testTag("tablet_navigation_more"),
-                selected = destination.isMoreNavigationDestination(),
-                onClick = onMore,
-                icon = { Icon(Icons.Default.MoreVert, contentDescription = null) },
-                label = { Text(stringResource(R.string.browse_more)) },
-                colors = itemColors
-            )
         }
+        NavigationRailItem(
+            modifier = Modifier.testTag("tablet_navigation_my"),
+            selected = destination.isMyNavigationDestination(),
+            onClick = onMy,
+            icon = {
+                Icon(
+                    Icons.Default.Person,
+                    contentDescription = stringResource(R.string.browse_my)
+                )
+            },
+            label = { Text(stringResource(R.string.browse_my)) },
+            colors = itemColors
+        )
         Spacer(modifier = Modifier.weight(1f))
-        Box {
-            NavigationRailItem(
-                modifier = Modifier.testTag("tablet_navigation_profile"),
-                selected = profileExpanded,
-                onClick = onProfile,
-                icon = {
-                    Icon(
-                        Icons.Default.Settings,
-                        contentDescription = stringResource(R.string.browse_account_and_settings)
-                    )
-                },
-                label = { Text(stringResource(R.string.browse_account_and_settings)) },
-                colors = itemColors
-            )
-            BrowserProfileMenu(
-                expanded = profileExpanded,
-                onDismissRequest = onDismissProfile,
-                onSessionAction = onSessionAction,
-                sessionActionLabel = sessionActionLabel,
-                onOptions = onOptions,
-                onStatistics = onStatistics,
-                showStatistics = showStatistics,
-                onAchievements = onAchievements,
-                showAchievements = showAchievements,
-                onFaq = onFaq,
-                onAbout = onAbout,
-                onChangeServer = onChangeServer
-            )
-        }
     }
 }
 
-private fun BrowserDestination.isMoreNavigationDestination(): Boolean = when (this) {
+private fun BrowserDestination.isMyNavigationDestination(): Boolean = when (this) {
+    BrowserDestination.MY,
     BrowserDestination.COLLECTIONS,
     BrowserDestination.SERIES,
     BrowserDestination.AUTHORS,
@@ -3080,7 +3007,7 @@ private fun BrowserBottomNavigation(
             colors = itemColors
         )
         NavigationBarItem(
-            selected = destination.isMoreNavigationDestination(),
+            selected = destination.isMyNavigationDestination(),
             onClick = onMore,
             icon = { Icon(Icons.Default.MoreVert, contentDescription = null) },
             label = { Text(stringResource(R.string.browse_more)) },
@@ -3093,10 +3020,13 @@ private fun BrowserBottomNavigation(
 private fun MoreMenu(
     seriesAvailable: Boolean = true,
     authorsAvailable: Boolean = true,
+    collectionsAvailable: Boolean = true,
+    showLocalBooks: Boolean = true,
     onCollections: () -> Unit,
     onSeries: () -> Unit,
     onAuthors: () -> Unit,
-    onAnnotations: () -> Unit
+    onAnnotations: () -> Unit,
+    onLocalBooks: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -3108,13 +3038,15 @@ private fun MoreMenu(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             style = MaterialTheme.typography.headlineSmall
         )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.browse_collections)) },
-            leadingContent = { Icon(Icons.Default.CollectionsBookmark, contentDescription = null) },
-            modifier = Modifier
-                .testTag("more-menu-collections")
-                .clickable(onClick = onCollections)
-        )
+        if (collectionsAvailable) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.browse_collections)) },
+                leadingContent = { Icon(Icons.Default.CollectionsBookmark, contentDescription = null) },
+                modifier = Modifier
+                    .testTag("more-menu-collections")
+                    .clickable(onClick = onCollections)
+            )
+        }
         if (seriesAvailable) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.browse_series)) },
@@ -3134,7 +3066,260 @@ private fun MoreMenu(
             leadingContent = { Icon(Icons.Default.Highlight, contentDescription = stringResource(R.string.browse_cd_annotations)) },
             modifier = Modifier.clickable(onClick = onAnnotations)
         )
+        if (showLocalBooks) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.browse_local_books)) },
+                leadingContent = {
+                    Icon(
+                        Icons.Default.DownloadForOffline,
+                        contentDescription = stringResource(R.string.browse_cd_local_books)
+                    )
+                },
+                modifier = Modifier
+                    .testTag("more-menu-last-item")
+                    .clickable(onClick = onLocalBooks)
+            )
+        }
+    }
+}
 
+private data class MyPageEntry(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+    val testTag: String
+)
+
+private data class MyPageSection(
+    val title: String,
+    val entries: List<MyPageEntry>,
+    val testTag: String
+)
+
+@Composable
+private fun MyPageScreen(
+    modifier: Modifier,
+    seriesAvailable: Boolean,
+    authorsAvailable: Boolean,
+    statisticsAvailable: Boolean,
+    achievementsAvailable: Boolean,
+    sessionActionLabel: String,
+    onCollections: () -> Unit,
+    onSeries: () -> Unit,
+    onAuthors: () -> Unit,
+    onAnnotations: () -> Unit,
+    onLocalBooks: () -> Unit,
+    onStatistics: () -> Unit,
+    onAchievements: () -> Unit,
+    onOptions: () -> Unit,
+    onFaq: () -> Unit,
+    onAbout: () -> Unit,
+    onChangeServer: () -> Unit,
+    onSessionAction: () -> Unit
+) {
+    val contentEntries = buildList {
+        add(
+            MyPageEntry(
+                label = stringResource(R.string.browse_collections),
+                icon = Icons.Default.CollectionsBookmark,
+                onClick = onCollections,
+                testTag = "my-page-collections"
+            )
+        )
+        if (seriesAvailable) {
+            add(
+                MyPageEntry(
+                    label = stringResource(R.string.browse_series),
+                    icon = Icons.Default.CollectionsBookmark,
+                    onClick = onSeries,
+                    testTag = "my-page-series"
+                )
+            )
+        }
+        if (authorsAvailable) {
+            add(
+                MyPageEntry(
+                    label = stringResource(R.string.browse_authors),
+                    icon = Icons.Default.Groups,
+                    onClick = onAuthors,
+                    testTag = "my-page-authors"
+                )
+            )
+        }
+        add(
+            MyPageEntry(
+                label = stringResource(R.string.browse_annotations),
+                icon = Icons.Default.Highlight,
+                onClick = onAnnotations,
+                testTag = "my-page-annotations"
+            )
+        )
+        add(
+            MyPageEntry(
+                label = stringResource(R.string.browse_local_books),
+                icon = Icons.Default.DownloadForOffline,
+                onClick = onLocalBooks,
+                testTag = "my-page-local-books"
+            )
+        )
+    }
+    val activityEntries = buildList {
+        if (statisticsAvailable) {
+            add(
+                MyPageEntry(
+                    label = stringResource(R.string.browse_statistics),
+                    icon = Icons.Default.Insights,
+                    onClick = onStatistics,
+                    testTag = "my-page-statistics"
+                )
+            )
+        }
+        if (achievementsAvailable) {
+            add(
+                MyPageEntry(
+                    label = stringResource(R.string.browse_achievements),
+                    icon = Icons.Default.EmojiEvents,
+                    onClick = onAchievements,
+                    testTag = "my-page-achievements"
+                )
+            )
+        }
+    }
+    val appEntries = listOf(
+        MyPageEntry(
+            label = stringResource(R.string.browse_options),
+            icon = Icons.Default.Settings,
+            onClick = onOptions,
+            testTag = "my-page-options"
+        ),
+        MyPageEntry(
+            label = stringResource(R.string.browse_faq),
+            icon = Icons.AutoMirrored.Filled.HelpOutline,
+            onClick = onFaq,
+            testTag = "my-page-faq"
+        ),
+        MyPageEntry(
+            label = stringResource(R.string.browse_about),
+            icon = Icons.Default.Info,
+            onClick = onAbout,
+            testTag = "my-page-about"
+        )
+    )
+    val accountEntries = listOf(
+        MyPageEntry(
+            label = stringResource(R.string.common_change_server),
+            icon = Icons.Default.SwapHoriz,
+            onClick = onChangeServer,
+            testTag = "my-page-change-server"
+        ),
+        MyPageEntry(
+            label = sessionActionLabel,
+            icon = Icons.AutoMirrored.Filled.ExitToApp,
+            onClick = onSessionAction,
+            testTag = "my-page-session-action"
+        )
+    )
+    val sections = buildList {
+        add(
+            MyPageSection(
+                stringResource(R.string.browse_my_content_section),
+                contentEntries,
+                "content"
+            )
+        )
+        if (activityEntries.isNotEmpty()) {
+            add(
+                MyPageSection(
+                    stringResource(R.string.browse_my_activity_section),
+                    activityEntries,
+                    "activity"
+                )
+            )
+        }
+        add(MyPageSection(stringResource(R.string.browse_my_app_section), appEntries, "app"))
+        add(MyPageSection(stringResource(R.string.browse_my_account_section), accountEntries, "account"))
+    }
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = 840.dp)
+                .fillMaxWidth()
+                .testTag("my-page"),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            item {
+                Text(
+                    stringResource(R.string.browse_my_summary),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+            items(sections, key = { it.title }) { section ->
+                MyPageSectionCard(section)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyPageSectionCard(section: MyPageSection) {
+    Column(
+        modifier = Modifier.testTag("my-page-section-${section.testTag}"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            section.title,
+            modifier = Modifier.padding(horizontal = 4.dp),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column {
+                section.entries.forEachIndexed { index, entry ->
+                    ListItem(
+                        headlineContent = { Text(entry.label) },
+                        leadingContent = {
+                            Surface(
+                                modifier = Modifier.size(40.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        entry.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        },
+                        trailingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        modifier = Modifier
+                            .testTag(entry.testTag)
+                            .clickable(onClick = entry.onClick)
+                    )
+                    if (index < section.entries.lastIndex) {
+                        HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
+                    }
+                }
+            }
+        }
     }
 }
 
