@@ -768,6 +768,11 @@ class BookOrbitAppInstrumentedTest {
             8f
         )
 
+        composeRule.onNodeWithTag("tablet_navigation_search").performClick()
+        composeRule.onNodeWithTag("tablet_navigation_home").assertIsDisplayed()
+        composeRule.onNodeWithTag("tablet_navigation_libraries").assertIsDisplayed()
+        composeRule.onNodeWithTag("tablet_navigation_my").assertIsDisplayed()
+
         composeRule.onNodeWithTag("tablet_navigation_my").performClick()
         composeRule.onNodeWithTag("my-page").assertIsDisplayed()
         composeRule.onNodeWithTag("my-page-section-content").assertIsDisplayed()

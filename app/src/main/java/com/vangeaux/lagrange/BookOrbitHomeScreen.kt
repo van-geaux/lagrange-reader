@@ -1876,7 +1876,6 @@ internal fun NativeLibraryBrowserScreen(
         if (tabletLayoutEnabled) {
             TabletBrowserNavigationRail(
                 destination = destination,
-                showPrimaryItems = showBrowserBottomNavigation,
                 searchSelected = isSearchOpen,
                 onSearch = { isSearchOpen = true },
                 onHome = openHome,
@@ -2867,7 +2866,6 @@ private fun BrowserProfileMenu(
 @Composable
 private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
-    showPrimaryItems: Boolean,
     searchSelected: Boolean,
     onSearch: () -> Unit,
     onHome: () -> Unit,
@@ -2904,29 +2902,27 @@ private fun TabletBrowserNavigationRail(
             label = { Text(stringResource(R.string.browse_search)) },
             colors = itemColors
         )
-        if (showPrimaryItems) {
-            NavigationRailItem(
-                modifier = Modifier.testTag("tablet_navigation_home"),
-                selected = destination == BrowserDestination.HOME,
-                onClick = onHome,
-                icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                label = { Text(stringResource(R.string.browse_home)) },
-                colors = itemColors
-            )
-            NavigationRailItem(
-                modifier = Modifier.testTag("tablet_navigation_libraries"),
-                selected = destination == BrowserDestination.LIBRARY,
-                onClick = onLibraries,
-                icon = {
-                    Icon(
-                        Icons.Default.LocalLibrary,
-                        contentDescription = stringResource(R.string.browse_cd_libraries)
-                    )
-                },
-                label = { Text(stringResource(R.string.browse_libraries)) },
-                colors = itemColors
-            )
-        }
+        NavigationRailItem(
+            modifier = Modifier.testTag("tablet_navigation_home"),
+            selected = destination == BrowserDestination.HOME,
+            onClick = onHome,
+            icon = { Icon(Icons.Default.Home, contentDescription = null) },
+            label = { Text(stringResource(R.string.browse_home)) },
+            colors = itemColors
+        )
+        NavigationRailItem(
+            modifier = Modifier.testTag("tablet_navigation_libraries"),
+            selected = destination == BrowserDestination.LIBRARY,
+            onClick = onLibraries,
+            icon = {
+                Icon(
+                    Icons.Default.LocalLibrary,
+                    contentDescription = stringResource(R.string.browse_cd_libraries)
+                )
+            },
+            label = { Text(stringResource(R.string.browse_libraries)) },
+            colors = itemColors
+        )
         NavigationRailItem(
             modifier = Modifier.testTag("tablet_navigation_my"),
             selected = destination.isMyNavigationDestination(),
