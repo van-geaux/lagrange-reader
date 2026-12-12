@@ -218,6 +218,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -423,6 +424,14 @@ internal fun libraryCardGridMinSize(size: LibraryCardSize): androidx.compose.ui.
 
 internal fun libraryBookCardWidth(size: LibraryCardSize): androidx.compose.ui.unit.Dp =
     libraryCardGridMinSize(size)
+
+internal fun libraryGridColumnCount(
+    availableWidth: androidx.compose.ui.unit.Dp,
+    cardWidth: androidx.compose.ui.unit.Dp,
+    spacing: androidx.compose.ui.unit.Dp
+): Int = ((availableWidth + spacing) / (cardWidth + spacing))
+    .let { floor(it.toDouble()).toInt() }
+    .coerceAtLeast(1)
 
 internal fun libraryShelfCardWidth(size: LibraryCardSize): androidx.compose.ui.unit.Dp = when (size) {
         LibraryCardSize.SMALL -> 84.dp
@@ -10570,20 +10579,24 @@ private fun LibraryBooks(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val cardWidth = libraryBookCardWidth(LocalLibraryCardSize.current)
+        val gridEndPadding = catalogGridEndPadding(hasJumpRail)
+        val availableGridWidth = (maxWidth - CATALOG_GRID_PADDING - gridEndPadding)
+            .coerceAtLeast(0.dp)
+        val columnCount = libraryGridColumnCount(
+            availableWidth = availableGridWidth,
+            cardWidth = cardWidth,
+            spacing = 12.dp
+        )
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(
-                minSize = if (onBrowseOptionsExpandedChange != null) {
-                    LocalLibraryCardSize.current.gridMinSize + 12.dp
-                } else LocalLibraryCardSize.current.gridMinSize
-            ),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("library_books_grid"),
+            columns = GridCells.Fixed(columnCount),
+            modifier = Modifier.fillMaxSize().testTag("library_books_grid"),
             contentPadding = PaddingValues(
                 start = CATALOG_GRID_PADDING,
                 top = CATALOG_GRID_PADDING,
-                end = catalogGridEndPadding(hasJumpRail),
+                end = gridEndPadding,
                 bottom = CATALOG_GRID_PADDING
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -10634,7 +10647,7 @@ private fun LibraryBooks(
                 onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
                 onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
                 onDeleteLocalCopy = onDeleteLocalCopy?.let { delete -> { delete(book) } },
-                cardWidth = libraryBookCardWidth(LocalLibraryCardSize.current),
+                cardWidth = cardWidth,
                 isSelected = book.id in selectedBookIds,
                 onToggleSelection = if (seriesKey == null && !state.isOfflineSnapshot) {
                     { selectedBookIds = if (book.id in selectedBookIds) selectedBookIds - book.id else selectedBookIds + book.id }
@@ -10662,6 +10675,7 @@ private fun LibraryBooks(
                     }
                 }
             )
+        }
         }
         }
     }
