@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -44,6 +45,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.espresso.Espresso.pressBack
 import com.vangeaux.lagrange.core.HomeShelfModule
+import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +95,8 @@ class BookOrbitAppInstrumentedTest {
         assertEquals(withoutBack.left, withBack.left, 0.5f)
         composeRule.onAllNodesWithTag("book_orbit_top_bar_title").assertCountEquals(0)
         composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back_icon", useUnmergedTree = true)
+            .assertWidthIsEqualTo(30.dp)
         composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
             .assertIsDisplayed()
             .assertTextEquals("Parent › Page title")
@@ -703,6 +707,12 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("my-page-section-account").assertIsDisplayed()
         scrollMyPageTo("my-page-change-server")
         composeRule.onNodeWithTag("my-page-change-server").assertIsDisplayed()
+        scrollMyPageTo("my-page-forget-saved-passwords")
+        composeRule.onNodeWithTag("my-page-forget-saved-passwords")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText("Forget saved passwords?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
         scrollMyPageTo("my-page-session-action")
         composeRule.onNodeWithTag("my-page-session-action").assertIsDisplayed()
 

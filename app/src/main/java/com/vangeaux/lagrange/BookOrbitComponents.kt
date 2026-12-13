@@ -49,13 +49,15 @@ internal fun BookOrbitTopBar(
                     IconButton(
                         onClick = backAction,
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(40.dp)
                             .testTag("book_orbit_top_bar_back")
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.browse_back),
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier
+                                .size(30.dp)
+                                .testTag("book_orbit_top_bar_back_icon")
                         )
                     }
                     breadcrumb?.takeIf { it.isNotBlank() }?.let { label ->
@@ -63,7 +65,11 @@ internal fun BookOrbitTopBar(
                             text = label,
                             modifier = Modifier.testTag("book_orbit_top_bar_breadcrumb"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                letterSpacing = 0.sp
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

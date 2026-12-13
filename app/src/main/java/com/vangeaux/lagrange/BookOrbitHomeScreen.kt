@@ -98,6 +98,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalLibrary
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
@@ -2283,6 +2284,7 @@ internal fun NativeLibraryBrowserScreen(
                     onFaq = openFaq,
                     onAbout = openAbout,
                     onChangeServer = openChangeServerEditor,
+                    onForgetSavedLoginCredentials = onForgetSavedLoginCredentials,
                     onSessionAction = performSessionAction
                 )
                 destination == BrowserDestination.STATISTICS -> StatisticsScreen(
@@ -2307,7 +2309,6 @@ internal fun NativeLibraryBrowserScreen(
                     onStartOfflineCacheUpdate = onStartOfflineCacheUpdate,
                     onCancelOfflineCacheUpdate = onCancelOfflineCacheUpdate,
                     onClearOfflineCache = onClearOfflineCache,
-                    onForgetSavedLoginCredentials = onForgetSavedLoginCredentials,
                     controlledSelectedCategory = optionsCategory,
                     controlledSubDestination = optionsSubDestination,
                     onSelectedCategoryChange = { optionsCategory = it },
@@ -2703,6 +2704,8 @@ private fun BrowserTopBar(
     )
 }
 
+private val MainNavigationSelectedColor = Color(0xFF3B4954)
+
 @Composable
 private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
@@ -2713,16 +2716,20 @@ private fun TabletBrowserNavigationRail(
     val colorEink = LocalColorEinkTheme.current
     val itemColors = if (colorEink) {
         NavigationRailItemDefaults.colors(
-            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+            selectedIconColor = Color.White,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MainNavigationSelectedColor,
             unselectedIconColor = MaterialTheme.colorScheme.onSurface,
             unselectedTextColor = MaterialTheme.colorScheme.onSurface,
             disabledIconColor = MaterialTheme.colorScheme.outline,
             disabledTextColor = MaterialTheme.colorScheme.outline
         )
     } else {
-        NavigationRailItemDefaults.colors()
+        NavigationRailItemDefaults.colors(
+            selectedIconColor = Color.White,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            indicatorColor = MainNavigationSelectedColor
+        )
     }
 
     NavigationRail(
@@ -2800,9 +2807,9 @@ private fun BrowserBottomNavigation(
     val colorEink = LocalColorEinkTheme.current
     val itemColors = if (colorEink) {
         NavigationBarItemDefaults.colors(
-            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+            selectedIconColor = Color.White,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MainNavigationSelectedColor,
             unselectedIconColor = MaterialTheme.colorScheme.onSurface,
             unselectedTextColor = MaterialTheme.colorScheme.onSurface,
             disabledIconColor = MaterialTheme.colorScheme.outline,
@@ -2810,11 +2817,9 @@ private fun BrowserBottomNavigation(
         )
     } else {
         NavigationBarItemDefaults.colors(
-            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedIconColor = Color.White,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+            indicatorColor = MainNavigationSelectedColor
         )
     }
     NavigationBar(
@@ -2853,7 +2858,8 @@ private data class MyPageEntry(
     val label: String,
     val icon: ImageVector,
     val onClick: () -> Unit,
-    val testTag: String
+    val testTag: String,
+    val summary: String? = null
 )
 
 private data class MyPageSection(
@@ -2881,8 +2887,11 @@ private fun MyPageScreen(
     onFaq: () -> Unit,
     onAbout: () -> Unit,
     onChangeServer: () -> Unit,
+    onForgetSavedLoginCredentials: () -> Unit,
     onSessionAction: () -> Unit
 ) {
+    val context = LocalContext.current
+    var showForgetSavedPasswords by rememberSaveable { mutableStateOf(false) }
     val tabletLayoutEnabled = TabletLayout.state.enabled
     val contentEntries = buildList {
         add(
@@ -2980,6 +2989,13 @@ private fun MyPageScreen(
             testTag = "my-page-change-server"
         ),
         MyPageEntry(
+            label = stringResource(R.string.settings_forget_saved_passwords),
+            icon = Icons.Default.Lock,
+            onClick = { showForgetSavedPasswords = true },
+            testTag = "my-page-forget-saved-passwords",
+            summary = stringResource(R.string.settings_forget_saved_passwords_summary)
+        ),
+        MyPageEntry(
             label = sessionActionLabel,
             icon = Icons.AutoMirrored.Filled.ExitToApp,
             onClick = onSessionAction,
@@ -3040,6 +3056,34 @@ private fun MyPageScreen(
             }
         }
     }
+
+    if (showForgetSavedPasswords) {
+        AlertDialog(
+            onDismissRequest = { showForgetSavedPasswords = false },
+            title = { Text(stringResource(R.string.settings_forget_saved_passwords_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_forget_saved_passwords_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showForgetSavedPasswords = false
+                        onForgetSavedLoginCredentials()
+                        Toast.makeText(
+                            context,
+                            R.string.settings_forget_saved_passwords_done,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                ) {
+                    Text(stringResource(R.string.settings_forget_saved_passwords_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForgetSavedPasswords = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -3071,6 +3115,15 @@ private fun MyPageSectionCard(section: MyPageSection) {
                                 entry.label,
                                 style = MaterialTheme.typography.bodyLarge
                             )
+                        },
+                        supportingContent = entry.summary?.let { summary ->
+                            {
+                                Text(
+                                    summary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
                         },
                         leadingContent = {
                             Icon(
@@ -4382,7 +4435,6 @@ internal fun OptionsScreen(
     onStartOfflineCacheUpdate: suspend () -> Boolean = { false },
     onCancelOfflineCacheUpdate: suspend () -> Unit = {},
     onClearOfflineCache: suspend () -> Unit = {},
-    onForgetSavedLoginCredentials: () -> Unit = {},
     controlledSelectedCategory: OptionsCategory? = null,
     controlledSubDestination: String? = null,
     onSelectedCategoryChange: ((OptionsCategory?) -> Unit)? = null,
@@ -4432,7 +4484,6 @@ internal fun OptionsScreen(
     var offlineCacheRefreshKey by rememberSaveable { mutableIntStateOf(0) }
     var automaticDownloadRefreshKey by rememberSaveable { mutableIntStateOf(0) }
     var showClearDownloadedBooks by remember { mutableStateOf(false) }
-    var showForgetSavedPasswords by remember { mutableStateOf(false) }
     var isClearingDownloadedBooks by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -4717,31 +4768,6 @@ internal fun OptionsScreen(
                 testTag = "options-language",
                 onClick = { openDialog = OptionsDialog.LANGUAGE }
             )
-        }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "forget-saved-passwords") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 8.dp)
-            ) {
-                TextButton(
-                    onClick = { showForgetSavedPasswords = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("options-forget-saved-passwords")
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_forget_saved_passwords),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.settings_forget_saved_passwords_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-            }
         }
         if (selectedCategory == OptionsCategory.APPEARANCE) item(key = "theme") {
             AppPreferenceSelectionRow(
@@ -5451,34 +5477,6 @@ internal fun OptionsScreen(
             }
         )
         null -> Unit
-    }
-
-    if (showForgetSavedPasswords) {
-        AlertDialog(
-            onDismissRequest = { showForgetSavedPasswords = false },
-            title = { Text(stringResource(R.string.settings_forget_saved_passwords_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_forget_saved_passwords_confirm_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showForgetSavedPasswords = false
-                        onForgetSavedLoginCredentials()
-                        Toast.makeText(
-                            context,
-                            R.string.settings_forget_saved_passwords_done,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                ) {
-                    Text(stringResource(R.string.settings_forget_saved_passwords_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForgetSavedPasswords = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
-        )
     }
 
     if (showClearDownloadedBooks) {
