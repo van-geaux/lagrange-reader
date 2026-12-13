@@ -313,7 +313,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("User profile").performClick()
+        composeRule.onNodeWithContentDescription("Account and settings").performClick()
         composeRule.onNodeWithText("Sign in").assertIsEnabled()
         composeRule.onNodeWithTag("nav-library").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
@@ -364,7 +364,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("User profile").performClick()
+        composeRule.onNodeWithContentDescription("Account and settings").performClick()
         val changeServerBounds = composeRule.onNodeWithText("Change server")
             .fetchSemanticsNode().boundsInRoot
         val logoutBounds = composeRule.onNodeWithText("Log out")
@@ -379,7 +379,7 @@ class BookOrbitAppInstrumentedTest {
             assertEquals(0, dataSource.clearServerCalls)
             assertTrue(dataSource.savedServerUrls.isEmpty())
         }
-        composeRule.onNodeWithContentDescription("User profile").performClick()
+        composeRule.onNodeWithContentDescription("Account and settings").performClick()
         composeRule.onNodeWithText("Change server").performClick()
 
         composeRule.onNodeWithText("Server URL").performTextReplacement(replacement)
@@ -449,7 +449,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("User profile").performClick()
+        composeRule.onNodeWithContentDescription("Account and settings").performClick()
         composeRule.onNodeWithText("Achievements").performClick()
         composeRule.waitUntil { composeRule.onAllNodesWithText("First Finish").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("1 of 2 unlocked").assertIsDisplayed()
@@ -612,7 +612,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithContentDescription("The Test Book").performClick()
         composeRule.onNodeWithContentDescription("Read").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Download").assertIsEnabled()
-        composeRule.onNodeWithContentDescription("User profile").performClick()
+        composeRule.onNodeWithContentDescription("Account and settings").performClick()
         composeRule.onNodeWithText("Log out").assertIsEnabled()
     }
 
@@ -2044,7 +2044,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Search your library").assertIsDisplayed()
         composeRule.onNodeWithText("Back").performClick()
         composeRule.onAllNodesWithText("a BookOrbit reader").assertCountEquals(0)
-        composeRule.onNodeWithContentDescription("User profile").performClick()
+        composeRule.onNodeWithContentDescription("Account and settings").performClick()
         composeRule.onNodeWithContentDescription("Options icon").assertIsDisplayed()
         composeRule.onNodeWithTag("profile-session-divider").assertIsDisplayed()
         val achievementsBounds = composeRule.onNodeWithText("Achievements")
@@ -2551,7 +2551,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Download").assertIsDisplayed()
         composeRule.onAllNodesWithText("Delete local").assertCountEquals(0)
 
-        composeRule.onNodeWithContentDescription("User profile").performClick()
+        composeRule.onNodeWithContentDescription("Account and settings").performClick()
         composeRule.onNodeWithText("Options").performClick()
         composeRule.onNodeWithText("Appearance").performClick()
         composeRule.onNodeWithText("Interface").assertIsDisplayed()

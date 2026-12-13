@@ -98,7 +98,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalLibrary
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Person
+
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.FilterList
@@ -2748,7 +2748,7 @@ private fun BrowserTopBar(
             }
             Box {
                 IconButton(onClick = onProfile) {
-                    Icon(Icons.Default.Person, contentDescription = stringResource(R.string.browse_user_profile))
+                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.browse_account_and_settings))
                 }
                 DropdownMenu(
                     expanded = profileExpanded,
@@ -9047,12 +9047,15 @@ private fun ShelfBookCard(
                     Text(it, style = MaterialTheme.typography.labelMedium, color = textColor)
                 }
                 onContinue?.let { continueBook ->
-                    OutlinedButton(
+                    Button(
                         onClick = continueBook,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 56.dp)
                             .testTag("continue-now-reading")
                     ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.browse_continue))
                     }
                 }

@@ -51,7 +51,7 @@
     <string name="browse_also_in_progress">Also in progress</string>
     <string name="browse_now_reading_empty">Nothing in progress yet</string>
     <string name="browse_now_reading_empty_help">Open a book from your library to get started.</string>
-    <string name="browse_user_profile">User profile</string>
+    <string name="browse_account_and_settings">Account and settings</string>
     <string name="browse_statistics">Statistics</string>
     <string name="browse_faq">FAQ</string>
     <string name="browse_cd_options">Options icon</string>
