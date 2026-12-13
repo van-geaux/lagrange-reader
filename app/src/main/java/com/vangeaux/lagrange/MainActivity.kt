@@ -189,7 +189,7 @@ class MainActivity : ComponentActivity() {
             graph.coordinator.screen.value is AppScreen.Loading
         }
 
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             show(WindowInsetsCompat.Type.statusBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -218,8 +218,8 @@ class MainActivity : ComponentActivity() {
                     val lightSystemBarIcons = systemBarBackground.luminance() > 0.5f
                     LaunchedEffect(systemBarBackground, lightSystemBarIcons) {
                         val backgroundArgb = systemBarBackground.toArgb()
-                        window.statusBarColor = backgroundArgb
-                        window.navigationBarColor = backgroundArgb
+                        window.statusBarColor = android.graphics.Color.TRANSPARENT
+                        window.navigationBarColor = android.graphics.Color.TRANSPARENT
                         window.decorView.setBackgroundColor(backgroundArgb)
                         WindowCompat.getInsetsController(window, window.decorView).apply {
                             isAppearanceLightStatusBars = lightSystemBarIcons

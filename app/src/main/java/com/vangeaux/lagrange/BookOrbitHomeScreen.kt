@@ -1892,13 +1892,20 @@ internal fun NativeLibraryBrowserScreen(
     }
     Row(modifier = Modifier.fillMaxSize()) {
         if (tabletLayoutEnabled) {
-            TabletBrowserNavigationRail(
-                destination = destination,
-                onBack = browserBackAction,
-                onHome = openHome,
-                onLibraries = openLibraries,
-                onMy = openMy
-            )
+            Surface(
+                modifier = Modifier
+                    .requiredWidth(104.dp)
+                    .fillMaxHeight(),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                TabletBrowserNavigationRail(
+                    destination = destination,
+                    onBack = browserBackAction,
+                    onHome = openHome,
+                    onLibraries = openLibraries,
+                    onMy = openMy
+                )
+            }
         }
         Scaffold(
             modifier = Modifier.weight(1f),
@@ -2653,62 +2660,74 @@ private fun TabletBrowserNavigationRail(
     NavigationRail(
         modifier = Modifier
             .padding(top = 12.dp)
-            .requiredWidth(104.dp)
+            .fillMaxWidth()
             .fillMaxHeight()
             .testTag("browser_tablet_navigation"),
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = Color.Transparent
     ) {
-        if (onBack != null) {
-            NavigationRailItem(
-                modifier = Modifier.testTag("tablet_navigation_back"),
-                selected = false,
-                onClick = onBack,
-                icon = {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.browse_back),
-                        modifier = Modifier.size(20.dp)
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (onBack != null) {
+                Column(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    NavigationRailItem(
+                        modifier = Modifier.testTag("tablet_navigation_back"),
+                        selected = false,
+                        onClick = onBack,
+                        icon = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.browse_back),
+                                modifier = Modifier.size(28.dp)
+                            )
+                        },
+                        colors = itemColors
                     )
-                },
-                colors = itemColors
-            )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                NavigationRailItem(
+                    modifier = Modifier.testTag("tablet_navigation_home"),
+                    selected = destination == BrowserDestination.HOME,
+                    onClick = onHome,
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    label = { Text(stringResource(R.string.browse_home)) },
+                    colors = itemColors
+                )
+                NavigationRailItem(
+                    modifier = Modifier.testTag("tablet_navigation_libraries"),
+                    selected = destination == BrowserDestination.LIBRARY,
+                    onClick = onLibraries,
+                    icon = {
+                        Icon(
+                            Icons.Default.LocalLibrary,
+                            contentDescription = stringResource(R.string.browse_cd_libraries)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.browse_libraries)) },
+                    colors = itemColors
+                )
+                NavigationRailItem(
+                    modifier = Modifier.testTag("tablet_navigation_my"),
+                    selected = destination.isMyNavigationDestination(),
+                    onClick = onMy,
+                    icon = {
+                        Icon(
+                            Icons.Default.Person,
+                            contentDescription = stringResource(R.string.browse_my)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.browse_my)) },
+                    colors = itemColors
+                )
+            }
         }
-        Spacer(modifier = Modifier.weight(1f))
-        NavigationRailItem(
-            modifier = Modifier.testTag("tablet_navigation_home"),
-            selected = destination == BrowserDestination.HOME,
-            onClick = onHome,
-            icon = { Icon(Icons.Default.Home, contentDescription = null) },
-            label = { Text(stringResource(R.string.browse_home)) },
-            colors = itemColors
-        )
-        NavigationRailItem(
-            modifier = Modifier.testTag("tablet_navigation_libraries"),
-            selected = destination == BrowserDestination.LIBRARY,
-            onClick = onLibraries,
-            icon = {
-                Icon(
-                    Icons.Default.LocalLibrary,
-                    contentDescription = stringResource(R.string.browse_cd_libraries)
-                )
-            },
-            label = { Text(stringResource(R.string.browse_libraries)) },
-            colors = itemColors
-        )
-        NavigationRailItem(
-            modifier = Modifier.testTag("tablet_navigation_my"),
-            selected = destination.isMyNavigationDestination(),
-            onClick = onMy,
-            icon = {
-                Icon(
-                    Icons.Default.Person,
-                    contentDescription = stringResource(R.string.browse_my)
-                )
-            },
-            label = { Text(stringResource(R.string.browse_my)) },
-            colors = itemColors
-        )
-        Spacer(modifier = Modifier.weight(1f))
     }
 }
 

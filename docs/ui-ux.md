@@ -91,6 +91,7 @@ This document contains current interaction contracts, design rules, and unresolv
 - My-page actions are separate rounded Material 3 surfaces with neutral icons and spacing rather than divider lines. The library selector is part of library-page content below the shared top bar, and tablet mode uses a wider rail plus additional top spacing for page chrome.
 - The Library settings may enable paginated Home sections. This replaces the vertical shelves with four underlined tabs and loads the complete selected section; the default remains the shelf layout.
 - Root destinations opened from My return to My from both the top-bar back action and Android back navigation.
+- Tablet mode draws the navigation-rail surface behind the system status bar. Its top back affordance is positioned independently from the centered primary-navigation group, so adding or removing buttons never changes the vertical placement of Home, Libraries, or My.
 - Preserve meaningful touch targets and TalkBack semantics even when compacting visual layout.
 - Prefer reusable Compose components and theme tokens over screen-local spacing and styling.
 - Keep action rows stable at narrow widths; move optional actions into More rather than wrapping required actions.
