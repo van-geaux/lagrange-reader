@@ -18,6 +18,14 @@ import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
@@ -344,6 +352,31 @@ internal fun downloadActivitySummary(state: BrowserState): DownloadActivitySumma
                 state.permissionDeniedDownloadFileIds
             ).size
     )
+
+
+// Keep this order in sync with the tablet rail and phone bottom-navigation rendering order.
+private val PrimaryNavigationOrder = listOf(
+    BrowserDestination.HOME,
+    BrowserDestination.LIBRARY,
+    BrowserDestination.MY
+)
+private const val PRIMARY_NAVIGATION_ANIMATION_MILLIS = 320
+
+private fun BrowserDestination.primaryNavigationOrdinal(): Int? =
+    PrimaryNavigationOrder.indexOf(this).takeIf { it >= 0 }
+
+internal fun primaryNavigationDirection(
+    initial: BrowserDestination,
+    target: BrowserDestination
+): Int {
+    val initialOrdinal = initial.primaryNavigationOrdinal() ?: return 0
+    val targetOrdinal = target.primaryNavigationOrdinal() ?: return 0
+    return when {
+        targetOrdinal > initialOrdinal -> 1
+        targetOrdinal < initialOrdinal -> -1
+        else -> 0
+    }
+}
 
 private const val HOME_PREVIEW_LIMIT = 8
 private const val HOME_BOOK_SHELF = "home-book-shelf"
@@ -1524,6 +1557,7 @@ internal fun NativeLibraryBrowserScreen(
     var destination by rememberSaveable {
         mutableStateOf(appPreferences.defaultOpeningScreen.toBrowserDestination())
     }
+    var primaryNavigationTransitionDirection by remember { mutableIntStateOf(0) }
     var browserRootReturnDestination by rememberSaveable {
         mutableStateOf(BrowserDestination.HOME)
     }
@@ -2168,6 +2202,23 @@ internal fun NativeLibraryBrowserScreen(
         genreSourceBook = null
         genreSourceSeriesKey = null
     }
+    val navigatePrimary: (BrowserDestination, () -> Unit) -> Unit = { target, navigate ->
+        primaryNavigationTransitionDirection = primaryNavigationDirection(destination, target)
+        navigate()
+    }
+    val navigateHome = { navigatePrimary(BrowserDestination.HOME, openHome) }
+    val navigateLibraries = { navigatePrimary(BrowserDestination.LIBRARY, openLibraries) }
+    val navigateMy = { navigatePrimary(BrowserDestination.MY, openMy) }
+    val navigateSearch = {
+        primaryNavigationTransitionDirection = 0
+        openSearch()
+    }
+    LaunchedEffect(destination, primaryNavigationTransitionDirection) {
+        if (primaryNavigationTransitionDirection != 0) {
+            delay(PRIMARY_NAVIGATION_ANIMATION_MILLIS.toLong() + 16L)
+            primaryNavigationTransitionDirection = 0
+}
+    }
     Row(modifier = Modifier.fillMaxSize()) {
         if (tabletLayoutEnabled) {
             Surface(
@@ -2180,10 +2231,10 @@ internal fun NativeLibraryBrowserScreen(
                     destination = destination,
                     searchOpen = isSearchOpen,
                     downloadActivity = downloadActivity,
-                    onHome = openHome,
-                    onLibraries = openLibraries,
-                    onSearch = openSearch,
-                    onMy = openMy
+                    onHome = navigateHome,
+                    onLibraries = navigateLibraries,
+                    onSearch = navigateSearch,
+                    onMy = navigateMy
                 )
             }
         }
@@ -2319,10 +2370,10 @@ internal fun NativeLibraryBrowserScreen(
                         destination = destination,
                         searchOpen = isSearchOpen,
                         downloadActivity = downloadActivity,
-                        onHome = openHome,
-                        onLibraries = openLibraries,
-                        onSearch = openSearch,
-                        onMy = openMy
+                        onHome = navigateHome,
+                        onLibraries = navigateLibraries,
+                        onSearch = navigateSearch,
+                        onMy = navigateMy
                     )
                 }
             }
@@ -2330,8 +2381,39 @@ internal fun NativeLibraryBrowserScreen(
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            when {
-                isSearchOpen && selectedBook == null -> SearchLayerContent(
+            AnimatedContent(
+                targetState = destination,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    when (primaryNavigationTransitionDirection) {
+                        1 -> {
+                            val slideSpec = tween<IntOffset>(
+                                durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
+                                easing = FastOutSlowInEasing
+                            )
+                            slideInHorizontally(slideSpec) { width -> -width } togetherWith
+                                slideOutHorizontally(slideSpec) { width -> width }
+                        }
+                        -1 -> {
+                            val slideSpec = tween<IntOffset>(
+                                durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
+                                easing = FastOutSlowInEasing
+                            )
+                            slideInHorizontally(slideSpec) { width -> width } togetherWith
+                                slideOutHorizontally(slideSpec) { width -> -width }
+                        }
+                        else -> EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
+                label = "primary-navigation"
+            ) { activeDestination ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("browser_page_${activeDestination.name.lowercase()}")
+                ) {
+                    when {
+                        isSearchOpen && selectedBook == null -> SearchLayerContent(
                     query = query,
                     onQueryChange = { query = it },
                     books = filteredBooks,
@@ -2340,7 +2422,9 @@ internal fun NativeLibraryBrowserScreen(
                     modifier = Modifier.padding(padding),
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
-                        detailReturnDestination = destination
+                        isSearchOpen = false
+                        query = ""
+                        detailReturnDestination = activeDestination
                         selectedBook = book
                     },
                     onDownload = requestDownload,
@@ -2492,7 +2576,7 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
-                destination == BrowserDestination.SERIES -> SeriesCatalogScreen(
+                activeDestination == BrowserDestination.SERIES -> SeriesCatalogScreen(
                     catalogScope = state.serverUrl to state.profileId,
                     query = "",
                     initialFilter = SeriesCatalogFilter(),
@@ -2511,18 +2595,18 @@ internal fun NativeLibraryBrowserScreen(
                         detailReturnDestination = BrowserDestination.SERIES
                     }
                 )
-                destination == BrowserDestination.AUTHORS -> AuthorsCatalogScreen(
+                activeDestination == BrowserDestination.AUTHORS -> AuthorsCatalogScreen(
                     query = "",
                     modifier = Modifier.padding(padding),
                     loader = authorsCatalogLoader,
                     imageLoader = catalogImageLoader,
                     onAuthorSelected = { author -> selectedAuthor = author }
                 )
-                destination == BrowserDestination.ANNOTATIONS -> AnnotationsScreen(
+                activeDestination == BrowserDestination.ANNOTATIONS -> AnnotationsScreen(
                     loader = annotationsLoader,
                     onAnnotationSelected = onAnnotationSelected,
                     onBookDetails = { book ->
-                        detailReturnDestination = destination
+                        detailReturnDestination = activeDestination
                         selectedBook = book
                     },
                     onUpdateAnnotation = onUpdateAnnotation,
@@ -2531,7 +2615,7 @@ internal fun NativeLibraryBrowserScreen(
                     onPurgeAnnotation = onPurgeAnnotation,
                     modifier = Modifier.padding(padding)
                 )
-                destination == BrowserDestination.LOCAL_BOOKS -> LocalBooksScreen(
+                usesLocalBooksScreen(activeDestination) -> LocalBooksScreen(
                     state = state,
                     modifier = Modifier.padding(padding),
                     loader = localBooksLoader,
@@ -2540,10 +2624,10 @@ internal fun NativeLibraryBrowserScreen(
                         showLibraryPicker = state.selectedLibraryId == null
                         destination = BrowserDestination.LIBRARY
                     },
-                    libraryId = localBooksLibraryId,
+                    libraryId = localBooksLibraryId.takeUnless { homeUsesLocalBooksAsHome },
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
-                        detailReturnDestination = BrowserDestination.LOCAL_BOOKS
+                        detailReturnDestination = activeDestination
                         selectedBook = book
                     },
                     onDeleteLocalCopy = requestLocalDelete,
@@ -2558,7 +2642,7 @@ internal fun NativeLibraryBrowserScreen(
                     appPreferences = appPreferences,
                     onAppPreferencesChange = onAppPreferencesChange
                 )
-                destination == BrowserDestination.MY -> MyPageScreen(
+                activeDestination == BrowserDestination.MY -> MyPageScreen(
                     modifier = Modifier.padding(padding),
                     downloadActivity = downloadActivity,
                     seriesAvailable = seriesCatalogAvailable,
@@ -2581,15 +2665,15 @@ internal fun NativeLibraryBrowserScreen(
                     onSessionAction = performSessionAction,
                     onOfflineSignOut = offlineSignOut
                 )
-                destination == BrowserDestination.STATISTICS -> StatisticsScreen(
+                activeDestination == BrowserDestination.STATISTICS -> StatisticsScreen(
                     loader = statisticsLoader,
                     modifier = Modifier.padding(padding)
                 )
-                destination == BrowserDestination.ACHIEVEMENTS -> AchievementsScreen(
+                activeDestination == BrowserDestination.ACHIEVEMENTS -> AchievementsScreen(
                     loader = achievementsLoader,
                     modifier = Modifier.padding(padding)
                 )
-                destination == BrowserDestination.OPTIONS -> OptionsScreen(
+                activeDestination == BrowserDestination.OPTIONS -> OptionsScreen(
                     preferences = appPreferences,
                     libraries = state.libraries,
                     serverUrl = state.serverUrl,
@@ -2609,20 +2693,20 @@ internal fun NativeLibraryBrowserScreen(
                     onSubDestinationChange = { optionsSubDestination = it },
                     modifier = Modifier.padding(padding)
                 )
-                destination == BrowserDestination.ABOUT -> AboutScreen(
+                activeDestination == BrowserDestination.ABOUT -> AboutScreen(
                     state = state,
                     modifier = Modifier.padding(padding),
                     releaseCheckStatus = releaseCheckStatus,
                     onCheckForUpdates = onCheckForUpdates
                 )
-                (destination == BrowserDestination.HOME || destination == BrowserDestination.LIBRARY) && query.isNotBlank() -> SearchResults(
+                (activeDestination == BrowserDestination.HOME || activeDestination == BrowserDestination.LIBRARY) && query.isNotBlank() -> SearchResults(
                     books = filteredBooks,
                     state = state,
                     modifier = Modifier.padding(padding),
                     isSearching = remoteSearchResults == null,
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
-                        detailReturnDestination = destination
+                        detailReturnDestination = activeDestination
                         query = ""
                         selectedBook = book
                     },
@@ -2634,7 +2718,7 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
-                destination.toHomeSection() in setOf(
+                activeDestination.toHomeSection() in setOf(
                     HomeSection.RECENTLY_ADDED_SERIES,
                     HomeSection.RECENTLY_UPDATED_SERIES
                 ) -> if (state.homeShelves.isServerProvided) {
@@ -2647,9 +2731,9 @@ internal fun NativeLibraryBrowserScreen(
                             },
                             sort = SeriesSortOption.LAST_ADDED,
                             direction = SortDirection.DESCENDING,
-                            homeSection = destination.toHomeSection()
+                            homeSection = activeDestination.toHomeSection()
                         ),
-                        persistenceKey = "home-series:${destination.toHomeSection()}:${state.selectedLibraryId}",
+                        persistenceKey = "home-series:${activeDestination.toHomeSection()}:${state.selectedLibraryId}",
                         appPreferences = appPreferences,
                         onAppPreferencesChange = onAppPreferencesChange,
                         libraryOptions = state.libraries,
@@ -2663,14 +2747,14 @@ internal fun NativeLibraryBrowserScreen(
                         onSeriesSelected = { series ->
                             selectedSeriesKey = series.id
                             selectedSeriesName = series.name
-                            detailReturnDestination = destination
+                            detailReturnDestination = activeDestination
                         }
                     )
                 } else HomeSeriesSectionScreen(
-                    section = destination.toHomeSection()!!,
+                    section = activeDestination.toHomeSection()!!,
                     books = homeSectionSourceBooks(
                         state = state,
-                        section = destination.toHomeSection()!!,
+                        section = activeDestination.toHomeSection()!!,
                         serverWide = homeSectionReturnDestination == BrowserDestination.HOME
                     ),
                     state = state,
@@ -2682,10 +2766,11 @@ internal fun NativeLibraryBrowserScreen(
                     imageLoader = catalogImageLoader,
                     onSeriesSelected = { series ->
                         selectedSeriesKey = series.id
-                        detailReturnDestination = destination
+                        detailReturnDestination = activeDestination
                     }
                 )
-                destination == BrowserDestination.ON_DECK && homeSectionReturnDestination == BrowserDestination.HOME &&
+                activeDestination == BrowserDestination.ON_DECK &&
+                    homeSectionReturnDestination == BrowserDestination.HOME &&
                     aggregateHomeReadingShelf(state, HomeSection.ON_DECK, appPreferences.showOnDeckWhenShelfSyncDisabled, series = true).isNotEmpty() -> {
                     val series = aggregateHomeReadingShelf(state, HomeSection.ON_DECK, appPreferences.showOnDeckWhenShelfSyncDisabled, series = true)
                     LazyVerticalGrid(
@@ -2698,17 +2783,17 @@ internal fun NativeLibraryBrowserScreen(
                         gridItems(series, key = { "${it.libraryId}:${it.seriesId ?: it.id}" }) { entry ->
                             val name = entry.seriesName ?: entry.title
                             BookPosterCard(entry, coverLoader, displayTitle = name, onClick = {
-                                detailReturnDestination = destination
+                                detailReturnDestination = activeDestination
                                 selectedSeriesKey = entry.seriesId ?: name
                             })
                         }
                     }
                 }
-                destination.toHomeSection() != null -> HomeSectionScreen(
-                    section = destination.toHomeSection()!!,
+                activeDestination.toHomeSection() != null -> HomeSectionScreen(
+                    section = activeDestination.toHomeSection()!!,
                     books = homeSectionSourceBooks(
                         state = state,
-                        section = destination.toHomeSection()!!,
+                        section = activeDestination.toHomeSection()!!,
                         serverWide = homeSectionReturnDestination == BrowserDestination.HOME
                     ),
                     state = state,
@@ -2718,7 +2803,7 @@ internal fun NativeLibraryBrowserScreen(
                     modifier = Modifier.padding(padding),
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
-                        detailReturnDestination = destination
+                        detailReturnDestination = activeDestination
                         selectedBook = book
                     },
                     onDownload = requestDownload,
@@ -2729,7 +2814,7 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
-                destination == BrowserDestination.HOME && showHomeLibraryPicker -> LibraryPickerScreen(
+                activeDestination == BrowserDestination.HOME && showHomeLibraryPicker -> LibraryPickerScreen(
                     state = state,
                     modifier = Modifier.padding(padding),
                     onLibrarySelected = { id ->
@@ -2740,9 +2825,9 @@ internal fun NativeLibraryBrowserScreen(
                         if (id != state.selectedLibraryId) onLibrarySelected(id)
                     }
                 )
-                destination in setOf(BrowserDestination.HOME, BrowserDestination.DISCOVER) ->
+                activeDestination in setOf(BrowserDestination.HOME, BrowserDestination.DISCOVER) ->
                     if (
-                        destination == BrowserDestination.HOME &&
+                        activeDestination == BrowserDestination.HOME &&
                         appPreferences.paginatedHomeFeeds &&
                         !homeUsesLocalBooksAsHome
                     ) {
@@ -2813,7 +2898,7 @@ internal fun NativeLibraryBrowserScreen(
                             onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading
                         )
                     }
-                destination == BrowserDestination.COLLECTIONS && selectedCollection == null ->
+                activeDestination == BrowserDestination.COLLECTIONS && selectedCollection == null ->
                     CollectionsCatalogScreen(
                         serverUrl = state.serverUrl,
                         profileId = state.profileId,
@@ -2834,7 +2919,7 @@ internal fun NativeLibraryBrowserScreen(
                         onCollectionSelected = { selectedCollection = it },
                         modifier = Modifier.padding(padding)
                     )
-                destination == BrowserDestination.COLLECTIONS && selectedCollection != null ->
+                activeDestination == BrowserDestination.COLLECTIONS && selectedCollection != null ->
                     CollectionBooksScreen(
                         collection = selectedCollection!!,
                         state = state,
@@ -2860,7 +2945,7 @@ internal fun NativeLibraryBrowserScreen(
                         refreshToken = state.catalogRefreshedAtMillis,
                         modifier = Modifier.padding(padding)
                     )
-                destination == BrowserDestination.LIBRARY -> LibraryContentScreen(
+                activeDestination == BrowserDestination.LIBRARY -> LibraryContentScreen(
                     state = state,
                     tab = libraryTabForAvailability(libraryTab, libraryRecommendationsAvailable),
                     onTabChange = { libraryTab = it },
@@ -2924,6 +3009,8 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
+                    }
+                }
             }
             state.message?.let { message ->
                 OrbitMessage(
