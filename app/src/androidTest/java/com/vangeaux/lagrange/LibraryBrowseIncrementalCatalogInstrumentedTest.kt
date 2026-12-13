@@ -16,7 +16,7 @@ class LibraryBrowseIncrementalCatalogInstrumentedTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun incompleteCatalogOmitsNoticeButKeepsLoadMoreAction() {
+    fun incompleteCatalogShowsNoticeAndKeepsLoadMoreAction() {
         val loadMoreCalls = AtomicInteger()
         val state = BrowserState(
             serverUrl = "https://example.test",
@@ -45,15 +45,18 @@ class LibraryBrowseIncrementalCatalogInstrumentedTest {
                     onMarkAsUnread = {},
                     appPreferences = AppPreferences(),
                     onAppPreferencesChange = {},
-                    browseOptionsExpanded = false,
-                    onBrowseOptionsExpandedChange = {}
+                    browseLibraryName = "Library",
+                    onDownloadLibrary = null,
+                    downloadLibraryEnabled = true,
+                    onDeleteLibraryLocalCopies = null,
+                    deleteLibraryLocalCopiesEnabled = true
                 )
             }
         }
 
         composeRule.onNodeWithText(
             "More books are available. Load more to continue syncing this library."
-        ).assertDoesNotExist()
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("Load more").assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(1, loadMoreCalls.get()) }
     }

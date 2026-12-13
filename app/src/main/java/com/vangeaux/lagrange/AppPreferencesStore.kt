@@ -27,6 +27,13 @@ enum class DefaultOpeningScreen(
     LOCAL_BOOKS("Local books", R.string.settings_opening_local_books)
 }
 
+enum class TabletLayoutMode(@StringRes val displayNameRes: Int) {
+    AUTO(R.string.settings_tablet_mode_auto),
+    ALWAYS(R.string.settings_tablet_mode_always),
+    LANDSCAPE_ONLY(R.string.settings_tablet_mode_landscape_only),
+    NEVER(R.string.settings_tablet_mode_never)
+}
+
 enum class CellularDownloadPolicy(
     val displayName: String,
     @StringRes val displayNameRes: Int
@@ -72,6 +79,8 @@ data class AppPreferences(
     val lockedOrientation: LockedOrientation = LockedOrientation.PORTRAIT,
     val themeMode: AppThemeMode = AppThemeMode.FOLLOW_SYSTEM,
     val defaultOpeningScreen: DefaultOpeningScreen = DefaultOpeningScreen.HOME,
+    val tabletLayoutMode: TabletLayoutMode = TabletLayoutMode.AUTO,
+    val paginatedHomeFeeds: Boolean = false,
     val reduceMotion: Boolean = false,
     val hideNavigationBarWhileReading: Boolean = true,
     val hideStatusBarWhileReading: Boolean = false,
@@ -102,7 +111,6 @@ data class AppPreferences(
     val seriesGroupingMode: SeriesGroupingMode = SeriesGroupingMode.LIBRARY,
     val libraryCardSize: LibraryCardSize = LibraryCardSize.SMALL,
     val libraryReaderPreferences: Map<String, LibraryReaderPreferences> = emptyMap(),
-    val libraryBrowseOptionsExpanded: Map<String, Boolean> = emptyMap(),
     val lockedBookFilters: Map<String, String> = emptyMap(),
     val lockedSeriesFilters: Map<String, String> = emptyMap()
 )
@@ -123,6 +131,10 @@ internal class AppPreferencesStore(context: Context) {
         defaultOpeningScreen = defaultOpeningScreenFromStorage(
             preferences.getString(DEFAULT_OPENING_SCREEN_KEY, null)
         ),
+        tabletLayoutMode = tabletLayoutModeFromStorage(
+            preferences.getString(TABLET_LAYOUT_MODE_KEY, null)
+        ),
+        paginatedHomeFeeds = preferences.getBoolean(PAGINATED_HOME_FEEDS_KEY, false),
         reduceMotion = preferences.getBoolean(REDUCE_MOTION_KEY, false),
         hideNavigationBarWhileReading = preferences.getBoolean(HIDE_NAVIGATION_BAR_WHILE_READING_KEY, true),
         hideStatusBarWhileReading = preferences.getBoolean(HIDE_STATUS_BAR_WHILE_READING_KEY, false),
@@ -184,9 +196,6 @@ internal class AppPreferencesStore(context: Context) {
         libraryReaderPreferences = libraryReaderPreferencesFromStorage(
             preferences.getString(LIBRARY_READER_PREFERENCES_KEY, null)
         ),
-        libraryBrowseOptionsExpanded = libraryBrowseOptionsExpandedFromStorage(
-            preferences.getString(LIBRARY_BROWSE_OPTIONS_EXPANDED_KEY, null)
-        ),
         lockedBookFilters = stringMapFromStorage(preferences.getString(LOCKED_BOOK_FILTERS_KEY, null)),
         lockedSeriesFilters = stringMapFromStorage(preferences.getString(LOCKED_SERIES_FILTERS_KEY, null))
     ).let(::migrateConfiguredReaderPreferences)
@@ -231,6 +240,11 @@ internal class AppPreferencesStore(context: Context) {
                 DEFAULT_OPENING_SCREEN_KEY,
                 defaultOpeningScreenStorageValue(value.defaultOpeningScreen)
             )
+            .putString(
+                TABLET_LAYOUT_MODE_KEY,
+                tabletLayoutModeStorageValue(value.tabletLayoutMode)
+            )
+            .putBoolean(PAGINATED_HOME_FEEDS_KEY, value.paginatedHomeFeeds)
             .putBoolean(REDUCE_MOTION_KEY, value.reduceMotion)
             .putBoolean(HIDE_NAVIGATION_BAR_WHILE_READING_KEY, value.hideNavigationBarWhileReading)
             .putBoolean(HIDE_STATUS_BAR_WHILE_READING_KEY, value.hideStatusBarWhileReading)
@@ -297,10 +311,6 @@ internal class AppPreferencesStore(context: Context) {
             .putString(
                 LIBRARY_READER_PREFERENCES_KEY,
                 libraryReaderPreferencesStorageValue(value.libraryReaderPreferences)
-            )
-            .putString(
-                LIBRARY_BROWSE_OPTIONS_EXPANDED_KEY,
-                libraryBrowseOptionsExpandedStorageValue(value.libraryBrowseOptionsExpanded)
             )
             .putString(LOCKED_BOOK_FILTERS_KEY, stringMapStorageValue(value.lockedBookFilters))
             .putString(LOCKED_SERIES_FILTERS_KEY, stringMapStorageValue(value.lockedSeriesFilters))
@@ -460,6 +470,8 @@ internal class AppPreferencesStore(context: Context) {
         const val LOCKED_ORIENTATION_KEY = "locked_orientation"
         const val THEME_MODE_KEY = "theme_mode"
         const val DEFAULT_OPENING_SCREEN_KEY = "default_opening_screen"
+        const val TABLET_LAYOUT_MODE_KEY = "tablet_layout_mode"
+        const val PAGINATED_HOME_FEEDS_KEY = "paginated_home_feeds"
         const val REDUCE_MOTION_KEY = "reduce_motion"
         const val HIDE_NAVIGATION_BAR_WHILE_READING_KEY = "hide_navigation_bar_while_reading"
         const val HIDE_STATUS_BAR_WHILE_READING_KEY = "hide_status_bar_while_reading"
@@ -493,7 +505,6 @@ internal class AppPreferencesStore(context: Context) {
         const val LIBRARY_READER_PREFERENCES_KEY = "library_reader_preferences"
         const val READER_PREFERENCES_BACKUP_FILE = "reader-preferences-v4-backup.json"
         const val LEGACY_READER_MIGRATION_BLOCKED_KEY = "legacy_reader_migration_blocked"
-        const val LIBRARY_BROWSE_OPTIONS_EXPANDED_KEY = "library_browse_options_expanded"
         const val LOCKED_BOOK_FILTERS_KEY = "locked_book_filters"
         const val LOCKED_SERIES_FILTERS_KEY = "locked_series_filters"
         const val AUDIO_PLAYBACK_SPEED_KEY = "audio_playback_speed"
@@ -536,25 +547,6 @@ internal fun offlineCacheLibraryIdsFromStorage(value: String?): Set<String> = va
     .map(String::trim)
     .filter(String::isNotBlank)
     .toSet()
-
-internal fun libraryBrowseOptionsExpandedStorageValue(values: Map<String, Boolean>): String =
-    JSONObject().apply {
-        values.toSortedMap().forEach { (libraryId, expanded) ->
-            if (libraryId.isNotBlank()) put(libraryId, expanded)
-        }
-    }.toString()
-
-internal fun libraryBrowseOptionsExpandedFromStorage(value: String?): Map<String, Boolean> {
-    if (value.isNullOrBlank()) return emptyMap()
-    return runCatching {
-        val storage = JSONObject(value)
-        buildMap {
-            storage.keys().forEach { libraryId ->
-                if (libraryId.isNotBlank()) put(libraryId, storage.optBoolean(libraryId, false))
-            }
-        }
-    }.getOrDefault(emptyMap())
-}
 
 internal fun stringMapStorageValue(values: Map<String, String>): String = JSONObject().apply {
     values.toSortedMap().forEach { (key, storedValue) ->
@@ -637,6 +629,16 @@ internal fun appThemeModeFromStorage(value: String?): AppThemeMode = when (value
     "oled_black" -> AppThemeMode.OLED_BLACK
     else -> AppThemeMode.FOLLOW_SYSTEM
 }
+
+internal fun tabletLayoutModeStorageValue(value: TabletLayoutMode): String = value.name.lowercase()
+
+internal fun tabletLayoutModeFromStorage(value: String?): TabletLayoutMode =
+    when (value?.trim()?.lowercase()) {
+        "always" -> TabletLayoutMode.ALWAYS
+        "landscape_only" -> TabletLayoutMode.LANDSCAPE_ONLY
+        "never" -> TabletLayoutMode.NEVER
+        else -> TabletLayoutMode.AUTO
+    }
 
 internal fun defaultOpeningScreenStorageValue(value: DefaultOpeningScreen): String = value.name.lowercase()
 

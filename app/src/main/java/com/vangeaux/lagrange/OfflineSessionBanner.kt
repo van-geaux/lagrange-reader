@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * True while server loss-friendly mode shows the offline library with its notice. The account is
- * kept then, so the profile menu also offers a deliberate sign-out next to "Sign in".
+ * kept then, so the Me page also offers a deliberate sign-out next to "Sign in".
  */
 internal fun BrowserState.offersSignOutWhileOffline(): Boolean =
     isOfflineSnapshot && offlineSessionNotice != null
