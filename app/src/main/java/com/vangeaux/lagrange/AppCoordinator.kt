@@ -3628,7 +3628,7 @@ class AppCoordinator internal constructor(
         }
         // While a lost session or an unreachable server is shown offline, reload states
         // (closeReader, loadBrowser, selectLibrary) must not look online: that would hide the
-        // banner while a retry runs and offer the destructive profile-menu "Sign out" in place
+        // banner while a retry runs and offer the destructive "Log out" on the Me page in place
         // of "Sign in". Only a confirmed session ends these states.
         val offline = state.isOfflineSnapshot || lossFriendlySignedOut || lossFriendlyServerUnreachable
         val notice = when {
