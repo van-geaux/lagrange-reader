@@ -2454,6 +2454,36 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `a coordinator created again in the same process never reuses a session generation`() = runTest {
+        val revisions = LocalBooksRevisions()
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        suspend fun AppCoordinator.signOutAndIn(): Int {
+            signOut()
+            advanceUntilIdle()
+            repository.sessionState = SessionState.Authenticated
+            refreshLoginState()
+            advanceUntilIdle()
+            return (screen.value as AppScreen.Browser).browserState.sessionGeneration
+        }
+        val before = AppCoordinator(repository, StandardTestDispatcher(testScheduler), localBooksRevisions = revisions)
+        before.loadBrowser()
+        advanceUntilIdle()
+        val used = before.signOutAndIn()
+        assertTrue(used > 0)
+
+        // After a language change, the activity makes a new coordinator on the same account.
+        val after = AppCoordinator(repository, StandardTestDispatcher(testScheduler), localBooksRevisions = revisions)
+        after.loadBrowser()
+        advanceUntilIdle()
+        assertEquals(used, (after.screen.value as AppScreen.Browser).browserState.sessionGeneration)
+        assertTrue(after.signOutAndIn() > used)
+    }
+
+    @Test
     fun `change server restores a reachable BookOrbit replacement without reopening login`() = runTest {
         val bookOrbitUrl = "https://bookorbit.example.test"
         val komgaRepository = FakeBookOrbitDataSource(serverUrl = serverUrl)

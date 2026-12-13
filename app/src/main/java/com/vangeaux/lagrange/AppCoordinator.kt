@@ -100,15 +100,26 @@ internal fun BrowserState.withQueuedDownloads(downloads: List<ScheduledDownload>
 }
 
 /**
- * The local-books revision and removal stamps for the whole process. The local-books shelf
- * cache lives as long as the process, but a coordinator is created again with its activity, for
- * example after a language change, so a new coordinator carries on from here instead of starting
- * the revision over at 0 and losing the stamps.
+ * The local-books revision, removal stamps and session generation for the whole process. The
+ * local-books shelf cache lives as long as the process and is keyed on all three, but a
+ * coordinator is created again with its activity, for example after a language change, so a new
+ * coordinator carries on from here instead of starting them over and reusing old values.
  */
 internal class LocalBooksRevisions {
     @Volatile
     var current = 0
         private set
+
+    /** See [BrowserState.sessionGeneration]. */
+    @Volatile
+    var sessionGeneration = 0
+        private set
+
+    /** Moves the session generation on, for a sign-out or a sign-in after an expired session. */
+    @Synchronized
+    fun nextSessionGeneration() {
+        sessionGeneration += 1
+    }
 
     /** See [BrowserState.localCopyRemovedAtRevision]. */
     @Volatile
@@ -785,8 +796,11 @@ class AppCoordinator internal constructor(
     private val _releaseCheckStatus = MutableStateFlow(ReleaseCheckStatus.IDLE)
     val releaseCheckStatus: StateFlow<ReleaseCheckStatus> = _releaseCheckStatus.asStateFlow()
     private var lastBrowserState: BrowserState? = null
-    /** Stamped on every browser state shown; see [BrowserState.sessionGeneration]. */
-    private var sessionGeneration = 0
+    /**
+     * Stamped on every browser state shown; see [BrowserState.sessionGeneration]. Kept for the
+     * whole process, so a recreated coordinator never reuses an earlier account's generation.
+     */
+    private val sessionGeneration: Int get() = localBooksRevisions.sessionGeneration
     /**
      * Stamped on every browser state shown as [BrowserState.localBooksRevision], with the removal
      * stamps. It only goes up, for the whole process, so a state rebuilt from scratch or from a
@@ -3904,7 +3918,7 @@ class AppCoordinator internal constructor(
         allowCachedLoginFallback = true
         // The next account may share this profile's server URL and ID; screens must not reuse
         // what they cached for the previous one.
-        sessionGeneration++
+        localBooksRevisions.nextSessionGeneration()
         if (clearBrowserState) {
             lastBrowserState = null
         }
@@ -3990,7 +4004,7 @@ class AppCoordinator internal constructor(
     private fun resumeAfterLogin() {
         // A sign-in after an expired session skips sign-out, and it may be another account on the
         // same server and profile; screens must not reuse what they cached for the last one.
-        sessionGeneration++
+        localBooksRevisions.nextSessionGeneration()
         val destination = pendingPostLoginDestination
         pendingPostLoginDestination = null
         when (destination) {
