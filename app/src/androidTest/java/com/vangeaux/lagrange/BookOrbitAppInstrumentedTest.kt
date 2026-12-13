@@ -46,12 +46,19 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 class BookOrbitAppInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun forgetLastLocalBooksShelf() {
+        // The shelf cache lives for the whole process, and several tests use the same account.
+        localBooksShelfCache.clear()
+    }
 
     @Test
     fun moreMenuShowsCollectionsOnlyWhenProviderSupportsIt() {

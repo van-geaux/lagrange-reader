@@ -8195,6 +8195,11 @@ internal class LocalBooksShelfCache(
     fun fresh(key: LocalBooksShelfKey): List<BookSummary>? =
         entry?.takeIf { it.key == key && clock() - it.loadedAtMillis < maxAgeMillis }?.books
 
+    /** Forgets the last shelf, so tests that share an account key don't see each other's books. */
+    fun clear() {
+        entry = null
+    }
+
     /**
      * Keeps [books] for [key]. An empty shelf is not kept, and drops what was: the loader reports
      * a failure, such as a removed card, as an empty shelf, and with no local copies a reload
@@ -8205,7 +8210,7 @@ internal class LocalBooksShelfCache(
     }
 }
 
-private val localBooksShelfCache = LocalBooksShelfCache()
+internal val localBooksShelfCache = LocalBooksShelfCache()
 
 /** Which account a local-books shelf belongs to, and which revision of its local copies. */
 internal data class LocalBooksShelfKey(val account: Any, val revision: Int)
