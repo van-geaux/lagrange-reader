@@ -3623,6 +3623,7 @@ class AppCoordinator internal constructor(
                 ?: restoredInterruptedDownloads,
             localFilePathOverrides = transient?.localFilePathOverrides.orEmpty(),
             localBooksRevision = transient?.localBooksRevision ?: 0,
+            localCopyRemovedAtRevision = transient?.localCopyRemovedAtRevision.orEmpty(),
             debugPendingProgressCount = pendingProgressCount,
             isOfflineSnapshot = false
         )
@@ -3679,6 +3680,12 @@ class AppCoordinator internal constructor(
     ) {
         val current = lastBrowserState ?: return
         val nextOverrides = current.localFilePathOverrides + (fileId to localPath)
+        val revision = nextLocalBooksRevision(current)
+        val removedAtRevision = if (localPath == null) {
+            current.localCopyRemovedAtRevision + (fileId to revision)
+        } else {
+            current.localCopyRemovedAtRevision - fileId
+        }
         showBrowser(
             current.copy(
                 books = current.books.map { book ->
@@ -3702,7 +3709,8 @@ class AppCoordinator internal constructor(
                     }
                 },
                 localFilePathOverrides = nextOverrides,
-                localBooksRevision = nextLocalBooksRevision(current)
+                localBooksRevision = revision,
+                localCopyRemovedAtRevision = removedAtRevision
             )
         )
     }
@@ -3719,6 +3727,7 @@ class AppCoordinator internal constructor(
     private fun clearLocalFileStates(fileIds: Set<String>, message: String?) {
         val current = lastBrowserState ?: return
         val nextOverrides = current.localFilePathOverrides + fileIds.associateWith { null }
+        val revision = nextLocalBooksRevision(current)
         showBrowser(
             current.copy(
                 books = current.books.map { book ->
@@ -3728,7 +3737,8 @@ class AppCoordinator internal constructor(
                     if (book.fileId in fileIds) book.copy(localPath = null) else book
                 },
                 localFilePathOverrides = nextOverrides,
-                localBooksRevision = nextLocalBooksRevision(current),
+                localBooksRevision = revision,
+                localCopyRemovedAtRevision = current.localCopyRemovedAtRevision + fileIds.associateWith { revision },
                 message = message ?: current.message
             )
         )

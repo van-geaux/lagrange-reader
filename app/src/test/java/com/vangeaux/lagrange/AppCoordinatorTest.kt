@@ -2776,6 +2776,7 @@ class AppCoordinatorTest {
         assertTrue(browser.localFilePathOverrides.containsKey(requireNotNull(book.fileId)))
         assertEquals(null, browser.localFilePathOverrides[book.fileId])
         assertEquals(1, browser.localBooksRevision)
+        assertEquals(mapOf(requireNotNull(book.fileId) to 1), browser.localCopyRemovedAtRevision)
     }
 
     @Test
@@ -2839,6 +2840,7 @@ class AppCoordinatorTest {
         assertTrue(browser.localFilePathOverrides.containsKey(requireNotNull(first.fileId)))
         assertFalse(browser.localFilePathOverrides.containsKey(requireNotNull(second.fileId)))
         assertEquals(1, browser.localBooksRevision)
+        assertEquals(mapOf(requireNotNull(first.fileId) to 1), browser.localCopyRemovedAtRevision)
         assertEquals(
             "Removed 1 of 2 local copies. 1 could not be removed.",
             browser.message

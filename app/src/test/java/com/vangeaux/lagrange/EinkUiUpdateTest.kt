@@ -219,26 +219,37 @@ class EinkUiUpdateTest {
         val books = listOf(book, second)
         cache.store(key, books)
 
-        // Deleted from book details or the Downloads tab: the coordinator maps the file to null.
+        // Deleted from book details or the Downloads tab: the coordinator stamps the new revision.
         val deleted = key.copy(revision = 2)
-        assertEquals(listOf(second), cache.cached(deleted, mapOf("file-1" to null)))
-        // A copy downloaded in the app keeps its book, and a list for this revision is shown as is.
-        assertSame(books, cache.cached(deleted, mapOf("file-1" to "/books/one.epub")))
-        assertSame(books, cache.cached(key, mapOf("file-1" to null)))
-        assertEquals(emptyList<BookSummary>(), cache.cached(deleted, mapOf("file-1" to null, "file-2" to null)))
+        assertEquals(listOf(second), cache.cached(deleted, mapOf("file-1" to 2)))
+        assertEquals(emptyList<BookSummary>(), cache.cached(deleted, mapOf("file-1" to 2, "file-2" to 2)))
+        // A list loaded at the removal's revision already reflects it and is shown as it is.
+        assertSame(books, cache.cached(key, mapOf("file-1" to 1)))
     }
 
     @Test
-    fun `a book the worker downloaded again after a delete stays on an older list`() {
+    fun `a second delete after the worker downloaded the book again hides it`() {
         val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        // file-1 was deleted at revision 1, the worker downloaded it again, and a visit loaded it.
         val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        val books = listOf(book)
+        cache.store(key, books)
+
+        // Deleted again: the same file, stamped with the newer revision.
+        assertEquals(emptyList<BookSummary>(), cache.cached(key.copy(revision = 2), mapOf("file-1" to 2)))
+    }
+
+    @Test
+    fun `a removal stamped before the list was loaded doesn't hide a book downloaded again`() {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 3)
         val second = book.copy(id = "book-2", fileId = "file-2", title = "Second")
         val books = listOf(book, second)
-        // file-1 was deleted in the app before this load, and the worker has downloaded it again.
-        cache.store(key, books, localFilePathOverrides = mapOf("file-1" to null))
+        cache.store(key, books)
 
-        val later = key.copy(revision = 2)
-        assertEquals(listOf(book), cache.cached(later, mapOf("file-1" to null, "file-2" to null)))
+        // file-1 was removed at revision 2, before this list; file-2 at revision 4, after it.
+        assertEquals(listOf(book), cache.cached(key.copy(revision = 4), mapOf("file-1" to 2, "file-2" to 4)))
+        assertSame(books, cache.cached(key.copy(revision = 4), mapOf("file-1" to 2)))
     }
 
     @Test

@@ -866,6 +866,13 @@ data class BrowserState(
     val localFilePathOverrides: Map<String, String?> = emptyMap(),
     val localBooksRevision: Int = 0,
     /**
+     * The [localBooksRevision] at which the app last removed each file's local copy. A file
+     * downloaded again in the app drops out. A local-books list loaded at an older revision can
+     * leave out the books removed since, and the revision only goes up, so a removal from
+     * before a list was loaded, or by an earlier account, never hides a book on it.
+     */
+    val localCopyRemovedAtRevision: Map<String, Int> = emptyMap(),
+    /**
      * Changes whenever the signed-in account or the active profile may have changed (sign-out,
      * profile or server switch). Screens key per-account caches on it, because a profile can be
      * signed in to a different account with the same server URL and profile ID.
