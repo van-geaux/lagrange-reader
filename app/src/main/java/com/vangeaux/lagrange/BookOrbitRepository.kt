@@ -1658,6 +1658,8 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                         ?: metadataBook.format,
                     mediaKind = record.mediaKind,
                     localPath = record.localPath,
+                    offlineSizeBytes = localAccess.length(record.localPath)
+                        .takeIf { it > 0L } ?: record.sizeBytes,
                     downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
                     downloadedFormats = listOfNotNull(
                         normalizedDownloadedFormat(record.mimeType, record.mediaKind, record.localPath)
@@ -1671,6 +1673,8 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                     format = record.mimeType,
                     mediaKind = record.mediaKind,
                     localPath = record.localPath,
+                    offlineSizeBytes = localAccess.length(record.localPath)
+                        .takeIf { it > 0L } ?: record.sizeBytes,
                     downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
                     downloadedFormats = listOfNotNull(
                         normalizedDownloadedFormat(record.mimeType, record.mediaKind, record.localPath)
@@ -2055,6 +2059,30 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
             downloads = downloads,
             serverBase = serverBase()
         ).withCoverAspectRatios(libraryCoverAspectRatios)
+    }
+
+    internal suspend fun loadHomeBannerCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
+        val scope = captureCatalogImageRequestScope()
+        if (scope.serverUrl.isBlank()) return@withContext null
+        val url = bookCoverCandidateUrls(book, scope.serverUrl).firstOrNull() ?: return@withContext null
+        loadScopedCover(book, url, scope).bytes.takeIf { it.isNotEmpty() }
+    }
+
+    internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
+        val scope = captureCatalogImageRequestScope()
+        if (scope.serverUrl.isBlank()) return@withContext null
+        val candidates = bookCoverCandidateUrls(book, scope.serverUrl)
+        CatalogImageCoordinator.cacheMutationMutex.withLock {
+            requireCurrentCatalogImageGeneration(scope)
+            candidates.firstNotNullOfOrNull { url ->
+                val identity = scopedCoverCacheIdentity(
+                    scope.cacheScopeId, book.id, coverCacheIdentity(url, book.updatedAtMillis)
+                )
+                (cachedCover(identity) ?: coverCacheStore.read(scope.serverUrl, book.id, identity))
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.also { requireCurrentCatalogImageGeneration(scope) }
+            }
+        }
     }
 
     override suspend fun loadBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
