@@ -201,22 +201,21 @@ class EinkUiUpdateTest {
         fun top(
             header: Boolean = false,
             reading: Boolean = false,
-            onDeckSeries: Boolean = false,
-            onDeckBooks: Boolean = false,
+            onDeck: Boolean = false,
             wantToRead: Boolean = false,
             added: Boolean = false,
             released: Boolean = false,
             updated: Boolean = false,
             read: Boolean = false,
             local: Boolean = false
-        ) = homeTopRowKey(header, reading, onDeckSeries, onDeckBooks, wantToRead, added, released, updated, read, local)
+        ) = homeTopRowKey(header, reading, onDeck, wantToRead, added, released, updated, read, local)
 
         assertNull(top())
         assertEquals(HOME_ROW_LOCAL_BOOKS, top(local = true))
         assertEquals(HOME_ROW_RECENTLY_ADDED, top(added = true, read = true, local = true))
         assertEquals(HOME_ROW_CURRENTLY_READING, top(reading = true, added = true, local = true))
-        assertEquals(HOME_ROW_ON_DECK_SERIES, top(onDeckSeries = true, wantToRead = true))
-        assertEquals(HOME_ROW_ON_DECK_BOOKS, top(onDeckBooks = true, updated = true))
+        assertEquals(HOME_ROW_ON_DECK, top(onDeck = true, wantToRead = true))
+        assertEquals(HOME_ROW_WANT_TO_READ, top(wantToRead = true, updated = true))
         assertEquals(HOME_ROW_HEADER, top(header = true, reading = true))
         assertEquals(HOME_ROW_RECENTLY_RELEASED, top(released = true, updated = true))
     }

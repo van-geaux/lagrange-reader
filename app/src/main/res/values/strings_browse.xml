@@ -46,7 +46,12 @@
     <string name="browse_options">Options</string>
     <string name="browse_about">About</string>
     <string name="browse_home">Home</string>
-    <string name="browse_user_profile">User profile</string>
+    <string name="browse_now_reading">Now Reading</string>
+    <string name="browse_reading_kicker">Your reading room</string>
+    <string name="browse_also_in_progress">Also in progress</string>
+    <string name="browse_now_reading_empty">Nothing in progress yet</string>
+    <string name="browse_now_reading_empty_help">Open a book from your library to get started.</string>
+    <string name="browse_account_and_settings">Account and settings</string>
     <string name="browse_statistics">Statistics</string>
     <string name="browse_faq">FAQ</string>
     <string name="browse_cd_options">Options icon</string>
@@ -69,6 +74,8 @@
     <string name="browse_no_series">No series found.</string>
     <string name="browse_filter_books">Filter books</string>
     <string name="browse_filter_books_summary">These controls map to BookOrbit\'s readProgress, format, and sort fields.</string>
+    <string name="browse_sort_books">Sort books</string>
+    <string name="browse_sort_books_summary">Choose the field and direction used to order these books.</string>
     <string name="browse_title_contains">Title contains</string>
     <string name="browse_author_contains">Author contains</string>
     <string name="browse_series_contains">Series contains</string>
@@ -94,6 +101,9 @@
     <string name="browse_read_offline">Read · Offline</string>
     <string name="browse_read">Read</string>
     <string name="browse_offline">Offline</string>
+    <string name="browse_offline_with_size">Offline · %1$s</string>
+    <string name="browse_available_offline_with_size">Available offline · %1$s</string>
+    <string name="browse_continue">Continue</string>
     <string name="browse_in_progress">In progress</string>
     <string name="browse_selected">Selected</string>
     <string name="browse_mark_as_read">Mark as read</string>
@@ -128,6 +138,7 @@
     <string name="browse_updating_cached_catalog">Updating cached catalog...</string>
     <string name="browse_caching_full_library">Caching full library...</string>
     <string name="browse_load_more">Load more</string>
+    <string name="browse_incremental_catalog_available">More books are available. Load more to continue syncing this library.</string>
     <string name="browse_mark_read">Mark read</string>
     <string name="browse_mark_unread">Mark unread</string>
     <string name="browse_clear_selection">Clear selection</string>
@@ -355,4 +366,15 @@
     <string name="browse_collapse_server_history">Collapse server reading history</string>
     <string name="browse_expand_server_history">Expand server reading history</string>
     <string name="browse_server_history_summary">Server history shows reading activity and analytics. It does not contain exact audio positions.</string>
+    <string name="browse_clear_search">Clear search</string>
+    <string name="browse_search_no_matches">No matching books. Try a different title or author.</string>
+    <string name="browse_sort_summary">Sort: %1$s</string>
+    <string name="browse_sort_order">%1$s, %2$s</string>
+    <string name="browse_transfers">Transfers</string>
+    <string name="browse_no_books_match_filters">No books match these filters.</string>
+    <plurals name="browse_result_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="browse_my_libraries">My Libraries</string>
 </resources>

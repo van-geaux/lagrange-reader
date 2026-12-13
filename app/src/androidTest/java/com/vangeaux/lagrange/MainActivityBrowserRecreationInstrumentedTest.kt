@@ -129,7 +129,7 @@ class MainActivityBrowserRecreationInstrumentedTest {
             preferencesStore.save(persistedPreferences)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 assertEquals(persistedPreferences, preferencesAtActivityCreated.get())
-                composeRule.onNodeWithContentDescription("User profile").performClick()
+                composeRule.onNodeWithContentDescription("Account and settings").performClick()
                 composeRule.onNodeWithText("Options").performClick()
                 waitForText("Interface")
 
