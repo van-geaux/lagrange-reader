@@ -705,6 +705,21 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("my-page-change-server").assertIsDisplayed()
         scrollMyPageTo("my-page-session-action")
         composeRule.onNodeWithTag("my-page-session-action").assertIsDisplayed()
+
+        clickMyPageItem("my-page-options")
+        val leftBackBounds = composeRule.onNodeWithTag("tablet_navigation_back")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val tabletTitleBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            (tabletTitleBounds.top + tabletTitleBounds.bottom) / 2f,
+            (leftBackBounds.top + leftBackBounds.bottom) / 2f,
+            12f
+        )
+        composeRule.onNodeWithText("Back").assertIsDisplayed()
+        composeRule.onNodeWithTag("tablet_navigation_back").performClick()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
     }
 
     @Test

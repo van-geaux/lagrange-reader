@@ -1585,6 +1585,57 @@ internal fun NativeLibraryBrowserScreen(
     val performSessionAction = {
         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
     }
+    val browserBackAction: (() -> Unit)? = when {
+        isSearchOpen -> {
+            {
+                isSearchOpen = false
+                query = ""
+            }
+        }
+        activeBookGenre != null -> {
+            {
+                activeBookGenre = null
+                selectedBook = genreSourceBook
+                genreSourceBook = null
+            }
+        }
+        activeSeriesGenre != null -> {
+            {
+                activeSeriesGenre = null
+                selectedSeriesKey = genreSourceSeriesKey
+                genreSourceSeriesKey = null
+            }
+        }
+        selectedBook == null && destination.toHomeSection() != null -> {
+            { destination = homeSectionReturnDestination }
+        }
+        selectedBook != null -> {
+            { selectedBook = null }
+        }
+        selectedSeriesKey != null -> {
+            { selectedSeriesKey = null }
+        }
+        selectedAuthor != null -> {
+            {
+                selectedAuthor = null
+                destination = BrowserDestination.AUTHORS
+            }
+        }
+        destination == BrowserDestination.COLLECTIONS && selectedCollection != null -> {
+            { selectedCollection = null }
+        }
+        destination.isMyNavigationDestination() && destination != BrowserDestination.MY -> {
+            { destination = browserRootReturnDestination }
+        }
+        else -> null
+    }
+    val browserBackButton: @Composable () -> Unit = {
+        browserBackAction?.let { back ->
+            TextButton(onClick = back) {
+                Text(stringResource(R.string.browse_back))
+            }
+        }
+    }
     val collectionDetailBackEnabled = destination == BrowserDestination.COLLECTIONS &&
         selectedCollection != null &&
         selectedBook == null &&
@@ -1843,6 +1894,7 @@ internal fun NativeLibraryBrowserScreen(
         if (tabletLayoutEnabled) {
             TabletBrowserNavigationRail(
                 destination = destination,
+                onBack = browserBackAction,
                 onHome = openHome,
                 onLibraries = openLibraries,
                 onMy = openMy
@@ -1854,12 +1906,7 @@ internal fun NativeLibraryBrowserScreen(
             when {
                 isSearchOpen && selectedBook == null -> BrowserTopBar(
                     title = stringResource(R.string.browse_search),
-                    navigationIcon = {
-                        TextButton(onClick = {
-                            isSearchOpen = false
-                            query = ""
-                        }) { Text(stringResource(R.string.browse_back)) }
-                    },
+                    navigationIcon = browserBackButton,
                     onSearch = {},
                     showSearchAction = false
                 )
@@ -1868,13 +1915,7 @@ internal fun NativeLibraryBrowserScreen(
                         R.string.browse_books_genre_title,
                         activeBookGenre!!
                     ),
-                    navigationIcon = {
-                        TextButton(onClick = {
-                            activeBookGenre = null
-                            selectedBook = genreSourceBook
-                            genreSourceBook = null
-                        }) { Text(stringResource(R.string.browse_back)) }
-                    },
+                    navigationIcon = browserBackButton,
                     onSearch = { isSearchOpen = true },
                     showSearchAction = true
                 )
@@ -1883,36 +1924,28 @@ internal fun NativeLibraryBrowserScreen(
                         R.string.browse_series_genre_title,
                         activeSeriesGenre!!
                     ),
-                    navigationIcon = {
-                        TextButton(onClick = {
-                            activeSeriesGenre = null
-                            selectedSeriesKey = genreSourceSeriesKey
-                            genreSourceSeriesKey = null
-                        }) { Text(stringResource(R.string.browse_back)) }
-                    },
+                    navigationIcon = browserBackButton,
                     onSearch = { isSearchOpen = true },
                     showSearchAction = true
                 )
                 selectedBook == null && destination.toHomeSection() != null -> BrowserTopBar(
                     title = stringResource(destination.toHomeSection()!!.titleRes),
-                    navigationIcon = {
-                        TextButton(onClick = { destination = homeSectionReturnDestination }) { Text(stringResource(R.string.browse_back)) }
-                    },
+                    navigationIcon = browserBackButton,
                     onSearch = { isSearchOpen = true }
                 )
                 selectedBook != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_book_details),
-                    navigationIcon = { TextButton(onClick = { selectedBook = null }) { Text(stringResource(R.string.browse_back)) } },
+                    navigationIcon = browserBackButton,
                     onSearch = { isSearchOpen = true }
                 )
                 selectedSeriesKey != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_series),
-                    navigationIcon = { TextButton(onClick = { selectedSeriesKey = null }) { Text(stringResource(R.string.browse_back)) } },
+                    navigationIcon = browserBackButton,
                     onSearch = { isSearchOpen = true }
                 )
                 selectedAuthor != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_author),
-                    navigationIcon = { TextButton(onClick = { selectedAuthor = null; destination = BrowserDestination.AUTHORS }) { Text(stringResource(R.string.browse_back)) } },
+                    navigationIcon = browserBackButton,
                     onSearch = { isSearchOpen = true }
                 )
                 else -> BrowserTopBar(
@@ -1932,20 +1965,7 @@ internal fun NativeLibraryBrowserScreen(
                     },
                     onSearch = { isSearchOpen = true },
                     showSearchAction = destination != BrowserDestination.MY,
-                    navigationIcon = {
-                        when {
-                            destination == BrowserDestination.COLLECTIONS && selectedCollection != null -> {
-                                TextButton(onClick = {
-                                    selectedCollection = null
-                                }) { Text(stringResource(R.string.browse_back)) }
-                            }
-                            destination.isMyNavigationDestination() && destination != BrowserDestination.MY -> {
-                                TextButton(onClick = {
-                                    destination = browserRootReturnDestination
-                                }) { Text(stringResource(R.string.browse_back)) }
-                            }
-                        }
-                    }
+                    navigationIcon = browserBackButton
                 )
             }
         },
@@ -2610,6 +2630,7 @@ private fun BrowserTopBar(
 @Composable
 private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
+    onBack: (() -> Unit)?,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
     onMy: () -> Unit
@@ -2637,6 +2658,21 @@ private fun TabletBrowserNavigationRail(
             .testTag("browser_tablet_navigation"),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
+        if (onBack != null) {
+            NavigationRailItem(
+                modifier = Modifier.testTag("tablet_navigation_back"),
+                selected = false,
+                onClick = onBack,
+                icon = {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.browse_back),
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                colors = itemColors
+            )
+        }
         Spacer(modifier = Modifier.weight(1f))
         NavigationRailItem(
             modifier = Modifier.testTag("tablet_navigation_home"),
