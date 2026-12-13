@@ -516,11 +516,26 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Recently added books").assertIsDisplayed()
         composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Open library selector").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Main")
+        composeRule.onAllNodesWithTag("library-selector").assertCountEquals(0)
+        composeRule.onNodeWithTag("library_tabs").assertIsDisplayed()
+        val libraryTitleLeft = composeRule.onNodeWithTag(
+            "book_orbit_top_bar_title",
+            useUnmergedTree = true
+        ).fetchSemanticsNode().boundsInRoot.left
+        val selectedLibraryLeft = composeRule.onNodeWithTag(
+            "book_orbit_top_bar_breadcrumb",
+            useUnmergedTree = true
+        ).fetchSemanticsNode().boundsInRoot.left
+        val recommendedTabLeft = composeRule.onNodeWithTag("library_tab_recommended")
+            .fetchSemanticsNode().boundsInRoot.left
+        assertEquals(libraryTitleLeft, selectedLibraryLeft, 1f)
+        assertEquals(libraryTitleLeft, recommendedTabLeft, 1f)
         composeRule.onAllNodesWithContentDescription("Refresh").assertCountEquals(0)
-        composeRule.onNodeWithContentDescription("Open library selector").performClick()
-        composeRule.onNodeWithText("Main").performClick()
-        composeRule.onNodeWithText("Browse").performClick()
+        composeRule.onNodeWithTag("library-title-picker").performClick()
+        composeRule.onNodeWithTag("library-picker-item-lib-1").performClick()
+        composeRule.onNodeWithTag("library_tab_browse").performClick()
         composeRule.onNodeWithText("The Test Book").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("The Test Book").performClick()
         composeRule.onNodeWithContentDescription("Read").assertIsEnabled()

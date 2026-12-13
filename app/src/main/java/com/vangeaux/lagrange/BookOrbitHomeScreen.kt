@@ -147,10 +147,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -304,7 +300,10 @@ internal fun HomeSection.recentBooksFilter(): BookBrowseFilter = when (this) {
     )
     else -> BookBrowseFilter()
 }
-internal enum class LibraryTab { RECOMMENDED, BROWSE }
+internal enum class LibraryTab(@StringRes val labelRes: Int) {
+    RECOMMENDED(R.string.browse_recommended),
+    BROWSE(R.string.browse_browse)
+}
 
 internal fun libraryTabForAvailability(
     tab: LibraryTab,
@@ -1652,6 +1651,10 @@ internal fun NativeLibraryBrowserScreen(
     } else {
         null
     }
+    val selectedLibraryName = state.libraries
+        .firstOrNull { it.id == state.selectedLibraryId }
+        ?.name
+        ?: stringResource(R.string.browse_library)
     val browserBreadcrumbParent = when {
         isSearchOpen -> browserDestinationBreadcrumbTitle(destination)
         activeBookGenre != null -> stringResource(R.string.browse_book_details)
@@ -2000,9 +2003,26 @@ internal fun NativeLibraryBrowserScreen(
                     breadcrumbParent = browserBreadcrumbParent,
                     onSearch = { isSearchOpen = true }
                 )
+                destination == BrowserDestination.LIBRARY -> BrowserTopBar(
+                    title = stringResource(R.string.browse_library),
+                    breadcrumbText = selectedLibraryName,
+                    titleContent = {
+                        LibraryTitlePicker(
+                            expanded = showLibraryPicker,
+                            libraries = state.libraries,
+                            selectedLibraryId = state.selectedLibraryId,
+                            loading = state.isLoadingLibraries,
+                            onExpandedChange = { showLibraryPicker = it },
+                            onLibrarySelected = { libraryId ->
+                                showLibraryPicker = false
+                                onLibrarySelected(libraryId)
+                            }
+                        )
+                    },
+                    onSearch = { isSearchOpen = true }
+                )
                 else -> BrowserTopBar(
                     title = when {
-                        destination == BrowserDestination.LIBRARY -> stringResource(R.string.browse_library)
                         destination == BrowserDestination.COLLECTIONS ->
                             selectedCollection?.name ?: stringResource(R.string.browse_collections)
                         destination == BrowserDestination.SERIES -> stringResource(R.string.browse_series)
@@ -2521,14 +2541,6 @@ internal fun NativeLibraryBrowserScreen(
                             onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading
                         )
                     }
-                destination == BrowserDestination.LIBRARY && showLibraryPicker -> LibraryPickerScreen(
-                    state = state,
-                    modifier = Modifier.padding(padding),
-                    onLibrarySelected = { libraryId ->
-                        showLibraryPicker = false
-                        onLibrarySelected(libraryId)
-                    }
-                )
                 destination == BrowserDestination.COLLECTIONS && selectedCollection == null ->
                     CollectionsCatalogScreen(
                         serverUrl = state.serverUrl,
@@ -2581,7 +2593,6 @@ internal fun NativeLibraryBrowserScreen(
                     tab = libraryTab,
                     onTabChange = { libraryTab = it },
                     libraryRecommendationsAvailable = libraryRecommendationsAvailable,
-                    onChooseLibrary = { showLibraryPicker = true },
                     modifier = Modifier.padding(padding),
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
@@ -2684,13 +2695,17 @@ private fun BrowserTopBar(
     title: String,
     backAction: (() -> Unit)? = null,
     breadcrumbParent: String? = null,
+    breadcrumbText: String? = null,
+    titleContent: (@Composable () -> Unit)? = null,
     onSearch: () -> Unit,
     showSearchAction: Boolean = true
 ) {
     BookOrbitTopBar(
         title = title,
         backAction = backAction,
-        breadcrumb = breadcrumbParent?.let { parent -> "$parent › $title" },
+        breadcrumb = breadcrumbText
+            ?: breadcrumbParent?.let { parent -> "$parent › $title" },
+        titleContent = titleContent,
         modifier = if (TabletLayout.state.enabled) {
             Modifier.padding(top = 12.dp)
         } else {
@@ -2704,6 +2719,77 @@ private fun BrowserTopBar(
             }
         }
     )
+}
+
+@Composable
+private fun LibraryTitlePicker(
+    expanded: Boolean,
+    libraries: List<LibrarySummary>,
+    selectedLibraryId: String?,
+    loading: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onLibrarySelected: (String) -> Unit
+) {
+    val openLibrarySelectorDescription = stringResource(R.string.cd_open_library_selector)
+    Box {
+        Row(
+            modifier = Modifier
+                .testTag("library-title-picker")
+                .clip(MaterialTheme.shapes.small)
+                .clickable { onExpandedChange(true) }
+                .semantics {
+                    contentDescription = openLibrarySelectorDescription
+                    role = Role.Button
+                }
+                .padding(end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                stringResource(R.string.browse_library),
+                modifier = Modifier.testTag("book_orbit_top_bar_title"),
+                style = bookOrbitPageTitleTextStyle(),
+                maxLines = 1
+            )
+            Icon(
+                Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) }
+        ) {
+            when {
+                loading -> DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browse_loading_libraries)) },
+                    onClick = {},
+                    enabled = false
+                )
+                libraries.isEmpty() -> DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browse_no_libraries_found)) },
+                    onClick = {},
+                    enabled = false
+                )
+                else -> libraries.forEach { library ->
+                    DropdownMenuItem(
+                        text = { Text(library.name) },
+                        onClick = { onLibrarySelected(library.id) },
+                        leadingIcon = {
+                            RadioButton(
+                                selected = library.id == selectedLibraryId,
+                                onClick = null,
+                                colors = bookOrbitRadioButtonColors()
+                            )
+                        },
+                        modifier = Modifier.testTag("library-picker-item-${library.id}")
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -3220,7 +3306,12 @@ private fun LibraryPickerScreen(
             item { LoadingFeedRow(stringResource(R.string.browse_loading_libraries)) }
         }
         if (!state.isLoadingLibraries && state.libraries.isEmpty()) {
-            item { Text(stringResource(R.string.browse_no_libraries_found), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item {
+                Text(
+                    stringResource(R.string.browse_no_libraries_found),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         items(state.libraries, key = { "library-picker-${it.id}" }) { library ->
             Card(
@@ -3229,7 +3320,10 @@ private fun LibraryPickerScreen(
                     .clickable(enabled = !state.isLoadingBooks) { onLibrarySelected(library.id) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(library.name, style = MaterialTheme.typography.titleMedium)
                     library.description?.takeIf { it.isNotBlank() }?.let {
                         Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -8785,6 +8879,62 @@ private enum class PagedHomeFeedTab(
 }
 
 @Composable
+private fun <T> OrbitTextTabs(
+    tabs: List<T>,
+    selected: T,
+    labelRes: (T) -> Int,
+    testTagPrefix: String,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("${testTagPrefix}_tabs"),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp)
+    ) {
+        items(tabs, key = { it.toString() }) { tab ->
+            val isSelected = selected == tab
+            Column(
+                modifier = Modifier
+                    .testTag("${testTagPrefix}_tab_${tab.toString().lowercase()}")
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.Tab,
+                        onClick = { onSelected(tab) }
+                    )
+                    .padding(top = 12.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    stringResource(labelRes(tab)),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Box(
+                    modifier = Modifier
+                        .width(32.dp)
+                        .height(2.dp)
+                        .background(
+                            if (isSelected) {
+                                BookOrbitSelectionContainer
+                            } else {
+                                Color.Transparent
+                            }
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PagedHomeFeed(
     state: BrowserState,
     modifier: Modifier,
@@ -8807,51 +8957,13 @@ private fun PagedHomeFeed(
         mutableStateOf(PagedHomeFeedTab.CURRENTLY_READING)
     }
     Column(modifier = modifier.fillMaxSize()) {
-        LazyRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("home_paged_tabs"),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            items(PagedHomeFeedTab.values().toList(), key = { it.name }) { tab ->
-                val selected = selectedTab == tab
-                Column(
-                    modifier = Modifier
-                        .testTag("home_paged_tab_${tab.name.lowercase()}")
-                        .selectable(
-                            selected = selected,
-                            role = Role.Tab,
-                            onClick = { selectedTab = tab }
-                        )
-                        .padding(top = 12.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        stringResource(tab.labelRes),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(32.dp)
-                            .height(2.dp)
-                            .background(
-                                if (selected) {
-                                    BookOrbitSelectionContainer
-                                } else {
-                                    Color.Transparent
-                                }
-                            )
-                    )
-                }
-            }
-        }
+        OrbitTextTabs(
+            tabs = PagedHomeFeedTab.values().toList(),
+            selected = selectedTab,
+            labelRes = { it.labelRes },
+            testTagPrefix = "home_paged",
+            onSelected = { selectedTab = it }
+        )
         val sectionModifier = Modifier
             .fillMaxWidth()
             .weight(1f)
@@ -9669,7 +9781,6 @@ private fun LibraryContentScreen(
     tab: LibraryTab,
     onTabChange: (LibraryTab) -> Unit,
     libraryRecommendationsAvailable: Boolean = true,
-    onChooseLibrary: () -> Unit,
     modifier: Modifier,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -9836,77 +9947,14 @@ private fun LibraryContentScreen(
         modifier = modifier.fillMaxSize()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            val selectedLibraryName = state.libraries
-                .firstOrNull { it.id == state.selectedLibraryId }
-                ?.name
-                ?: stringResource(R.string.browse_library)
-            val openLibrarySelectorDescription = stringResource(R.string.cd_open_library_selector)
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
-                    .testTag("library-selector")
-                    .clickable(onClick = onChooseLibrary)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = openLibrarySelectorDescription
-                        role = Role.Button
-                    },
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        Icons.Default.LocalLibrary,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.browse_library),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        Text(
-                            selectedLibraryName,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    Icon(
-                        Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
             if (libraryRecommendationsAvailable) {
-                TabRow(
-                    selectedTabIndex = tab.ordinal,
-                    indicator = { tabPositions ->
-                        TabRowDefaults.SecondaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(tabPositions[tab.ordinal]),
-                            color = BookOrbitSelectionContainer
-                        )
-                    }
-                ) {
-                    Tab(
-                        selected = tab == LibraryTab.RECOMMENDED,
-                        onClick = { onTabChange(LibraryTab.RECOMMENDED) },
-                        text = { Text(stringResource(R.string.browse_recommended)) },
-                        selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Tab(
-                        selected = tab == LibraryTab.BROWSE,
-                        onClick = { onTabChange(LibraryTab.BROWSE) },
-                        text = { Text(stringResource(R.string.browse_browse)) },
-                        selectedContentColor = MaterialTheme.colorScheme.onSurface,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                OrbitTextTabs(
+                    tabs = LibraryTab.values().toList(),
+                    selected = tab,
+                    labelRes = { it.labelRes },
+                    testTagPrefix = "library",
+                    onSelected = onTabChange
+                )
             }
             when (tab) {
                 LibraryTab.RECOMMENDED -> HomeFeed(

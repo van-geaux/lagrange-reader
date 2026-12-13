@@ -42,54 +42,56 @@ internal fun BookOrbitTopBar(
     modifier: Modifier = Modifier,
     backAction: (() -> Unit)? = null,
     breadcrumb: String? = null,
+    titleContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     TopAppBar(
         title = {
-            if (backAction != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    IconButton(
-                        onClick = backAction,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .testTag("book_orbit_top_bar_back")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.browse_back),
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                when {
+                    backAction != null -> {
+                        IconButton(
+                            onClick = backAction,
                             modifier = Modifier
-                                .size(34.dp)
-                                .testTag("book_orbit_top_bar_back_icon")
-                        )
+                                .size(40.dp)
+                                .testTag("book_orbit_top_bar_back")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.browse_back),
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .testTag("book_orbit_top_bar_back_icon")
+                            )
+                        }
                     }
-                    breadcrumb?.takeIf { it.isNotBlank() }?.let { label ->
+                    titleContent != null -> titleContent()
+                    else -> {
                         Text(
-                            text = label,
-                            modifier = Modifier
-                                .padding(start = 17.dp)
-                                .testTag("book_orbit_top_bar_breadcrumb"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                letterSpacing = 0.sp
-                            ),
+                            text = title,
+                            modifier = Modifier.testTag("book_orbit_top_bar_title"),
+                            style = bookOrbitPageTitleTextStyle(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-            } else {
-                Text(
-                    text = title,
-                    modifier = Modifier.testTag("book_orbit_top_bar_title"),
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 30.sp,
-                        lineHeight = 36.sp
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                breadcrumb?.takeIf { it.isNotBlank() }?.let { label ->
+                    Text(
+                        text = label,
+                        modifier = Modifier
+                            .padding(start = if (backAction != null) 17.dp else 0.dp)
+                            .testTag("book_orbit_top_bar_breadcrumb"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            letterSpacing = 0.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         },
         modifier = modifier,
@@ -102,6 +104,13 @@ internal fun BookOrbitTopBar(
         )
     )
 }
+
+@Composable
+internal fun bookOrbitPageTitleTextStyle() =
+    MaterialTheme.typography.headlineSmall.copy(
+        fontSize = 30.sp,
+        lineHeight = 36.sp
+    )
 
 @Composable
 internal fun bookOrbitFilterChipColors() = FilterChipDefaults.filterChipColors(
