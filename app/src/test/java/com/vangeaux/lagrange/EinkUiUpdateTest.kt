@@ -249,7 +249,7 @@ class EinkUiUpdateTest {
         val books = listOf(book, second)
         cache.store(key, books)
 
-        // Deleted from book details or the Downloads tab: the coordinator stamps the new revision.
+        // Deleted from book details or the Downloads screen: the coordinator stamps the new revision.
         val deleted = key.copy(revision = 2)
         assertEquals(listOf(second), cache.cached(deleted, mapOf("file-1" to 2)))
         assertEquals(emptyList<BookSummary>(), cache.cached(deleted, mapOf("file-1" to 2, "file-2" to 2)))
@@ -283,7 +283,7 @@ class EinkUiUpdateTest {
     }
 
     @Test
-    fun `the downloads tab reads local copies again on entry even when the list is fresh`() = runBlocking {
+    fun `the downloads screen reads local copies again on entry even when the list is fresh`() = runBlocking {
         val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
         val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
         val shown = listOf(book)
