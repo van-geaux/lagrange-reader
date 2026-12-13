@@ -189,6 +189,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
@@ -364,6 +365,7 @@ private val PrimaryNavigationOrder = listOf(
     BrowserDestination.MY
 )
 private const val PRIMARY_NAVIGATION_ANIMATION_MILLIS = 200
+private const val NAVIGATION_PREFETCH_DELAY_MILLIS = 250L
 
 private fun BrowserDestination.primaryNavigationOrdinal(): Int? = when {
     this == BrowserDestination.HOME || toHomeSection() != null -> 0
@@ -399,6 +401,20 @@ private data class BrowserPageState(
     val selectedAuthor: AuthorSummary?,
     val selectedCollection: BookCollection?
 ) {
+    // Navigation identity deliberately excludes mutable book metadata and display hints. Progress,
+    // covers, or detail refreshes must update the current page without replaying the page transition.
+    val navigationKey: BrowserPageKey
+        get() = BrowserPageKey(
+            destination = destination,
+            searchOpen = searchOpen,
+            activeBookGenre = activeBookGenre,
+            activeSeriesGenre = activeSeriesGenre,
+            bookId = selectedBook?.let { "${it.libraryId}:${it.id}:${it.fileId.orEmpty()}" },
+            selectedSeriesKey = selectedSeriesKey,
+            selectedAuthorId = selectedAuthor?.id,
+            collectionKey = selectedCollection?.key
+        )
+
     val depth: Int
         get() {
             val nestedLevel = when {
@@ -414,6 +430,17 @@ private data class BrowserPageState(
             return destination.browserPageDepth() + nestedLevel
         }
 }
+
+private data class BrowserPageKey(
+    val destination: BrowserDestination,
+    val searchOpen: Boolean,
+    val activeBookGenre: String?,
+    val activeSeriesGenre: String?,
+    val bookId: String?,
+    val selectedSeriesKey: String?,
+    val selectedAuthorId: String?,
+    val collectionKey: String?
+)
 
 private const val HOME_PREVIEW_LIMIT = 8
 private const val HOME_BOOK_SHELF = "home-book-shelf"
@@ -1594,7 +1621,6 @@ internal fun NativeLibraryBrowserScreen(
     var destination by rememberSaveable {
         mutableStateOf(appPreferences.defaultOpeningScreen.toBrowserDestination())
     }
-    var primaryNavigationTransitionDirection by remember { mutableIntStateOf(0) }
     var browserRootReturnDestination by rememberSaveable {
         mutableStateOf(BrowserDestination.HOME)
     }
@@ -2239,23 +2265,6 @@ internal fun NativeLibraryBrowserScreen(
         genreSourceBook = null
         genreSourceSeriesKey = null
     }
-    val navigatePrimary: (BrowserDestination, () -> Unit) -> Unit = { target, navigate ->
-        primaryNavigationTransitionDirection = primaryNavigationDirection(destination, target)
-        navigate()
-    }
-    val navigateHome = { navigatePrimary(BrowserDestination.HOME, openHome) }
-    val navigateLibraries = { navigatePrimary(BrowserDestination.LIBRARY, openLibraries) }
-    val navigateMy = { navigatePrimary(BrowserDestination.MY, openMy) }
-    val navigateSearch = {
-        primaryNavigationTransitionDirection = 0
-        openSearch()
-    }
-    LaunchedEffect(destination, primaryNavigationTransitionDirection) {
-        if (primaryNavigationTransitionDirection != 0) {
-            delay(PRIMARY_NAVIGATION_ANIMATION_MILLIS.toLong() + 16L)
-            primaryNavigationTransitionDirection = 0
-}
-    }
     val browserPageState = BrowserPageState(
         destination = destination,
         searchOpen = isSearchOpen,
@@ -2267,6 +2276,8 @@ internal fun NativeLibraryBrowserScreen(
         selectedAuthor = selectedAuthor,
         selectedCollection = selectedCollection
     )
+    val reduceMotion = LocalReduceMotion.current
+    val browserPageStateHolder = rememberSaveableStateHolder()
     Row(modifier = Modifier.fillMaxSize()) {
         if (tabletLayoutEnabled) {
             Surface(
@@ -2279,10 +2290,10 @@ internal fun NativeLibraryBrowserScreen(
                     destination = destination,
                     searchOpen = isSearchOpen,
                     downloadActivity = downloadActivity,
-                    onHome = navigateHome,
-                    onLibraries = navigateLibraries,
-                    onSearch = navigateSearch,
-                    onMy = navigateMy
+                    onHome = openHome,
+                    onLibraries = openLibraries,
+                    onSearch = openSearch,
+                    onMy = openMy
                 )
             }
         }
@@ -2418,10 +2429,10 @@ internal fun NativeLibraryBrowserScreen(
                         destination = destination,
                         searchOpen = isSearchOpen,
                         downloadActivity = downloadActivity,
-                        onHome = navigateHome,
-                        onLibraries = navigateLibraries,
-                        onSearch = navigateSearch,
-                        onMy = navigateMy
+                        onHome = openHome,
+                        onLibraries = openLibraries,
+                        onSearch = openSearch,
+                        onMy = openMy
                     )
                 }
             }
@@ -2433,6 +2444,9 @@ internal fun NativeLibraryBrowserScreen(
                 targetState = browserPageState,
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
+                    if (reduceMotion) {
+                        return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
+                    }
                     val offsetSpec = tween<IntOffset>(
                         durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
                         easing = LinearOutSlowInEasing
@@ -2441,11 +2455,15 @@ internal fun NativeLibraryBrowserScreen(
                         durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
                         easing = LinearOutSlowInEasing
                     )
+                    val primaryDirection = primaryNavigationDirection(
+                        initialState.destination,
+                        targetState.destination
+                    )
                     when {
-                        primaryNavigationTransitionDirection > 0 ->
+                        primaryDirection > 0 ->
                             slideInHorizontally(offsetSpec) { width -> -width } togetherWith
                                 slideOutHorizontally(offsetSpec) { width -> width }
-                        primaryNavigationTransitionDirection < 0 ->
+                        primaryDirection < 0 ->
                             slideInHorizontally(offsetSpec) { width -> width } togetherWith
                                 slideOutHorizontally(offsetSpec) { width -> -width }
                         targetState.depth > initialState.depth ->
@@ -2460,7 +2478,7 @@ internal fun NativeLibraryBrowserScreen(
                                     )
                         targetState.depth < initialState.depth ->
                             slideInHorizontally(offsetSpec) { width -> -width } togetherWith
-                                fadeOut(alphaSpec)
+                                slideOutHorizontally(offsetSpec) { width -> width }
                         initialState != targetState ->
                             slideInHorizontally(offsetSpec) { width -> width } togetherWith
                                 (
@@ -2474,16 +2492,19 @@ internal fun NativeLibraryBrowserScreen(
                         else -> EnterTransition.None togetherWith ExitTransition.None
                     }
                 },
+                contentKey = { it.navigationKey },
                 label = "browser-navigation"
             ) { activePage ->
                 val activeDestination = activePage.destination
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("browser_page_${activeDestination.name.lowercase()}")
-                ) {
-                    when {
-                        activePage.searchOpen && activePage.selectedBook == null -> SearchLayerContent(
+                browserPageStateHolder.SaveableStateProvider(activePage.navigationKey) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("browser_page_${activeDestination.name.lowercase()}")
+                    ) {
+                        when {
+                            activePage.searchOpen && activePage.selectedBook == null ->
+                                SearchLayerContent(
                     query = query,
                     onQueryChange = { query = it },
                     books = filteredBooks,
@@ -3084,6 +3105,7 @@ internal fun NativeLibraryBrowserScreen(
                 )
                     }
                 }
+            }
             }
             state.message?.let { message ->
                 OrbitMessage(
@@ -9858,6 +9880,13 @@ private fun PagedHomeFeed(
     val selectedTab = tabs[pagerState.currentPage]
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
+    var prefetchAdjacentPage by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        // Let the current page win the navigation transition first; pre-composing the neighbouring
+        // feed immediately would build two heavy pages in the same frame as the page change.
+        delay(NAVIGATION_PREFETCH_DELAY_MILLIS)
+        prefetchAdjacentPage = true
+    }
     Column(modifier = modifier.fillMaxSize()) {
         OrbitTextTabs(
             tabs = tabs,
@@ -9886,7 +9915,7 @@ private fun PagedHomeFeed(
                 .testTag("home_paged_pager"),
             key = { tabs[it].name },
             flingBehavior = pagerFlingBehavior,
-            beyondViewportPageCount = 1
+            beyondViewportPageCount = if (prefetchAdjacentPage) 1 else 0
         ) { page ->
             val section = tabs[page].section
             if (section == HomeSection.RECENTLY_UPDATED_SERIES) {
@@ -9962,7 +9991,9 @@ private fun HomeFeed(
     }
     // Provider Home shelves are server-wide; filter them before rendering a
     // library Recommended feed instead of reusing aggregate contents.
-    val serverShelves = homeFeedShelves(state.homeShelves, localBooksLibraryId)
+    val serverShelves = remember(state.homeShelves, localBooksLibraryId) {
+        homeFeedShelves(state.homeShelves, localBooksLibraryId)
+    }
     val hiddenSections = serverShelves.hiddenSections
     val onDeckEnabled = state.homeShelfPreferences.effectiveOnDeckEnabled(
         localFallbackEnabled = localOnDeckEnabled,
@@ -10000,13 +10031,15 @@ private fun HomeFeed(
     }
     val currentlyReading = currentlyReadingAll.take(HOME_PREVIEW_LIMIT)
     val onDeck = onDeckAll.take(HOME_PREVIEW_LIMIT)
-    val onDeckSeriesAll = if (serverShelves.isServerProvided) {
-        val seriesBooks = visibleProviderOnDeckBooks(
-            providerBooks = serverShelves.seriesBySection[HomeSection.ON_DECK].orEmpty(),
-            currentBooks = libraryScopedBooks
-        )
-        seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
-    } else emptyList()
+    val onDeckSeriesAll = remember(libraryScopedBooks, serverShelves) {
+        if (serverShelves.isServerProvided) {
+            val seriesBooks = visibleProviderOnDeckBooks(
+                providerBooks = serverShelves.seriesBySection[HomeSection.ON_DECK].orEmpty(),
+                currentBooks = libraryScopedBooks
+            )
+            seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
+        } else emptyList()
+    }
     val wantToRead = wantToReadAll.take(HOME_PREVIEW_LIMIT)
     val localRecency = if (serverShelves.isServerProvided || libraryScopedBooks.isEmpty()) {
         null
@@ -10017,24 +10050,32 @@ private fun HomeFeed(
         preview
     }
 
-    val recentlyReleasedBooksAll = if (serverShelves.isServerProvided) {
-        serverShelves.booksBySection[HomeSection.RECENTLY_RELEASED_BOOKS].orEmpty()
-    } else emptyList()
-    fun providerSeriesShelf(section: HomeSection): List<Pair<String, BookSummary>> {
-        val seriesBooks = serverShelves.seriesBySection[section].orEmpty()
-        return seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
+    val recentlyReleasedBooksAll = remember(serverShelves) {
+        if (serverShelves.isServerProvided) {
+            serverShelves.booksBySection[HomeSection.RECENTLY_RELEASED_BOOKS].orEmpty()
+        } else emptyList()
     }
-
-    val recentlyReadAll = if (serverShelves.isServerProvided) {
-        serverShelves.booksBySection[HomeSection.RECENTLY_READ].orEmpty()
-    } else recentlyReadBooks(libraryScopedBooks, limit = null)
-    val recentlyAddedBooks = if (serverShelves.isServerProvided) {
-        serverShelves.booksBySection[HomeSection.RECENTLY_ADDED_BOOKS].orEmpty().take(HOME_PREVIEW_LIMIT)
-    } else localRecency?.addedBooks.orEmpty()
+    val recentlyReadAll = remember(libraryScopedBooks, serverShelves) {
+        if (serverShelves.isServerProvided) {
+            serverShelves.booksBySection[HomeSection.RECENTLY_READ].orEmpty()
+        } else recentlyReadBooks(libraryScopedBooks, limit = null)
+    }
+    val recentlyAddedBooks = remember(serverShelves, localRecency) {
+        if (serverShelves.isServerProvided) {
+            serverShelves.booksBySection[HomeSection.RECENTLY_ADDED_BOOKS]
+                .orEmpty()
+                .take(HOME_PREVIEW_LIMIT)
+        } else localRecency?.addedBooks.orEmpty()
+    }
     val recentlyReleasedBooks = recentlyReleasedBooksAll.take(HOME_PREVIEW_LIMIT)
-    val updatedSeries = if (serverShelves.isServerProvided) {
-        providerSeriesShelf(HomeSection.RECENTLY_UPDATED_SERIES).take(HOME_PREVIEW_LIMIT)
-    } else localRecency?.updatedSeries.orEmpty()
+    val updatedSeries = remember(serverShelves, localRecency) {
+        if (serverShelves.isServerProvided) {
+            serverShelves.seriesBySection[HomeSection.RECENTLY_UPDATED_SERIES]
+                .orEmpty()
+                .map { book -> (book.seriesName ?: book.title) to book }
+                .take(HOME_PREVIEW_LIMIT)
+        } else localRecency?.updatedSeries.orEmpty()
+    }
     val recentlyRead = recentlyReadAll.take(HOME_PREVIEW_LIMIT)
     val localBooks = remember(libraryScopedBooks, downloadedLocalBooks, localBooksLibraryId) {
         homeLocalBooksPreview(
@@ -10835,13 +10876,17 @@ private fun LibraryContentScreen(
     var pendingLibraryLocalDeletes by remember(state.selectedLibraryId) {
         mutableStateOf<List<BookSummary>?>(null)
     }
-    val libraryLocalCopies = localCopiesForBulkAction(
-        books = libraryDownloadCandidates,
-        localFilePathOverrides = state.localFilePathOverrides
-    )
-    val libraryActiveFileIds = libraryDownloadCandidates
-        .mapNotNull { it.fileId }
-        .filterTo(linkedSetOf()) { it in state.downloadingFileIds }
+    val libraryLocalCopies = remember(libraryDownloadCandidates, state.localFilePathOverrides) {
+        localCopiesForBulkAction(
+            books = libraryDownloadCandidates,
+            localFilePathOverrides = state.localFilePathOverrides
+        )
+    }
+    val libraryActiveFileIds = remember(libraryDownloadCandidates, state.downloadingFileIds) {
+        libraryDownloadCandidates
+            .mapNotNull { it.fileId }
+            .filterTo(linkedSetOf()) { it in state.downloadingFileIds }
+    }
     val libraryFrozenFileIds = libraryFrozenSelection.mapNotNull { it.fileId }
     val libraryProgressFileIds = if (libraryFrozenFileIds.any { it in libraryActiveFileIds }) {
         libraryFrozenFileIds
@@ -10941,11 +10986,13 @@ private fun LibraryContentScreen(
         )
     }
     val libraryTabBookCount = state.booksTotal ?: state.books.size
-    val loadedSeriesCount = state.books
-        .mapNotNull { it.seriesId ?: it.seriesName }
-        .filter { it.isNotBlank() }
-        .distinct()
-        .size
+    val loadedSeriesCount = remember(state.books) {
+        state.books
+            .mapNotNull { it.seriesId ?: it.seriesName }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .size
+    }
     val libraryTabSeriesCount = librarySeriesCount(
         totalBooks = state.booksTotal,
         loadedBookCount = state.books.size,
@@ -11046,6 +11093,13 @@ private fun LibraryContentScreen(
                     snapPositionalThreshold = 0.2f
                 )
                 val reduceMotion = LocalReduceMotion.current
+                var prefetchAdjacentPage by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    // Recommended and Browse both contain full feeds. Serializing their initial
+                    // composition keeps the navigation animation from competing with both feeds.
+                    delay(NAVIGATION_PREFETCH_DELAY_MILLIS)
+                    prefetchAdjacentPage = true
+                }
                 LaunchedEffect(tab, reduceMotion) {
                     val targetPage = tab.ordinal
                     if (pagerState.currentPage != targetPage) {
@@ -11078,7 +11132,7 @@ private fun LibraryContentScreen(
                         .testTag("library_tab_pager"),
                     key = { tabs[it].name },
                     flingBehavior = pagerFlingBehavior,
-                    beyondViewportPageCount = 1
+                    beyondViewportPageCount = if (prefetchAdjacentPage) 1 else 0
                 ) { page ->
                     Box(
                         modifier = Modifier
@@ -12112,26 +12166,52 @@ private fun LibraryBooks(
     var seriesCollapsed by rememberSaveable(title) { mutableStateOf(false) }
     var selectedBookIds by remember(title) { mutableStateOf<Set<String>>(emptySet()) }
     var pendingLocalDeletes by remember(title) { mutableStateOf<List<BookSummary>?>(null) }
-    val selectedBooks = state.books.filter { it.id in selectedBookIds }
-    LaunchedEffect(state.books) {
-        selectedBookIds = selectedBookIds.intersect(state.books.mapTo(mutableSetOf()) { it.id })
+    val selectedBooks = remember(state.books, selectedBookIds) {
+        if (selectedBookIds.isEmpty()) {
+            emptyList()
+        } else {
+            state.books.filter { it.id in selectedBookIds }
+        }
     }
-    val seriesKeys = state.books
-        .mapNotNull { it.seriesId ?: it.seriesName }
-        .filter { it.isNotBlank() }
-        .distinct()
+    LaunchedEffect(state.books, selectedBookIds.isEmpty()) {
+        if (selectedBookIds.isNotEmpty()) {
+            selectedBookIds = selectedBookIds.intersect(state.books.mapTo(mutableSetOf()) { it.id })
+        }
+    }
+    val seriesKeys = remember(state.books, allowSeriesCollapse) {
+        if (allowSeriesCollapse) {
+            state.books
+                .mapNotNull { it.seriesId ?: it.seriesName }
+                .filter { it.isNotBlank() }
+                .distinct()
+        } else {
+            emptyList()
+        }
+    }
     val seriesCount = librarySeriesCount(
         totalBooks = totalBooks,
         loadedBookCount = state.books.size,
         serverSeriesTotal = totalSeries,
         loadedSeriesCount = seriesKeys.size
     )
-    val displayedBooks: List<Pair<BookSummary, String?>> = if (allowSeriesCollapse && seriesCollapsed) {
-        collapsedLibraryBooks(state.books)
-    } else {
-        state.books.map { Pair(it, null) }
+    val displayedBooks: List<Pair<BookSummary, String?>> = remember(
+        state.books,
+        allowSeriesCollapse,
+        seriesCollapsed
+    ) {
+        if (allowSeriesCollapse && seriesCollapsed) {
+            collapsedLibraryBooks(state.books)
+        } else {
+            state.books.map { Pair(it, null) }
+        }
     }
-    val seriesBookCounts = remember(state.books) { collapsedSeriesBookCounts(state.books) }
+    val seriesBookCounts = remember(state.books, allowSeriesCollapse) {
+        if (allowSeriesCollapse) {
+            collapsedSeriesBookCounts(state.books)
+        } else {
+            emptyMap()
+        }
+    }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
