@@ -562,8 +562,10 @@ class BookOrbitAppInstrumentedTest {
         val recommendedHeadingBounds = composeRule.onAllNodesWithTag(
             "shelf_section_title"
         ).fetchSemanticsNodes().first().boundsInRoot
-        val recommendedBookTop = composeRule.onAllNodesWithTag("book_card_book-1")
-            .fetchSemanticsNodes().first().boundsInRoot.top
+        val recommendedBookTop = composeRule.onNode(
+            hasTestTag("book_card_book-1") and
+                hasAnyAncestor(hasTestTag("library_page_recommended"))
+        ).fetchSemanticsNode().boundsInRoot.top
         val tabRowBounds = composeRule.onNodeWithTag("library_tabs")
             .fetchSemanticsNode().boundsInRoot
         val tabCountBounds = composeRule.onNodeWithTag("library_tab_count")
@@ -573,7 +575,9 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onAllNodesWithContentDescription("Refresh").assertCountEquals(0)
         composeRule.onNodeWithTag("library-title-picker").performClick()
         composeRule.onNodeWithTag("library-picker-item-lib-1").performClick()
-        composeRule.onNodeWithTag("library_tab_pager").performTouchInput { swipeLeft() }
+        composeRule.onNodeWithTag("library_tab_pager").performTouchInput {
+            swipeLeft(startX = right * 0.7f, endX = right * 0.45f)
+        }
         composeRule.onNodeWithTag("library_tab_browse").assertIsSelected()
         composeRule.onNodeWithText("Browse all books in Main").assertIsDisplayed()
         composeRule.onNodeWithTag("library-filter").assertIsDisplayed()
@@ -589,13 +593,21 @@ class BookOrbitAppInstrumentedTest {
         assertTrue(downloadBounds.left < collapseBounds.left)
         val browseHeadingBounds = composeRule.onNodeWithTag("library_browse_heading")
             .fetchSemanticsNode().boundsInRoot
-        val browseBookTop = composeRule.onAllNodesWithTag("book_card_book-1")
-            .fetchSemanticsNodes().first().boundsInRoot.top
+        val browseBookTop = composeRule.onNode(
+            hasTestTag("book_card_book-1") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).fetchSemanticsNode().boundsInRoot.top
         assertEquals(recommendedHeadingBounds.top, browseHeadingBounds.top, 1f)
         assertEquals(recommendedHeadingBounds.height, browseHeadingBounds.height, 1f)
         assertEquals(recommendedBookTop, browseBookTop, 1f)
-        composeRule.onNodeWithText("The Test Book").assertIsDisplayed()
-        composeRule.onNodeWithTag("book_card_book-1").performClick()
+        composeRule.onNode(
+            hasText("The Test Book") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasTestTag("book_card_book-1") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).performClick()
         composeRule.onNodeWithContentDescription("Read").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Download").assertIsEnabled()
         openMyPage()
@@ -906,7 +918,9 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("home_paged_tab_currently_reading").assertIsSelected()
         composeRule.onNodeWithTag("home_paged_tab_recently_added").performClick()
         composeRule.onNodeWithTag("home_paged_tab_recently_added").assertIsSelected()
-        composeRule.onNodeWithTag("home_paged_pager").performTouchInput { swipeLeft() }
+        composeRule.onNodeWithTag("home_paged_pager").performTouchInput {
+            swipeLeft(startX = right * 0.7f, endX = right * 0.45f)
+        }
         composeRule.onNodeWithTag("home_paged_tab_recently_updated").assertIsSelected()
         composeRule.onNodeWithTag("home_paged_tab_recently_updated").assertIsDisplayed()
         composeRule.onNodeWithTag("home_paged_tab_recently_read").assertIsDisplayed()

@@ -73,6 +73,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -183,6 +185,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -223,6 +226,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.atan2
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -8895,6 +8899,7 @@ private fun <T> OrbitTextTabs(
     testTagPrefix: String,
     onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
+    pagePosition: (() -> Float)? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     Row(
@@ -8911,7 +8916,9 @@ private fun <T> OrbitTextTabs(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            items(tabs, key = { it.toString() }) { tab ->
+            itemsIndexed(tabs, key = { _, tab -> tab.toString() }) { index, tab ->
+                val currentPosition = pagePosition?.invoke() ?: selectedIndex(tabs, selected)
+                val proximity = (1f - abs(currentPosition - index)).coerceIn(0f, 1f)
                 val isSelected = selected == tab
                 Column(
                     modifier = Modifier
@@ -8927,24 +8934,18 @@ private fun <T> OrbitTextTabs(
                 ) {
                     Text(
                         stringResource(labelRes(tab)),
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color = lerp(
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            MaterialTheme.colorScheme.primary,
+                            proximity
+                        ),
                         style = MaterialTheme.typography.titleMedium
                     )
                     Box(
                         modifier = Modifier
-                            .width(32.dp)
+                            .width((32f * proximity).dp)
                             .height(2.dp)
-                            .background(
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    Color.Transparent
-                                }
-                            )
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = proximity))
                     )
                 }
             }
@@ -8959,6 +8960,9 @@ private fun <T> OrbitTextTabs(
         }
     }
 }
+
+private fun <T> selectedIndex(tabs: List<T>, selected: T): Float =
+    tabs.indexOf(selected).coerceAtLeast(0).toFloat()
 
 @Composable
 private fun PagedHomeFeed(
@@ -8981,6 +8985,11 @@ private fun PagedHomeFeed(
 ) {
     val tabs = PagedHomeFeedTab.values().toList()
     val pagerState = rememberPagerState(pageCount = { tabs.size })
+    val pagerFlingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        pagerSnapDistance = PagerSnapDistance.atMost(1),
+        snapPositionalThreshold = 0.2f
+    )
     val selectedTab = tabs[pagerState.currentPage]
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
@@ -8990,6 +8999,9 @@ private fun PagedHomeFeed(
             selected = selectedTab,
             labelRes = { it.labelRes },
             testTagPrefix = "home_paged",
+            pagePosition = {
+                pagerState.currentPage + pagerState.currentPageOffsetFraction
+            },
             onSelected = { target ->
                 scope.launch {
                     val targetPage = target.ordinal
@@ -9007,7 +9019,9 @@ private fun PagedHomeFeed(
                 .fillMaxWidth()
                 .weight(1f)
                 .testTag("home_paged_pager"),
-            key = { tabs[it].name }
+            key = { tabs[it].name },
+            flingBehavior = pagerFlingBehavior,
+            beyondViewportPageCount = 1
         ) { page ->
             val section = tabs[page].section
             if (section == HomeSection.RECENTLY_UPDATED_SERIES) {
@@ -10095,6 +10109,11 @@ private fun LibraryContentScreen(
                     initialPage = tab.ordinal,
                     pageCount = { tabs.size }
                 )
+                val pagerFlingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    pagerSnapDistance = PagerSnapDistance.atMost(1),
+                    snapPositionalThreshold = 0.2f
+                )
                 val reduceMotion = LocalReduceMotion.current
                 LaunchedEffect(tab, reduceMotion) {
                     val targetPage = tab.ordinal
@@ -10117,6 +10136,9 @@ private fun LibraryContentScreen(
                     labelRes = { it.labelRes },
                     testTagPrefix = "library",
                     onSelected = onTabChange,
+                    pagePosition = {
+                        pagerState.currentPage + pagerState.currentPageOffsetFraction
+                    },
                     trailingContent = {
                         LibraryBooksCount(
                             bookCount = libraryTabBookCount,
@@ -10131,7 +10153,9 @@ private fun LibraryContentScreen(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("library_tab_pager"),
-                    key = { tabs[it].name }
+                    key = { tabs[it].name },
+                    flingBehavior = pagerFlingBehavior,
+                    beyondViewportPageCount = 1
                 ) { page ->
                     Box(
                         modifier = Modifier
