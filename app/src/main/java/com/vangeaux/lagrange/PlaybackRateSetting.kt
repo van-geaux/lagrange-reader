@@ -83,8 +83,7 @@ internal fun PlaybackRateSetting(
                     FilterChip(
                         selected = parsedValue == preset,
                         onClick = { onValueChange(formatEditablePlaybackRate(preset)) },
-                        label = { Text("${formatEditablePlaybackRate(preset)}\u00d7") },
-                        colors = bookOrbitFilterChipColors()
+                        label = { Text("${formatEditablePlaybackRate(preset)}\u00d7") }
                     )
                 }
             }

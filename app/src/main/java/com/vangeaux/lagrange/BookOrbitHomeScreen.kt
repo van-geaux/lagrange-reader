@@ -2005,11 +2005,11 @@ internal fun NativeLibraryBrowserScreen(
                 )
                 destination == BrowserDestination.LIBRARY -> BrowserTopBar(
                     title = stringResource(R.string.browse_library),
-                    breadcrumbText = selectedLibraryName,
                     titleContent = {
                         LibraryTitlePicker(
                             expanded = showLibraryPicker,
                             libraries = state.libraries,
+                            selectedLibraryName = selectedLibraryName,
                             selectedLibraryId = state.selectedLibraryId,
                             loading = state.isLoadingLibraries,
                             onExpandedChange = { showLibraryPicker = it },
@@ -2695,7 +2695,6 @@ private fun BrowserTopBar(
     title: String,
     backAction: (() -> Unit)? = null,
     breadcrumbParent: String? = null,
-    breadcrumbText: String? = null,
     titleContent: (@Composable () -> Unit)? = null,
     onSearch: () -> Unit,
     showSearchAction: Boolean = true
@@ -2703,8 +2702,7 @@ private fun BrowserTopBar(
     BookOrbitTopBar(
         title = title,
         backAction = backAction,
-        breadcrumb = breadcrumbText
-            ?: breadcrumbParent?.let { parent -> "$parent › $title" },
+        breadcrumb = breadcrumbParent?.let { parent -> "$parent › $title" },
         titleContent = titleContent,
         modifier = if (TabletLayout.state.enabled) {
             Modifier.padding(top = 12.dp)
@@ -2725,6 +2723,7 @@ private fun BrowserTopBar(
 private fun LibraryTitlePicker(
     expanded: Boolean,
     libraries: List<LibrarySummary>,
+    selectedLibraryName: String,
     selectedLibraryId: String?,
     loading: Boolean,
     onExpandedChange: (Boolean) -> Unit,
@@ -2742,7 +2741,7 @@ private fun LibraryTitlePicker(
                     role = Role.Button
                 }
                 .padding(end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
@@ -2756,6 +2755,20 @@ private fun LibraryTitlePicker(
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                selectedLibraryName,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(start = 6.dp, bottom = 1.dp)
+                    .testTag("library-title-selected-name")
             )
         }
         DropdownMenu(
@@ -2780,8 +2793,7 @@ private fun LibraryTitlePicker(
                         leadingIcon = {
                             RadioButton(
                                 selected = library.id == selectedLibraryId,
-                                onClick = null,
-                                colors = bookOrbitRadioButtonColors()
+                                onClick = null
                             )
                         },
                         modifier = Modifier.testTag("library-picker-item-${library.id}")
@@ -2791,6 +2803,8 @@ private fun LibraryTitlePicker(
         }
     }
 }
+
+private val MainNavigationSelectedColor = Color(0xFF3B4954)
 
 @Composable
 private fun TabletBrowserNavigationRail(
@@ -2802,9 +2816,9 @@ private fun TabletBrowserNavigationRail(
     val colorEink = LocalColorEinkTheme.current
     val itemColors = if (colorEink) {
         NavigationRailItemDefaults.colors(
-            selectedIconColor = BookOrbitSelectionContent,
+            selectedIconColor = Color.White,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = BookOrbitSelectionContainer,
+            indicatorColor = MainNavigationSelectedColor,
             unselectedIconColor = MaterialTheme.colorScheme.onSurface,
             unselectedTextColor = MaterialTheme.colorScheme.onSurface,
             disabledIconColor = MaterialTheme.colorScheme.outline,
@@ -2812,9 +2826,9 @@ private fun TabletBrowserNavigationRail(
         )
     } else {
         NavigationRailItemDefaults.colors(
-            selectedIconColor = BookOrbitSelectionContent,
+            selectedIconColor = Color.White,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = BookOrbitSelectionContainer
+            indicatorColor = MainNavigationSelectedColor
         )
     }
 
@@ -2893,9 +2907,9 @@ private fun BrowserBottomNavigation(
     val colorEink = LocalColorEinkTheme.current
     val itemColors = if (colorEink) {
         NavigationBarItemDefaults.colors(
-            selectedIconColor = BookOrbitSelectionContent,
+            selectedIconColor = Color.White,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = BookOrbitSelectionContainer,
+            indicatorColor = MainNavigationSelectedColor,
             unselectedIconColor = MaterialTheme.colorScheme.onSurface,
             unselectedTextColor = MaterialTheme.colorScheme.onSurface,
             disabledIconColor = MaterialTheme.colorScheme.outline,
@@ -2903,9 +2917,9 @@ private fun BrowserBottomNavigation(
         )
     } else {
         NavigationBarItemDefaults.colors(
-            selectedIconColor = BookOrbitSelectionContent,
+            selectedIconColor = Color.White,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = BookOrbitSelectionContainer
+            indicatorColor = MainNavigationSelectedColor
         )
     }
     NavigationBar(
@@ -3955,8 +3969,7 @@ private fun <T> FilterChoiceRow(
             FilterChip(
                 selected = option == selected,
                 onClick = { onSelected(option) },
-                label = { Text(label(option)) },
-                colors = bookOrbitFilterChipColors()
+                label = { Text(label(option)) }
             )
         }
     }
@@ -5749,8 +5762,7 @@ internal fun AutomaticBookDownloadConfiguration(
                     label = {
                         Text(stringResource(R.string.settings_auto_download_scope_selected))
                     },
-                    modifier = Modifier.testTag("automatic-download-scope-selected"),
-                    colors = bookOrbitFilterChipColors()
+                    modifier = Modifier.testTag("automatic-download-scope-selected")
                 )
                 FilterChip(
                     selected = policy.scope == AutomaticDownloadScope.ALL_LIBRARIES,
@@ -5758,8 +5770,7 @@ internal fun AutomaticBookDownloadConfiguration(
                         onPolicyChange(policy.copy(scope = AutomaticDownloadScope.ALL_LIBRARIES))
                     },
                     label = { Text(stringResource(R.string.settings_auto_download_scope_all)) },
-                    modifier = Modifier.testTag("automatic-download-scope-all"),
-                    colors = bookOrbitFilterChipColors()
+                    modifier = Modifier.testTag("automatic-download-scope-all")
                 )
             }
             if (policy.scope == AutomaticDownloadScope.SELECTED_LIBRARIES) {
@@ -5787,8 +5798,7 @@ internal fun AutomaticBookDownloadConfiguration(
                                 label = { Text(library.name) },
                                 modifier = Modifier.testTag(
                                     "automatic-download-library-${library.id}"
-                                ),
-                                colors = bookOrbitFilterChipColors()
+                                )
                             )
                         }
                     }
@@ -5820,8 +5830,7 @@ internal fun AutomaticBookDownloadConfiguration(
                     },
                     label = {
                         Text(stringResource(R.string.settings_auto_download_existing_and_future))
-                    },
-                    colors = bookOrbitFilterChipColors()
+                    }
                 )
                 FilterChip(
                     selected = policy.initialMode == AutomaticDownloadInitialMode.NEW_BOOKS_ONLY,
@@ -5830,8 +5839,7 @@ internal fun AutomaticBookDownloadConfiguration(
                             policy.copy(initialMode = AutomaticDownloadInitialMode.NEW_BOOKS_ONLY)
                         )
                     },
-                    label = { Text(stringResource(R.string.settings_auto_download_new_books)) },
-                    colors = bookOrbitFilterChipColors()
+                    label = { Text(stringResource(R.string.settings_auto_download_new_books)) }
                 )
             }
             if (policy.initialMode == AutomaticDownloadInitialMode.NEW_BOOKS_ONLY) {
@@ -6316,8 +6324,7 @@ private fun OfflineLibraryCacheConfiguration(
                                 onPreferencesChange(preferences.copy(offlineCacheLibraryIds = updated))
                             },
                             label = { Text(library.name) },
-                            modifier = Modifier.testTag("offline-cache-library-${library.id}"),
-                            colors = bookOrbitFilterChipColors()
+                            modifier = Modifier.testTag("offline-cache-library-${library.id}")
                         )
                     }
                 }
@@ -7020,12 +7027,7 @@ private fun ReaderLayoutModeSettings(
                 selected = layoutMode == mode,
                 onClick = { onLayoutModeChange(mode) },
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                modifier = Modifier.testTag("$testTagPrefix-layout-${mode.name.lowercase()}"),
-                colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = BookOrbitSelectionContainer,
-                    activeContentColor = BookOrbitSelectionContent,
-                    activeBorderColor = BookOrbitSelectionContainer
-                )
+                modifier = Modifier.testTag("$testTagPrefix-layout-${mode.name.lowercase()}")
             ) {
                 Text(stringResource(mode.displayNameRes), maxLines = 1)
             }
@@ -7124,8 +7126,7 @@ private fun ReaderTextColorSettings(
                 }
             },
             label = { Text(stringResource(R.string.sheet_text_color_default)) },
-            modifier = Modifier.testTag("$testTagPrefix-text-color-default"),
-            colors = bookOrbitFilterChipColors()
+            modifier = Modifier.testTag("$testTagPrefix-text-color-default")
         )
         FilterChip(
             selected = value.useCustomTextColor,
@@ -7138,8 +7139,7 @@ private fun ReaderTextColorSettings(
                 }
             },
             label = { Text(stringResource(R.string.sheet_text_color_custom)) },
-            modifier = Modifier.testTag("$testTagPrefix-text-color-custom"),
-            colors = bookOrbitFilterChipColors()
+            modifier = Modifier.testTag("$testTagPrefix-text-color-custom")
         )
     }
     if (value.useCustomTextColor) {
@@ -8223,8 +8223,7 @@ private fun <T> AppPreferenceChoiceDialog(
                     ) {
                         RadioButton(
                             selected = choice == selected,
-                            onClick = { onSelect(choice) },
-                            colors = bookOrbitRadioButtonColors()
+                            onClick = { onSelect(choice) }
                         )
                         Text(label(choice), style = MaterialTheme.typography.bodyLarge)
                     }
@@ -8911,7 +8910,7 @@ private fun <T> OrbitTextTabs(
                 Text(
                     stringResource(labelRes(tab)),
                     color = if (isSelected) {
-                        MaterialTheme.colorScheme.onSurface
+                        MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -8923,7 +8922,7 @@ private fun <T> OrbitTextTabs(
                         .height(2.dp)
                         .background(
                             if (isSelected) {
-                                BookOrbitSelectionContainer
+                                MaterialTheme.colorScheme.primary
                             } else {
                                 Color.Transparent
                             }
@@ -13785,11 +13784,7 @@ internal fun BookDetailAvailableFileSheet(
                                 }
                             }
                             if (isSelected) {
-                                Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = stringResource(R.string.browse_selected),
-                                    tint = BookOrbitSelectionContainer
-                                )
+                                Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.browse_selected))
                             }
                         }
                     }
@@ -14086,8 +14081,7 @@ private fun BookDetailReadingStatusMenu(
                 leadingIcon = {
                     RadioButton(
                         selected = status == currentStatus,
-                        onClick = null,
-                        colors = bookOrbitRadioButtonColors()
+                        onClick = null
                     )
                 },
                 modifier = Modifier.testTag("book-detail-status-${status.wireValue}"),
@@ -14907,8 +14901,7 @@ private fun SeriesGroupingControls(
                     )
                 },
                 label = { Text(stringResource(R.string.browse_library)) },
-                modifier = Modifier.testTag("series-group-by-library"),
-                colors = bookOrbitFilterChipColors()
+                modifier = Modifier.testTag("series-group-by-library")
             )
             FilterChip(
                 selected = groupingMode == SeriesGroupingMode.FORMAT,
@@ -14918,8 +14911,7 @@ private fun SeriesGroupingControls(
                     )
                 },
                 label = { Text(stringResource(R.string.browse_file_format)) },
-                modifier = Modifier.testTag("series-group-by-format"),
-                colors = bookOrbitFilterChipColors()
+                modifier = Modifier.testTag("series-group-by-format")
             )
         }
     }

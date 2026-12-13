@@ -76,27 +76,38 @@ class BookOrbitAppInstrumentedTest {
     @Test
     fun topBarBackArrowReplacesTitleAtTheSameHorizontalPosition() {
         val showBack = mutableStateOf(false)
+        val showBreadcrumb = mutableStateOf(false)
         composeRule.setContent {
             BookOrbitTheme {
                 BookOrbitTopBar(
                     title = "Page title",
                     backAction = if (showBack.value) ({}) else null,
-                    breadcrumb = if (showBack.value) "Parent › Page title" else null
+                    breadcrumb = if (showBreadcrumb.value) "Parent › Page title" else null
                 )
             }
         }
 
-        val withoutBack = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+        val titleWithoutBreadcrumb = composeRule.onNodeWithTag("book_orbit_top_bar_title")
             .fetchSemanticsNode().boundsInRoot
+        composeRule.runOnIdle { showBreadcrumb.value = true }
+        val titleWithBreadcrumb = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        val breadcrumbWithoutBack = composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .fetchSemanticsNode().boundsInRoot
+
+        assertEquals(titleWithoutBreadcrumb.top, titleWithBreadcrumb.top, 0.5f)
+        assertEquals(titleWithBreadcrumb.left, breadcrumbWithoutBack.left, 1f)
+
         composeRule.runOnIdle { showBack.value = true }
-        val withBack = composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+        val breadcrumbWithBack = composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
             .fetchSemanticsNode().boundsInRoot
 
         assertEquals(
-            withoutBack.left + with(composeRule.density) { 17.dp.toPx() },
-            withBack.left,
+            titleWithBreadcrumb.left + with(composeRule.density) { 17.dp.toPx() },
+            breadcrumbWithBack.left,
             1f
         )
+        assertEquals(breadcrumbWithoutBack.top, breadcrumbWithBack.top, 0.5f)
         composeRule.onAllNodesWithTag("book_orbit_top_bar_title").assertCountEquals(0)
         composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed()
         composeRule.onNodeWithTag("book_orbit_top_bar_back_icon", useUnmergedTree = true)
@@ -516,22 +527,25 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Recently added books").assertIsDisplayed()
         composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
-        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
-            .assertTextEquals("Main")
+        composeRule.onAllNodesWithTag("book_orbit_top_bar_breadcrumb").assertCountEquals(0)
         composeRule.onAllNodesWithTag("library-selector").assertCountEquals(0)
         composeRule.onNodeWithTag("library_tabs").assertIsDisplayed()
-        val libraryTitleLeft = composeRule.onNodeWithTag(
+        val libraryTitleBounds = composeRule.onNodeWithTag(
             "book_orbit_top_bar_title",
             useUnmergedTree = true
-        ).fetchSemanticsNode().boundsInRoot.left
-        val selectedLibraryLeft = composeRule.onNodeWithTag(
-            "book_orbit_top_bar_breadcrumb",
+        ).fetchSemanticsNode().boundsInRoot
+        val selectedLibraryNameBounds = composeRule.onNodeWithTag(
+            "library-title-selected-name",
             useUnmergedTree = true
-        ).fetchSemanticsNode().boundsInRoot.left
+        ).fetchSemanticsNode().boundsInRoot
         val recommendedTabLeft = composeRule.onNodeWithTag("library_tab_recommended")
             .fetchSemanticsNode().boundsInRoot.left
-        assertEquals(libraryTitleLeft, selectedLibraryLeft, 1f)
-        assertEquals(libraryTitleLeft, recommendedTabLeft, 1f)
+        assertEquals(libraryTitleBounds.bottom, selectedLibraryNameBounds.bottom, 2f)
+        assertTrue(
+            selectedLibraryNameBounds.height <= libraryTitleBounds.height / 2f + 1f
+        )
+        assertTrue(selectedLibraryNameBounds.left > libraryTitleBounds.right)
+        assertEquals(libraryTitleBounds.left, recommendedTabLeft, 1f)
         composeRule.onAllNodesWithContentDescription("Refresh").assertCountEquals(0)
         composeRule.onNodeWithTag("library-title-picker").performClick()
         composeRule.onNodeWithTag("library-picker-item-lib-1").performClick()
@@ -851,6 +865,14 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("home_paged_tab_recently_updated").assertIsDisplayed()
         composeRule.onNodeWithTag("home_paged_tab_recently_read").assertIsDisplayed()
         composeRule.onAllNodesWithText("See all").assertCountEquals(0)
+
+        val homeTabBounds = composeRule.onNodeWithTag("home_paged_tab_currently_reading")
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        val libraryTabBounds = composeRule.onNodeWithTag("library_tab_recommended")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(homeTabBounds.height, libraryTabBounds.height, 0.5f)
+        assertEquals(homeTabBounds.top, libraryTabBounds.top, 0.5f)
     }
 
     @Test
@@ -875,13 +897,22 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        val homeBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+        val homeBounds = composeRule.onNodeWithTag(
+            "book_orbit_top_bar_title",
+            useUnmergedTree = true
+        )
             .fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
-        val libraryBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+        val libraryBounds = composeRule.onNodeWithTag(
+            "book_orbit_top_bar_title",
+            useUnmergedTree = true
+        )
             .fetchSemanticsNode().boundsInRoot
         composeRule.onNodeWithTag("browser_navigation_my").performClick()
-        val myBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+        val myBounds = composeRule.onNodeWithTag(
+            "book_orbit_top_bar_title",
+            useUnmergedTree = true
+        )
             .fetchSemanticsNode().boundsInRoot
 
         assertEquals(homeBounds.left, libraryBounds.left, 0.5f)
