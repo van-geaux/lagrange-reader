@@ -2758,6 +2758,7 @@ private fun MyPageScreen(
     onChangeServer: () -> Unit,
     onSessionAction: () -> Unit
 ) {
+    val tabletLayoutEnabled = TabletLayout.state.enabled
     val contentEntries = buildList {
         add(
             MyPageEntry(
@@ -2883,46 +2884,65 @@ private fun MyPageScreen(
 
     Box(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+        contentAlignment = if (tabletLayoutEnabled) Alignment.TopStart else Alignment.TopCenter
     ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxHeight()
-                .widthIn(max = 840.dp)
-                .fillMaxWidth()
-                .testTag("my-page"),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+            modifier = (
+                if (tabletLayoutEnabled) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = 840.dp)
+                        .fillMaxWidth()
+                }
+                ).testTag("my-page"),
+            contentPadding = PaddingValues(
+                horizontal = if (tabletLayoutEnabled) 0.dp else 24.dp,
+                vertical = 20.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             item {
                 Text(
                     stringResource(R.string.browse_my_summary),
+                    modifier = Modifier.padding(
+                        horizontal = if (tabletLayoutEnabled) 16.dp else 0.dp
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
             items(sections, key = { it.title }) { section ->
-                MyPageSectionCard(section)
+                MyPageSectionCard(
+                    section = section,
+                    fullBleed = tabletLayoutEnabled
+                )
             }
         }
     }
 }
 
 @Composable
-private fun MyPageSectionCard(section: MyPageSection) {
+private fun MyPageSectionCard(
+    section: MyPageSection,
+    fullBleed: Boolean
+) {
     Column(
-        modifier = Modifier.testTag("my-page-section-${section.testTag}"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("my-page-section-${section.testTag}"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             section.title,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = if (fullBleed) 16.dp else 4.dp),
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.labelLarge
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large
+            shape = if (fullBleed) RoundedCornerShape(0.dp) else MaterialTheme.shapes.large
         ) {
             Column {
                 section.entries.forEachIndexed { index, entry ->

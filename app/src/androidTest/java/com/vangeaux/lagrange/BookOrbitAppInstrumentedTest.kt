@@ -656,6 +656,15 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("tablet_navigation_my").performClick()
         composeRule.onNodeWithTag("my-page").assertIsDisplayed()
         composeRule.onNodeWithTag("my-page-section-content").assertIsDisplayed()
+        val pageBounds = composeRule.onNodeWithTag("my-page")
+            .fetchSemanticsNode().boundsInRoot
+        val contentSectionBounds = composeRule.onNodeWithTag("my-page-section-content")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            pageBounds.right - pageBounds.left,
+            contentSectionBounds.right - contentSectionBounds.left,
+            1f
+        )
         composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
         scrollMyPageTo("my-page-local-books")
         composeRule.onNodeWithTag("my-page-local-books").assertIsDisplayed()
