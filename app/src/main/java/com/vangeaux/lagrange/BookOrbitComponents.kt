@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,7 +45,10 @@ internal fun BookOrbitTopBar(
             Text(
                 text = title,
                 modifier = Modifier.testTag("book_orbit_top_bar_title"),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 30.sp,
+                    lineHeight = 36.sp
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
