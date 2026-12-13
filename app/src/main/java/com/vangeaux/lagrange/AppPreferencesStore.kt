@@ -106,7 +106,6 @@ data class AppPreferences(
     val seriesGroupingMode: SeriesGroupingMode = SeriesGroupingMode.LIBRARY,
     val libraryCardSize: LibraryCardSize = LibraryCardSize.SMALL,
     val libraryReaderPreferences: Map<String, LibraryReaderPreferences> = emptyMap(),
-    val libraryBrowseOptionsExpanded: Map<String, Boolean> = emptyMap(),
     val lockedBookFilters: Map<String, String> = emptyMap(),
     val lockedSeriesFilters: Map<String, String> = emptyMap()
 )
@@ -190,9 +189,6 @@ internal class AppPreferencesStore(context: Context) {
         ),
         libraryReaderPreferences = libraryReaderPreferencesFromStorage(
             preferences.getString(LIBRARY_READER_PREFERENCES_KEY, null)
-        ),
-        libraryBrowseOptionsExpanded = libraryBrowseOptionsExpandedFromStorage(
-            preferences.getString(LIBRARY_BROWSE_OPTIONS_EXPANDED_KEY, null)
         ),
         lockedBookFilters = stringMapFromStorage(preferences.getString(LOCKED_BOOK_FILTERS_KEY, null)),
         lockedSeriesFilters = stringMapFromStorage(preferences.getString(LOCKED_SERIES_FILTERS_KEY, null))
@@ -308,10 +304,6 @@ internal class AppPreferencesStore(context: Context) {
             .putString(
                 LIBRARY_READER_PREFERENCES_KEY,
                 libraryReaderPreferencesStorageValue(value.libraryReaderPreferences)
-            )
-            .putString(
-                LIBRARY_BROWSE_OPTIONS_EXPANDED_KEY,
-                libraryBrowseOptionsExpandedStorageValue(value.libraryBrowseOptionsExpanded)
             )
             .putString(LOCKED_BOOK_FILTERS_KEY, stringMapStorageValue(value.lockedBookFilters))
             .putString(LOCKED_SERIES_FILTERS_KEY, stringMapStorageValue(value.lockedSeriesFilters))
@@ -498,7 +490,6 @@ internal class AppPreferencesStore(context: Context) {
         const val LIBRARY_READER_PREFERENCES_KEY = "library_reader_preferences"
         const val READER_PREFERENCES_BACKUP_FILE = "reader-preferences-v4-backup.json"
         const val LEGACY_READER_MIGRATION_BLOCKED_KEY = "legacy_reader_migration_blocked"
-        const val LIBRARY_BROWSE_OPTIONS_EXPANDED_KEY = "library_browse_options_expanded"
         const val LOCKED_BOOK_FILTERS_KEY = "locked_book_filters"
         const val LOCKED_SERIES_FILTERS_KEY = "locked_series_filters"
         const val AUDIO_PLAYBACK_SPEED_KEY = "audio_playback_speed"
@@ -541,25 +532,6 @@ internal fun offlineCacheLibraryIdsFromStorage(value: String?): Set<String> = va
     .map(String::trim)
     .filter(String::isNotBlank)
     .toSet()
-
-internal fun libraryBrowseOptionsExpandedStorageValue(values: Map<String, Boolean>): String =
-    JSONObject().apply {
-        values.toSortedMap().forEach { (libraryId, expanded) ->
-            if (libraryId.isNotBlank()) put(libraryId, expanded)
-        }
-    }.toString()
-
-internal fun libraryBrowseOptionsExpandedFromStorage(value: String?): Map<String, Boolean> {
-    if (value.isNullOrBlank()) return emptyMap()
-    return runCatching {
-        val storage = JSONObject(value)
-        buildMap {
-            storage.keys().forEach { libraryId ->
-                if (libraryId.isNotBlank()) put(libraryId, storage.optBoolean(libraryId, false))
-            }
-        }
-    }.getOrDefault(emptyMap())
-}
 
 internal fun stringMapStorageValue(values: Map<String, String>): String = JSONObject().apply {
     values.toSortedMap().forEach { (key, storedValue) ->

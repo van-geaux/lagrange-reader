@@ -58,6 +58,7 @@
     <string name="browse_home_tab_recently_added">Недавно добавлено</string>
     <string name="browse_home_tab_recently_updated">Недавно обновлено</string>
     <string name="browse_home_tab_recently_read">Недавно прочитано</string>
+    <string name="browse_all_books_in_library">Просмотреть все книги в библиотеке %1$s</string>
     <string name="browse_my">Профиль</string>
     <string name="browse_my_summary">Управление библиотекой, активностью чтения, настройками приложения и аккаунтом.</string>
     <string name="browse_my_content_section">Библиотека и материалы</string>
@@ -143,11 +144,8 @@
     <string name="browse_mark_read">Отметить прочитанным</string>
     <string name="browse_mark_unread">Отметить непрочитанным</string>
     <string name="browse_clear_selection">Снять выделение</string>
-    <string name="browse_collapse_browse_options">Свернуть настройки обзора</string>
-    <string name="browse_expand_browse_options">Развернуть настройки обзора</string>
     <string name="browse_expanded">Развёрнуто</string>
     <string name="browse_collapsed">Свёрнуто</string>
-    <string name="browse_browse_options">Настройки обзора</string>
     <string name="browse_expand_series">Развернуть серию</string>
     <string name="browse_collapse_series">Свернуть серию</string>
     <string name="browse_downloads">Загрузки</string>

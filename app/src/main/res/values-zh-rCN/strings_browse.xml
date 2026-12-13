@@ -55,6 +55,7 @@
     <string name="browse_home_tab_recently_added">最近添加</string>
     <string name="browse_home_tab_recently_updated">最近更新</string>
     <string name="browse_home_tab_recently_read">最近阅读</string>
+    <string name="browse_all_books_in_library">浏览%1$s的所有图书</string>
     <string name="browse_my">我的</string>
     <string name="browse_my_summary">管理书库、阅读活动、应用设置与账户。</string>
     <string name="browse_my_content_section">书库与内容</string>
@@ -140,11 +141,8 @@
     <string name="browse_mark_read">标记已读</string>
     <string name="browse_mark_unread">标记未读</string>
     <string name="browse_clear_selection">清除选择</string>
-    <string name="browse_collapse_browse_options">收起浏览选项</string>
-    <string name="browse_expand_browse_options">展开浏览选项</string>
     <string name="browse_expanded">已展开</string>
     <string name="browse_collapsed">已收起</string>
-    <string name="browse_browse_options">浏览选项</string>
     <string name="browse_expand_series">展开系列</string>
     <string name="browse_collapse_series">收起系列</string>
     <string name="browse_downloads">下载</string>

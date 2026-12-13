@@ -56,6 +56,7 @@
     <string name="browse_home_tab_recently_added">Recently added</string>
     <string name="browse_home_tab_recently_updated">Recently updated</string>
     <string name="browse_home_tab_recently_read">Recently read</string>
+    <string name="browse_all_books_in_library">Browse all books in %1$s</string>
     <string name="browse_my">My</string>
     <string name="browse_my_summary">Manage your library, reading activity, app preferences, and account.</string>
     <string name="browse_my_content_section">Library and content</string>
@@ -147,11 +148,8 @@
     <string name="browse_mark_read">Mark read</string>
     <string name="browse_mark_unread">Mark unread</string>
     <string name="browse_clear_selection">Clear selection</string>
-    <string name="browse_collapse_browse_options">Collapse Browse options</string>
-    <string name="browse_expand_browse_options">Expand Browse options</string>
     <string name="browse_expanded">Expanded</string>
     <string name="browse_collapsed">Collapsed</string>
-    <string name="browse_browse_options">Browse options</string>
     <string name="browse_expand_series">Expand series</string>
     <string name="browse_collapse_series">Collapse series</string>
     <string name="browse_downloads">Downloads</string>

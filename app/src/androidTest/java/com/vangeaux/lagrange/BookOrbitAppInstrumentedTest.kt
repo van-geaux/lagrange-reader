@@ -502,6 +502,10 @@ class BookOrbitAppInstrumentedTest {
             fileId = "file-1",
             title = "The Test Book",
             author = "Test Author",
+            seriesId = "series-1",
+            seriesName = "Test Series",
+            seriesIndex = 1.0,
+            progressPercent = 42.5f,
             mediaKind = MediaKind.EPUB
         )
         val dataSource = InstrumentedFakeDataSource().apply {
@@ -516,7 +520,10 @@ class BookOrbitAppInstrumentedTest {
                             serverUrl = "https://books.example.test",
                             libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
                             selectedLibraryId = "lib-1",
-                            books = listOf(book)
+                            books = listOf(book),
+                            booksTotal = 1,
+                            booksSeriesTotal = 1,
+                            isCatalogComplete = true
                         )
                     ),
                     coordinator = AppCoordinator(dataSource, Dispatchers.Main)
@@ -538,6 +545,10 @@ class BookOrbitAppInstrumentedTest {
             "library-title-selected-name",
             useUnmergedTree = true
         ).fetchSemanticsNode().boundsInRoot
+        val libraryChevronBounds = composeRule.onNodeWithTag(
+            "library-title-chevron",
+            useUnmergedTree = true
+        ).fetchSemanticsNode().boundsInRoot
         val recommendedTabLeft = composeRule.onNodeWithTag("library_tab_recommended")
             .fetchSemanticsNode().boundsInRoot.left
         assertEquals(libraryTitleBounds.bottom, selectedLibraryNameBounds.bottom, 2f)
@@ -545,13 +556,44 @@ class BookOrbitAppInstrumentedTest {
             selectedLibraryNameBounds.height <= libraryTitleBounds.height / 2f + 1f
         )
         assertTrue(selectedLibraryNameBounds.left > libraryTitleBounds.right)
+        assertTrue(libraryChevronBounds.left >= selectedLibraryNameBounds.right)
         assertEquals(libraryTitleBounds.left, recommendedTabLeft, 1f)
+        val recommendedHeadingBounds = composeRule.onAllNodesWithTag(
+            "shelf_section_title"
+        ).fetchSemanticsNodes().first().boundsInRoot
+        val recommendedBookTop = composeRule.onAllNodesWithTag("book_card_book-1")
+            .fetchSemanticsNodes().first().boundsInRoot.top
+        val tabRowBounds = composeRule.onNodeWithTag("library_tabs")
+            .fetchSemanticsNode().boundsInRoot
+        val tabCountBounds = composeRule.onNodeWithTag("library_tab_count")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(tabCountBounds.center.y in tabRowBounds.top..tabRowBounds.bottom)
+        assertTrue(tabCountBounds.right > tabRowBounds.center.x)
         composeRule.onAllNodesWithContentDescription("Refresh").assertCountEquals(0)
         composeRule.onNodeWithTag("library-title-picker").performClick()
         composeRule.onNodeWithTag("library-picker-item-lib-1").performClick()
         composeRule.onNodeWithTag("library_tab_browse").performClick()
+        composeRule.onNodeWithText("Browse all books in Main").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("download-library").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-collapse-series").assertIsDisplayed()
+        val filterBounds = composeRule.onNodeWithTag("library-filter")
+            .fetchSemanticsNode().boundsInRoot
+        val downloadBounds = composeRule.onNodeWithTag("download-library")
+            .fetchSemanticsNode().boundsInRoot
+        val collapseBounds = composeRule.onNodeWithTag("library-collapse-series")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(filterBounds.left < downloadBounds.left)
+        assertTrue(downloadBounds.left < collapseBounds.left)
+        val browseHeadingBounds = composeRule.onNodeWithTag("library_browse_heading")
+            .fetchSemanticsNode().boundsInRoot
+        val browseBookTop = composeRule.onAllNodesWithTag("book_card_book-1")
+            .fetchSemanticsNodes().first().boundsInRoot.top
+        assertEquals(recommendedHeadingBounds.top, browseHeadingBounds.top, 1f)
+        assertEquals(recommendedHeadingBounds.height, browseHeadingBounds.height, 1f)
+        assertEquals(recommendedBookTop, browseBookTop, 1f)
         composeRule.onNodeWithText("The Test Book").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("The Test Book").performClick()
+        composeRule.onNodeWithTag("book_card_book-1").performClick()
         composeRule.onNodeWithContentDescription("Read").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Download").assertIsEnabled()
         openMyPage()
@@ -3133,7 +3175,6 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
         composeRule.onNodeWithText("Browse").performClick()
-        composeRule.onNodeWithTag("library_browse_options_toggle").performClick()
         composeRule.onNodeWithText("Collapse series").performClick()
         composeRule.onNodeWithText("Test Series").assertIsDisplayed()
         composeRule.onNodeWithText("Expand series").performClick()
@@ -3175,7 +3216,9 @@ class BookOrbitAppInstrumentedTest {
         val toolbarBefore = composeRule.onNodeWithTag("library_books_toolbar")
             .fetchSemanticsNode().boundsInRoot
 
-        composeRule.onNodeWithText("Book 40").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("library_books_grid")
+            .performScrollToNode(hasText("Book 40"))
+        composeRule.onNodeWithText("Book 40").assertIsDisplayed()
 
         val toolbarAfter = composeRule.onNodeWithTag("library_books_toolbar")
             .assertIsDisplayed()
@@ -3183,9 +3226,8 @@ class BookOrbitAppInstrumentedTest {
         assertEquals(toolbarBefore.top, toolbarAfter.top, 0.5f)
         assertEquals(toolbarBefore.bottom, toolbarAfter.bottom, 0.5f)
         composeRule.onNodeWithText("40 books").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Filter").assertCountEquals(0)
-        composeRule.onNodeWithTag("library_browse_options_toggle").performClick()
         composeRule.onNodeWithText("Filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("library_tab_count").assertIsDisplayed()
     }
 
     @Test

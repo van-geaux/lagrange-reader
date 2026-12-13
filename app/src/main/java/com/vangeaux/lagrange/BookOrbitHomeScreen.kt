@@ -173,7 +173,6 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -2750,12 +2749,6 @@ private fun LibraryTitlePicker(
                 style = bookOrbitPageTitleTextStyle(),
                 maxLines = 1
             )
-            Icon(
-                Icons.Default.ArrowDropDown,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             Text(
                 selectedLibraryName,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2769,6 +2762,14 @@ private fun LibraryTitlePicker(
                     .weight(1f, fill = false)
                     .padding(start = 6.dp, bottom = 1.dp)
                     .testTag("library-title-selected-name")
+            )
+            Icon(
+                Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(20.dp)
+                    .testTag("library-title-chevron"),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         DropdownMenu(
@@ -4414,6 +4415,7 @@ internal fun BookPosterCard(
                 .background(MaterialTheme.colorScheme.primaryContainer, CardDefaults.shape)
                 .border(2.dp, MaterialTheme.colorScheme.primary, CardDefaults.shape)
             else Modifier)
+            .testTag("book_card_${book.id}")
             .combinedClickable(
                 enabled = enabled,
                 onClick = onClick,
@@ -8884,50 +8886,67 @@ private fun <T> OrbitTextTabs(
     labelRes: (T) -> Int,
     testTagPrefix: String,
     onSelected: (T) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
-    LazyRow(
+    Row(
         modifier = modifier
             .fillMaxWidth()
+            .height(49.dp)
             .testTag("${testTagPrefix}_tabs"),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        items(tabs, key = { it.toString() }) { tab ->
-            val isSelected = selected == tab
-            Column(
-                modifier = Modifier
-                    .testTag("${testTagPrefix}_tab_${tab.toString().lowercase()}")
-                    .selectable(
-                        selected = isSelected,
-                        role = Role.Tab,
-                        onClick = { onSelected(tab) }
-                    )
-                    .padding(top = 12.dp, bottom = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    stringResource(labelRes(tab)),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Box(
+        LazyRow(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            items(tabs, key = { it.toString() }) { tab ->
+                val isSelected = selected == tab
+                Column(
                     modifier = Modifier
-                        .width(32.dp)
-                        .height(2.dp)
-                        .background(
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color.Transparent
-                            }
+                        .testTag("${testTagPrefix}_tab_${tab.toString().lowercase()}")
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = { onSelected(tab) }
                         )
-                )
+                        .padding(top = 12.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        stringResource(labelRes(tab)),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(2.dp)
+                            .background(
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    Color.Transparent
+                                }
+                            )
+                    )
+                }
+            }
+        }
+        trailingContent?.let { content ->
+            Box(
+                modifier = Modifier.padding(start = 8.dp, end = 16.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                content()
             }
         }
     }
@@ -9313,11 +9332,18 @@ private fun SeriesShelf(
 @Composable
 private fun ShelfTitle(title: String, onSeeAll: (() -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.testTag("shelf_section_title")
+        )
         if (onSeeAll != null) {
             TextButton(
                 onClick = onSeeAll,
@@ -9823,7 +9849,10 @@ private fun LibraryContentScreen(
         booksDownloadableForLibrary(state.books, state.selectedLibraryId)
     }
     var showLibraryFileSelection by remember(state.selectedLibraryId) { mutableStateOf(false) }
-    val browseOptionsExpanded = appPreferences.libraryBrowseOptionsExpanded[state.selectedLibraryId] ?: false
+    val selectedLibraryName = state.libraries
+        .firstOrNull { it.id == state.selectedLibraryId }
+        ?.name
+        ?: stringResource(R.string.browse_library)
     val libraryDownloadScopeLabel = stringResource(R.string.browse_the_selected_library)
     var librarySelectedFileIds by remember(state.selectedLibraryId) { mutableStateOf(emptySet<String>()) }
     var libraryFrozenSelection by remember(state.selectedLibraryId) { mutableStateOf<List<BookSummary>>(emptyList()) }
@@ -9940,6 +9969,18 @@ private fun LibraryContentScreen(
             }
         )
     }
+    val libraryTabBookCount = state.booksTotal ?: state.books.size
+    val loadedSeriesCount = state.books
+        .mapNotNull { it.seriesId ?: it.seriesName }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .size
+    val libraryTabSeriesCount = librarySeriesCount(
+        totalBooks = state.booksTotal,
+        loadedBookCount = state.books.size,
+        serverSeriesTotal = state.booksSeriesTotal,
+        loadedSeriesCount = loadedSeriesCount
+    )
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -9952,7 +9993,14 @@ private fun LibraryContentScreen(
                     selected = tab,
                     labelRes = { it.labelRes },
                     testTagPrefix = "library",
-                    onSelected = onTabChange
+                    onSelected = onTabChange,
+                    trailingContent = {
+                        LibraryBooksCount(
+                            bookCount = libraryTabBookCount,
+                            seriesCount = libraryTabSeriesCount,
+                            modifier = Modifier.testTag("library_tab_count")
+                        )
+                    }
                 )
             }
             when (tab) {
@@ -10011,63 +10059,35 @@ private fun LibraryContentScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     appPreferences = appPreferences,
                     onAppPreferencesChange = onAppPreferencesChange,
-                    browseOptionsExpanded = browseOptionsExpanded,
-                    onBrowseOptionsExpandedChange = { expanded ->
-                        state.selectedLibraryId?.let { libraryId ->
-                            onAppPreferencesChange(
-                                appPreferences.copy(
-                                    libraryBrowseOptionsExpanded = appPreferences.libraryBrowseOptionsExpanded +
-                                        (libraryId to expanded)
-                                )
-                            )
+                    browseLibraryName = selectedLibraryName,
+                    onDownloadLibrary = onBulkDownload?.let {
+                        {
+                            librarySelectedFileIds =
+                                defaultSeriesFileSelection(libraryDownloadCandidates)
+                            showLibraryFileSelection = true
                         }
                     },
+                    downloadLibraryEnabled = state.isCatalogComplete &&
+                        !state.isCatalogSyncing &&
+                        hasSelectableBulkDownloads(libraryDownloadCandidates) &&
+                        libraryActiveFileIds.isEmpty(),
+                    onDeleteLibraryLocalCopies = if (libraryLocalCopies.isNotEmpty()) {
+                        { pendingLibraryLocalDeletes = libraryLocalCopies }
+                    } else {
+                        null
+                    },
+                    deleteLibraryLocalCopiesEnabled = libraryActiveFileIds.isEmpty(),
                     headerContent = {
-                        val showDownload = onBulkDownload != null &&
-                            state.isCatalogComplete &&
-                            !state.isCatalogSyncing &&
-                            hasSelectableBulkDownloads(libraryDownloadCandidates)
-                        if ((browseOptionsExpanded &&
-                                (showDownload || libraryLocalCopies.isNotEmpty())) ||
-                            libraryDownloadProgress != null
-                        ) {
+                        libraryDownloadProgress?.let { progress ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
                             ) {
-                                if (browseOptionsExpanded) {
-                                    FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (showDownload) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                librarySelectedFileIds =
-                                                    defaultSeriesFileSelection(libraryDownloadCandidates)
-                                                showLibraryFileSelection = true
-                                            },
-                                            enabled = libraryActiveFileIds.isEmpty(),
-                                            modifier = Modifier.testTag("download-library")
-                                        ) { Text(stringResource(R.string.browse_download_library)) }
-                                    }
-                                    if (libraryLocalCopies.isNotEmpty()) {
-                                        OutlinedButton(
-                                            onClick = { pendingLibraryLocalDeletes = libraryLocalCopies },
-                                            enabled = libraryActiveFileIds.isEmpty(),
-                                            modifier = Modifier.testTag("delete-library-local-copies")
-                                        ) { Text(stringResource(R.string.browse_delete_local_books)) }
-                                    }
-                                    }
-                                }
-                                libraryDownloadProgress?.let { progress ->
-                                    CollectionDownloadProgressIndicator(
-                                        state = progress,
-                                        testTag = "library-download-progress"
-                                    )
-                                }
+                                CollectionDownloadProgressIndicator(
+                                    state = progress,
+                                    testTag = "library-download-progress"
+                                )
                             }
                         }
                     }
@@ -10793,8 +10813,11 @@ internal fun LibraryBrowseScreen(
     onMarkAsUnread: (BookSummary) -> Unit,
     appPreferences: AppPreferences,
     onAppPreferencesChange: (AppPreferences) -> Unit,
-    browseOptionsExpanded: Boolean,
-    onBrowseOptionsExpandedChange: (Boolean) -> Unit,
+    browseLibraryName: String,
+    onDownloadLibrary: (() -> Unit)?,
+    downloadLibraryEnabled: Boolean,
+    onDeleteLibraryLocalCopies: (() -> Unit)?,
+    deleteLibraryLocalCopiesEnabled: Boolean,
     headerContent: (@Composable () -> Unit)? = null
 ) {
     val libraryId = state.selectedLibraryId
@@ -10806,51 +10829,113 @@ internal fun LibraryBrowseScreen(
     val books = remember(state.books, filter) { filterAndSortLocalBooks(state.books, filter) }
     val total = if (filter.isActive) books.size else state.booksTotal ?: books.size
     val seriesTotal = state.booksSeriesTotal.takeUnless { filter.isActive }
+    val catalogRoot = if (libraryId != null) {
+        CatalogNavigationTarget(libraryId, stringResource(R.string.browse_catalog_root))
+    } else {
+        null
+    }
+    val directoryRows = remember(
+        catalogRoot,
+        state.catalogNavigationEntries,
+        state.catalogNavigationEntriesByTargetId,
+        state.catalogNavigationStack
+    ) {
+        catalogRoot?.let { root ->
+            buildCatalogDirectoryRows(
+                root = root,
+                rootEntries = state.catalogNavigationEntries,
+                entriesByTargetId = state.catalogNavigationEntriesByTargetId,
+                activePath = state.catalogNavigationStack
+            )
+        }.orEmpty()
+    }
+    val directoryPresentation = catalogDirectoryPresentation(
+        hasBooks = state.books.isNotEmpty(),
+        hasFolders = directoryRows.isNotEmpty(),
+        available = catalogRoot != null && libraryCatalogNavigationAvailable
+    )
 
-    if (!state.isCatalogComplete && !state.isCatalogSyncing) {
-        Text(
-            text = stringResource(R.string.browse_incremental_catalog_available),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
+    Column(modifier = modifier.fillMaxSize()) {
+        LibraryBooks(
+            state = state.copy(
+                books = books,
+                booksTotal = total,
+                booksSeriesTotal = seriesTotal,
+                isLoadingBooks = state.isLoadingBooks && books.isEmpty()
+            ),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            coverLoader = coverLoader,
+            onBookSelected = onBookSelected,
+            onSeriesSelected = onSeriesSelected,
+            titleOverride = state.catalogFeedTitle?.takeIf(String::isNotBlank),
+            onDownload = onDownload,
+            onCancelDownload = onCancelDownload,
+            onClearFailedDownload = onClearFailedDownload,
+            onDeleteLocalCopy = onDeleteLocalCopy,
+            onMarkAsRead = onMarkAsRead,
+            onMarkAsUnread = onMarkAsUnread,
+            totalBooks = total,
+            totalSeries = seriesTotal,
+            filter = filter,
+            browseLibraryName = browseLibraryName,
+            onDownloadLibrary = onDownloadLibrary,
+            downloadLibraryEnabled = downloadLibraryEnabled,
+            onDeleteLibraryLocalCopies = onDeleteLibraryLocalCopies,
+            deleteLibraryLocalCopiesEnabled = deleteLibraryLocalCopiesEnabled,
+            jumpRailEnabled = state.isCatalogComplete,
+            onLoadMore = onLoadMoreLibraryBooks.takeIf { !state.isCatalogComplete },
+            serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
+            onFilterClick = {
+                showSort = false
+                showFilter = true
+            },
+            onSortClick = {
+                showFilter = false
+                showSort = true
+            },
+            headerContent = {
+                if (!state.isCatalogComplete && !state.isCatalogSyncing) {
+                    Text(
+                        text = stringResource(R.string.browse_incremental_catalog_available),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (catalogRoot != null && libraryCatalogNavigationAvailable) {
+                    CatalogDirectoryBreadcrumb(
+                        root = catalogRoot,
+                        activePath = state.catalogNavigationStack,
+                        onNavigate = onNavigateCatalogFeed
+                    )
+                    if (directoryPresentation == CatalogDirectoryPresentation.COLLAPSIBLE_SECTION) {
+                        CatalogDirectorySection(
+                            root = catalogRoot,
+                            rows = directoryRows,
+                            activePath = state.catalogNavigationStack,
+                            onNavigate = onNavigateCatalogFeed,
+                            onNavigateBack = onNavigateCatalogBack
+                        )
+                    }
+                }
+                headerContent?.invoke()
+            },
+            emptyContent = if (directoryPresentation == CatalogDirectoryPresentation.MAIN_CONTENT) {
+                {
+                    CatalogDirectoryList(
+                        rows = directoryRows,
+                        activePath = state.catalogNavigationStack,
+                        onNavigate = onNavigateCatalogFeed,
+                        onNavigateBack = onNavigateCatalogBack,
+                        isCatalogSyncing = state.isCatalogSyncing,
+                        isCatalogComplete = state.isCatalogComplete
+                    )
+                }
+            } else {
+                null
+            }
         )
     }
-
-    LibraryBooks(
-        state = state.copy(
-            books = books,
-            booksTotal = total,
-            booksSeriesTotal = seriesTotal,
-            isLoadingBooks = state.isLoadingBooks && books.isEmpty()
-        ),
-        modifier = modifier,
-        coverLoader = coverLoader,
-        onBookSelected = onBookSelected,
-        onSeriesSelected = onSeriesSelected,
-        onDownload = onDownload,
-        onCancelDownload = onCancelDownload,
-        onClearFailedDownload = onClearFailedDownload,
-        onDeleteLocalCopy = onDeleteLocalCopy,
-        onMarkAsRead = onMarkAsRead,
-        onMarkAsUnread = onMarkAsUnread,
-        totalBooks = total,
-        totalSeries = seriesTotal,
-        filter = filter,
-        browseOptionsExpanded = browseOptionsExpanded,
-        onBrowseOptionsExpandedChange = onBrowseOptionsExpandedChange,
-        jumpRailEnabled = state.isCatalogComplete,
-        onLoadMore = onLoadMoreLibraryBooks.takeIf { !state.isCatalogComplete },
-        serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
-        onFilterClick = {
-            showSort = false
-            showFilter = true
-        },
-        onSortClick = {
-            showFilter = false
-            showSort = true
-        },
-        headerContent = headerContent
-    )
     if (showFilter) {
         BookFilterSheet(
             initial = filter,
@@ -10964,8 +11049,11 @@ private fun LibraryBooks(
     totalBooks: Int? = null,
     totalSeries: Int? = null,
     filter: BookBrowseFilter? = null,
-    browseOptionsExpanded: Boolean = false,
-    onBrowseOptionsExpandedChange: ((Boolean) -> Unit)? = null,
+    browseLibraryName: String? = null,
+    onDownloadLibrary: (() -> Unit)? = null,
+    downloadLibraryEnabled: Boolean = true,
+    onDeleteLibraryLocalCopies: (() -> Unit)? = null,
+    deleteLibraryLocalCopiesEnabled: Boolean = true,
     jumpRailEnabled: Boolean = true,
     serverJumpBuckets: List<LibraryJumpBucket> = emptyList(),
     onFilterClick: (() -> Unit)? = null,
@@ -11082,8 +11170,11 @@ private fun LibraryBooks(
                 onFilterClick = onFilterClick,
                 showSeriesCollapse = allowSeriesCollapse && seriesKeys.isNotEmpty(),
                 seriesCollapsed = seriesCollapsed,
-                browseOptionsExpanded = browseOptionsExpanded,
-                onBrowseOptionsExpandedChange = onBrowseOptionsExpandedChange,
+                browseLibraryName = browseLibraryName,
+                onDownloadLibrary = onDownloadLibrary,
+                downloadLibraryEnabled = downloadLibraryEnabled,
+                onDeleteLibraryLocalCopies = onDeleteLibraryLocalCopies,
+                deleteLibraryLocalCopiesEnabled = deleteLibraryLocalCopiesEnabled,
                 onToggleSeriesCollapse = {
                     val anchor = displayedBooks.getOrNull(gridState.firstVisibleItemIndex)
                     pendingAnchor = anchor?.let { (book, seriesKey) ->
@@ -11122,7 +11213,7 @@ private fun LibraryBooks(
             modifier = Modifier.fillMaxSize().testTag("library_books_grid"),
             contentPadding = PaddingValues(
                 start = CATALOG_GRID_PADDING,
-                top = CATALOG_GRID_PADDING,
+                top = if (browseLibraryName != null) 10.dp else CATALOG_GRID_PADDING,
                 end = gridEndPadding,
                 bottom = CATALOG_GRID_PADDING
             ),
@@ -11265,8 +11356,11 @@ private fun LibraryBooksToolbar(
     onSortClick: (() -> Unit)?,
     showSeriesCollapse: Boolean,
     seriesCollapsed: Boolean,
-    browseOptionsExpanded: Boolean,
-    onBrowseOptionsExpandedChange: ((Boolean) -> Unit)?,
+    browseLibraryName: String?,
+    onDownloadLibrary: (() -> Unit)?,
+    downloadLibraryEnabled: Boolean,
+    onDeleteLibraryLocalCopies: (() -> Unit)?,
+    deleteLibraryLocalCopiesEnabled: Boolean,
     onToggleSeriesCollapse: () -> Unit
 ) {
     Column(
@@ -11310,7 +11404,21 @@ private fun LibraryBooksToolbar(
                     TextButton(onClick = onClearSelection) { Text(stringResource(R.string.browse_clear_selection)) }
                 }
             }
-        } else if (onBrowseOptionsExpandedChange == null) {
+        } else if (browseLibraryName != null) {
+            LibraryBrowseHeadingRow(
+                libraryName = browseLibraryName,
+                filterActive = filter?.let(::bookFilterCriteriaActive) == true,
+                onFilterClick = onFilterClick,
+                onSortClick = onSortClick,
+                onDownloadLibrary = onDownloadLibrary,
+                downloadLibraryEnabled = downloadLibraryEnabled,
+                showSeriesCollapse = showSeriesCollapse,
+                seriesCollapsed = seriesCollapsed,
+                onToggleSeriesCollapse = onToggleSeriesCollapse,
+                onDeleteLibraryLocalCopies = onDeleteLibraryLocalCopies,
+                deleteLibraryLocalCopiesEnabled = deleteLibraryLocalCopiesEnabled
+            )
+        } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -11331,104 +11439,128 @@ private fun LibraryBooksToolbar(
                     onToggleSeriesCollapse = onToggleSeriesCollapse
                 )
             }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LibraryBooksCount(
-                    bookCount = bookCount,
-                    seriesCount = seriesCount,
-                    modifier = Modifier.weight(1f)
-                )
-                LibraryBooksFilterAndCollapse(
-                    filterActive = filter?.let(::bookFilterCriteriaActive) == true,
-                    onFilterClick = onFilterClick,
-                    sortActive = filter?.let { it.sort != BookSortOption.SERVER_DEFAULT || it.direction != SortDirection.ASCENDING } == true,
-                    onSortClick = onSortClick,
-                    showSeriesCollapse = false,
-                    seriesCollapsed = seriesCollapsed,
-                    onToggleSeriesCollapse = onToggleSeriesCollapse
-                )
-                val browseOptionsContentDescription = stringResource(
-                    if (browseOptionsExpanded) {
-                        R.string.browse_collapse_browse_options
-                    } else {
-                        R.string.browse_expand_browse_options
-                    }
-                )
-                val browseOptionsStateDescription = stringResource(
-                    if (browseOptionsExpanded) {
-                        R.string.browse_expanded
-                    } else {
-                        R.string.browse_collapsed
-                    }
-                )
-                IconButton(
-                    onClick = { onBrowseOptionsExpandedChange(!browseOptionsExpanded) },
-                    modifier = Modifier
-                        .testTag("library_browse_options_toggle")
-                        .semantics {
-                            contentDescription = browseOptionsContentDescription
-                            stateDescription = browseOptionsStateDescription
-                        }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = null,
-                        tint = if (browseOptionsExpanded) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-                    )
-                }
-            }
-            if (browseOptionsExpanded) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    LibraryBooksFilterAndCollapse(
-                        filterActive = filter?.let(::bookFilterCriteriaActive) == true,
-                        onFilterClick = null,
-                        sortActive = false,
-                        onSortClick = null,
-                        showSeriesCollapse = showSeriesCollapse,
-                        seriesCollapsed = seriesCollapsed,
-                        onToggleSeriesCollapse = onToggleSeriesCollapse
-                    )
-                }
-            }
         }
-        if (selectedBooks.isEmpty() && filter != null && onFilterClick != null) {
-            val sortLabel = stringResource(filter.sort.labelRes)
-            val sortSummary = if (filter.sort == BookSortOption.SERVER_DEFAULT) sortLabel else {
-                stringResource(R.string.browse_sort_order, sortLabel, stringResource(filter.direction.labelRes))
-            }
-            val criteria = listOfNotNull(
-                filter.title?.takeIf { it.isNotBlank() }, filter.author?.takeIf { it.isNotBlank() },
-                filter.series?.takeIf { it.isNotBlank() }, filter.genre?.takeIf { it.isNotBlank() },
-                if (filter.readStatus != BookReadFilter.ALL) stringResource(filter.readStatus.labelRes) else null,
-                if (filter.format != BookFormatFilter.ALL) stringResource(filter.format.labelRes) else null
+    }
+}
+
+@Composable
+private fun LibraryBrowseHeadingRow(
+    libraryName: String,
+    filterActive: Boolean,
+    onFilterClick: (() -> Unit)?,
+    onSortClick: (() -> Unit)?,
+    onDownloadLibrary: (() -> Unit)?,
+    downloadLibraryEnabled: Boolean,
+    showSeriesCollapse: Boolean,
+    seriesCollapsed: Boolean,
+    onToggleSeriesCollapse: () -> Unit,
+    onDeleteLibraryLocalCopies: (() -> Unit)?,
+    deleteLibraryLocalCopiesEnabled: Boolean
+) {
+    val template = stringResource(R.string.browse_all_books_in_library, libraryName)
+    val libraryNameColor = MaterialTheme.colorScheme.onSurface
+    val heading = buildAnnotatedString {
+        append(template)
+        val start = template.indexOf(libraryName)
+        if (start >= 0) {
+            addStyle(
+                SpanStyle(
+                    color = libraryNameColor,
+                    fontWeight = FontWeight.Bold
+                ),
+                start,
+                start + libraryName.length
             )
-            Column(Modifier.fillMaxWidth().testTag("library-sort-summary")) {
-                Text(
-                    stringResource(R.string.browse_sort_summary, sortSummary),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (criteria.isNotEmpty()) {
-                    Text(
-                        criteria.joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("library_browse_heading_row"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = heading,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("library_browse_heading"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Box(
+            modifier = Modifier.weight(1.15f),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (onFilterClick != null) {
+                    TextButton(
+                        onClick = onFilterClick,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.testTag("library-filter")
+                    ) {
+                        Text(
+                            if (filterActive) {
+                                stringResource(R.string.browse_filter_active)
+                            } else {
+                                stringResource(R.string.browse_filter)
+                            }
+                        )
+                    }
+                }
+                if (onSortClick != null) {
+                    TextButton(
+                        onClick = onSortClick,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.testTag("library-sort")
+                    ) {
+                        Text(stringResource(R.string.browse_sort))
+                    }
+                }
+                if (onDownloadLibrary != null) {
+                    TextButton(
+                        onClick = onDownloadLibrary,
+                        enabled = downloadLibraryEnabled,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.testTag("download-library")
+                    ) {
+                        Text(stringResource(R.string.browse_download_library))
+                    }
+                }
+                if (showSeriesCollapse) {
+                    val seriesCollapseLabel = stringResource(
+                        if (seriesCollapsed) {
+                            R.string.browse_expand_series
+                        } else {
+                            R.string.browse_collapse_series
+                        }
                     )
+                    TextButton(
+                        onClick = onToggleSeriesCollapse,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier
+                            .testTag("library-collapse-series")
+                            .semantics { contentDescription = seriesCollapseLabel }
+                    ) {
+                        Text(seriesCollapseLabel)
+                    }
+                }
+                if (onDeleteLibraryLocalCopies != null) {
+                    TextButton(
+                        onClick = onDeleteLibraryLocalCopies,
+                        enabled = deleteLibraryLocalCopiesEnabled,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.testTag("delete-library-local-copies")
+                    ) {
+                        Text(stringResource(R.string.browse_delete_local_books))
+                    }
                 }
             }
         }
