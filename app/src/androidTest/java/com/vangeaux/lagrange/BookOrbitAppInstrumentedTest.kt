@@ -658,37 +658,38 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("browser_tablet_navigation").assertIsDisplayed()
         composeRule.onAllNodesWithTag("tablet_navigation_more").assertCountEquals(0)
         composeRule.onAllNodesWithTag("tablet_navigation_profile").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("tablet_navigation_search").assertCountEquals(0)
 
         val railBounds = composeRule.onNodeWithTag("browser_tablet_navigation")
             .fetchSemanticsNode().boundsInRoot
-        val searchBounds = composeRule.onNodeWithTag("tablet_navigation_search")
+        val homeRailBounds = composeRule.onNodeWithTag("tablet_navigation_home")
             .fetchSemanticsNode().boundsInRoot
         val myBounds = composeRule.onNodeWithTag("tablet_navigation_my")
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(searchBounds.top < myBounds.top)
+        assertTrue(homeRailBounds.top < myBounds.top)
         assertEquals(
             (railBounds.top + railBounds.bottom) / 2f,
-            (searchBounds.top + myBounds.bottom) / 2f,
+            (homeRailBounds.top + myBounds.bottom) / 2f,
             8f
         )
 
-        composeRule.onNodeWithTag("tablet_navigation_search").performClick()
+        composeRule.onNodeWithContentDescription("Search").performClick()
         composeRule.onNodeWithTag("tablet_navigation_home").assertIsDisplayed()
         composeRule.onNodeWithTag("tablet_navigation_libraries").assertIsDisplayed()
         composeRule.onNodeWithTag("tablet_navigation_my").assertIsDisplayed()
 
         composeRule.onNodeWithTag("tablet_navigation_my").performClick()
         composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription("Search").assertCountEquals(0)
         composeRule.onNodeWithTag("my-page-section-content").assertIsDisplayed()
         val pageBounds = composeRule.onNodeWithTag("my-page")
             .fetchSemanticsNode().boundsInRoot
         val contentSectionBounds = composeRule.onNodeWithTag("my-page-section-content")
             .fetchSemanticsNode().boundsInRoot
-        assertEquals(
-            pageBounds.right - pageBounds.left,
-            contentSectionBounds.right - contentSectionBounds.left,
-            1f
-        )
+        val titleBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(titleBounds.left, contentSectionBounds.left, 1f)
+        assertTrue(contentSectionBounds.right - contentSectionBounds.left < pageBounds.right - pageBounds.left)
         composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
         scrollMyPageTo("my-page-local-books")
         composeRule.onNodeWithTag("my-page-local-books").assertIsDisplayed()

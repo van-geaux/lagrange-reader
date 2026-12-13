@@ -1831,8 +1831,6 @@ internal fun NativeLibraryBrowserScreen(
         if (tabletLayoutEnabled) {
             TabletBrowserNavigationRail(
                 destination = destination,
-                searchSelected = isSearchOpen,
-                onSearch = { isSearchOpen = true },
                 onHome = openHome,
                 onLibraries = openLibraries,
                 onMy = openMy
@@ -1921,6 +1919,7 @@ internal fun NativeLibraryBrowserScreen(
                         else -> stringResource(R.string.browse_home)
                     },
                     onSearch = { isSearchOpen = true },
+                    showSearchAction = destination != BrowserDestination.MY,
                     navigationIcon = if (destination == BrowserDestination.COLLECTIONS && selectedCollection != null) {
                         {
                             TextButton(onClick = {
@@ -2545,7 +2544,6 @@ private fun BrowserTopBar(
     titleContent: (@Composable () -> Unit)? = null,
     onMore: (() -> Unit)? = null
 ) {
-    val showTopBarActions = !TabletLayout.state.enabled
     BookOrbitTopBar(
         title = title,
         modifier = if (TabletLayout.state.enabled) {
@@ -2557,10 +2555,7 @@ private fun BrowserTopBar(
         titleContent = titleContent,
         navigationIcon = navigationIcon,
         actions = {
-            if (
-                showTopBarActions &&
-                shouldShowBrowserSearchAction(showSearchAction, LocalLibrarySearchAvailable.current)
-            ) {
+            if (shouldShowBrowserSearchAction(showSearchAction, LocalLibrarySearchAvailable.current)) {
                 IconButton(onClick = onSearch) {
                     Icon(Icons.Default.Search, contentDescription = stringResource(R.string.browse_search))
                 }
@@ -2572,8 +2567,6 @@ private fun BrowserTopBar(
 @Composable
 private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
-    searchSelected: Boolean,
-    onSearch: () -> Unit,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
     onMy: () -> Unit
@@ -2602,14 +2595,6 @@ private fun TabletBrowserNavigationRail(
         containerColor = MaterialTheme.colorScheme.surface
     ) {
         Spacer(modifier = Modifier.weight(1f))
-        NavigationRailItem(
-            modifier = Modifier.testTag("tablet_navigation_search"),
-            selected = searchSelected,
-            onClick = onSearch,
-            icon = { Icon(Icons.Default.Search, contentDescription = null) },
-            label = { Text(stringResource(R.string.browse_search)) },
-            colors = itemColors
-        )
         NavigationRailItem(
             modifier = Modifier.testTag("tablet_navigation_home"),
             selected = destination == BrowserDestination.HOME,
@@ -2895,7 +2880,7 @@ private fun MyPageScreen(
                 }
                 ).testTag("my-page"),
             contentPadding = PaddingValues(
-                horizontal = if (tabletLayoutEnabled) 0.dp else 24.dp,
+                horizontal = 16.dp,
                 vertical = 20.dp
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -2903,28 +2888,19 @@ private fun MyPageScreen(
             item {
                 Text(
                     stringResource(R.string.browse_my_summary),
-                    modifier = Modifier.padding(
-                        horizontal = if (tabletLayoutEnabled) 16.dp else 0.dp
-                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
             items(sections, key = { it.title }) { section ->
-                MyPageSectionCard(
-                    section = section,
-                    fullBleed = tabletLayoutEnabled
-                )
+                MyPageSectionCard(section)
             }
         }
     }
 }
 
 @Composable
-private fun MyPageSectionCard(
-    section: MyPageSection,
-    fullBleed: Boolean
-) {
+private fun MyPageSectionCard(section: MyPageSection) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2933,7 +2909,6 @@ private fun MyPageSectionCard(
     ) {
         Text(
             section.title,
-            modifier = Modifier.padding(horizontal = if (fullBleed) 16.dp else 4.dp),
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.labelLarge
         )

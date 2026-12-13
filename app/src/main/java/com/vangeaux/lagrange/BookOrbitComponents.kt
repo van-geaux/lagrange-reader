@@ -51,11 +51,9 @@ internal fun BookOrbitTopBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    modifier = Modifier.width(72.dp),
+                    modifier = Modifier.width(0.dp),
                     contentAlignment = Alignment.CenterStart
-                ) {
-                    navigationIcon()
-                }
+                ) {}
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -94,7 +92,10 @@ internal fun BookOrbitTopBar(
             }
         },
         modifier = modifier,
-        actions = actions,
+        actions = {
+            navigationIcon()
+            actions()
+        },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
