@@ -60,6 +60,162 @@ class OpdsCatalogModuleTest {
     }
 
     @Test
+    fun projectsSeriesLinkIntoTheBookSummaryUsedByBookDetail() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:first</id><title>First</title>
+                  <link rel="https://catalog.example/relations/series" title="Test Saga" href="/proxy/series/saga"/>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/proxy/acquire/first.epub"/>
+                </entry>
+            """))
+            val feedUrl = server.url("/proxy/catalog").toString()
+            val module = OpdsCatalogModule({ feedUrl })
+
+            val library = module.loadLibraries().single()
+            val book = module.loadBooksPage(library.id, 0).items.single()
+
+            assertEquals("Test Saga", book.seriesName)
+            assertEquals(server.url("/proxy/series/saga").toString(), book.seriesId)
+        }
+    }
+
+    @Test
+    fun bookDetailRetainsSeriesContextWhenAnotherFeedReusesThePublicationId() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:shared</id><title>Shared volume</title>
+                  <link rel="https://catalog.example/relations/series" title="Test Saga" href="/proxy/series/saga"/>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" length="10" href="/proxy/acquire/shared.epub"/>
+                </entry>
+            """))
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:shared</id><title>Shared volume</title>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" length="10" href="/proxy/acquire/shared.epub"/>
+                </entry>
+            """))
+            val feedUrl = server.url("/proxy/opds").toString()
+            val seriesUrl = server.url("/proxy/series/saga").toString()
+            val module = OpdsCatalogModule({ feedUrl })
+
+            val seriesBook = module.loadBooksPage(seriesUrl, 0).items.single()
+            module.loadBooksPage(OPDS_ROOT_LIBRARY_ID, 0)
+            val detail = module.loadBookDetail(seriesBook)
+
+            assertEquals("Test Saga", detail?.book?.seriesName)
+            assertEquals(seriesUrl, detail?.book?.seriesId)
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    @Test
+    fun seriesDetailPrefersFeedTitleOverBookTitleSeriesRelationTitle() = runBlocking {
+        MockWebServer().use { server ->
+            val feedUrl = server.url("/proxy/opds").toString()
+            val seriesPath = "/proxy/catalog?seriesId=123"
+            val seriesTarget = server.url(seriesPath).toString()
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:first</id><title>First volume</title>
+                  <link rel="http://opds-spec.org/sort/series" title="First volume" href="$seriesPath"/>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/proxy/acquire/first.epub"/>
+                </entry>
+            """, title = "Test Saga"))
+            val module = OpdsCatalogModule({ feedUrl })
+
+            val publication = module.loadBooksPage(seriesTarget, 0).items.single()
+            assertEquals("First volume", publication.title)
+            assertEquals(seriesTarget, publication.seriesId)
+            assertEquals(null, publication.seriesName)
+
+            val detail = module.loadSeriesDetail(seriesTarget)
+
+            assertEquals("Test Saga", detail.name)
+            assertEquals(1, detail.bookCount)
+            assertEquals("First volume", detail.books.single().title)
+            assertEquals(seriesTarget, detail.books.single().seriesId)
+            assertEquals("Test Saga", detail.books.single().seriesName)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun seriesDetailUsesGenericNameWhenFeedTitleAndRelationHintAreBookTitle() = runBlocking {
+        MockWebServer().use { server ->
+            val seriesPath = "/proxy/catalog?seriesId=123"
+            val seriesTarget = server.url(seriesPath).toString()
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:first</id><title>First volume</title>
+                  <link rel="http://opds-spec.org/sort/series" title="First volume" href="$seriesPath"/>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/proxy/acquire/first.epub"/>
+                </entry>
+            """, title = ""))
+            val module = OpdsCatalogModule({ server.url("/proxy/opds").toString() })
+
+            val detail = module.loadSeriesDetail(seriesTarget)
+
+            assertEquals("Series", detail.name)
+            assertEquals("First volume", detail.books.single().title)
+            assertEquals(seriesTarget, detail.books.single().seriesId)
+            assertEquals(null, detail.books.single().seriesName)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
+    fun seriesNavigationFeedsAndBookDetailResolveAllSeriesBooks() = runBlocking {
+        MockWebServer().use { server ->
+            val authorization = opdsBasicAuthorization("reader", "test-password")
+            server.enqueue(atomFeed("""
+                <entry><id>nav:series</id><title>Series</title>
+                  <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/proxy/series"/>
+                </entry>
+            """))
+            server.enqueue(atomFeed("""
+                <entry><id>nav:saga</id><title>Test Saga</title>
+                  <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/proxy/catalog?seriesId=123"/>
+                </entry>
+            """))
+            server.enqueue(atomFeed("""
+                <link rel="next" href="/proxy/catalog?seriesId=123&amp;page=2"/>
+                <entry><id>urn:book:first</id><title>First volume</title><author><name>A. Author</name></author>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/proxy/acquire/first.epub"/>
+                </entry>
+            """, title = "Test Saga"))
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:second</id><title>Second volume</title><author><name>B. Author</name></author>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/proxy/acquire/second.epub"/>
+                </entry>
+            """, title = "Test Saga"))
+            val feedUrl = server.url("/proxy/opds").toString()
+            val module = OpdsCatalogModule(
+                feedUrl = { feedUrl },
+                client = OpdsFeedClient(authorization = { authorization })
+            )
+
+            val rootPage = module.loadBooksPage(OPDS_ROOT_LIBRARY_ID, 0)
+            val seriesIndex = module.loadBooksPage(rootPage.navigationEntries.single().targetId, 0)
+            val seriesTarget = seriesIndex.navigationEntries.single().targetId
+            val firstPage = module.loadBooksPage(seriesTarget, 0)
+            val detail = module.loadSeriesDetail(seriesTarget)
+
+            assertEquals("First volume", firstPage.items.single().title)
+            assertEquals(false, firstPage.isComplete)
+            assertEquals("Test Saga", detail.name)
+            assertEquals(2, detail.bookCount)
+            assertEquals(listOf("First volume", "Second volume"), detail.books.map { it.title })
+            assertEquals(listOf("A. Author", "B. Author"), detail.authors)
+            assertEquals(listOf(seriesTarget, seriesTarget), detail.books.map { it.seriesId })
+            assertEquals(listOf("Test Saga", "Test Saga"), detail.books.map { it.seriesName })
+            assertEquals(4, server.requestCount)
+            val requests = (0 until 4).map { server.takeRequest() }
+            assertEquals(
+                listOf("/proxy/opds", "/proxy/series", "/proxy/catalog?seriesId=123", "/proxy/catalog?seriesId=123&page=2"),
+                requests.map { it.path }
+            )
+            requests.forEach { assertEquals(authorization, it.getHeader("Authorization")) }
+        }
+    }
+
+    @Test
     fun advertisedOpenSearchReturnsMappedResultsAndFollowsServerPages() = runBlocking {
         MockWebServer().use { server ->
             val feedUrl = server.url("/proxy/opds?view=main").toString()
@@ -594,12 +750,12 @@ class OpdsCatalogModuleTest {
             </OpenSearchDescription>
         """.trimIndent())
 
-    private fun atomFeed(entries: String) = MockResponse()
+    private fun atomFeed(entries: String, title: String = "Test catalog") = MockResponse()
         .setHeader("Content-Type", "application/atom+xml; charset=utf-8")
         .setBody("""
             <?xml version="1.0" encoding="UTF-8"?>
             <feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
-              <id>urn:test:feed</id><title>Test catalog</title><updated>2026-01-01T00:00:00Z</updated>
+              <id>urn:test:feed</id><title>$title</title><updated>2026-01-01T00:00:00Z</updated>
               $entries
             </feed>
         """.trimIndent())

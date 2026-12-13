@@ -23,6 +23,7 @@ Use these result markers for every item:
 - `[x] Pass`
 - `[!] Fail`
 - `[-] Blocked / unavailable by provider contract`
+- `[V] Implemented; not yet validated in the live app/device`
 - `[ ] Not tested`
 
 For every failure or blocked item, record the observed behavior, expected behavior, provider response if known, reproduction steps, and whether the issue is provider-specific or shared UI behavior.
@@ -199,7 +200,7 @@ Test each filter independently, then test meaningful combinations. Confirm reset
 - [ ] Series identity, title, authors, formats, read count, and cover are correct.
 - [ ] Series thumbnail/cover loads with the provider's required authentication.
 - [ ] Series sorting and pagination are correct.
-- [ ] Series detail opens the correct member-book list.
+- [V] Series detail loads its member-book list from the same-origin publication link and follows server-provided pages (unit-test evidence; live app/device validation pending).
 - [ ] Series detail orders books correctly by provider series number/order.
 - [ ] Empty, unavailable, offline, and partial-metadata Series states are understandable.
 
@@ -296,7 +297,7 @@ Test each filter independently, then test meaningful combinations. Confirm reset
 - [ ] Mark as: remove/clear status, if exposed
 - [ ] Any additional Mark as action: `[name]`
 - [ ] Mark-as changes persist or report provider unavailability accurately.
-- [ ] Series button opens the correct Series.
+- [V] Book Detail's Series action uses the same-origin OPDS series target (parser/module test evidence; live app/device validation pending).
 - [ ] Book-in-Series navigation shows the correct previous/next members.
 - [ ] Book-in-Series navigation respects the current provider/library/series context.
 - [ ] Available formats and downloaded formats are correct.
@@ -417,7 +418,18 @@ These checks were derived from repository issues and should be applied when the 
 - [ ] Preview uses a temporary location, while normal reading/listening preserves the expected resume location.
 - [ ] Reader controls remain usable across supported screen sizes and orientations.
 
-## 13. Final provider result
+## 13. Series feature pending validation
+
+Previous user report (2026-12-08; tested build/device not supplied): Book Detail → Series opened, but displayed the publication title as the Series name. A regression test now verifies that the target feed title takes precedence when the publication's relation title matches its own title. The corrected APK `Lagrange-debug-202612082047.apk` (SHA-256 `649e8a00c9c29768ff7f844c46dd86d5500caf3f3fd89b2f380b9cf32faae1c3`) was installed on the maintainer's Samsung device; current-build UI validation remains pending because the device was dozing and ADB exposed only the System UI hierarchy.
+
+Server evidence is limited to a read-only authenticated probe: the configured Series navigation feed returned 2,055 entries with no continuation link; all 2,055 child targets were same-origin links with a `seriesId` query parameter. One representative child feed returned three publication entries with acquisition links. This does not prove every child feed is populated or that the Android UI renders them.
+
+- [ ] On the target Android build, open a publication with a Series link in Book Detail, tap Series, and verify the correct feed's member books are visible.
+- [ ] Verify Book Detail → Series uses the target feed's title, not a publication title carried by its Series relation.
+- [ ] Open a Series entry from the server-provided Series navigation path and confirm the page is not empty.
+- [ ] For a multi-page Series feed, verify continuation loads all books without duplicates or an infinite loop.
+
+## 14. Final provider result
 
 - [ ] All applicable items passed.
 - [ ] All unsupported items are marked `Blocked / unavailable by provider contract` and documented.

@@ -23,9 +23,12 @@ internal sealed interface OpdsEntry {
         val updated: String?,
         val coverUrl: String?,
         val categories: List<String>,
-        val acquisitions: List<OpdsAcquisition>
+        val acquisitions: List<OpdsAcquisition>,
+        val series: OpdsSeriesLink? = null
     ) : OpdsEntry
 }
+
+internal data class OpdsSeriesLink(val title: String?, val href: String)
 
 internal data class OpdsAcquisition(val href: String, val mediaType: String?, val lengthBytes: Long?)
 
@@ -108,6 +111,12 @@ internal object OpdsAtomParser {
                         ?.contains("application/atom+xml", ignoreCase = true) == true &&
                         !link.attribute("type").orEmpty().contains("kind=acquisition", ignoreCase = true))
             }
+            val series = links.firstNotNullOfOrNull { link ->
+                val relation = link.attribute("rel") ?: return@firstNotNullOfOrNull null
+                if (!isSeriesRelation(relation)) return@firstNotNullOfOrNull null
+                val href = trustedLink(link, requestUrl, origin) ?: return@firstNotNullOfOrNull null
+                OpdsSeriesLink(link.attribute("title"), href)
+            }
             when {
                 acquisitions.isNotEmpty() -> {
                     val cover = links.firstOrNull { link ->
@@ -129,7 +138,8 @@ internal object OpdsAtomParser {
                         coverUrl = cover,
                         categories = entry.atomChildren("category").mapNotNull { it.attribute("label") ?: it.attribute("term") }
                             .filter(String::isNotBlank),
-                        acquisitions = acquisitions
+                        acquisitions = acquisitions,
+                        series = series
                     )
                 }
                 navigationLink != null -> {
@@ -202,6 +212,17 @@ internal object OpdsAtomParser {
         uri.port >= 0 -> uri.port
         uri.scheme.equals("https", true) -> 443
         else -> 80
+    }
+
+    private fun isSeriesRelation(rel: String): Boolean {
+        val value = rel.trim()
+        if (value.equals("series", ignoreCase = true)) return true
+        val uri = runCatching { URI(value) }.getOrNull() ?: return false
+        val pathSegment = uri.path.orEmpty().trimEnd('/').substringAfterLast('/')
+        return uri.isAbsolute && (
+            pathSegment.equals("series", ignoreCase = true) ||
+                uri.fragment.equals("series", ignoreCase = true)
+            )
     }
 
     private fun isAcquisitionRelation(rel: String): Boolean =

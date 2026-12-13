@@ -712,6 +712,21 @@ class BookOrbitAppInstrumentedTest {
                 tags = listOf("Space opera"),
                 userRating = 3,
             )
+            seriesDetailResult = SeriesDetailInfo(
+                id = "series-orbit",
+                name = "Orbit Saga",
+                bookCount = 2,
+                readCount = 0,
+                books = listOf(
+                    book,
+                    book.copy(
+                        id = "book-series-second",
+                        fileId = "file-series-second",
+                        title = "Orbit Falling",
+                        seriesIndex = 3.0
+                    )
+                )
+            )
         }
 
         composeRule.setContent {
@@ -821,6 +836,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithContentDescription("Open series Orbit Saga").performClick()
         composeRule.onNodeWithText("Orbit Saga").assertIsDisplayed()
         composeRule.onNodeWithText("Orbit Rising").assertIsDisplayed()
+        composeRule.onNodeWithText("Orbit Falling").assertIsDisplayed()
         composeRule.onNodeWithTag("browser_bottom_navigation").assertIsDisplayed()
         composeRule.onNodeWithText("Home").assertIsDisplayed()
         composeRule.onNodeWithText("Libraries").assertIsDisplayed()
@@ -831,6 +847,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.waitUntil { dataSource.seriesDetailLoadCalls >= 2 }
         composeRule.runOnIdle { assertEquals(2, dataSource.seriesDetailLoadCalls) }
     }
+
 
     @Test
     fun bookDetailsNavigateToSeriesNeighborsInIndexOrder() {

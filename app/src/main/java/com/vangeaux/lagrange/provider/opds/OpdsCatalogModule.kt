@@ -9,6 +9,7 @@ import com.vangeaux.lagrange.HomeSection
 import com.vangeaux.lagrange.LibraryBooksPage
 import com.vangeaux.lagrange.LibrarySummary
 import com.vangeaux.lagrange.MediaKind
+import com.vangeaux.lagrange.SeriesDetailInfo
 import com.vangeaux.lagrange.UserFacingException
 import com.vangeaux.lagrange.UserFacingReason
 import com.vangeaux.lagrange.core.BookCatalogModule
@@ -31,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal const val OPDS_ROOT_LIBRARY_ID = "opds-root"
 private const val MAX_SEARCH_PAGES = 100
+private const val MAX_SERIES_DETAIL_PAGES = 100
 
 /** OPDS 1 catalog projection; server continuation links, not guessed page paths, drive paging. */
 internal class OpdsCatalogModule(
@@ -216,6 +218,78 @@ internal class OpdsCatalogModule(
     override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? =
         loadBookDetail(book, probeMissingSizes = false)
 
+    internal suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo {
+        val root = configuredFeedUrl()
+        val target = client.resolveLink(root, seriesId, root)
+            ?: throw IllegalArgumentException("The OPDS Series target is outside the configured origin.")
+        val books = mutableListOf<BookSummary>()
+        val visitedUrls = mutableSetOf<String>()
+        var nextRequestUrl: String? = target
+        var page = 0
+        var seriesTitle: String? = null
+        var responseTotal: Int? = null
+        var complete = false
+
+        while (page < MAX_SERIES_DETAIL_PAGES) {
+            val requestUrl = nextRequestUrl ?: break
+            if (!visitedUrls.add(requestUrl)) {
+                throw IOException("The OPDS Series feed contains a pagination cycle.")
+            }
+            val loaded = loadPage(target, root, page)
+            if (page == 0) {
+                seriesTitle = loaded.title
+                responseTotal = loaded.total
+            }
+            val membershipName = loaded.title?.takeIf(String::isNotBlank)
+                ?: seriesTitle?.takeIf(String::isNotBlank)
+                ?: loaded.items.firstNotNullOfOrNull { book ->
+                    seriesNameHint(book.seriesName, book.title)
+                }
+            books += loaded.items.map { book ->
+                when {
+                    book.seriesId.isNullOrBlank() -> book.copy(
+                        seriesId = target,
+                        seriesName = membershipName ?: seriesNameHint(book.seriesName, book.title)
+                    )
+                    book.seriesId == target -> book.copy(
+                        seriesName = membershipName ?: seriesNameHint(book.seriesName, book.title)
+                    )
+                    else -> book
+                }
+            }
+            if (loaded.isComplete) {
+                complete = true
+                break
+            }
+            nextRequestUrl = nextUrlAfter(target, page)
+                ?: throw IOException("The OPDS Series feed omitted its continuation link.")
+            page++
+        }
+        if (!complete) throw IOException("The OPDS Series feed returned too many pages.")
+
+        val uniqueBooks = books.distinctBy { it.id to it.fileId }
+        val name = seriesTitle?.takeIf(String::isNotBlank)
+            ?: uniqueBooks.firstNotNullOfOrNull { book -> seriesNameHint(book.seriesName, book.title) }
+            ?: "Series"
+        return SeriesDetailInfo(
+            id = target,
+            name = name,
+            bookCount = uniqueBooks.size,
+            readCount = uniqueBooks.count(BookSummary::isRead),
+            authors = uniqueBooks.mapNotNull(BookSummary::author).distinct(),
+            books = uniqueBooks,
+            responseTotal = responseTotal
+        )
+    }
+
+    private suspend fun nextUrlAfter(target: String, page: Int): String? = mutex.withLock {
+        pagesByTarget[target]?.getOrNull(page)?.nextUrl
+    }
+
+    private fun seriesNameHint(linkTitle: String?, bookTitle: String): String? =
+        linkTitle?.trim()?.takeIf(String::isNotBlank)
+            ?.takeUnless { it.equals(bookTitle.trim(), ignoreCase = true) }
+
     private suspend fun loadBookDetail(book: BookSummary, probeMissingSizes: Boolean): BookDetailInfo? {
         val root = configuredFeedUrl()
         val publication = mutex.withLock { publicationsByBook[root to book.id] } ?: return BookDetailInfo(book)
@@ -223,10 +297,20 @@ internal class OpdsCatalogModule(
             publication.acquisitions.mapIndexed { index, acquisition ->
                 async {
                     val detailBook = publication.toBook(acquisition, legacyCwa, book.libraryId)
-                    if (legacyCwa && detailBook.mediaKind == MediaKind.AUDIO) return@async null
+                    val matchingSeries = publication.series?.takeIf { series ->
+                        (book.seriesId.isNullOrBlank() || series.href == book.seriesId) &&
+                            (book.seriesName.isNullOrBlank() || series.title == book.seriesName)
+                    }
+                    val contextualBook = detailBook.copy(
+                        seriesId = book.seriesId?.takeIf(String::isNotBlank) ?: matchingSeries?.href,
+                        seriesName = seriesNameHint(book.seriesName, detailBook.title)
+                            ?: seriesNameHint(matchingSeries?.title, detailBook.title),
+                        seriesIndex = book.seriesIndex
+                    )
+                    if (legacyCwa && contextualBook.mediaKind == MediaKind.AUDIO) return@async null
                     BookFileOption(
-                        book = detailBook,
-                        filename = detailBook.filename,
+                        book = contextualBook,
+                        filename = contextualBook.filename,
                         sizeBytes = acquisitionSizeBytes(acquisition, root, probeMissingSizes),
                         role = if (index == 0) "primary" else "alternate"
                     )
@@ -336,6 +420,8 @@ internal class OpdsCatalogModule(
             streamUrl = acquisition.href,
             coverUrl = coverUrl,
             updatedAtMillis = updated?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() },
+            seriesId = series?.href,
+            seriesName = seriesNameHint(series?.title, title),
             genres = categories,
             availableFormats = acquisitions.mapNotNull { candidate ->
                 val candidateFormat = acquisitionFormat(candidate.mediaType, candidate.href)

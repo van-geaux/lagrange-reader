@@ -53,6 +53,72 @@ class OpdsAtomParserTest {
     }
 
     @Test
+    fun `parses OPDS sort-series relation with query feed target`() {
+        val parsed = OpdsAtomParser.parse(
+            xml = """
+                <feed xmlns="http://www.w3.org/2005/Atom">
+                  <entry><id>urn:book:dandadan-255</id><title>Chapter 255</title>
+                    <link rel="http://opds-spec.org/sort/series" title="Dandadan #255" href="/api/v1/opds/catalog?seriesId=182019" />
+                    <link rel="http://opds-spec.org/acquisition" type="application/vnd.comicbook+zip" href="/api/v1/opds/58171/download" />
+                  </entry>
+                </feed>
+            """.trimIndent(),
+            requestUrl = "https://books.example/api/v1/opds/catalog",
+            trustedOrigin = "https://books.example"
+        )
+
+        val publication = parsed.entries.single() as OpdsEntry.Publication
+        assertEquals(
+            OpdsSeriesLink(
+                "Dandadan #255",
+                "https://books.example/api/v1/opds/catalog?seriesId=182019"
+            ),
+            publication.series
+        )
+    }
+
+    @Test
+    fun `parses same-origin series relation title and feed target`() {
+        val parsed = OpdsAtomParser.parse(
+            xml = """
+                <feed xmlns="http://www.w3.org/2005/Atom">
+                  <entry><id>urn:book:series-one</id><title>First volume</title>
+                    <link rel="https://catalog.example/relations/series" title="Test Saga" href="series/saga" />
+                    <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="downloads/one.epub" />
+                  </entry>
+                </feed>
+            """.trimIndent(),
+            requestUrl = "https://books.example/proxy/opds/catalog",
+            trustedOrigin = "https://books.example/proxy/opds/catalog"
+        )
+
+        val publication = parsed.entries.single() as OpdsEntry.Publication
+        assertEquals(
+            OpdsSeriesLink("Test Saga", "https://books.example/proxy/opds/series/saga"),
+            publication.series
+        )
+    }
+
+    @Test
+    fun `ignores series relation whose target escapes the configured origin`() {
+        val parsed = OpdsAtomParser.parse(
+            xml = """
+                <feed xmlns="http://www.w3.org/2005/Atom">
+                  <entry><id>urn:book:series-one</id><title>First volume</title>
+                    <link rel="https://catalog.example/relations/series" title="Test Saga" href="https://attacker.example/series/saga" />
+                    <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="downloads/one.epub" />
+                  </entry>
+                </feed>
+            """.trimIndent(),
+            requestUrl = "https://books.example/proxy/opds/catalog",
+            trustedOrigin = "https://books.example/proxy/opds/catalog"
+        )
+
+        val publication = parsed.entries.single() as OpdsEntry.Publication
+        assertEquals(null, publication.series)
+    }
+
+    @Test
     fun `uses feed provided links and preserves configured origin across reverse proxy prefix`() {
         assertEquals(
             "https://books.example/proxy/opds/next?page=4",

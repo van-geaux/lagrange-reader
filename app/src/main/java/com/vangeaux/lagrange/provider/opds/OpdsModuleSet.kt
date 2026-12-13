@@ -14,7 +14,7 @@ internal class OpdsModuleSet(private val repository: OpdsRepository) {
 
     val seriesCatalog = object : SeriesCatalogModule {
         override suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int) = unavailable("Series catalogs")
-        override suspend fun loadSeriesDetail(seriesId: String) = unavailable("Series details")
+        override suspend fun loadSeriesDetail(seriesId: String) = repository.catalogModule.loadSeriesDetail(seriesId)
     }
 
     val home = object : HomeShelfModule {
