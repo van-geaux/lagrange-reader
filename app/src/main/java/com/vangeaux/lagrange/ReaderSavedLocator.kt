@@ -21,3 +21,16 @@ internal fun opensAtSavedLocator(followInitialPage: Boolean, savedLocatorIsValid
  */
 internal fun readerFollowsInitialPageOnCreate(requestedByIntent: Boolean, savedState: Boolean?): Boolean =
     savedState ?: requestedByIntent
+
+/**
+ * Whether a PDF or comic reader being created drops the locator it saved on this device before
+ * it opens the publication.
+ *
+ * A reader about to follow the app's page has an out-of-date saved locator, and the app has
+ * already recorded the server's page as synced. If the reader were closed before it opened,
+ * while a large PDF is still loading for example, the old locator would stay, the next open
+ * would find nothing new to follow, and the book would land back on this device's old page.
+ * Without the locator, that open starts at the recorded page instead.
+ */
+internal fun forgetsSavedLocatorOnCreate(followInitialPage: Boolean, isPreview: Boolean): Boolean =
+    followInitialPage && !isPreview

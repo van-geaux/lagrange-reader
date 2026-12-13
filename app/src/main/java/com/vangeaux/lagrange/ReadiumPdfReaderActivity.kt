@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -270,6 +271,9 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             requestedByIntent = intent.getBooleanExtra(EXTRA_FOLLOW_INITIAL_PAGE, false),
             savedState = savedInstanceState?.getBoolean(STATE_READER_FOLLOW_INITIAL_PAGE)
         )
+        if (forgetsSavedLocatorOnCreate(followInitialPage, isPreview)) {
+            locatorStore.remove(readerKey)
+        }
         readingSessionReporter = ViewModelProvider(this)[ReadingSessionReporterViewModel::class.java].reporter(
             context = this,
             fileId = intent.getStringExtra(EXTRA_FILE_ID),
@@ -1050,5 +1054,10 @@ internal class ReadiumPdfLocatorStore(context: Context) {
     fun save(readerKey: String, locator: Locator) {
         if (readerKey.isBlank()) return
         preferences.edit().putString(readerKey, locator.toJSON().toString()).apply()
+    }
+
+    fun remove(readerKey: String) {
+        if (readerKey.isBlank()) return
+        preferences.edit { remove(readerKey) }
     }
 }

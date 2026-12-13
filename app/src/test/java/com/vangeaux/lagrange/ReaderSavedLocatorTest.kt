@@ -35,4 +35,20 @@ class ReaderSavedLocatorTest {
     fun `a reader recreated before it opened still follows the app's page`() {
         assertTrue(readerFollowsInitialPageOnCreate(requestedByIntent = true, savedState = true))
     }
+
+    @Test
+    fun `a reader that follows the app's page drops its saved locator before opening`() {
+        assertTrue(forgetsSavedLocatorOnCreate(followInitialPage = true, isPreview = false))
+    }
+
+    @Test
+    fun `a reader that keeps its own place keeps its saved locator`() {
+        assertFalse(forgetsSavedLocatorOnCreate(followInitialPage = false, isPreview = false))
+    }
+
+    @Test
+    fun `a preview never touches the saved locator`() {
+        assertFalse(forgetsSavedLocatorOnCreate(followInitialPage = true, isPreview = true))
+        assertFalse(forgetsSavedLocatorOnCreate(followInitialPage = false, isPreview = true))
+    }
 }
