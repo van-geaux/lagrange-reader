@@ -54,6 +54,10 @@
     <string name="browse_now_reading_empty">Пока нет начатых книг</string>
     <string name="browse_now_reading_empty_help">Откройте книгу из библиотеки, чтобы начать.</string>
     <string name="browse_account_and_settings">Аккаунт и настройки</string>
+    <string name="browse_home_tab_currently_reading">Сейчас читаю</string>
+    <string name="browse_home_tab_recently_added">Недавно добавлено</string>
+    <string name="browse_home_tab_recently_updated">Недавно обновлено</string>
+    <string name="browse_home_tab_recently_read">Недавно прочитано</string>
     <string name="browse_my">Профиль</string>
     <string name="browse_my_summary">Управление библиотекой, активностью чтения, настройками приложения и аккаунтом.</string>
     <string name="browse_my_content_section">Библиотека и материалы</string>

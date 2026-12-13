@@ -83,6 +83,7 @@ data class AppPreferences(
     val themeMode: AppThemeMode = AppThemeMode.FOLLOW_SYSTEM,
     val defaultOpeningScreen: DefaultOpeningScreen = DefaultOpeningScreen.HOME,
     val tabletLayoutMode: TabletLayoutMode = TabletLayoutMode.AUTO,
+    val paginatedHomeFeeds: Boolean = false,
     val reduceMotion: Boolean = false,
     val hideNavigationBarWhileReading: Boolean = true,
     val hideStatusBarWhileReading: Boolean = false,
@@ -132,6 +133,7 @@ internal class AppPreferencesStore(context: Context) {
         tabletLayoutMode = tabletLayoutModeFromStorage(
             preferences.getString(TABLET_LAYOUT_MODE_KEY, null)
         ),
+        paginatedHomeFeeds = preferences.getBoolean(PAGINATED_HOME_FEEDS_KEY, false),
         reduceMotion = preferences.getBoolean(REDUCE_MOTION_KEY, false),
         hideNavigationBarWhileReading = preferences.getBoolean(HIDE_NAVIGATION_BAR_WHILE_READING_KEY, true),
         hideStatusBarWhileReading = preferences.getBoolean(HIDE_STATUS_BAR_WHILE_READING_KEY, false),
@@ -243,6 +245,7 @@ internal class AppPreferencesStore(context: Context) {
                 TABLET_LAYOUT_MODE_KEY,
                 tabletLayoutModeStorageValue(value.tabletLayoutMode)
             )
+            .putBoolean(PAGINATED_HOME_FEEDS_KEY, value.paginatedHomeFeeds)
             .putBoolean(REDUCE_MOTION_KEY, value.reduceMotion)
             .putBoolean(HIDE_NAVIGATION_BAR_WHILE_READING_KEY, value.hideNavigationBarWhileReading)
             .putBoolean(HIDE_STATUS_BAR_WHILE_READING_KEY, value.hideStatusBarWhileReading)
@@ -465,6 +468,7 @@ internal class AppPreferencesStore(context: Context) {
         const val THEME_MODE_KEY = "theme_mode"
         const val DEFAULT_OPENING_SCREEN_KEY = "default_opening_screen"
         const val TABLET_LAYOUT_MODE_KEY = "tablet_layout_mode"
+        const val PAGINATED_HOME_FEEDS_KEY = "paginated_home_feeds"
         const val REDUCE_MOTION_KEY = "reduce_motion"
         const val HIDE_NAVIGATION_BAR_WHILE_READING_KEY = "hide_navigation_bar_while_reading"
         const val HIDE_STATUS_BAR_WHILE_READING_KEY = "hide_status_bar_while_reading"

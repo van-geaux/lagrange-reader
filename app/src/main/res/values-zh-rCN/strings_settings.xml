@@ -10,6 +10,8 @@
     <!-- General preferences -->
     <string name="settings_lock_orientation">锁定屏幕方向</string>
     <string name="settings_lock_orientation_summary">保持当前使用的屏幕方向</string>
+    <string name="settings_paginated_home_feeds">主页分页展示</string>
+    <string name="settings_paginated_home_feeds_summary">使用标签页直接展示正在阅读、最近添加、最近更新和最近阅读中的全部内容，不再显示“查看全部”。</string>
     <string name="settings_tablet_mode">平板模式</string>
     <string name="settings_tablet_mode_summary">使用针对平板优化的界面。自动模式会根据窗口长宽比例判断是否为平板。</string>
     <string name="settings_tablet_mode_active">当前已启用平板布局。</string>

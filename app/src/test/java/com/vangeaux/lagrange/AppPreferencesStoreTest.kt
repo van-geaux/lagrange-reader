@@ -13,6 +13,11 @@ class AppPreferencesStoreTest {
     }
 
     @Test
+    fun `paginated home feeds are disabled by default`() {
+        assertEquals(false, AppPreferences().paginatedHomeFeeds)
+    }
+
+    @Test
     fun `publisher scripts are blocked and the first notice is shown by default`() {
         val preferences = AppPreferences()
 

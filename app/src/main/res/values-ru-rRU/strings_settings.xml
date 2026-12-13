@@ -10,6 +10,8 @@
     <!-- General preferences -->
     <string name="settings_lock_orientation">Заблокировать ориентацию</string>
     <string name="settings_lock_orientation_summary">Сохранить текущую ориентацию экрана</string>
+    <string name="settings_paginated_home_feeds">Постраничная главная</string>
+    <string name="settings_paginated_home_feeds_summary">Показывать разделы «Сейчас читаю», «Недавно добавлено», «Недавно обновлено» и «Недавно прочитано» отдельными страницами с вкладками вместо вертикальных полок.</string>
     <string name="settings_tablet_mode">Режим планшета</string>
     <string name="settings_tablet_mode_summary">Использовать интерфейс для планшетов. Автоматический режим определяет планшет по соотношению сторон окна.</string>
     <string name="settings_tablet_mode_active">Сейчас включён интерфейс планшета.</string>

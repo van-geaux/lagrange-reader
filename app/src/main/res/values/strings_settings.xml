@@ -12,6 +12,8 @@
     <!-- General preferences -->
     <string name="settings_lock_orientation">Lock orientation</string>
     <string name="settings_lock_orientation_summary">Keep the orientation currently in use</string>
+    <string name="settings_paginated_home_feeds">Paginated home sections</string>
+    <string name="settings_paginated_home_feeds_summary">Show Currently reading, Recently added, Recently updated, and Recently read as full pages with tabs instead of vertical shelves.</string>
     <string name="settings_tablet_mode">Tablet mode</string>
     <string name="settings_tablet_mode_summary">Use a layout designed for tablets. Auto detects tablets from the window aspect ratio.</string>
     <string name="settings_tablet_mode_active">Tablet layout is currently active.</string>

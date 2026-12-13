@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -46,19 +45,7 @@ internal fun BookOrbitTopBar(
 ) {
     TopAppBar(
         title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.width(0.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {}
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("book_orbit_top_bar_title")
-                ) {
+            Box(modifier = Modifier.testTag("book_orbit_top_bar_title")) {
                     if (titleContent != null) {
                         titleContent()
                     } else {
@@ -88,7 +75,6 @@ internal fun BookOrbitTopBar(
                             )
                         }
                     }
-                }
             }
         },
         modifier = modifier,

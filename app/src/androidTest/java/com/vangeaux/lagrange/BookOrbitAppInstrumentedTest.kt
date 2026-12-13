@@ -740,6 +740,68 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun myChildPagesReturnToMyFromTopBarAndSystemBack() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = emptyList()
+        }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+
+        openMyPage()
+        clickMyPageItem("my-page-options")
+        composeRule.onNodeWithText("Back").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+
+        clickMyPageItem("my-page-options")
+        pressBack()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+    }
+
+    @Test
+    fun paginatedHomeShowsFourSectionTabsWithoutSeeAll() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = emptyList()
+        }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main),
+                    appPreferences = AppPreferences(paginatedHomeFeeds = true)
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("home_paged_tabs").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_paged_tab_currently_reading").assertIsSelected()
+        composeRule.onNodeWithTag("home_paged_tab_recently_added").performClick()
+        composeRule.onNodeWithTag("home_paged_tab_recently_added").assertIsSelected()
+        composeRule.onNodeWithTag("home_paged_tab_recently_updated").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_paged_tab_recently_read").assertIsDisplayed()
+        composeRule.onAllNodesWithText("See all").assertCountEquals(0)
+    }
+
+    @Test
     fun topBarTitlePositionIsStableAcrossDestinations() {
         val dataSource = InstrumentedFakeDataSource().apply {
             loadBooksResult = emptyList()

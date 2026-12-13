@@ -52,6 +52,10 @@
     <string name="browse_now_reading_empty">Nothing in progress yet</string>
     <string name="browse_now_reading_empty_help">Open a book from your library to get started.</string>
     <string name="browse_account_and_settings">Account and settings</string>
+    <string name="browse_home_tab_currently_reading">Currently reading</string>
+    <string name="browse_home_tab_recently_added">Recently added</string>
+    <string name="browse_home_tab_recently_updated">Recently updated</string>
+    <string name="browse_home_tab_recently_read">Recently read</string>
     <string name="browse_my">My</string>
     <string name="browse_my_summary">Manage your library, reading activity, app preferences, and account.</string>
     <string name="browse_my_content_section">Library and content</string>
