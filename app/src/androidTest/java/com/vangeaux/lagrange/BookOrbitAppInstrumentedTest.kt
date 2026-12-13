@@ -537,6 +537,8 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Main").assertIsDisplayed()
         composeRule.onAllNodesWithTag("book_orbit_top_bar_breadcrumb").assertCountEquals(0)
         composeRule.onAllNodesWithTag("library-selector").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("library_books_toolbar").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("library_tab_count").assertCountEquals(1)
         composeRule.onNodeWithTag("library_tabs").assertIsDisplayed()
         val libraryTitleBounds = composeRule.onNodeWithTag(
             "book_orbit_top_bar_title",
@@ -580,6 +582,8 @@ class BookOrbitAppInstrumentedTest {
         }
         composeRule.onNodeWithTag("library_tab_browse").assertIsSelected()
         composeRule.onNodeWithText("Browse all books in Main").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("library_books_toolbar").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("library_browse_heading").assertCountEquals(1)
         composeRule.onNodeWithTag("library-filter").assertIsDisplayed()
         composeRule.onNodeWithTag("download-library").assertIsDisplayed()
         composeRule.onNodeWithTag("library-collapse-series").assertIsDisplayed()

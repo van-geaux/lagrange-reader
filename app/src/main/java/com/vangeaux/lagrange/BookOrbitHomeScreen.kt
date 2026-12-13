@@ -10959,87 +10959,85 @@ internal fun LibraryBrowseScreen(
         available = catalogRoot != null && libraryCatalogNavigationAvailable
     )
 
-    Column(modifier = modifier.fillMaxSize()) {
-        LibraryBooks(
-            state = state.copy(
-                books = books,
-                booksTotal = total,
-                booksSeriesTotal = seriesTotal,
-                isLoadingBooks = state.isLoadingBooks && books.isEmpty()
-            ),
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            coverLoader = coverLoader,
-            onBookSelected = onBookSelected,
-            onSeriesSelected = onSeriesSelected,
-            titleOverride = state.catalogFeedTitle?.takeIf(String::isNotBlank),
-            onDownload = onDownload,
-            onCancelDownload = onCancelDownload,
-            onClearFailedDownload = onClearFailedDownload,
-            onDeleteLocalCopy = onDeleteLocalCopy,
-            onMarkAsRead = onMarkAsRead,
-            onMarkAsUnread = onMarkAsUnread,
-            totalBooks = total,
-            totalSeries = seriesTotal,
-            filter = filter,
-            browseLibraryName = browseLibraryName,
-            onDownloadLibrary = onDownloadLibrary,
-            downloadLibraryEnabled = downloadLibraryEnabled,
-            onDeleteLibraryLocalCopies = onDeleteLibraryLocalCopies,
-            deleteLibraryLocalCopiesEnabled = deleteLibraryLocalCopiesEnabled,
-            jumpRailEnabled = state.isCatalogComplete,
-            onLoadMore = onLoadMoreLibraryBooks.takeIf { !state.isCatalogComplete },
-            serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
-            onFilterClick = {
-                showSort = false
-                showFilter = true
-            },
-            onSortClick = {
-                showFilter = false
-                showSort = true
-            },
-            headerContent = {
-                if (!state.isCatalogComplete && !state.isCatalogSyncing) {
-                    Text(
-                        text = stringResource(R.string.browse_incremental_catalog_available),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (catalogRoot != null && libraryCatalogNavigationAvailable) {
-                    CatalogDirectoryBreadcrumb(
+    LibraryBooks(
+        state = state.copy(
+            books = books,
+            booksTotal = total,
+            booksSeriesTotal = seriesTotal,
+            isLoadingBooks = state.isLoadingBooks && books.isEmpty()
+        ),
+        modifier = modifier,
+        coverLoader = coverLoader,
+        onBookSelected = onBookSelected,
+        onSeriesSelected = onSeriesSelected,
+        titleOverride = state.catalogFeedTitle?.takeIf(String::isNotBlank),
+        onDownload = onDownload,
+        onCancelDownload = onCancelDownload,
+        onClearFailedDownload = onClearFailedDownload,
+        onDeleteLocalCopy = onDeleteLocalCopy,
+        onMarkAsRead = onMarkAsRead,
+        onMarkAsUnread = onMarkAsUnread,
+        totalBooks = total,
+        totalSeries = seriesTotal,
+        filter = filter,
+        browseLibraryName = browseLibraryName,
+        onDownloadLibrary = onDownloadLibrary,
+        downloadLibraryEnabled = downloadLibraryEnabled,
+        onDeleteLibraryLocalCopies = onDeleteLibraryLocalCopies,
+        deleteLibraryLocalCopiesEnabled = deleteLibraryLocalCopiesEnabled,
+        jumpRailEnabled = state.isCatalogComplete,
+        onLoadMore = onLoadMoreLibraryBooks.takeIf { !state.isCatalogComplete },
+        serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
+        onFilterClick = {
+            showSort = false
+            showFilter = true
+        },
+        onSortClick = {
+            showFilter = false
+            showSort = true
+        },
+        headerContent = {
+            if (!state.isCatalogComplete && !state.isCatalogSyncing) {
+                Text(
+                    text = stringResource(R.string.browse_incremental_catalog_available),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if (catalogRoot != null && libraryCatalogNavigationAvailable) {
+                CatalogDirectoryBreadcrumb(
+                    root = catalogRoot,
+                    activePath = state.catalogNavigationStack,
+                    onNavigate = onNavigateCatalogFeed
+                )
+                if (directoryPresentation == CatalogDirectoryPresentation.COLLAPSIBLE_SECTION) {
+                    CatalogDirectorySection(
                         root = catalogRoot,
-                        activePath = state.catalogNavigationStack,
-                        onNavigate = onNavigateCatalogFeed
-                    )
-                    if (directoryPresentation == CatalogDirectoryPresentation.COLLAPSIBLE_SECTION) {
-                        CatalogDirectorySection(
-                            root = catalogRoot,
-                            rows = directoryRows,
-                            activePath = state.catalogNavigationStack,
-                            onNavigate = onNavigateCatalogFeed,
-                            onNavigateBack = onNavigateCatalogBack
-                        )
-                    }
-                }
-                headerContent?.invoke()
-            },
-            emptyContent = if (directoryPresentation == CatalogDirectoryPresentation.MAIN_CONTENT) {
-                {
-                    CatalogDirectoryList(
                         rows = directoryRows,
                         activePath = state.catalogNavigationStack,
                         onNavigate = onNavigateCatalogFeed,
-                        onNavigateBack = onNavigateCatalogBack,
-                        isCatalogSyncing = state.isCatalogSyncing,
-                        isCatalogComplete = state.isCatalogComplete
+                        onNavigateBack = onNavigateCatalogBack
                     )
                 }
-            } else {
-                null
             }
-        )
-    }
+            headerContent?.invoke()
+        },
+        emptyContent = if (directoryPresentation == CatalogDirectoryPresentation.MAIN_CONTENT) {
+            {
+                CatalogDirectoryList(
+                    rows = directoryRows,
+                    activePath = state.catalogNavigationStack,
+                    onNavigate = onNavigateCatalogFeed,
+                    onNavigateBack = onNavigateCatalogBack,
+                    isCatalogSyncing = state.isCatalogSyncing,
+                    isCatalogComplete = state.isCatalogComplete
+                )
+            }
+        } else {
+            null
+        }
+    )
     if (showFilter) {
         BookFilterSheet(
             initial = filter,
