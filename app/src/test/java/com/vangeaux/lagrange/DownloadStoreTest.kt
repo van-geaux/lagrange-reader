@@ -201,6 +201,53 @@ class DownloadStoreTest {
     }
 
     @Test
+    fun `marking a book accessed does not probe the other downloaded files`() = runBlocking {
+        val filesDir = Files.createTempDirectory("download-store-accessed").toFile()
+        val store = DownloadStore(filesDir)
+        val readingFile = File(filesDir, "downloads/reading.cbz").apply {
+            parentFile?.mkdirs()
+            writeText("ok")
+        }
+        val recordsFile = File(filesDir, "downloads.json")
+        recordsFile.writeText(
+            """
+            [
+              {
+                "serverUrl":"https://example.test",
+                "storageScopeId":"test-default-scope",
+                "fileId":"reading",
+                "bookId":"book-1",
+                "title":"Reading",
+                "localPath":"${readingFile.absolutePath.replace("\\", "\\\\")}",
+                "mediaKind":"COMIC",
+                "downloadedAtMillis":1
+              },
+              {
+                "serverUrl":"https://example.test",
+                "storageScopeId":"test-default-scope",
+                "fileId":"elsewhere",
+                "bookId":"book-2",
+                "title":"Elsewhere",
+                "localPath":"${File(filesDir, "downloads/elsewhere.cbz").absolutePath.replace("\\", "\\\\")}",
+                "mediaKind":"COMIC",
+                "downloadedAtMillis":2
+              }
+            ]
+            """.trimIndent()
+        )
+
+        assertTrue(store.markAccessed("https://example.test", "reading", atMillis = 50L))
+
+        // A page save only stamps the open book. Pruning stays with the paths that list downloads.
+        val raw = org.json.JSONArray(recordsFile.readText())
+        val byFileId = (0 until raw.length()).associate { index ->
+            raw.getJSONObject(index).let { it.getString("fileId") to it }
+        }
+        assertEquals(setOf("reading", "elsewhere"), byFileId.keys)
+        assertEquals(50L, byFileId.getValue("reading").getLong("lastAccessedAtMillis"))
+    }
+
+    @Test
     fun `downloadTarget keeps the more specific extension from format hints`() {
         val filesDir = Files.createTempDirectory("download-store-target").toFile()
         val store = DownloadStore(filesDir)
