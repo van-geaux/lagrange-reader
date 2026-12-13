@@ -2,7 +2,7 @@
 <resources>
     <!-- Server loss-friendly mode: settings -->
     <string name="settings_server_loss_friendly_mode">Server loss-friendly mode</string>
-    <string name="settings_server_loss_friendly_mode_summary">If the server is unreachable or signs you out, open Home with the library already synced to this device instead of the sign-in screen. Reading positions are kept on this device. Signing out from the profile menu still signs you out fully.</string>
+    <string name="settings_server_loss_friendly_mode_summary">If the server is unreachable or signs you out, open Home with the library already synced to this device instead of the sign-in screen. Reading positions are kept on this device. Log out in Account and settings still signs you out fully.</string>
 
     <!-- Server loss-friendly mode: Home banner -->
     <string name="offline_session_signed_out_title">Not signed in</string>
