@@ -18,7 +18,6 @@
     <!-- App shell: startup and loading -->
     <string name="shell_tagline">Читалка Lagrange</string>
     <string name="shell_loading_library">Загрузка библиотеки…</string>
-    <string name="shell_back">Назад</string>
     <!-- App shell: library browser -->
     <string name="shell_libraries_title">Библиотеки</string>
     <string name="shell_refresh">Обновить</string>

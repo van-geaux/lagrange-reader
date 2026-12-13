@@ -20,6 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -189,7 +192,7 @@ class MainActivity : ComponentActivity() {
             graph.coordinator.screen.value is AppScreen.Loading
         }
 
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             show(WindowInsetsCompat.Type.statusBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -224,45 +227,59 @@ class MainActivity : ComponentActivity() {
                 LocalDownloadProgress provides downloadProgress
             ) {
                 BookOrbitTheme(themeMode = appPreferences.themeMode) {
-                    BookOrbitApp(
-                        screen = screen,
-                        coordinator = graph.coordinator,
-                        audioPlaybackController = audioPlaybackController,
-                        appPreferences = appPreferences,
-                        onAppPreferencesChange = { updated ->
-                            val persisted = preferencesForOrientationLockChange(
-                                previous = appPreferences,
-                                updated = updated,
-                                currentConfigurationOrientation =
-                                    resources.configuration.orientation
-                            )
-                            val refreshPolicyChanged =
-                                persisted.backgroundRefreshNetworkPolicy !=
-                                    appPreferences.backgroundRefreshNetworkPolicy ||
-                                    persisted.offlineCacheLibraryIds != appPreferences.offlineCacheLibraryIds ||
-                                    persisted.offlineCacheDetailsEnabled != appPreferences.offlineCacheDetailsEnabled ||
-                                    persisted.offlineCacheCoversEnabled != appPreferences.offlineCacheCoversEnabled ||
-                                    persisted.offlineCacheAutoRefreshEnabled !=
-                                    appPreferences.offlineCacheAutoRefreshEnabled
-                            val audioInterruptionPolicyChanged =
-                                persisted.pauseAudiobookForAudioInterruptions !=
-                                    appPreferences.pauseAudiobookForAudioInterruptions
-                            preferencesStore.save(persisted)
-                            appPreferences = persisted
-                            if (audioInterruptionPolicyChanged) {
-                                audioPlaybackController.updateAudioInterruptionPolicy(
-                                    persisted.pauseAudiobookForAudioInterruptions
+                    val systemBarBackground = MaterialTheme.colorScheme.background
+                    val lightSystemBarIcons = systemBarBackground.luminance() > 0.5f
+                    LaunchedEffect(systemBarBackground, lightSystemBarIcons) {
+                        val backgroundArgb = systemBarBackground.toArgb()
+                        window.statusBarColor = android.graphics.Color.TRANSPARENT
+                        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                        window.decorView.setBackgroundColor(backgroundArgb)
+                        WindowCompat.getInsetsController(window, window.decorView).apply {
+                            isAppearanceLightStatusBars = lightSystemBarIcons
+                            isAppearanceLightNavigationBars = lightSystemBarIcons
+                        }
+                    }
+                    ProvideTabletLayout(appPreferences.tabletLayoutMode) {
+                        BookOrbitApp(
+                            screen = screen,
+                            coordinator = graph.coordinator,
+                            audioPlaybackController = audioPlaybackController,
+                            appPreferences = appPreferences,
+                            onAppPreferencesChange = { updated ->
+                                val persisted = preferencesForOrientationLockChange(
+                                    previous = appPreferences,
+                                    updated = updated,
+                                    currentConfigurationOrientation =
+                                        resources.configuration.orientation
                                 )
-                            }
-                            if (refreshPolicyChanged) {
-                                graph.coordinator.reconfigureBackgroundRefresh()
-                            }
-                        },
-                        releaseDownloadState = releaseDownloadState.value,
-                        onDownloadReleaseUpdate = ::downloadReleaseApk,
-                        onOpenReleasePage = ::openGitHubReleasePage,
-                        onClearReleaseDownloadState = ::cancelReleaseDownload
-                    )
+                                val refreshPolicyChanged =
+                                    persisted.backgroundRefreshNetworkPolicy !=
+                                        appPreferences.backgroundRefreshNetworkPolicy ||
+                                        persisted.offlineCacheLibraryIds != appPreferences.offlineCacheLibraryIds ||
+                                        persisted.offlineCacheDetailsEnabled != appPreferences.offlineCacheDetailsEnabled ||
+                                        persisted.offlineCacheCoversEnabled != appPreferences.offlineCacheCoversEnabled ||
+                                        persisted.offlineCacheAutoRefreshEnabled !=
+                                        appPreferences.offlineCacheAutoRefreshEnabled
+                                val audioInterruptionPolicyChanged =
+                                    persisted.pauseAudiobookForAudioInterruptions !=
+                                        appPreferences.pauseAudiobookForAudioInterruptions
+                                preferencesStore.save(persisted)
+                                appPreferences = persisted
+                                if (audioInterruptionPolicyChanged) {
+                                    audioPlaybackController.updateAudioInterruptionPolicy(
+                                        persisted.pauseAudiobookForAudioInterruptions
+                                    )
+                                }
+                                if (refreshPolicyChanged) {
+                                    graph.coordinator.reconfigureBackgroundRefresh()
+                                }
+                            },
+                            releaseDownloadState = releaseDownloadState.value,
+                            onDownloadReleaseUpdate = ::downloadReleaseApk,
+                            onOpenReleasePage = ::openGitHubReleasePage,
+                            onClearReleaseDownloadState = ::cancelReleaseDownload
+                        )
+                    }
                 }
             }
         }

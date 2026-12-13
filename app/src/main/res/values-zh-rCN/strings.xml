@@ -96,14 +96,15 @@
     <string name="signin_no_sso_provider">此服务器未启用 SSO 登录。</string>
     <string name="signin_sso_page_load_failed">SSO 登录页面加载失败，请检查网络后重试。</string>
 
+    <!-- 我的：账户 -->
+    <string name="account_delete_saved_passwords">删除已保存密码</string>
+    <string name="account_delete_saved_passwords_confirm_title">删除已保存密码？</string>
+    <string name="account_delete_saved_passwords_confirm_message">这会移除本机保存的所有服务器密码，但不会退出当前服务器。</string>
+    <string name="account_delete_saved_passwords_confirm_action">删除</string>
+    <string name="account_delete_saved_passwords_deleted">已删除保存的服务器密码。</string>
+
     <!-- 设置：应用语言 -->
     <string name="settings_language">语言</string>
-    <string name="settings_forget_saved_passwords">清除已保存的服务器密码</string>
-    <string name="settings_forget_saved_passwords_summary">从本机移除已保存的账号和密码；切换服务器后需要重新登录。</string>
-    <string name="settings_forget_saved_passwords_confirm_title">清除已保存的密码？</string>
-    <string name="settings_forget_saved_passwords_confirm_message">这会移除本机保存的所有服务器密码，但不会退出当前服务器。</string>
-    <string name="settings_forget_saved_passwords_confirm">清除</string>
-    <string name="settings_forget_saved_passwords_done">已清除保存的服务器密码。</string>
     <string name="settings_language_summary">应用显示语言</string>
     <string name="language_system">跟随系统</string>
     <string name="language_english">English</string>

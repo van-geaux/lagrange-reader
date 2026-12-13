@@ -11,6 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -21,7 +24,11 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -31,18 +38,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.espresso.Espresso.pressBack
+import com.vangeaux.lagrange.core.HomeShelfModule
+import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +67,65 @@ class BookOrbitAppInstrumentedTest {
     fun forgetLastLocalBooksShelf() {
         // The shelf cache lives for the whole process, and several tests use the same account.
         localBooksShelfCache.clear()
+    }
+
+    private fun openMyPage() {
+        composeRule.onNodeWithTag("browser_navigation_my").performClick()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+    }
+
+    private fun scrollMyPageTo(testTag: String) {
+        composeRule.onNodeWithTag("my-page")
+            .performScrollToNode(hasTestTag(testTag))
+    }
+
+    private fun clickMyPageItem(testTag: String) {
+        scrollMyPageTo(testTag)
+        composeRule.onNodeWithTag(testTag).performClick()
+    }
+
+    @Test
+    fun topBarBackArrowReplacesTitleAtTheSameHorizontalPosition() {
+        val showBack = mutableStateOf(false)
+        val showBreadcrumb = mutableStateOf(false)
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitTopBar(
+                    title = "Page title",
+                    backAction = if (showBack.value) ({}) else null,
+                    breadcrumb = if (showBreadcrumb.value) "Parent › Page title" else null
+                )
+            }
+        }
+
+        val titleWithoutBreadcrumb = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.runOnIdle { showBreadcrumb.value = true }
+        val titleWithBreadcrumb = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        val breadcrumbWithoutBack = composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .fetchSemanticsNode().boundsInRoot
+
+        assertEquals(titleWithoutBreadcrumb.top, titleWithBreadcrumb.top, 0.5f)
+        assertEquals(titleWithBreadcrumb.left, breadcrumbWithoutBack.left, 1f)
+
+        composeRule.runOnIdle { showBack.value = true }
+        val breadcrumbWithBack = composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .fetchSemanticsNode().boundsInRoot
+
+        assertEquals(
+            titleWithBreadcrumb.left + with(composeRule.density) { 17.dp.toPx() },
+            breadcrumbWithBack.left,
+            1f
+        )
+        assertEquals(breadcrumbWithoutBack.top, breadcrumbWithBack.top, 0.5f)
+        composeRule.onAllNodesWithTag("book_orbit_top_bar_title").assertCountEquals(0)
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back_icon", useUnmergedTree = true)
+            .assertWidthIsEqualTo(34.dp)
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertIsDisplayed()
+            .assertTextEquals("Parent › Page title")
     }
 
     @Test
@@ -199,12 +265,6 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun moreMenuSheetBottomPaddingUsesHostNavigationInset() {
-        assertEquals(96, moreMenuSheetBottomPaddingPx(96))
-        assertEquals(0, moreMenuSheetBottomPaddingPx(-1))
-    }
-
-    @Test
     fun serverSetupRejectsUnsupportedScheme() {
         composeRule.setContent {
             BookOrbitTheme {
@@ -320,9 +380,10 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Account and settings").performClick()
-        composeRule.onNodeWithText("Sign in").assertIsEnabled()
-        composeRule.onNodeWithTag("nav-library").performClick()
+        openMyPage()
+        scrollMyPageTo("my-page-session-action")
+        composeRule.onNodeWithTag("my-page-session-action").assertIsEnabled()
+        composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
         composeRule.onNodeWithText("Recommended").assertIsDisplayed()
     }
@@ -350,9 +411,8 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun profileChangeServerPrefillsWarnsAndContinuesAboveLogout() {
+    fun profileChangeServerItemIsAvailableInMyPage() {
         val currentServer = "https://books.example.test"
-        val replacement = "https://replacement.example.test"
         val dataSource = InstrumentedFakeDataSource().apply { serverUrl = currentServer }
 
         composeRule.setContent {
@@ -371,38 +431,15 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Account and settings").performClick()
-        val changeServerBounds = composeRule.onNodeWithText("Change server")
+        openMyPage()
+        scrollMyPageTo("my-page-change-server")
+        val changeServerBounds = composeRule.onNodeWithTag("my-page-change-server")
             .fetchSemanticsNode().boundsInRoot
-        val logoutBounds = composeRule.onNodeWithText("Log out")
+        val logoutBounds = composeRule.onNodeWithTag("my-page-session-action")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(changeServerBounds.top < logoutBounds.top)
-        composeRule.onNodeWithText("Change server").performClick()
-        composeRule.onNodeWithText(currentServer).assertIsDisplayed()
-
-        composeRule.onNodeWithTag("submit-server-change").performClick()
-        composeRule.onAllNodesWithText("Change server?").assertCountEquals(0)
-        composeRule.runOnIdle {
-            assertEquals(0, dataSource.clearServerCalls)
-            assertTrue(dataSource.savedServerUrls.isEmpty())
-        }
-        composeRule.onNodeWithContentDescription("Account and settings").performClick()
-        composeRule.onNodeWithText("Change server").performClick()
-
-        composeRule.onNodeWithText("Server URL").performTextReplacement(replacement)
-        composeRule.onNodeWithTag("submit-server-change").performClick()
-        composeRule.onNodeWithText(
-            "Changing to $replacement will log you out of the current server and cancel active downloads."
-        ).assertIsDisplayed()
-
-        composeRule.onNodeWithText("Cancel").performClick()
-        composeRule.onNodeWithText(replacement).assertIsDisplayed()
-        composeRule.onNodeWithTag("submit-server-change").performClick()
-        composeRule.onNodeWithTag("confirm-server-change").performClick()
-
-        composeRule.waitUntil {
-            dataSource.clearServerCalls == 1 && dataSource.savedServerUrls == listOf(replacement)
-        }
+        composeRule.onNodeWithTag("my-page-change-server").assertIsEnabled()
+        composeRule.onNodeWithTag("my-page-session-action").assertIsEnabled()
     }
 
     @Test
@@ -456,8 +493,8 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Account and settings").performClick()
-        composeRule.onNodeWithText("Achievements").performClick()
+        openMyPage()
+        clickMyPageItem("my-page-achievements")
         composeRule.waitUntil { composeRule.onAllNodesWithText("First Finish").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("1 of 2 unlocked").assertIsDisplayed()
         composeRule.onNodeWithText("Unlocked").assertIsDisplayed()
@@ -469,103 +506,6 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun homeShowsOnlyTwoAdditionalReadingRowsAndSeeAllAtFourBooks() {
-        val library = LibrarySummary("lib-1", "Main")
-        val books = (1..4).map { index ->
-            BookSummary(library.id, "reading-$index", "file-$index", "Reading Book $index",
-                readStatus = BookReadStatus.READING, serverProgressPercent = 20f)
-        }
-        val state = androidx.compose.runtime.mutableStateOf(BrowserState(
-            serverUrl = "https://books.example.test", libraries = listOf(library),
-            selectedLibraryId = library.id, books = books.take(3), homeBooks = books.take(3)
-        ))
-        val coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
-        composeRule.setContent {
-            BookOrbitTheme { BookOrbitApp(screen = AppScreen.Browser(state.value), coordinator = coordinator) }
-        }
-        val feed = composeRule.onNodeWithTag("home-feed")
-        fun scrollToBook(index: Int) {
-            val tag = if (index == 1) "home-featured-book-detail" else "book_card_reading-$index"
-            feed.performScrollToNode(androidx.compose.ui.test.hasTestTag(tag))
-            composeRule.onNodeWithTag(tag).assertIsDisplayed()
-        }
-        (1..3).forEach(::scrollToBook)
-        feed.performScrollToNode(hasText("My Libraries"))
-        composeRule.onNodeWithText("See all").assertDoesNotExist()
-
-        composeRule.runOnIdle { state.value = state.value.copy(books = books, homeBooks = books) }
-        (1..3).forEach(::scrollToBook)
-        feed.performScrollToNode(hasText("See all"))
-        composeRule.onNodeWithTag("book_card_reading-4").assertDoesNotExist()
-        composeRule.onNodeWithText("See all").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("Reading Book 4").assertIsDisplayed()
-    }
-
-    @Test
-    fun homeLibrarySeeAllShowsFifthLibraryOutsideTheCarousel() {
-        val libraries = (1..5).map { LibrarySummary("lib-$it", "Collection $it") }
-        composeRule.setContent {
-            BookOrbitTheme {
-                BookOrbitApp(
-                    screen = AppScreen.Browser(BrowserState(
-                        serverUrl = "https://books.example.test", libraries = libraries,
-                        selectedLibraryId = "lib-1", books = emptyList(), isOfflineSnapshot = true
-                    )),
-                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
-                )
-            }
-        }
-        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("My Libraries"))
-        composeRule.onNodeWithTag("home-libraries-row").performScrollToNode(androidx.compose.ui.test.hasTestTag("home-library-lib-4"))
-        composeRule.onNodeWithTag("home-library-lib-4").assertIsDisplayed()
-        composeRule.onNodeWithTag("home-library-lib-5").assertDoesNotExist()
-        composeRule.onNodeWithTag("home-libraries-see-all").performClick()
-        composeRule.onNodeWithText("Collection 5").performScrollTo().assertIsDisplayed()
-        pressBack()
-        composeRule.onNodeWithTag("home-libraries-see-all").assertIsDisplayed()
-    }
-
-    @Test
-    fun homeShowsAggregateReadingShelvesAndOpensBookDetail() {
-        val deck = BookSummary("lib-2", "deck", "file-deck", "Next Volume")
-        val wanted = BookSummary("lib-1", "wanted", "file-wanted", "Future Read", readStatus = BookReadStatus.WANT_TO_READ)
-        val otherWanted = wanted.copy(libraryId = "lib-2", id = "other-wanted", fileId = "file-other", title = "Other Library Read")
-        val source = InstrumentedFakeDataSource().apply { bookDetailResult = BookDetailInfo(deck) }
-        composeRule.setContent {
-            BookOrbitTheme {
-                BookOrbitApp(
-                    screen = AppScreen.Browser(BrowserState(
-                        serverUrl = "https://books.example.test",
-                        libraries = listOf(LibrarySummary("lib-1", "Main"), LibrarySummary("lib-2", "Other")),
-                        selectedLibraryId = "lib-1",
-                        books = listOf(wanted),
-                        homeShelves = HomeShelfData(
-                            booksBySection = mapOf(HomeSection.ON_DECK to listOf(deck),
-                                HomeSection.WANT_TO_READ to listOf(wanted, otherWanted)),
-                            isServerProvided = true,
-                            isAggregatedAcrossLibraries = true
-                        )
-                    )),
-                    coordinator = AppCoordinator(source, Dispatchers.Main)
-                )
-            }
-        }
-        val feed = composeRule.onNodeWithTag("home-feed")
-        feed.performScrollToNode(hasText("On deck"))
-        composeRule.onNodeWithText("On deck").assertIsDisplayed()
-        composeRule.onNodeWithTag("book_card_deck").performScrollTo().performClick()
-        composeRule.onNodeWithTag("book-detail-primary-action").assertIsDisplayed()
-        pressBack()
-        feed.performScrollToNode(androidx.compose.ui.test.hasTestTag("book_card_other-wanted"))
-        feed.performTouchInput { swipeUp() }
-        val shelf = composeRule.onNodeWithTag("book-shelf-Want to read")
-        shelf.performScrollToNode(androidx.compose.ui.test.hasTestTag("book_card_other-wanted"))
-        composeRule.onNodeWithTag("book_card_other-wanted").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_see_all_want_to_read").performScrollTo().performClick()
-        composeRule.onNodeWithText("Other Library Read").assertIsDisplayed()
-    }
-
-    @Test
     fun liveBrowserShowsLibrariesBooksAndAvailableActions() {
         val book = BookSummary(
             libraryId = "lib-1",
@@ -573,6 +513,10 @@ class BookOrbitAppInstrumentedTest {
             fileId = "file-1",
             title = "The Test Book",
             author = "Test Author",
+            seriesId = "series-1",
+            seriesName = "Test Series",
+            seriesIndex = 1.0,
+            progressPercent = 42.5f,
             mediaKind = MediaKind.EPUB
         )
         val dataSource = InstrumentedFakeDataSource().apply {
@@ -587,7 +531,10 @@ class BookOrbitAppInstrumentedTest {
                             serverUrl = "https://books.example.test",
                             libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
                             selectedLibraryId = "lib-1",
-                            books = listOf(book)
+                            books = listOf(book),
+                            booksTotal = 1,
+                            booksSeriesTotal = 1,
+                            isCatalogComplete = true
                         )
                     ),
                     coordinator = AppCoordinator(dataSource, Dispatchers.Main)
@@ -595,32 +542,91 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav-home").assertIsDisplayed()
-        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("My Libraries"))
-        composeRule.onNodeWithText("Recently added books").assertDoesNotExist()
-        composeRule.onNodeWithTag("home-library-lib-1").assertIsDisplayed()
-        composeRule.onNodeWithTag("home-library-art-lib-1", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("home-library-cover-lib-1", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithTag("more-menu-collections").assertIsDisplayed()
-        composeRule.onNodeWithText("Discover").assertDoesNotExist()
-        pressBack()
-        composeRule.onNodeWithContentDescription("Lagrange logo").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-library").performClick()
+        composeRule.onNodeWithText("Recently added books").assertIsDisplayed()
+        composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Open library selector").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("book_orbit_top_bar_breadcrumb").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("library-selector").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("library_books_toolbar").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("library_tab_count").assertCountEquals(1)
+        composeRule.onNodeWithTag("library_tabs").assertIsDisplayed()
+        val libraryTitleBounds = composeRule.onNodeWithTag(
+            "book_orbit_top_bar_title",
+            useUnmergedTree = true
+        ).fetchSemanticsNode().boundsInRoot
+        val selectedLibraryNameBounds = composeRule.onNodeWithTag(
+            "library-title-selected-name",
+            useUnmergedTree = true
+        ).fetchSemanticsNode().boundsInRoot
+        val libraryChevronBounds = composeRule.onNodeWithTag(
+            "library-title-chevron",
+            useUnmergedTree = true
+        ).fetchSemanticsNode().boundsInRoot
+        val recommendedTabLeft = composeRule.onNodeWithTag("library_tab_recommended")
+            .fetchSemanticsNode().boundsInRoot.left
+        assertEquals(libraryTitleBounds.bottom, selectedLibraryNameBounds.bottom, 2f)
+        assertTrue(
+            selectedLibraryNameBounds.height <= libraryTitleBounds.height / 2f + 1f
+        )
+        assertTrue(selectedLibraryNameBounds.left > libraryTitleBounds.right)
+        assertTrue(libraryChevronBounds.left >= selectedLibraryNameBounds.right)
+        assertEquals(libraryTitleBounds.left, recommendedTabLeft, 1f)
+        val recommendedHeadingBounds = composeRule.onAllNodesWithTag(
+            "shelf_section_title"
+        ).fetchSemanticsNodes().first().boundsInRoot
+        val recommendedBookTop = composeRule.onNode(
+            hasTestTag("book_card_book-1") and
+                hasAnyAncestor(hasTestTag("library_page_recommended"))
+        ).fetchSemanticsNode().boundsInRoot.top
+        val tabRowBounds = composeRule.onNodeWithTag("library_tabs")
+            .fetchSemanticsNode().boundsInRoot
+        val tabCountBounds = composeRule.onNodeWithTag("library_tab_count")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(tabCountBounds.center.y in tabRowBounds.top..tabRowBounds.bottom)
+        assertTrue(tabCountBounds.right > tabRowBounds.center.x)
         composeRule.onAllNodesWithContentDescription("Refresh").assertCountEquals(0)
-        composeRule.onNodeWithContentDescription("Open library selector").performClick()
-        composeRule.onNodeWithContentDescription("Open library selector").performClick()
-        composeRule.onNodeWithText("Browse").performClick()
-        composeRule.onNodeWithContentDescription("Jump to T").assertIsDisplayed()
-        composeRule.onNodeWithText("The Test Book").assertIsDisplayed()
-        composeRule.onNodeWithText("Test Author").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("The Test Book").performClick()
+        composeRule.onNodeWithTag("library-title-picker").performClick()
+        composeRule.onNodeWithTag("library-picker-item-lib-1").performClick()
+        composeRule.onNodeWithTag("library_tab_pager").performTouchInput {
+            swipeLeft(startX = right * 0.7f, endX = right * 0.45f)
+        }
+        composeRule.onNodeWithTag("library_tab_browse").assertIsSelected()
+        composeRule.onNodeWithText("Browse all books in Main").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("library_books_toolbar").assertCountEquals(1)
+        composeRule.onAllNodesWithTag("library_browse_heading").assertCountEquals(1)
+        composeRule.onNodeWithTag("library-filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("download-library").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-collapse-series").assertIsDisplayed()
+        val filterBounds = composeRule.onNodeWithTag("library-filter")
+            .fetchSemanticsNode().boundsInRoot
+        val downloadBounds = composeRule.onNodeWithTag("download-library")
+            .fetchSemanticsNode().boundsInRoot
+        val collapseBounds = composeRule.onNodeWithTag("library-collapse-series")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(filterBounds.left < downloadBounds.left)
+        assertTrue(downloadBounds.left < collapseBounds.left)
+        val browseHeadingBounds = composeRule.onNodeWithTag("library_browse_heading")
+            .fetchSemanticsNode().boundsInRoot
+        val browseBookTop = composeRule.onNode(
+            hasTestTag("book_card_book-1") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).fetchSemanticsNode().boundsInRoot.top
+        assertEquals(recommendedHeadingBounds.top, browseHeadingBounds.top, 1f)
+        assertEquals(recommendedHeadingBounds.height, browseHeadingBounds.height, 1f)
+        assertEquals(recommendedBookTop, browseBookTop, 1f)
+        composeRule.onNode(
+            hasText("The Test Book") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasTestTag("book_card_book-1") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).performClick()
         composeRule.onNodeWithContentDescription("Read").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Download").assertIsEnabled()
-        composeRule.onNodeWithContentDescription("Account and settings").performClick()
-        composeRule.onNodeWithText("Log out").assertIsEnabled()
+        openMyPage()
+        scrollMyPageTo("my-page-session-action")
+        composeRule.onNodeWithTag("my-page-session-action").assertIsEnabled()
     }
 
     @Test
@@ -679,8 +685,8 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithTag("more-menu-collections").performClick()
+        openMyPage()
+        clickMyPageItem("my-page-collections")
         composeRule.onNodeWithText("Collections").assertIsDisplayed()
         composeRule.onNodeWithText("Choose a collection").assertIsDisplayed()
         composeRule.onNodeWithText("Select a collection to browse.").assertIsDisplayed()
@@ -697,7 +703,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Favorites").assertIsDisplayed()
         composeRule.onNodeWithText("Collection Test Book").assertIsDisplayed()
         composeRule.onAllNodesWithTag("collections-title-selector").assertCountEquals(0)
-        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
         composeRule.runOnIdle {
             assertEquals(1, dataSource.loadCollectionsCalls)
             assertEquals(1, dataSource.loadSmartScopesCalls)
@@ -730,6 +736,283 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Favorites").assertDoesNotExist()
         composeRule.onNodeWithText("Unread").assertDoesNotExist()
         composeRule.onNodeWithText("Scope Test Book").assertDoesNotExist()
+    }
+
+    @Test
+    fun tabletNavigationMergesMoreAndProfileIntoCategorizedMyPage() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = emptyList()
+        }
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                ProvideTabletLayout(TabletLayoutMode.ALWAYS) {
+                    BookOrbitApp(
+                        screen = AppScreen.Browser(
+                            BrowserState(
+                                serverUrl = "https://books.example.test",
+                                libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                                selectedLibraryId = "lib-1",
+                                books = emptyList()
+                            )
+                        ),
+                        coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_tablet_navigation").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("tablet_navigation_more").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("tablet_navigation_profile").assertCountEquals(0)
+        composeRule.onNodeWithTag("tablet_navigation_search").assertIsDisplayed()
+
+        val railBounds = composeRule.onNodeWithTag("browser_tablet_navigation")
+            .fetchSemanticsNode().boundsInRoot
+        val homeRailBounds = composeRule.onNodeWithTag("tablet_navigation_home")
+            .fetchSemanticsNode().boundsInRoot
+        val myBounds = composeRule.onNodeWithTag("tablet_navigation_my")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(homeRailBounds.top < myBounds.top)
+        assertEquals(
+            (railBounds.top + railBounds.bottom) / 2f,
+            (homeRailBounds.top + myBounds.bottom) / 2f,
+            8f
+        )
+
+        val searchBounds = composeRule.onNodeWithTag("tablet_navigation_search")
+            .fetchSemanticsNode().boundsInRoot
+        val homeTitleBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(searchBounds.bottom < homeRailBounds.top)
+        assertTrue(kotlin.math.abs(searchBounds.top - homeTitleBounds.top) <= 24f)
+
+        composeRule.onNodeWithTag("tablet_navigation_search").performClick()
+        composeRule.onNodeWithText("Search your library").assertIsDisplayed()
+        composeRule.onNodeWithTag("tablet_navigation_home").assertIsDisplayed()
+        composeRule.onNodeWithTag("tablet_navigation_libraries").assertIsDisplayed()
+        composeRule.onNodeWithTag("tablet_navigation_my").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("tablet_navigation_my").performClick()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+        composeRule.onNodeWithTag("tablet_navigation_search").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-section-content").assertIsDisplayed()
+        val pageBounds = composeRule.onNodeWithTag("my-page")
+            .fetchSemanticsNode().boundsInRoot
+        val contentSectionBounds = composeRule.onNodeWithTag("my-page-section-content")
+            .fetchSemanticsNode().boundsInRoot
+        val titleBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(titleBounds.left, contentSectionBounds.left, 1f)
+        assertTrue(contentSectionBounds.right - contentSectionBounds.left < pageBounds.right - pageBounds.left)
+        composeRule.onNodeWithTag("my-page-downloads").assertIsDisplayed()
+        composeRule.onNodeWithText("Downloads").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
+        assertTrue(
+            composeRule.onNodeWithTag("my-page-downloads")
+                .fetchSemanticsNode().boundsInRoot.top <
+                composeRule.onNodeWithTag("my-page-collections")
+                    .fetchSemanticsNode().boundsInRoot.top
+        )
+        composeRule.onNodeWithTag("my-page")
+            .performScrollToNode(hasTestTag("my-page-section-app"))
+        composeRule.onNodeWithTag("my-page-section-app").assertIsDisplayed()
+        scrollMyPageTo("my-page-options")
+        composeRule.onNodeWithTag("my-page-options").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page")
+            .performScrollToNode(hasTestTag("my-page-section-account"))
+        composeRule.onNodeWithTag("my-page-section-account").assertIsDisplayed()
+        scrollMyPageTo("my-page-change-server")
+        composeRule.onNodeWithTag("my-page-change-server").assertIsDisplayed()
+        scrollMyPageTo("my-page-delete-saved-passwords")
+        composeRule.onNodeWithText("Delete saved passwords").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-delete-saved-passwords")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText("Delete saved passwords?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        scrollMyPageTo("my-page-session-action")
+        composeRule.onNodeWithTag("my-page-session-action").assertIsDisplayed()
+
+        clickMyPageItem("my-page-options")
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertIsDisplayed()
+            .assertTextEquals("Me › Options")
+        composeRule.onAllNodesWithText("Back").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Options").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Settings").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("options-category-general").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Options › General")
+        pressBack()
+        composeRule.onNodeWithTag("options-category-general").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("options-category-general").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
+        composeRule.onNodeWithTag("options-category-general").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+    }
+
+    @Test
+    fun phoneBottomNavigationUsesTheSameCategorizedMyPage() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = emptyList()
+        }
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_bottom_navigation").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription("User profile").assertCountEquals(0)
+        composeRule.onNodeWithTag("browser_navigation_search")
+            .assertIsDisplayed()
+            .performClick()
+            .assertIsSelected()
+        composeRule.onNodeWithText("Search your library").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_navigation_my")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_navigation_search").assertIsNotSelected()
+        composeRule.onNodeWithTag("my-page-section-content").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
+    }
+
+    @Test
+    fun myChildPagesReturnToMyFromTopBarAndSystemBack() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = emptyList()
+        }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+
+        openMyPage()
+        clickMyPageItem("my-page-options")
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+
+        clickMyPageItem("my-page-options")
+        pressBack()
+        composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+    }
+
+    @Test
+    fun paginatedHomeShowsFourSectionTabsWithoutSeeAll() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = emptyList()
+        }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main),
+                    appPreferences = AppPreferences(paginatedHomeFeeds = true)
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("home_paged_tabs").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_paged_tab_currently_reading").assertIsSelected()
+        composeRule.onNodeWithTag("home_paged_tab_recently_added").performClick()
+        composeRule.onNodeWithTag("home_paged_tab_recently_added").assertIsSelected()
+        composeRule.onNodeWithTag("home_paged_pager").performTouchInput {
+            swipeLeft(startX = right * 0.7f, endX = right * 0.45f)
+        }
+        composeRule.onNodeWithTag("home_paged_tab_recently_updated").assertIsSelected()
+        composeRule.onNodeWithTag("home_paged_tab_recently_updated").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_paged_tab_recently_read").assertIsDisplayed()
+        composeRule.onAllNodesWithText("See all").assertCountEquals(0)
+
+        val homeTabBounds = composeRule.onNodeWithTag("home_paged_tab_currently_reading")
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        val libraryTabBounds = composeRule.onNodeWithTag("library_tab_recommended")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(homeTabBounds.height, libraryTabBounds.height, 0.5f)
+        assertEquals(homeTabBounds.top, libraryTabBounds.top, 0.5f)
+    }
+
+    @Test
+    fun topBarTitlePositionIsStableAcrossDestinations() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = emptyList()
+        }
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+
+        val homeBounds = composeRule.onNodeWithTag(
+            "book_orbit_top_bar_title",
+            useUnmergedTree = true
+        )
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        val libraryBounds = composeRule.onNodeWithTag(
+            "book_orbit_top_bar_title",
+            useUnmergedTree = true
+        )
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("browser_navigation_my").performClick()
+        val myBounds = composeRule.onNodeWithTag(
+            "book_orbit_top_bar_title",
+            useUnmergedTree = true
+        )
+            .fetchSemanticsNode().boundsInRoot
+
+        assertEquals(homeBounds.left, libraryBounds.left, 0.5f)
+        assertEquals(homeBounds.left, myBounds.left, 0.5f)
+        assertEquals(homeBounds.top, libraryBounds.top, 0.5f)
+        assertEquals(homeBounds.top, myBounds.top, 0.5f)
     }
 
     @Test
@@ -803,6 +1086,21 @@ class BookOrbitAppInstrumentedTest {
                 tags = listOf("Space opera"),
                 userRating = 3,
             )
+            seriesDetailResult = SeriesDetailInfo(
+                id = "series-orbit",
+                name = "Orbit Saga",
+                bookCount = 2,
+                readCount = 0,
+                books = listOf(
+                    book,
+                    book.copy(
+                        id = "book-series-second",
+                        fileId = "file-series-second",
+                        title = "Orbit Falling",
+                        seriesIndex = 3.0
+                    )
+                )
+            )
         }
 
         composeRule.setContent {
@@ -821,21 +1119,14 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Orbit Rising").performClick()
-        composeRule.onNodeWithTag("nav-home").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-library").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("More").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-home").performClick()
-        composeRule.onAllNodesWithText("Book details").assertCountEquals(0)
-        composeRule.onNodeWithContentDescription("Orbit Rising").performClick()
-        composeRule.onNodeWithTag("nav-library").performClick()
-        composeRule.onAllNodesWithText("Book details").assertCountEquals(0)
-        composeRule.onNodeWithContentDescription("Orbit Rising").performClick()
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onAllNodesWithText("Book details").assertCountEquals(1)
-        composeRule.onNodeWithText("Local books").performClick()
-        composeRule.onAllNodesWithText("Book details").assertCountEquals(0)
-        composeRule.onNodeWithTag("downloads-offline-section").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Orbit Rising")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Orbit Rising").performClick()
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onNodeWithText("Libraries").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_navigation_my").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-user-rating").assertIsDisplayed()
         (1..5).forEach { rating ->
             composeRule.onNodeWithTag("book-detail-user-rating-$rating").assertIsDisplayed()
@@ -907,21 +1198,23 @@ class BookOrbitAppInstrumentedTest {
 
         composeRule.onNodeWithContentDescription("Filter Genres by Science fiction").performClick()
         composeRule.onNodeWithText("Books · Science fiction").assertIsDisplayed()
-        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
 
         composeRule.onNodeWithContentDescription("Open series Orbit Saga").performClick()
         composeRule.onNodeWithText("Orbit Saga").assertIsDisplayed()
         composeRule.onNodeWithText("Orbit Rising").assertIsDisplayed()
+        composeRule.onNodeWithText("Orbit Falling").assertIsDisplayed()
         composeRule.onNodeWithTag("browser_bottom_navigation").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-home").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-library").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("More").assertIsDisplayed()
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onNodeWithText("Libraries").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_navigation_my").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(1, dataSource.seriesDetailLoadCalls) }
         composeRule.onNodeWithTag("series_detail_pull_to_refresh")
             .performTouchInput { swipeDown() }
         composeRule.waitUntil { dataSource.seriesDetailLoadCalls >= 2 }
         composeRule.runOnIdle { assertEquals(2, dataSource.seriesDetailLoadCalls) }
     }
+
 
     @Test
     fun bookDetailsNavigateToSeriesNeighborsInIndexOrder() {
@@ -1466,59 +1759,6 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun featuredBookOpensDetailAndBrowseFilterIsVisibleWithoutExpandingOptions() {
-        val book = BookSummary(
-            libraryId = "lib-1", id = "in-progress", fileId = "file-1",
-            title = "Current Book", format = "epub", mediaKind = MediaKind.EPUB,
-            serverProgressPercent = 35f, readStatus = BookReadStatus.READING
-        )
-        val dataSource = InstrumentedFakeDataSource().apply { bookDetailResult = BookDetailInfo(book) }
-        composeRule.setContent {
-            BookOrbitTheme {
-                BookOrbitApp(
-                    screen = AppScreen.Browser(BrowserState(
-                        serverUrl = "https://books.example.test",
-                        libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
-                        selectedLibraryId = "lib-1", books = listOf(book),
-                        homeBooks = listOf(book), isCatalogComplete = true
-                    )),
-                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
-                )
-            }
-        }
-        composeRule.onNodeWithTag("home-feed").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-home").assertIsDisplayed()
-        composeRule.onNodeWithText("Now Reading").assertIsDisplayed()
-        composeRule.onNodeWithText("Currently reading").assertDoesNotExist()
-        composeRule.onNodeWithTag("nav-library").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-search").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-downloads").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Current Book").assertCountEquals(1)
-        composeRule.onNodeWithTag("home-featured-book-detail").performClick()
-        val actions = composeRule.onNodeWithTag("book-detail-actions").fetchSemanticsNode().boundsInRoot
-        val primary = composeRule.onNodeWithTag("book-detail-primary-action").fetchSemanticsNode().boundsInRoot
-        assertEquals(actions.width, primary.width, 1f)
-        assertEquals(actions.top, primary.top, 1f)
-        composeRule.onNodeWithTag("nav-library").performClick()
-        composeRule.onNodeWithTag("library_browse_options_toggle").assertIsDisplayed()
-        composeRule.onNodeWithTag("library_filter_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("library_sort_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("library_browse_options_toggle").assertIsDisplayed()
-        composeRule.onNodeWithText("Browse options").assertDoesNotExist()
-        composeRule.onNodeWithTag("library_sort_button").performClick()
-        composeRule.onNodeWithText("Sort books").assertIsDisplayed()
-        composeRule.onNodeWithText("Title contains").assertDoesNotExist()
-        pressBack()
-        composeRule.onNodeWithTag("library-sort-summary").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-search").performClick()
-        composeRule.onNodeWithTag("catalog-search-field").assertIsDisplayed()
-        composeRule.onNodeWithText("Search your library").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-downloads").performClick()
-        composeRule.onNodeWithTag("downloads-offline-section").assertIsDisplayed()
-        composeRule.onNodeWithText("No local books found.").assertIsDisplayed()
-    }
-
-    @Test
     fun downloadedBookDetailsKeepDeleteLocalInMore() {
         val book = BookSummary(
             libraryId = "lib-1",
@@ -1634,8 +1874,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Now Reading").assertIsDisplayed()
-        composeRule.onNodeWithText("Currently reading").assertDoesNotExist()
+        composeRule.onNodeWithText("Currently reading").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("More options for Current Book")[0].performClick()
         composeRule.onNodeWithText("Mark as...").assertIsDisplayed()
         composeRule.onAllNodesWithText("Mark as read").assertCountEquals(0)
@@ -1714,7 +1953,176 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun homeLibraryTileOpensBrowseAndRecommendedKeepsDownloadsScoped() {
+    fun genericOpdsHomeUsesUnscopedLocalBooksAndShowsCurrentlyReading() {
+        val downloaded = BookSummary(
+            libraryId = "",
+            id = "opds-feed-download",
+            fileId = "opds-feed-download",
+            title = "OPDS Local Download",
+            format = "epub",
+            mediaKind = MediaKind.EPUB,
+            readStatus = BookReadStatus.READING,
+            progressPercent = 35f,
+            lastReadAtMillis = 100L,
+            localPath = "/downloads/opds-local.epub"
+        )
+        val dataSource = InstrumentedFakeDataSource().apply {
+            localBooksResult = listOf(downloaded)
+        }
+        val homeModule = object : HomeShelfModule {
+            override val usesLocalBooksAsHome = true
+            override suspend fun loadCachedHomeBooks() = emptyList<BookSummary>()
+        }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://opds.example.test/feed",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Library")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList(),
+                            homeShelves = HomeShelfData(
+                                isServerProvided = true,
+                                booksBySection = mapOf(
+                                    HomeSection.ON_DECK to listOf(downloaded.copy(id = "hidden-on-deck", title = "Hidden on deck")),
+                                    HomeSection.WANT_TO_READ to listOf(downloaded.copy(id = "hidden-want-to-read", title = "Hidden want to read")),
+                                    HomeSection.RECENTLY_ADDED_BOOKS to listOf(downloaded.copy(id = "hidden-recently-added", title = "Hidden recently added")),
+                                    HomeSection.RECENTLY_RELEASED_BOOKS to listOf(downloaded.copy(id = "hidden-recently-released", title = "Hidden recently released")),
+                                    HomeSection.RECENTLY_READ to listOf(downloaded.copy(id = "hidden-recently-read", title = "Hidden recently read"))
+                                ),
+                                seriesBySection = mapOf(
+                                    HomeSection.RECENTLY_UPDATED_SERIES to listOf(
+                                        downloaded.copy(id = "hidden-recently-updated-series", seriesId = "hidden-series", seriesName = "Hidden updated series")
+                                    )
+                                )
+                            )
+                        )
+                    ),
+                    coordinator = AppCoordinator(
+                        dataSource,
+                        Dispatchers.Main,
+                        homeShelfModuleResolver = { homeModule }
+                    )
+                )
+            }
+        }
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("OPDS Local Download").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Continue reading").assertIsDisplayed()
+        composeRule.onNodeWithText("Local books").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Currently reading").assertCountEquals(0)
+        composeRule.onAllNodesWithText("On deck").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Want to read").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Recently added books").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Recently released books").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Recently updated series").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Recently read books").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Home").assertCountEquals(2)
+        composeRule.onAllNodesWithText("No books found in this library.").assertCountEquals(0)
+
+        composeRule.onNodeWithText("More").performClick()
+        composeRule.onNodeWithTag("more-menu-last-item").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("local_books_pull_to_refresh").assertIsDisplayed()
+        composeRule.onAllNodesWithText("No books found in this library.").assertCountEquals(0)
+    }
+
+    @Test
+    fun genericOpdsHomeLocalBooksGridFitsWithinTwoRowsWithoutHorizontalScrolling() {
+        val localBooks = (0 until 12).map { index ->
+            BookSummary(
+                libraryId = "",
+                id = "opds-grid-$index",
+                fileId = "opds-grid-file-$index",
+                title = "Grid Book ${index.toString().padStart(2, '0')}",
+                format = "epub",
+                mediaKind = MediaKind.EPUB,
+                readStatus = BookReadStatus.UNREAD,
+                localPath = "/downloads/grid-$index.epub"
+            )
+        }
+        val dataSource = InstrumentedFakeDataSource().apply {
+            localBooksResult = localBooks
+        }
+        val homeModule = object : HomeShelfModule {
+            override val usesLocalBooksAsHome = true
+            override suspend fun loadCachedHomeBooks() = emptyList<BookSummary>()
+        }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://opds.example.test/feed",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Library")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(
+                        dataSource,
+                        Dispatchers.Main,
+                        homeShelfModuleResolver = { homeModule }
+                    )
+                )
+            }
+        }
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("home_local_books_grid").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("home_local_books_grid").performScrollTo().assertIsDisplayed()
+        val gridBounds = composeRule.onNodeWithTag("home_local_books_grid").fetchSemanticsNode().boundsInRoot
+        val displayedCards = (0 until 12).mapNotNull { index ->
+            composeRule.onAllNodesWithTag("book_card_opds-grid-$index")
+                .fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        }
+        assertTrue(displayedCards.isNotEmpty())
+        assertTrue(displayedCards.map { it.top }.distinct().size in 1..2)
+        displayedCards.forEach { bounds ->
+            assertTrue(bounds.right <= gridBounds.right + 1f)
+        }
+    }
+
+    @Test
+    fun genericOpdsHomeShowsLocalBooksEmptyStateInsteadOfLibraryEmptyState() {
+        val dataSource = InstrumentedFakeDataSource()
+        val homeModule = object : HomeShelfModule {
+            override val usesLocalBooksAsHome = true
+            override suspend fun loadCachedHomeBooks() = emptyList<BookSummary>()
+        }
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://opds.example.test/feed",
+                            libraries = emptyList(),
+                            selectedLibraryId = null,
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(
+                        dataSource,
+                        Dispatchers.Main,
+                        homeShelfModuleResolver = { homeModule }
+                    )
+                )
+            }
+        }
+
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("No local books found.").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Local books").assertIsDisplayed()
+        composeRule.onAllNodesWithText("No books found in this library.").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Home").assertCountEquals(2)
+    }
+
+    @Test
+    fun homeLocalShelfAggregatesServerAndLibraryShelfScopesDownloads() {
         val mainLocal = BookSummary(
             libraryId = "lib-1",
             id = "local-main",
@@ -1770,11 +2178,17 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("home-feed").performScrollToNode(hasText("My Libraries"))
-        composeRule.onNodeWithText("Local books").assertDoesNotExist()
-        composeRule.onNodeWithTag("home-library-lib-1").performClick()
-        composeRule.onNodeWithText("Browse").assertIsDisplayed()
-        composeRule.onNodeWithText("Recommended").performClick()
+        composeRule.onNodeWithText("Local books").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Cover for Main Local").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Cover for Manga Local").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Cover for Unread Local").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Cover for Finished Local").assertIsDisplayed()
+        composeRule.onNodeWithText("Currently reading").assertIsDisplayed()
+        composeRule.onNodeWithText("See all").performClick()
+        composeRule.onNodeWithContentDescription("Main Local").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Manga Local").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Local books").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Cover for Main Local").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("Cover for Manga Local").assertCountEquals(0)
@@ -1824,19 +2238,21 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithText("Local books").performClick()
+        openMyPage()
+        composeRule.onNodeWithTag("browser_navigation_my").assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                "2 downloading · 1 failed"
+            )
+        )
+        composeRule.onNodeWithText("2 downloading · 1 failed").assertIsDisplayed()
+        clickMyPageItem("my-page-downloads")
         composeRule.onNodeWithTag("local-downloads-section").assertIsDisplayed()
-        composeRule.onNodeWithText("Transfers").assertIsDisplayed()
         composeRule.onNodeWithText("2 downloading").assertIsDisplayed()
         composeRule.onNodeWithText("Active Download").assertIsDisplayed()
         composeRule.onNodeWithText("Chapter 02.mp3").assertIsDisplayed()
         composeRule.onNodeWithText("Downloading · 50%").assertIsDisplayed()
-        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
-        composeRule.onNodeWithText("Failed Download").assertIsDisplayed()
-        composeRule.onNodeWithText("Download failed").assertIsDisplayed()
-        composeRule.onNodeWithText("Retry").assertIsDisplayed()
-        composeRule.onNodeWithText("Clear").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Cancel").assertCountEquals(2)
         composeRule.onNodeWithText("Clear all").assertIsDisplayed()
         composeRule.onNodeWithTag("download-row-download-active-title").assertIsDisplayed()
         composeRule.onNodeWithTag("download-row-download-active-progress").assertIsDisplayed()
@@ -1846,9 +2262,17 @@ class BookOrbitAppInstrumentedTest {
         val actionBounds = composeRule.onNodeWithTag("download-row-download-active-action")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(actionBounds.left >= progressBounds.right - 1f)
+        composeRule.onNodeWithTag("local-downloads-list")
+            .performScrollToNode(hasTestTag("download-row-download-failed-title"))
+        composeRule.onNodeWithText("Failed Download").assertIsDisplayed()
+        composeRule.onNodeWithText("Download failed").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry").assertIsDisplayed()
+        composeRule.onNodeWithText("Clear").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Collapse downloads").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Active Download").assertIsNotDisplayed()
         composeRule.onNodeWithContentDescription("Expand downloads").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("local-downloads-list")
+            .performScrollToNode(hasTestTag("download-row-download-active-title"))
         composeRule.onNodeWithText("Active Download").assertIsDisplayed()
     }
 
@@ -1872,8 +2296,8 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithText("Local books").performClick()
+        openMyPage()
+        clickMyPageItem("my-page-downloads")
         composeRule.onAllNodesWithTag("local-downloads-section").assertCountEquals(0)
     }
 
@@ -1926,8 +2350,8 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithText("Local books").performClick()
+        openMyPage()
+        clickMyPageItem("my-page-downloads")
         composeRule.onNodeWithContentDescription("More options for Local Delete One").performClick()
         composeRule.onNodeWithText("Delete local").assertIsDisplayed()
         composeRule.onNodeWithText("Delete local").performClick()
@@ -2030,7 +2454,7 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun homeSearchProfileAndMoreActionsOpenNativeLayers() {
+    fun homeSearchAndMyActionsOpenNativePages() {
         composeRule.setContent {
             BookOrbitTheme {
                 BookOrbitApp(
@@ -2047,34 +2471,24 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav-search").performClick()
+        composeRule.onNodeWithTag("browser_navigation_search").performClick()
         composeRule.onNodeWithText("Search your library").assertIsDisplayed()
-        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
         composeRule.onAllNodesWithText("a BookOrbit reader").assertCountEquals(0)
-        composeRule.onNodeWithContentDescription("Account and settings").performClick()
-        composeRule.onNodeWithContentDescription("Options icon").assertIsDisplayed()
-        composeRule.onNodeWithTag("profile-session-divider").assertIsDisplayed()
-        val achievementsBounds = composeRule.onNodeWithText("Achievements")
-            .fetchSemanticsNode().boundsInRoot
-        val faqBounds = composeRule.onNodeWithText("FAQ")
-            .fetchSemanticsNode().boundsInRoot
-        val optionsBounds = composeRule.onNodeWithText("Options")
-            .fetchSemanticsNode().boundsInRoot
-        val aboutBounds = composeRule.onNodeWithText("About")
-            .fetchSemanticsNode().boundsInRoot
-        val dividerBounds = composeRule.onNodeWithTag("profile-session-divider")
-            .fetchSemanticsNode().boundsInRoot
-        val changeServerBounds = composeRule.onNodeWithText("Change server")
-            .fetchSemanticsNode().boundsInRoot
-        val logoutBounds = composeRule.onNodeWithText("Log out")
-            .fetchSemanticsNode().boundsInRoot
-        assertTrue(achievementsBounds.top < faqBounds.top)
-        assertTrue(faqBounds.top < optionsBounds.top)
-        assertTrue(optionsBounds.top < aboutBounds.top)
-        assertTrue(aboutBounds.bottom <= dividerBounds.top)
-        assertTrue(dividerBounds.bottom <= changeServerBounds.top)
-        assertTrue(changeServerBounds.top < logoutBounds.top)
-        composeRule.onNodeWithText("About").performClick()
+        openMyPage()
+        composeRule.onNodeWithTag("my-page-section-activity").assertIsDisplayed()
+        scrollMyPageTo("my-page-achievements")
+        composeRule.onNodeWithTag("my-page-achievements").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page")
+            .performScrollToNode(hasTestTag("my-page-section-app"))
+        composeRule.onNodeWithTag("my-page-options").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-faq").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-about").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page")
+            .performScrollToNode(hasTestTag("my-page-section-account"))
+        composeRule.onNodeWithTag("my-page-change-server").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-session-action").assertIsDisplayed()
+        clickMyPageItem("my-page-about")
         composeRule.onNodeWithText("Lagrange Reader").assertIsDisplayed()
         composeRule.onNodeWithText(
             "An independent Android app for reading and listening to books hosted on BookOrbit."
@@ -2083,23 +2497,24 @@ class BookOrbitAppInstrumentedTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("Not an official BookOrbit application")
             .assertIsDisplayed()
+        composeRule.onNodeWithTag("about-screen")
+            .performScrollToNode(hasText("Acknowledgements"))
         composeRule.onNodeWithText("Acknowledgements").assertIsDisplayed()
+        composeRule.onNodeWithTag("about-screen")
+            .performScrollToNode(hasText("Project links"))
         composeRule.onNodeWithText("Project links").assertIsDisplayed()
 
-        composeRule.onNodeWithContentDescription("Libraries icon").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithTag("more-menu-collections").assertIsDisplayed()
-        composeRule.onNodeWithText("Series").assertIsDisplayed()
-        composeRule.onNodeWithText("Authors").assertIsDisplayed()
-        composeRule.onNodeWithText("Local books").assertDoesNotExist()
+        composeRule.onNodeWithTag("browser_navigation_libraries").assertIsDisplayed()
+        openMyPage()
+        composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
+        scrollMyPageTo("my-page-series")
+        composeRule.onNodeWithTag("my-page-series").assertIsDisplayed()
+        scrollMyPageTo("my-page-authors")
+        composeRule.onNodeWithTag("my-page-authors").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-downloads").assertIsDisplayed()
         composeRule.onAllNodesWithText("Smart scopes").assertCountEquals(0)
-        composeRule.onNodeWithTag("more-menu-sheet").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Series icon").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Authors icon").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Local books icon").assertDoesNotExist()
-        composeRule.onAllNodesWithText("Options").assertCountEquals(0)
-        composeRule.onNodeWithTag("more-menu-collections").performClick()
-        composeRule.onNodeWithText("Collections").assertIsDisplayed()
+        clickMyPageItem("my-page-collections")
+        composeRule.onNodeWithTag("collections_catalog_screen").assertIsDisplayed()
     }
 
     @Test
@@ -2119,7 +2534,6 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Library").assertIsDisplayed()
         composeRule.onNodeWithText("Downloads & Offline").assertIsDisplayed()
         composeRule.onNodeWithText("Network & Sync").assertIsDisplayed()
-        composeRule.onNodeWithText("Playback").assertIsDisplayed()
     }
 
     @Test
@@ -2443,8 +2857,7 @@ class BookOrbitAppInstrumentedTest {
         }
 
         pressBack()
-        composeRule.onNodeWithText("Playback").performClick()
-        composeRule.onNodeWithTag("options-confirm-audiobook-seek").assertIsDisplayed()
+        composeRule.onNodeWithText("Network & Sync").performClick()
         composeRule.onNodeWithTag("options-pause-audiobook-interruptions")
             .performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle {
@@ -2510,8 +2923,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.runOnIdle { assertEquals(false, preferences.value.confirmDeleteLocalCopy) }
 
         pressBack()
-        composeRule.onNodeWithText("Playback").performClick()
-        composeRule.onNodeWithTag("options-confirm-audiobook-seek").assertIsDisplayed()
+        composeRule.onNodeWithText("Network & Sync").performClick()
         composeRule.onNodeWithTag("options-pause-audiobook-interruptions")
             .performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(false, preferences.value.pauseAudiobookForAudioInterruptions) }
@@ -2547,7 +2959,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav-library").performClick()
+        composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Browse").performClick()
         composeRule.onNodeWithText("Keep My Download").performClick()
         composeRule.onNodeWithContentDescription("Delete local").performClick()
@@ -2558,8 +2970,8 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Download").assertIsDisplayed()
         composeRule.onAllNodesWithText("Delete local").assertCountEquals(0)
 
-        composeRule.onNodeWithContentDescription("Account and settings").performClick()
-        composeRule.onNodeWithText("Options").performClick()
+        openMyPage()
+        clickMyPageItem("my-page-options")
         composeRule.onNodeWithText("Appearance").performClick()
         composeRule.onNodeWithText("Interface").assertIsDisplayed()
     }
@@ -2593,26 +3005,21 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav-search").performClick()
+        composeRule.onNodeWithTag("browser_navigation_search").performClick()
         composeRule.onNodeWithText("Search your library").performTextInput("Search Result")
         composeRule.waitUntil { dataSource.searchQueries == listOf("Search Result") }
 
         composeRule.onNodeWithText("Search Result Book").assertIsDisplayed()
-        composeRule.onNodeWithText("1 result").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("More options for Search Result Book").performClick()
         composeRule.onAllNodesWithText("Delete local").assertCountEquals(0)
-        composeRule.onNodeWithText("Mark as read").performClick()
+        composeRule.onNodeWithText("Mark as...").performClick()
+        composeRule.onNodeWithTag("book-detail-status-read").performClick()
         composeRule.waitUntil { dataSource.markedReadBooks == listOf(searchBook) }
 
         composeRule.onNodeWithTag("search_result_book_${searchBook.id}").performTouchInput { longClick() }
-        composeRule.onNodeWithText("Mark as unread").performClick()
+        composeRule.onNodeWithText("Mark as...").performClick()
+        composeRule.onNodeWithTag("book-detail-status-unread").performClick()
         composeRule.waitUntil { dataSource.resetReadingStateBooks == listOf(searchBook) }
-        composeRule.onNodeWithTag("search_result_book_${searchBook.id}").performClick()
-        composeRule.onNodeWithTag("book-detail-primary-action").assertIsDisplayed()
-        composeRule.onNodeWithText("Back").performClick()
-        composeRule.onNodeWithText("Search Result").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Clear search").performClick()
-        composeRule.onNodeWithText("Search your library").assertIsDisplayed()
     }
 
     @Test
@@ -2645,8 +3052,8 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithText("Series").performClick()
+        openMyPage()
+        clickMyPageItem("my-page-series")
 
         composeRule.onNodeWithContentDescription("Jump to A").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("B unavailable").assertIsDisplayed().assertHasNoClickAction()
@@ -2694,8 +3101,8 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithText("Authors").performClick()
+        openMyPage()
+        clickMyPageItem("my-page-authors")
         composeRule.waitUntil { dataSource.loadedAuthorCatalogPages == listOf(0, 1) }
 
         composeRule.onNodeWithContentDescription("Jump to A").assertIsDisplayed()
@@ -2736,7 +3143,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav-library").performClick()
+        composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Browse").performClick()
 
         composeRule.onNodeWithContentDescription("Jump to A").assertIsDisplayed()
@@ -2789,7 +3196,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav-library").performClick()
+        composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Browse").performClick()
         composeRule.onNodeWithContentDescription("Collapse series").performClick()
 
@@ -2827,16 +3234,20 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Lagrange logo").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-library").performClick()
-        composeRule.onNodeWithText("Main").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("Lagrange logo").assertCountEquals(0)
+        composeRule.onNodeWithText("Libraries").performClick()
+        composeRule.onNodeWithText("Main").assertIsDisplayed()
         composeRule.onNodeWithText("Browse").performClick()
-        composeRule.onNodeWithTag("library_browse_options_toggle").performClick()
-        composeRule.onNodeWithText("Collapse series").performClick()
-        composeRule.onNodeWithText("Test Series").assertIsDisplayed()
-        composeRule.onNodeWithText("Expand series").performClick()
-        composeRule.onNodeWithText("Series Book Two").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-collapse-series").performClick()
+        composeRule.onNode(
+            hasTestTag("book_card_book-1") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("library-collapse-series").performClick()
+        composeRule.onNode(
+            hasTestTag("book_card_book-2") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -2869,12 +3280,14 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav-library").performClick()
+        composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Browse").performClick()
         val toolbarBefore = composeRule.onNodeWithTag("library_books_toolbar")
             .fetchSemanticsNode().boundsInRoot
 
-        composeRule.onNodeWithText("Book 40").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("library_books_grid")
+            .performScrollToNode(hasText("Book 40"))
+        composeRule.onNodeWithText("Book 40").assertIsDisplayed()
 
         val toolbarAfter = composeRule.onNodeWithTag("library_books_toolbar")
             .assertIsDisplayed()
@@ -2882,12 +3295,8 @@ class BookOrbitAppInstrumentedTest {
         assertEquals(toolbarBefore.top, toolbarAfter.top, 0.5f)
         assertEquals(toolbarBefore.bottom, toolbarAfter.bottom, 0.5f)
         composeRule.onNodeWithText("40 books").assertIsDisplayed()
-        composeRule.onNodeWithTag("library_filter_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("library_sort_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("library-sort-summary").assertIsDisplayed()
-        composeRule.onNodeWithTag("library_browse_options_toggle").performClick()
-        composeRule.onNodeWithTag("library_filter_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("library_sort_button").assertIsDisplayed()
+        composeRule.onNodeWithText("Filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("library_tab_count").assertIsDisplayed()
     }
 
     @Test
@@ -2920,8 +3329,8 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithText("Series").performClick()
+        openMyPage()
+        clickMyPageItem("my-page-series")
         val toolbarBefore = composeRule.onNodeWithTag("series_catalog_toolbar")
             .fetchSemanticsNode().boundsInRoot
 
@@ -2966,8 +3375,8 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("More").performClick()
-        composeRule.onNodeWithText("Authors").performClick()
+        openMyPage()
+        clickMyPageItem("my-page-authors")
         val toolbarBefore = composeRule.onNodeWithTag("authors_catalog_toolbar")
             .fetchSemanticsNode().boundsInRoot
 
@@ -3020,7 +3429,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithTag("nav-library").performClick()
+        composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Browse").performClick()
         composeRule.onNodeWithText("Page Two").assertIsDisplayed()
     }
@@ -3046,7 +3455,7 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithText("Loading books...").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav-library").performClick()
+        composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Recommended").assertIsDisplayed()
     }
 

@@ -18,7 +18,6 @@
     <!-- App shell: startup and loading -->
     <string name="shell_tagline">一款 Lagrange 阅读器</string>
     <string name="shell_loading_library">正在加载你的书库…</string>
-    <string name="shell_back">返回</string>
     <!-- App shell: library browser -->
     <string name="shell_libraries_title">书库</string>
     <string name="shell_refresh">刷新</string>
