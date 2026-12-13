@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -154,7 +155,7 @@ class EinkUiUpdateTest {
     }
 
     @Test
-    fun `a return visit to downloads starts from the last list without reading it again`() = runBlocking {
+    fun `a return visit starts from the last list, which the library shelf trusts for a minute`() = runBlocking {
         var now = 1_000L
         val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { now })
         val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
@@ -208,6 +209,76 @@ class EinkUiUpdateTest {
 
         assertNull(cache.load(key, reload = true) { error("card removed") })
         assertSame(books, cache.cached(key))
+    }
+
+    @Test
+    fun `a list from an older revision leaves out books deleted in the app since`() {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        val second = book.copy(id = "book-2", fileId = "file-2", title = "Second")
+        val books = listOf(book, second)
+        cache.store(key, books)
+
+        // Deleted from book details or the Downloads tab: the coordinator maps the file to null.
+        val deleted = key.copy(revision = 2)
+        assertEquals(listOf(second), cache.cached(deleted, mapOf("file-1" to null)))
+        // A copy downloaded in the app keeps its book, and a list for this revision is shown as is.
+        assertSame(books, cache.cached(deleted, mapOf("file-1" to "/books/one.epub")))
+        assertSame(books, cache.cached(key, mapOf("file-1" to null)))
+        assertEquals(emptyList<BookSummary>(), cache.cached(deleted, mapOf("file-1" to null, "file-2" to null)))
+    }
+
+    @Test
+    fun `a book the worker downloaded again after a delete stays on an older list`() {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        val second = book.copy(id = "book-2", fileId = "file-2", title = "Second")
+        val books = listOf(book, second)
+        // file-1 was deleted in the app before this load, and the worker has downloaded it again.
+        cache.store(key, books, localFilePathOverrides = mapOf("file-1" to null))
+
+        val later = key.copy(revision = 2)
+        assertEquals(listOf(book), cache.cached(later, mapOf("file-1" to null, "file-2" to null)))
+    }
+
+    @Test
+    fun `the downloads tab reads local copies again on entry even when the list is fresh`() = runBlocking {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        val shown = listOf(book)
+        cache.store(key, shown)
+        var loads = 0
+        val loader: suspend () -> List<BookSummary> = {
+            loads += 1
+            listOf(book.copy())
+        }
+        val downloads = LocalBooksShelfLoads(cache, reloadOnEntry = true, reloadKey = 0)
+
+        assertSame(shown, cache.cached(key))
+        val reloaded = downloads.load(key, reloadKey = 0, loader = loader)
+        assertEquals(1, loads)
+        // Nothing changed, so the reload equals the list shown and produceState doesn't redraw it.
+        assertNotSame(shown, reloaded)
+        assertEquals(shown, reloaded)
+
+        // Later loads on the open tab take a fresh list as the shelf does; a refresh reads again.
+        downloads.load(key, reloadKey = 0, loader = loader)
+        assertEquals(1, loads)
+        downloads.load(key, reloadKey = 1, loader = loader)
+        assertEquals(2, loads)
+    }
+
+    @Test
+    fun `the library shelf takes a fresh list on entry`() = runBlocking {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        val shown = listOf(book)
+        cache.store(key, shown)
+        var loads = 0
+        val library = LocalBooksShelfLoads(cache, reloadOnEntry = false, reloadKey = 0)
+
+        assertSame(shown, library.load(key, reloadKey = 0) { loads += 1; emptyList() })
+        assertEquals(0, loads)
     }
 
     @Test

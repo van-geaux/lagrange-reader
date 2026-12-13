@@ -8358,7 +8358,12 @@ internal class LocalBooksShelfCache(
     private val maxAgeMillis: Long = 60_000L,
     private val clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
 ) {
-    private class Entry(val key: LocalBooksShelfKey, val books: List<BookSummary>, val loadedAtMillis: Long)
+    private class Entry(
+        val key: LocalBooksShelfKey,
+        val books: List<BookSummary>,
+        val loadedAtMillis: Long,
+        val localFilePathOverrides: Map<String, String?>
+    )
 
     @Volatile
     private var entry: Entry? = null
@@ -8366,10 +8371,26 @@ internal class LocalBooksShelfCache(
     /**
      * The last shelf loaded for this account, even from an older revision of its local copies.
      * A screen shows it until the reload lands, so the shelf doesn't vanish when local copies
-     * changed while the screen was closed.
+     * changed while the screen was closed. From an older revision it leaves out the books whose
+     * copy the app removed since, which [localFilePathOverrides] maps to null, so a deleted book
+     * doesn't show again first. A file that was already removed when the shelf loaded and is
+     * still on it was downloaded again by the background worker, which leaves the map alone.
      */
-    fun cached(key: LocalBooksShelfKey): List<BookSummary>? =
-        entry?.takeIf { it.key.account == key.account }?.books
+    fun cached(
+        key: LocalBooksShelfKey,
+        localFilePathOverrides: Map<String, String?> = emptyMap()
+    ): List<BookSummary>? {
+        val last = entry?.takeIf { it.key.account == key.account } ?: return null
+        if (last.key.revision == key.revision) return last.books
+        val removedSince = localFilePathOverrides.keys.filterTo(HashSet()) { fileId ->
+            localFilePathOverrides[fileId] == null && !last.localFilePathOverrides.removesCopy(fileId)
+        }
+        if (removedSince.isEmpty()) return last.books
+        return last.books.filterNot { it.fileId in removedSince }
+    }
+
+    private fun Map<String, String?>.removesCopy(fileId: String): Boolean =
+        containsKey(fileId) && get(fileId) == null
 
     /** The last shelf, only when it was loaded for this revision and isn't too old to trust. */
     fun fresh(key: LocalBooksShelfKey): List<BookSummary>? =
@@ -8381,12 +8402,16 @@ internal class LocalBooksShelfCache(
     }
 
     /**
-     * Keeps [books] for [key]. An empty shelf is not kept, and drops what was: the loader reports
-     * a failure, such as a removed card, as an empty shelf, and with no local copies a reload
-     * doesn't read the saved catalogue.
+     * Keeps [books] for [key], with the [localFilePathOverrides] they were loaded under. An empty
+     * shelf is not kept, and drops what was: the loader reports a failure, such as a removed
+     * card, as an empty shelf, and with no local copies a reload doesn't read the saved catalogue.
      */
-    fun store(key: LocalBooksShelfKey, books: List<BookSummary>) {
-        entry = if (books.isEmpty()) null else Entry(key, books, clock())
+    fun store(
+        key: LocalBooksShelfKey,
+        books: List<BookSummary>,
+        localFilePathOverrides: Map<String, String?> = emptyMap()
+    ) {
+        entry = if (books.isEmpty()) null else Entry(key, books, clock(), localFilePathOverrides)
     }
 
     /**
@@ -8397,6 +8422,7 @@ internal class LocalBooksShelfCache(
     suspend fun load(
         key: LocalBooksShelfKey,
         reload: Boolean = false,
+        localFilePathOverrides: Map<String, String?> = emptyMap(),
         loader: suspend () -> List<BookSummary>
     ): List<BookSummary>? {
         if (!reload) fresh(key)?.let { return it }
@@ -8407,7 +8433,31 @@ internal class LocalBooksShelfCache(
         } catch (_: Throwable) {
             return null
         }
-        store(key, books)
+        store(key, books, localFilePathOverrides)
+        return books
+    }
+}
+
+/**
+ * One screen's loads of the local-books shelf through [cache]. With [reloadOnEntry] the first
+ * load reads local copies again even when the cached shelf is fresh, and a new reload key, a
+ * manual refresh, always does. Other loads take a fresh cached shelf.
+ */
+internal class LocalBooksShelfLoads(
+    private val cache: LocalBooksShelfCache,
+    reloadOnEntry: Boolean,
+    reloadKey: Int
+) {
+    private var loadedReloadKey: Int? = reloadKey.takeUnless { reloadOnEntry }
+
+    suspend fun load(
+        key: LocalBooksShelfKey,
+        reloadKey: Int,
+        localFilePathOverrides: Map<String, String?> = emptyMap(),
+        loader: suspend () -> List<BookSummary>
+    ): List<BookSummary>? {
+        val books = cache.load(key, reload = reloadKey != loadedReloadKey, localFilePathOverrides, loader)
+        loadedReloadKey = reloadKey
         return books
     }
 }
@@ -8432,22 +8482,25 @@ internal fun localBooksShelfKey(state: BrowserState): LocalBooksShelfKey =
 private fun rememberLocalBooksShelf(
     state: BrowserState,
     loader: suspend () -> List<BookSummary>,
+    reloadOnEntry: Boolean = false,
     reloadKey: Int = 0,
     onLoadFinished: () -> Unit = {}
 ): List<BookSummary>? {
     val shelfKey = localBooksShelfKey(state)
+    val localFilePathOverrides = state.localFilePathOverrides
     // A new revision keeps showing the last shelf until the reload lands, so it doesn't blink
     // empty, both on an open screen (produceState keeps its value when its key changes) and on
-    // one opened afterwards (the cache hands back the account's last shelf). A new account
-    // starts over from its own cache instead of the last account's shelf. A new reloadKey is a
-    // manual refresh: it reads local copies again even when the cached shelf is fresh.
+    // one opened afterwards (the cache hands back the account's last shelf, less the books
+    // deleted in the app since). A new account starts over from its own cache instead of the
+    // last account's shelf. See LocalBooksShelfLoads for reloadOnEntry and reloadKey. A reload
+    // that finds nothing changed returns an equal list, which produceState doesn't redraw.
     return key(shelfKey.account) {
-        var loadedReloadKey by remember { mutableIntStateOf(reloadKey) }
-        produceState(initialValue = localBooksShelfCache.cached(shelfKey), shelfKey, reloadKey) {
+        val loads = remember { LocalBooksShelfLoads(localBooksShelfCache, reloadOnEntry, reloadKey) }
+        val startingShelf = remember { localBooksShelfCache.cached(shelfKey, localFilePathOverrides) }
+        produceState(initialValue = startingShelf, shelfKey, reloadKey) {
             try {
-                localBooksShelfCache.load(shelfKey, reload = reloadKey != loadedReloadKey, loader)
+                loads.load(shelfKey, reloadKey, localFilePathOverrides, loader)
                     ?.let { books -> value = books }
-                loadedReloadKey = reloadKey
             } finally {
                 onLoadFinished()
             }
@@ -11751,8 +11804,16 @@ private fun LocalBooksScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
     // Starts from the account's last list, like the library's local-books shelf, so a return
-    // visit doesn't show the loading state first. A refresh still reads local copies again.
-    val books = rememberLocalBooksShelf(state, loader, reloadKey, onLoadFinished = { isRefreshing = false })
+    // visit doesn't show the loading state first. Unlike the shelf it reads local copies again
+    // on every visit, since downloads finished or removed by the background worker don't move
+    // the revision, and a refresh reads them again too.
+    val books = rememberLocalBooksShelf(
+        state,
+        loader,
+        reloadOnEntry = true,
+        reloadKey = reloadKey,
+        onLoadFinished = { isRefreshing = false }
+    )
     val onRefresh: () -> Unit = {
         if (!isRefreshing) {
             isRefreshing = true
