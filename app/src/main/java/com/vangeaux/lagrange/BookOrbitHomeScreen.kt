@@ -1682,15 +1682,6 @@ internal fun NativeLibraryBrowserScreen(
                     query = ""
                     selectedAuthor = null
                     selectedSeriesKey = null
-                },
-                onLocalBooks = {
-                    showMoreMenu = false
-                    selectedBook = null
-                    localBooksLibraryId = null
-                    destination = BrowserDestination.LOCAL_BOOKS
-                    query = ""
-                    selectedAuthor = null
-                    selectedSeriesKey = null
                 }
             )
         }
@@ -2906,8 +2897,7 @@ private fun MoreMenu(
     onCollections: () -> Unit,
     onSeries: () -> Unit,
     onAuthors: () -> Unit,
-    onAnnotations: () -> Unit,
-    onLocalBooks: () -> Unit
+    onAnnotations: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -2945,13 +2935,7 @@ private fun MoreMenu(
             leadingContent = { Icon(Icons.Default.Highlight, contentDescription = stringResource(R.string.browse_cd_annotations)) },
             modifier = Modifier.clickable(onClick = onAnnotations)
         )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.browse_local_books)) },
-            leadingContent = { Icon(Icons.Default.DownloadForOffline, contentDescription = stringResource(R.string.browse_cd_local_books)) },
-            modifier = Modifier
-                .testTag("more-menu-last-item")
-                .clickable(onClick = onLocalBooks)
-        )
+
     }
 }
 
@@ -8258,18 +8242,9 @@ private fun LazyListScope.nowReadingItems(
                 onMarkAsRead = if (state.isOfflineSnapshot) null else { { onMarkAsRead(book) } },
                 onMarkAsUnread = if (state.isOfflineSnapshot) null else { { onMarkAsUnread(book) } },
                 onMarkAsStatus = onMarkAsStatus.takeUnless { state.isOfflineSnapshot },
-                onRemoveFromCurrentlyReading = if (state.isOfflineSnapshot) null else { { onRemoveFromCurrentlyReading(book) } }
+                onRemoveFromCurrentlyReading = if (state.isOfflineSnapshot) null else { { onRemoveFromCurrentlyReading(book) } },
+                onContinue = if (isLead) { { onContinueBook(book) } } else null
             )
-            if (isLead) {
-                OutlinedButton(
-                    onClick = { onContinueBook(book) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("continue-now-reading")
-                ) {
-                    Text(stringResource(R.string.browse_continue))
-                }
-            }
         }
     }
     if (books.size > NOW_READING_PREVIEW_LIMIT) item(key = "now-reading-see-all") {
@@ -8947,6 +8922,7 @@ private fun ShelfBookCard(
     onMarkAsUnread: (() -> Unit)? = null,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onDeleteLocalCopy: (() -> Unit)? = null,
+    onContinue: (() -> Unit)? = null,
     supportingText: String? = null,
     modifier: Modifier = Modifier,
     progressRow: Boolean = false,
@@ -9069,6 +9045,16 @@ private fun ShelfBookCard(
                 }
                 bookDetailReadingProgressLabel(book)?.let {
                     Text(it, style = MaterialTheme.typography.labelMedium, color = textColor)
+                }
+                onContinue?.let { continueBook ->
+                    OutlinedButton(
+                        onClick = continueBook,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("continue-now-reading")
+                    ) {
+                        Text(stringResource(R.string.browse_continue))
+                    }
                 }
             }
             actions()
