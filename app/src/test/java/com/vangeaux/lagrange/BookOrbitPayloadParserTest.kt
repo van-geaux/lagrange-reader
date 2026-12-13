@@ -711,7 +711,8 @@ class BookOrbitPayloadParserTest {
 
         assertEquals("0.38%", books[0].progressLabel)
         assertEquals(0.375f, books[0].progressPercent)
-        assertEquals("Page 10", books[1].progressLabel)
+        assertEquals("Page 9", books[1].progressLabel)
+        assertEquals(8, books[1].progressPageIndex)
     }
 
     @Test
@@ -1632,7 +1633,7 @@ class BookOrbitPayloadParserTest {
     }
 
     @Test
-    fun `parseReaderProgress preserves upstream zero based pdf page numbers`() {
+    fun `parseReaderProgress reads one based pdf page numbers`() {
         val book = BookSummary(
             libraryId = "lib-progress",
             id = "pdf-progress",
@@ -1646,7 +1647,62 @@ class BookOrbitPayloadParserTest {
             payload = """[{"fileId":"pdf-file","percentage":63.5,"pageNumber":9}]"""
         )
 
-        assertEquals(9, hydrated.progressPageIndex)
+        assertEquals(8, hydrated.progressPageIndex)
+    }
+
+    @Test
+    fun `parseReaderProgress reads one based comic page numbers`() {
+        val book = BookSummary(
+            libraryId = "lib-progress",
+            id = "comic-progress",
+            fileId = "comic-file",
+            title = "Progress Comic",
+            mediaKind = MediaKind.COMIC
+        )
+
+        val hydrated = BookOrbitPayloadParser.parseReaderProgress(
+            book = book,
+            payload = """[{"fileId":"comic-file","percentage":40.0,"pageNumber":12}]"""
+        )
+        val firstPage = BookOrbitPayloadParser.parseReaderProgress(
+            book = book,
+            payload = """[{"fileId":"comic-file","pageNumber":1}]"""
+        )
+
+        assertEquals(11, hydrated.progressPageIndex)
+        assertEquals(0, firstPage.progressPageIndex)
+        assertEquals("Page 1", firstPage.progressLabel)
+    }
+
+    @Test
+    fun `parseReaderProgress round trips the page number this app uploads`() {
+        val book = BookSummary(
+            libraryId = "lib-progress",
+            id = "pdf-progress",
+            fileId = "7",
+            title = "Progress PDF",
+            mediaKind = MediaKind.PDF
+        )
+        val uploaded = buildProgressPayload(
+            ProgressUpdate(
+                id = "progress-1",
+                serverUrl = "https://example.test",
+                bookId = "pdf-progress",
+                fileId = "7",
+                mediaKind = MediaKind.PDF,
+                positionMs = 0L,
+                pageIndex = 6,
+                progressPercent = 2.1f,
+                updatedAtMillis = 1L
+            )
+        )!!.put("fileId", "7")
+
+        val hydrated = BookOrbitPayloadParser.parseReaderProgress(
+            book = book,
+            payload = "[$uploaded]"
+        )
+
+        assertEquals(6, hydrated.progressPageIndex)
     }
 
     @Test(expected = UserFacingException::class)

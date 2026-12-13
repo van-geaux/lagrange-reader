@@ -405,7 +405,7 @@ Authoritative reader-hydration endpoint:
 GET /api/v1/books/{bookId}/progress
 ```
 
-The response is a per-file progress collection. During a normal online book open, the client selects the entry whose `fileId` matches the selected file and reads its `percentage` and `pageNumber`. For EPUB, the legacy chapter/page fallback treats BookOrbit's `pageNumber` as one-based and stores the corresponding reader page index as zero-based. For non-EPUB media, the client preserves BookOrbit's upstream zero-based `pageNumber` semantics. BookOrbit may also return an exact EPUB `cfi`; Phase 1 does not consume or upload that field, so exact CFI interoperability remains deferred. An empty response or an entry with omitted fields leaves the existing local fields intact. Reader hydration is kept separate from the metadata detail cache.
+The response is a per-file progress collection. During a normal online book open, the client selects the entry whose `fileId` matches the selected file and reads its `percentage` and `pageNumber`. BookOrbit's `pageNumber` is one-based for every paged format, so the client stores `pageNumber - 1` as the zero-based reader page index: for EPUB as the legacy chapter/page fallback, and for PDF and comics as the page to open. BookOrbit's own PDF and CBZ web readers read and write it one-based too, and the client uploads page index + 1. BookOrbit may also return an exact EPUB `cfi`; Phase 1 does not consume or upload that field, so exact CFI interoperability remains deferred. An empty response or an entry with omitted fields leaves the existing local fields intact. Reader hydration is kept separate from the metadata detail cache.
 
 DTO shape:
 
