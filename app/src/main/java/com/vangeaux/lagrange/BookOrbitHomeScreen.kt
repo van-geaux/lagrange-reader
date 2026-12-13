@@ -9051,8 +9051,9 @@ private fun ShelfBookCard(
                         onClick = continueBook,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .testTag("continue-now-reading")
+                            .heightIn(min = 48.dp)
+                            .testTag("continue-now-reading"),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
