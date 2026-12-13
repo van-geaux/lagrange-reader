@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -572,7 +573,8 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onAllNodesWithContentDescription("Refresh").assertCountEquals(0)
         composeRule.onNodeWithTag("library-title-picker").performClick()
         composeRule.onNodeWithTag("library-picker-item-lib-1").performClick()
-        composeRule.onNodeWithTag("library_tab_browse").performClick()
+        composeRule.onNodeWithTag("library_tab_pager").performTouchInput { swipeLeft() }
+        composeRule.onNodeWithTag("library_tab_browse").assertIsSelected()
         composeRule.onNodeWithText("Browse all books in Main").assertIsDisplayed()
         composeRule.onNodeWithTag("library-filter").assertIsDisplayed()
         composeRule.onNodeWithTag("download-library").assertIsDisplayed()
@@ -904,6 +906,8 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("home_paged_tab_currently_reading").assertIsSelected()
         composeRule.onNodeWithTag("home_paged_tab_recently_added").performClick()
         composeRule.onNodeWithTag("home_paged_tab_recently_added").assertIsSelected()
+        composeRule.onNodeWithTag("home_paged_pager").performTouchInput { swipeLeft() }
+        composeRule.onNodeWithTag("home_paged_tab_recently_updated").assertIsSelected()
         composeRule.onNodeWithTag("home_paged_tab_recently_updated").assertIsDisplayed()
         composeRule.onNodeWithTag("home_paged_tab_recently_read").assertIsDisplayed()
         composeRule.onAllNodesWithText("See all").assertCountEquals(0)
@@ -3175,10 +3179,16 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
         composeRule.onNodeWithText("Browse").performClick()
-        composeRule.onNodeWithText("Collapse series").performClick()
-        composeRule.onNodeWithText("Test Series").assertIsDisplayed()
-        composeRule.onNodeWithText("Expand series").performClick()
-        composeRule.onNodeWithText("Series Book Two").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-collapse-series").performClick()
+        composeRule.onNode(
+            hasTestTag("book_card_book-1") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("library-collapse-series").performClick()
+        composeRule.onNode(
+            hasTestTag("book_card_book-2") and
+                hasAnyAncestor(hasTestTag("library_page_browse"))
+        ).assertIsDisplayed()
     }
 
     @Test

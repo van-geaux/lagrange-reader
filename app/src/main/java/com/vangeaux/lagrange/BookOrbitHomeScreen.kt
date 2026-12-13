@@ -72,6 +72,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -1235,6 +1237,8 @@ internal fun NativeLibraryBrowserScreen(
     state: BrowserState,
     onRefresh: () -> Unit,
     onLoadMoreLibraryBooks: () -> Unit = {},
+    onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit = {},
+    onNavigateCatalogBack: () -> Unit = {},
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onNewServer: () -> Unit = {},
@@ -1269,6 +1273,7 @@ internal fun NativeLibraryBrowserScreen(
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     libraryBookCatalogAvailable: Boolean = true,
     libraryRecommendationsAvailable: Boolean = true,
+    libraryCatalogNavigationAvailable: Boolean = false,
     homeUsesLocalBooksAsHome: Boolean = false,
     seriesCatalogAvailable: Boolean = true,
     smartScopesLoader: suspend () -> List<SmartScope> = { emptyList() },
@@ -2589,14 +2594,17 @@ internal fun NativeLibraryBrowserScreen(
                     )
                 destination == BrowserDestination.LIBRARY -> LibraryContentScreen(
                     state = state,
-                    tab = libraryTab,
+                    tab = libraryTabForAvailability(libraryTab, libraryRecommendationsAvailable),
                     onTabChange = { libraryTab = it },
                     libraryRecommendationsAvailable = libraryRecommendationsAvailable,
                     modifier = Modifier.padding(padding),
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
                     onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
+                    onNavigateCatalogFeed = onNavigateCatalogFeed,
+                    onNavigateCatalogBack = onNavigateCatalogBack,
                     libraryBookCatalogAvailable = libraryBookCatalogAvailable,
+                    libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
                     seriesCatalogLoader = seriesCatalogLoader,
                     catalogImageLoader = catalogImageLoader,
                     localBooksLoader = localBooksLoader,
@@ -8971,61 +8979,78 @@ private fun PagedHomeFeed(
     onMarkAsUnread: (BookSummary) -> Unit,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)?
 ) {
-    var selectedTab by rememberSaveable {
-        mutableStateOf(PagedHomeFeedTab.CURRENTLY_READING)
-    }
+    val tabs = PagedHomeFeedTab.values().toList()
+    val pagerState = rememberPagerState(pageCount = { tabs.size })
+    val selectedTab = tabs[pagerState.currentPage]
+    val scope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
     Column(modifier = modifier.fillMaxSize()) {
         OrbitTextTabs(
-            tabs = PagedHomeFeedTab.values().toList(),
+            tabs = tabs,
             selected = selectedTab,
             labelRes = { it.labelRes },
             testTagPrefix = "home_paged",
-            onSelected = { selectedTab = it }
+            onSelected = { target ->
+                scope.launch {
+                    val targetPage = target.ordinal
+                    if (reduceMotion) {
+                        pagerState.scrollToPage(targetPage)
+                    } else {
+                        pagerState.animateScrollToPage(targetPage)
+                    }
+                }
+            }
         )
-        val sectionModifier = Modifier
-            .fillMaxWidth()
-            .weight(1f)
-        val section = selectedTab.section
-        if (section == HomeSection.RECENTLY_UPDATED_SERIES) {
-            HomeSeriesSectionScreen(
-                section = section,
-                books = homeSectionSourceBooks(
-                    state = state,
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("home_paged_pager"),
+            key = { tabs[it].name }
+        ) { page ->
+            val section = tabs[page].section
+            if (section == HomeSection.RECENTLY_UPDATED_SERIES) {
+                HomeSeriesSectionScreen(
                     section = section,
-                    serverWide = true
-                ),
-                state = state,
-                serverWide = true,
-                recentBooksPageLoader = recentBooksPageLoader,
-                seriesCatalogLoader = seriesCatalogLoader,
-                modifier = sectionModifier,
-                imageLoader = catalogImageLoader,
-                onSeriesSelected = { series -> onSeriesSelected(series.id) }
-            )
-        } else {
-            HomeSectionScreen(
-                section = section,
-                books = homeSectionSourceBooks(
+                    books = homeSectionSourceBooks(
+                        state = state,
+                        section = section,
+                        serverWide = true
+                    ),
                     state = state,
+                    serverWide = true,
+                    recentBooksPageLoader = recentBooksPageLoader,
+                    seriesCatalogLoader = seriesCatalogLoader,
+                    modifier = Modifier.fillMaxSize(),
+                    imageLoader = catalogImageLoader,
+                    onSeriesSelected = { series -> onSeriesSelected(series.id) }
+                )
+            } else {
+                HomeSectionScreen(
                     section = section,
-                    serverWide = true
-                ),
-                state = state,
-                localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
-                serverWide = true,
-                recentBooksPageLoader = recentBooksPageLoader,
-                modifier = sectionModifier,
-                coverLoader = coverLoader,
-                onBookSelected = onBookSelected,
-                onDownload = onDownload,
-                onCancelDownload = onCancelDownload,
-                onClearFailedDownload = onClearFailedDownload,
-                onDeleteLocalCopy = onDeleteLocalCopy,
-                onMarkAsRead = onMarkAsRead,
-                onMarkAsUnread = onMarkAsUnread,
-                onMarkAsStatus = onMarkAsStatus,
-                showToolbar = false
-            )
+                    books = homeSectionSourceBooks(
+                        state = state,
+                        section = section,
+                        serverWide = true
+                    ),
+                    state = state,
+                    localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
+                    serverWide = true,
+                    recentBooksPageLoader = recentBooksPageLoader,
+                    modifier = Modifier.fillMaxSize(),
+                    coverLoader = coverLoader,
+                    onBookSelected = onBookSelected,
+                    onDownload = onDownload,
+                    onCancelDownload = onCancelDownload,
+                    onClearFailedDownload = onClearFailedDownload,
+                    onDeleteLocalCopy = onDeleteLocalCopy,
+                    onMarkAsRead = onMarkAsRead,
+                    onMarkAsUnread = onMarkAsUnread,
+                    onMarkAsStatus = onMarkAsStatus,
+                    showToolbar = false
+                )
+            }
         }
     }
 }
@@ -9810,7 +9835,10 @@ private fun LibraryContentScreen(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onLoadMoreLibraryBooks: () -> Unit,
+    onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit,
+    onNavigateCatalogBack: () -> Unit,
     libraryBookCatalogAvailable: Boolean,
+    libraryCatalogNavigationAvailable: Boolean,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     catalogImageLoader: suspend (String) -> ByteArray?,
     localBooksLoader: suspend () -> List<BookSummary>,
@@ -9987,10 +10015,105 @@ private fun LibraryContentScreen(
         modifier = modifier.fillMaxSize()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            val browseContent: @Composable () -> Unit = {
+                if (!libraryBookCatalogAvailable) {
+                    SeriesCatalogScreen(
+                        catalogScope = state.serverUrl to state.profileId,
+                        query = "",
+                        initialFilter = SeriesCatalogFilter(libraryId = state.selectedLibraryId),
+                        persistenceKey = "library-series-${state.selectedLibraryId}",
+                        appPreferences = appPreferences,
+                        onAppPreferencesChange = onAppPreferencesChange,
+                        libraryOptions = state.libraries,
+                        books = state.books,
+                        loadAllPages = false,
+                        modifier = Modifier.fillMaxSize(),
+                        loader = seriesCatalogLoader,
+                        imageLoader = catalogImageLoader,
+                        onSeriesSelected = { series ->
+                            onSeriesNameSelected(series.name)
+                            onSeriesSelected(series.id)
+                        }
+                    )
+                } else {
+                    LibraryBrowseScreen(
+                        state = state,
+                        modifier = Modifier.fillMaxSize(),
+                        onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
+                        onNavigateCatalogFeed = onNavigateCatalogFeed,
+                        onNavigateCatalogBack = onNavigateCatalogBack,
+                        libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
+                        coverLoader = coverLoader,
+                        onBookSelected = onBookSelected,
+                        onSeriesSelected = onSeriesSelected,
+                        onDownload = onDownload,
+                        onCancelDownload = onCancelDownload,
+                        onClearFailedDownload = onClearFailedDownload,
+                        onDeleteLocalCopy = onDeleteLocalCopy,
+                        onMarkAsRead = onMarkAsRead,
+                        onMarkAsUnread = onMarkAsUnread,
+                        appPreferences = appPreferences,
+                        onAppPreferencesChange = onAppPreferencesChange,
+                        browseLibraryName = selectedLibraryName,
+                        onDownloadLibrary = onBulkDownload?.let {
+                            {
+                                librarySelectedFileIds =
+                                    defaultSeriesFileSelection(libraryDownloadCandidates)
+                                showLibraryFileSelection = true
+                            }
+                        },
+                        downloadLibraryEnabled = state.isCatalogComplete &&
+                            !state.isCatalogSyncing &&
+                            hasSelectableBulkDownloads(libraryDownloadCandidates) &&
+                            libraryActiveFileIds.isEmpty(),
+                        onDeleteLibraryLocalCopies = if (libraryLocalCopies.isNotEmpty()) {
+                            { pendingLibraryLocalDeletes = libraryLocalCopies }
+                        } else {
+                            null
+                        },
+                        deleteLibraryLocalCopiesEnabled = libraryActiveFileIds.isEmpty(),
+                        headerContent = {
+                            libraryDownloadProgress?.let { progress ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                ) {
+                                    CollectionDownloadProgressIndicator(
+                                        state = progress,
+                                        testTag = "library-download-progress"
+                                    )
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+            val tabs = LibraryTab.values().toList()
             if (libraryRecommendationsAvailable) {
+                val pagerState = rememberPagerState(
+                    initialPage = tab.ordinal,
+                    pageCount = { tabs.size }
+                )
+                val reduceMotion = LocalReduceMotion.current
+                LaunchedEffect(tab, reduceMotion) {
+                    val targetPage = tab.ordinal
+                    if (pagerState.currentPage != targetPage) {
+                        if (reduceMotion) {
+                            pagerState.scrollToPage(targetPage)
+                        } else {
+                            pagerState.animateScrollToPage(targetPage)
+                        }
+                    }
+                }
+                LaunchedEffect(pagerState.settledPage) {
+                    val settledTab = tabs[pagerState.settledPage]
+                    if (settledTab != tab) onTabChange(settledTab)
+                }
+                val visibleTab = tabs[pagerState.currentPage]
                 OrbitTextTabs(
-                    tabs = LibraryTab.values().toList(),
-                    selected = tab,
+                    tabs = tabs,
+                    selected = visibleTab,
                     labelRes = { it.labelRes },
                     testTagPrefix = "library",
                     onSelected = onTabChange,
@@ -10002,96 +10125,53 @@ private fun LibraryContentScreen(
                         )
                     }
                 )
-            }
-            when (tab) {
-                LibraryTab.RECOMMENDED -> HomeFeed(
-                    state = state,
-                    localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
-                    downloadedLocalBooks = downloadedLocalBooks,
-                    modifier = Modifier.weight(1f),
-                    coverLoader = coverLoader,
-                    onBookSelected = onBookSelected,
-                    onSeriesSelected = onSeriesSelected,
-                    onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
-                    onDownload = onDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = onDeleteLocalCopy,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus,
-                    onHomeSectionSelected = onHomeSectionSelected,
-                    onLocalBooksSelected = onLocalBooksSelected,
-                    localBooksLibraryId = state.selectedLibraryId,
-                    showHeader = false
-                )
-                LibraryTab.BROWSE -> if (!libraryBookCatalogAvailable) {
-                    SeriesCatalogScreen(
-                        catalogScope = state.serverUrl to state.profileId,
-                        query = "",
-                        initialFilter = SeriesCatalogFilter(libraryId = state.selectedLibraryId),
-                        persistenceKey = "library-series-${state.selectedLibraryId}",
-                        appPreferences = appPreferences,
-                        onAppPreferencesChange = onAppPreferencesChange,
-                        libraryOptions = state.libraries,
-                        books = state.books,
-                        loadAllPages = false,
-                        modifier = Modifier.weight(1f),
-                        loader = seriesCatalogLoader,
-                        imageLoader = catalogImageLoader,
-                        onSeriesSelected = { series ->
-                            onSeriesNameSelected(series.name)
-                            onSeriesSelected(series.id)
-                        }
-                    )
-                } else LibraryBrowseScreen(
-                    state = state,
-                    modifier = Modifier.weight(1f),
-                    onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
-                    coverLoader = coverLoader,
-                    onBookSelected = onBookSelected,
-                    onSeriesSelected = onSeriesSelected,
-                    onDownload = onDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = onDeleteLocalCopy,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    appPreferences = appPreferences,
-                    onAppPreferencesChange = onAppPreferencesChange,
-                    browseLibraryName = selectedLibraryName,
-                    onDownloadLibrary = onBulkDownload?.let {
-                        {
-                            librarySelectedFileIds =
-                                defaultSeriesFileSelection(libraryDownloadCandidates)
-                            showLibraryFileSelection = true
-                        }
-                    },
-                    downloadLibraryEnabled = state.isCatalogComplete &&
-                        !state.isCatalogSyncing &&
-                        hasSelectableBulkDownloads(libraryDownloadCandidates) &&
-                        libraryActiveFileIds.isEmpty(),
-                    onDeleteLibraryLocalCopies = if (libraryLocalCopies.isNotEmpty()) {
-                        { pendingLibraryLocalDeletes = libraryLocalCopies }
-                    } else {
-                        null
-                    },
-                    deleteLibraryLocalCopiesEnabled = libraryActiveFileIds.isEmpty(),
-                    headerContent = {
-                        libraryDownloadProgress?.let { progress ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                CollectionDownloadProgressIndicator(
-                                    state = progress,
-                                    testTag = "library-download-progress"
-                                )
-                            }
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag("library_tab_pager"),
+                    key = { tabs[it].name }
+                ) { page ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("library_page_${tabs[page].name.lowercase()}")
+                    ) {
+                        when (tabs[page]) {
+                            LibraryTab.RECOMMENDED -> HomeFeed(
+                                state = state,
+                                localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
+                                downloadedLocalBooks = downloadedLocalBooks,
+                                modifier = Modifier.fillMaxSize(),
+                                coverLoader = coverLoader,
+                                onBookSelected = onBookSelected,
+                                onSeriesSelected = onSeriesSelected,
+                                onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
+                                onDownload = onDownload,
+                                onCancelDownload = onCancelDownload,
+                                onClearFailedDownload = onClearFailedDownload,
+                                onDeleteLocalCopy = onDeleteLocalCopy,
+                                onMarkAsRead = onMarkAsRead,
+                                onMarkAsUnread = onMarkAsUnread,
+                                onMarkAsStatus = onMarkAsStatus,
+                                onHomeSectionSelected = onHomeSectionSelected,
+                                onLocalBooksSelected = onLocalBooksSelected,
+                                localBooksLibraryId = state.selectedLibraryId,
+                                showHeader = false
+                            )
+                            LibraryTab.BROWSE -> browseContent()
                         }
                     }
-                )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    browseContent()
+                }
             }
         }
     }

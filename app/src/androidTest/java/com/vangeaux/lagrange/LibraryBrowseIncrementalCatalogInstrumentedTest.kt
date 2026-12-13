@@ -47,9 +47,9 @@ class LibraryBrowseIncrementalCatalogInstrumentedTest {
                     onAppPreferencesChange = {},
                     browseLibraryName = "Library",
                     onDownloadLibrary = null,
-                    downloadLibraryEnabled = false,
+                    downloadLibraryEnabled = true,
                     onDeleteLibraryLocalCopies = null,
-                    deleteLibraryLocalCopiesEnabled = false
+                    deleteLibraryLocalCopiesEnabled = true
                 )
             }
         }
