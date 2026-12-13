@@ -712,6 +712,10 @@ class BookOrbitAppInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot
         val tabletTitleBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
             .fetchSemanticsNode().boundsInRoot
+        val homeWithBackBounds = composeRule.onNodeWithTag("tablet_navigation_home")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(homeRailBounds.top, homeWithBackBounds.top, 0.5f)
+        assertEquals(homeRailBounds.bottom, homeWithBackBounds.bottom, 0.5f)
         assertEquals(
             (tabletTitleBounds.top + tabletTitleBounds.bottom) / 2f,
             (leftBackBounds.top + leftBackBounds.bottom) / 2f,
