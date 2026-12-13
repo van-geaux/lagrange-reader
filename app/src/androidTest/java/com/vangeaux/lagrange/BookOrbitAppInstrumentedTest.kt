@@ -810,14 +810,14 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed()
         composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
             .assertIsDisplayed()
-            .assertTextEquals("My › Options")
+            .assertTextEquals("Me › Options")
         composeRule.onAllNodesWithText("Back").assertCountEquals(0)
         composeRule.onAllNodesWithText("Options").assertCountEquals(0)
         composeRule.onAllNodesWithText("Settings").assertCountEquals(0)
 
         composeRule.onNodeWithTag("options-category-general").performClick()
         composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
-            .assertTextEquals("My › Options › General")
+            .assertTextEquals("Me › Options › General")
         pressBack()
         composeRule.onNodeWithTag("options-category-general").assertIsDisplayed()
 

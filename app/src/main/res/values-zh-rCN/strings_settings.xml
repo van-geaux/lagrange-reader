@@ -192,6 +192,14 @@
     <string name="settings_volume_page_navigation_summary">使用音量加、音量减键进行阅读导航，而不是调节音量。</string>
     <string name="settings_swap_volume_buttons">交换音量键功能</string>
     <string name="settings_swap_volume_buttons_summary">使用音量减键上一页，音量加键下一页</string>
+    <string name="settings_continuous_auto_navigation">自动连续导航</string>
+    <string name="settings_continuous_auto_navigation_summary">自动继续浏览 EPUB 的后续章节和漫画书籍。关闭后，在边界处需拉动并确认才能切换漫画书籍。</string>
+    <string name="comic_pull_to_open_previous_book">下拉以打开上一本书</string>
+    <string name="comic_pull_to_open_next_book">上拉以打开下一本书</string>
+    <string name="comic_change_book_dialog_title">打开另一本书？</string>
+    <string name="comic_change_book_dialog_message">继续打开“%1$s”？</string>
+    <string name="comic_change_book_dialog_confirm">打开图书</string>
+    <string name="comic_no_adjacent_book">没有可用的相邻图书。</string>
     <string name="settings_show_header">显示页眉</string>
     <string name="settings_show_header_summary">在页面顶部显示图书作者和标题。</string>
     <string name="settings_show_header_footer_borders">显示页眉/页脚边框</string>

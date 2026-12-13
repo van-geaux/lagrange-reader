@@ -57,7 +57,7 @@
     <string name="browse_home_tab_recently_updated">Recently updated</string>
     <string name="browse_home_tab_recently_read">Recently read</string>
     <string name="browse_all_books_in_library">Browse all books in %1$s</string>
-    <string name="browse_my">My</string>
+    <string name="browse_my">Me</string>
     <string name="browse_my_summary">Manage your library, reading activity, app preferences, and account.</string>
     <string name="browse_my_content_section">Library and content</string>
     <string name="browse_my_activity_section">Reading activity</string>
