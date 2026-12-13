@@ -297,7 +297,15 @@ internal fun HomeSection.recentBooksFilter(): BookBrowseFilter = when (this) {
     )
     else -> BookBrowseFilter()
 }
-private enum class LibraryTab { RECOMMENDED, BROWSE }
+internal enum class LibraryTab { RECOMMENDED, BROWSE }
+
+internal fun libraryTabForAvailability(
+    tab: LibraryTab,
+    recommendationsAvailable: Boolean
+): LibraryTab = if (recommendationsAvailable) tab else LibraryTab.BROWSE
+
+internal fun usesLocalBooksScreen(destination: BrowserDestination): Boolean =
+    destination == BrowserDestination.LOCAL_BOOKS
 
 private const val HOME_PREVIEW_LIMIT = 8
 private const val COLLECTION_CATALOG_CACHE_TTL_MILLIS = 5 * 60 * 1000L
@@ -453,6 +461,14 @@ internal fun catalogGridEndPadding(hasJumpRail: Boolean) =
 
 internal val LocalReduceMotion = staticCompositionLocalOf { false }
 internal val LocalLibraryCardSize = staticCompositionLocalOf { LibraryCardSize.SMALL }
+internal val LocalLibrarySearchAvailable = staticCompositionLocalOf { true }
+
+internal fun shouldShowBrowserSearchAction(showSearchAction: Boolean, librarySearchAvailable: Boolean): Boolean =
+    showSearchAction && librarySearchAvailable
+
+internal fun initialBrowserDestination(
+    defaultOpeningScreen: DefaultOpeningScreen
+): BrowserDestination = defaultOpeningScreen.toBrowserDestination()
 
 internal fun moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx: Int): Int =
     hostNavigationBarInsetPx.coerceAtLeast(0)
@@ -957,15 +973,23 @@ internal fun homeLocalBooksPreview(
     limit: Int = 12
 ): List<BookSummary> {
     val scopedCatalog = catalogHomeBooks.filter { libraryId == null || it.libraryId == libraryId }
-    val sourceBooks = if (downloadedBooks == null || libraryId == null) {
-        downloadedBooks ?: scopedCatalog
-    } else {
-        downloadedBooks.mapNotNull { localBook ->
-            val catalogBook = scopedCatalog.firstOrNull { catalog ->
-                catalog.id == localBook.id ||
-                    (catalog.fileId != null && catalog.fileId == localBook.fileId)
-            }
+    fun catalogBookFor(localBook: BookSummary): BookSummary? =
+        scopedCatalog.firstOrNull { catalog ->
+            catalog.fileId != null && catalog.fileId == localBook.fileId
+        } ?: scopedCatalog.firstOrNull { catalog -> catalog.id == localBook.id }
+
+    val sourceBooks = when {
+        downloadedBooks == null -> scopedCatalog
+        libraryId == null -> downloadedBooks.map { localBook ->
+            val catalogBook = catalogBookFor(localBook)
             catalogBook?.copy(
+                localPath = localBook.localPath,
+                updatedAtMillis = localBook.updatedAtMillis ?: catalogBook.updatedAtMillis
+            ) ?: localBook
+        }
+        else -> downloadedBooks.mapNotNull { localBook ->
+            val catalogBook = catalogBookFor(localBook) ?: return@mapNotNull null
+            catalogBook.copy(
                 localPath = localBook.localPath,
                 updatedAtMillis = localBook.updatedAtMillis ?: catalogBook.updatedAtMillis
             )
@@ -9285,6 +9309,7 @@ private suspend fun loadScaledCover(
 
 internal fun coverBitmapCacheKey(book: BookSummary): String = buildString {
     append(book.coverUrl ?: "book:${book.id}")
+    book.localPath?.let { append("#local=").append(it) }
     book.updatedAtMillis?.let { append("#updated=").append(it) }
 }
 
@@ -10342,9 +10367,12 @@ internal suspend fun loadCompleteRecentBooks(
 }
 
 @Composable
-private fun LibraryBrowseScreen(
+internal fun LibraryBrowseScreen(
     state: BrowserState,
     modifier: Modifier,
+    onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit = {},
+    onNavigateCatalogBack: () -> Unit = {},
+    libraryCatalogNavigationAvailable: Boolean = false,
     onLoadMoreLibraryBooks: () -> Unit = {},
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
@@ -14943,7 +14971,7 @@ private fun formatDetailDuration(seconds: Long): String {
 }
 
 @Composable
-private fun LoadingFeedRow(text: String) {
+internal fun LoadingFeedRow(text: String) {
     Row(
         modifier = Modifier.padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -15042,6 +15070,45 @@ internal fun currentlyReadingBooks(
         }
         .let(::sortCurrentlyReadingBooks)
         .let { result -> limit?.let(result::take) ?: result }
+}
+
+internal fun homeCurrentlyReadingBooks(
+    books: List<BookSummary>,
+    providerShelves: HomeShelfData,
+    downloadedLocalBooks: List<BookSummary>,
+    usesLocalBooksAsHome: Boolean
+): List<BookSummary> = when {
+    usesLocalBooksAsHome -> currentlyReadingBooks(downloadedLocalBooks, limit = null)
+    providerShelves.isServerProvided ->
+        sortCurrentlyReadingBooks(providerShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty())
+    else -> currentlyReadingBooks(books, limit = null)
+}
+
+internal fun localBooksScreenCurrentlyReadingBooks(
+    books: List<BookSummary>,
+    showCurrentlyReading: Boolean
+): List<BookSummary> = if (showCurrentlyReading) {
+    currentlyReadingBooks(books, limit = null)
+} else {
+    emptyList()
+}
+
+internal fun homeCurrentlyReadingShelfBooks(
+    books: List<BookSummary>,
+    usesLocalBooksAsHome: Boolean
+): List<BookSummary> = if (usesLocalBooksAsHome) books else books.take(HOME_PREVIEW_LIMIT)
+
+internal fun homeLocalBooksGridPreview(
+    books: List<BookSummary>,
+    availableWidth: androidx.compose.ui.unit.Dp,
+    cardWidth: androidx.compose.ui.unit.Dp,
+    spacing: androidx.compose.ui.unit.Dp = 12.dp,
+    rows: Int = 2
+): List<BookSummary> {
+    val rowCount = rows.coerceAtLeast(0)
+    if (rowCount == 0) return emptyList()
+    val columns = ((availableWidth + spacing) / (cardWidth + spacing)).toInt().coerceAtLeast(1)
+    return books.take(columns * rowCount)
 }
 
 internal fun generatedOnDeckBooks(

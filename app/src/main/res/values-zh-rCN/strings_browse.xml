@@ -117,13 +117,16 @@
     <string name="browse_download_library">下载书库</string>
     <string name="browse_recommended">推荐</string>
     <string name="browse_browse">浏览</string>
+    <string name="browse_catalog_root">根目录</string>
+    <string name="browse_catalog_folders">文件夹</string>
+    <string name="browse_expand_catalog_directories">展开 OPDS 文件夹</string>
+    <string name="browse_collapse_catalog_directories">折叠 OPDS 文件夹</string>
     <string name="browse_delete_local_books">删除本地图书</string>
     <string name="browse_select_library_for_genre">请先选择书库，再按类型筛选图书。</string>
     <string name="browse_genre_load_failed">无法加载此类型的图书。</string>
     <string name="browse_updating_cached_catalog">正在更新缓存目录…</string>
     <string name="browse_caching_full_library">正在缓存完整书库…</string>
     <string name="browse_load_more">加载更多</string>
-    <string name="browse_incremental_catalog_available">还有更多书籍可用。加载更多以继续同步此书库。</string>
     <string name="browse_mark_read">标记已读</string>
     <string name="browse_mark_unread">标记未读</string>
     <string name="browse_clear_selection">清除选择</string>

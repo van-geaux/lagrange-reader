@@ -2934,6 +2934,15 @@ private fun localizedBookStatus(
     return parts.joinToString(" | ")
 }
 
+internal fun normalizeOpdsFeedUrl(value: String): String? {
+    val raw = value.trim()
+    if (raw.isBlank()) return null
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("http", ignoreCase = true) && !uri.scheme.equals("https", ignoreCase = true)) return null
+    if (uri.host.isNullOrBlank() || uri.userInfo != null || uri.fragment != null) return null
+    return raw
+}
+
 internal fun normalizeServerUrl(value: String): String? {
     val raw = value.trim()
     if (raw.isBlank()) {
