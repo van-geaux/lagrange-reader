@@ -109,6 +109,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -379,6 +380,12 @@ private fun BookOrbitDestination(
     onCheckForUpdates: () -> Unit,
     showCompactAudioPlayer: Boolean
 ) {
+    // Keep the originating browser route while a reader replaces its composition.
+    // Discard the holder at setup/sign-in so the next session starts fresh.
+    val browserStateHolder = when (screen) {
+        is AppScreen.Browser, is AppScreen.ReaderLoading, is AppScreen.Reader -> rememberSaveableStateHolder()
+        else -> null
+    }
     when (screen) {
         AppScreen.Loading -> LoadingScreen()
         is AppScreen.Startup -> StartupScreen(screen.message)
@@ -433,28 +440,14 @@ private fun BookOrbitDestination(
                 onOpenOfflineLibrary = coordinator::openOfflineLibrary
             )
         }
-        is AppScreen.Browser -> {
-            val browserState = screen.browserState
-            var librarySearchAvailable by remember(browserState.serverUrl, browserState.profileId) {
-                mutableStateOf(false)
-            }
-            LaunchedEffect(
-                browserState.serverUrl,
-                browserState.profileId,
-                browserState.catalogRefreshedAtMillis
-            ) {
-                librarySearchAvailable = coordinator.librarySearchAvailable()
-            }
-            CompositionLocalProvider(
-                LocalLibraryCardSize provides appPreferences.libraryCardSize,
-                LocalLibrarySearchAvailable provides librarySearchAvailable
-            ) {
+        is AppScreen.Browser -> checkNotNull(browserStateHolder).SaveableStateProvider(
+            "${screen.browserState.serverUrl}|${screen.browserState.profileId.orEmpty()}"
+        ) {
+            CompositionLocalProvider(LocalLibraryCardSize provides appPreferences.libraryCardSize) {
             NativeLibraryBrowserScreen(
             state = screen.browserState,
             onRefresh = coordinator::refreshBrowser,
             onLoadMoreLibraryBooks = coordinator::loadMoreLibraryBooks,
-            onNavigateCatalogFeed = coordinator::openCatalogFeedPath,
-            onNavigateCatalogBack = coordinator::navigateBackCatalogFeed,
             onSignIn = coordinator::beginSignIn,
             onSignOut = coordinator::signOut,
             onNewServer = coordinator::clearServer,
@@ -467,6 +460,9 @@ private fun BookOrbitDestination(
             libraryBooksPageLoader = coordinator::loadLibraryBooksPage,
             recentBooksPageLoader = coordinator::loadRecentBooksPage,
             coverLoader = coordinator::loadBookCover,
+            cachedHomeCoverLoader = coordinator::loadCachedBookCover,
+            homeArtworkBooksLoader = coordinator::loadHomeLibraryArtworkBooks,
+            homeArtworkCoverLoader = coordinator::loadHomeLibraryArtworkCover,
             bookDetailLoader = coordinator::loadBookDetail,
             epubImageLibrarySourceLoader = coordinator::prepareEpubImageLibrarySource,
             sessionHistoryLoader = coordinator::loadAudiobookSessionHistory,
@@ -479,10 +475,7 @@ private fun BookOrbitDestination(
             seriesDetailLoader = coordinator::loadSeriesDetail,
             seriesCatalogLoader = coordinator::loadSeriesCatalog,
             libraryBookCatalogAvailable = coordinator.libraryBookCatalogAvailable(),
-            libraryRecommendationsAvailable = coordinator.libraryRecommendationsAvailable(),
-            libraryCatalogNavigationAvailable = coordinator.libraryCatalogNavigationAvailable(),
             seriesCatalogAvailable = coordinator.seriesCatalogAvailable(),
-            homeUsesLocalBooksAsHome = coordinator.homeUsesLocalBooksAsHome(),
             smartScopesLoader = coordinator::loadSmartScopes,
             smartScopesAvailable = coordinator.smartScopesAvailable(),
             collectionsLoader = coordinator::loadCollections,
@@ -504,6 +497,7 @@ private fun BookOrbitDestination(
             statisticsAvailable = coordinator.statisticsAvailable(),
             catalogImageLoader = coordinator::loadCatalogImage,
             onBookOpen = coordinator::openBook,
+            onContinueBook = coordinator::continueBook,
             onPreview = coordinator::previewBook,
             onDownload = coordinator::downloadBook,
             onDownloadSingleFile = coordinator::downloadSingleFile,
@@ -545,7 +539,9 @@ private fun BookOrbitDestination(
                             onAppPreferencesChange(appPreferences.copy(confirmAudiobookSeek = enabled))
                         },
                         onClosed = coordinator::onAudioPlaybackClosed,
-                        onCoverClick = coordinator::openAudioPlayer
+                        onCoverClick = coordinator::openAudioPlayer,
+                        onBookDetails = { book -> controller.requestBookDetail(book) },
+                        browserDock = true
                     )
                 }
             }
@@ -1876,6 +1872,13 @@ internal fun ReaderLightweightChrome(
     } else null
     val listenNarrationDescription = stringResource(R.string.chrome_listen_narration)
     val readerSettingsDescription = stringResource(R.string.chrome_reader_settings)
+    val listActionLabel = stringResource(
+        if (listPositionKind == "Chapter" || listPositionKind == chapterKind) {
+            R.string.chrome_chapters
+        } else {
+            R.string.chrome_pages
+        }
+    )
     val bookmarksDescription = stringResource(R.string.epub_bookmarks_title)
     val palette = theme.readerOptionsPalette()
     val parentTypography = MaterialTheme.typography
@@ -1931,7 +1934,9 @@ internal fun ReaderLightweightChrome(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("reader-lightweight-top-bar"),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = chromeSurfaceAlpha),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shadowElevation = 5.dp
@@ -2103,33 +2108,38 @@ internal fun ReaderLightweightChrome(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(bottom = EPUB_READER_PROGRESS_FOOTER_HEIGHT)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("reader-lightweight-bottom-bar"),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = chromeSurfaceAlpha),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shadowElevation = 5.dp
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(onClick = { showPositionList = true }) {
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = { showPositionList = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reader-lightweight-position-list")
+                            .semantics { contentDescription = listActionLabel },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
                         Text(
-                            text = stringResource(
-                                if (listPositionKind == "Chapter" || listPositionKind == chapterKind) {
-                                    R.string.chrome_chapters
-                                } else {
-                                    R.string.chrome_pages
-                                }
-                            ),
-                            modifier = Modifier.padding(start = 8.dp)
+                            text = listActionLabel,
+                            modifier = Modifier.padding(start = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     if (onListenToNarration != null) {
-                        OutlinedButton(
+                        TextButton(
                             onClick = { onListenToNarration() },
-                            modifier = Modifier
+                            modifier = Modifier.weight(1f)
                                 .testTag("reader-lightweight-listen")
                                 .semantics { contentDescription = listenNarrationDescription },
                             contentPadding = PaddingValues(horizontal = 10.dp)
@@ -2138,8 +2148,19 @@ internal fun ReaderLightweightChrome(
                             Text(stringResource(R.string.chrome_listen), modifier = Modifier.padding(start = 4.dp))
                         }
                     }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = readerSettingsDescription)
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reader-lightweight-settings")
+                            .semantics { contentDescription = readerSettingsDescription },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_title),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

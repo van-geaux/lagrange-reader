@@ -518,6 +518,8 @@ internal class KavitaRepository(context: Context) : BookOrbitDataSource, Profile
                     filename = record.filename ?: metadataByKey[record.fileId]?.filename
                         ?: localAccess.displayName(record.localPath),
                     localPath = record.localPath,
+                    offlineSizeBytes = localAccess.length(record.localPath)
+                        .takeIf { it > 0L } ?: record.sizeBytes,
                     mediaKind = record.mediaKind,
                     format = record.mimeType ?: metadataByKey[record.fileId]?.format,
                     isLocalOnlyOverride = true

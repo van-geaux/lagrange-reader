@@ -68,8 +68,9 @@ internal fun shouldRefreshAfterDownloadOutcome(
 internal fun providerIdForLogin(
     serverUrl: String,
     profiles: List<ServerProfile>
-): String = profiles.firstOrNull { it.serverUrl == serverUrl }?.providerId
-    ?: profiles.firstOrNull { it.providerId != PROVIDER_OPDS && serverUrlsMatch(it.serverUrl, serverUrl) }?.providerId
+): String = profiles
+    .firstOrNull { serverUrlsMatch(it.serverUrl, serverUrl) }
+    ?.providerId
     ?: PROVIDER_BOOKORBIT
 
 internal fun recoveredDownloadFilename(
@@ -165,6 +166,7 @@ class AppCoordinator internal constructor(
      */
     , private val sessionConfirmedListener: (suspend (profileId: String?) -> Unit)? = null
 ) {
+    private val lastOpenedFormatStore = uiContext?.let(::LastOpenedFormatStore)
     private fun uiText(id: Int, fallback: String, vararg args: Any): String =
         uiContext?.getString(id, *args) ?: fallback
     // WorkManager (or any other durable executor) is the execution authority for downloads.
@@ -213,10 +215,7 @@ class AppCoordinator internal constructor(
     private fun featureAvailability(): ProviderFeatureAvailability =
         featureAvailabilityResolver?.invoke(repository) ?: ProviderFeatureAvailability()
     fun libraryBookCatalogAvailable(): Boolean = featureAvailability().libraryBookCatalog
-    fun libraryRecommendationsAvailable(): Boolean = featureAvailability().libraryRecommendations
-    fun libraryCatalogNavigationAvailable(): Boolean = featureAvailability().libraryCatalogNavigation
     fun seriesCatalogAvailable(): Boolean = featureAvailability().seriesCatalog
-    fun homeUsesLocalBooksAsHome(): Boolean = homeShelfModule()?.usesLocalBooksAsHome == true
     private fun providerSessionModule(): ProviderSessionModule? = providerSessionModuleResolver?.invoke(repository)
     private fun bookOrbitOidcModule(): BookOrbitOidcModule? = bookOrbitOidcModuleResolver?.invoke(repository)
     fun achievementsAvailable(): Boolean = featureAvailability().achievements
@@ -274,8 +273,39 @@ class AppCoordinator internal constructor(
         bookCatalogModule()?.searchBooks(query) ?: repository.searchBooks(query)
     }
 
-    suspend fun librarySearchAvailable(): Boolean = loadWithSessionRecovery(false) {
-        bookCatalogModule()?.isSearchAvailable() ?: true
+    internal suspend fun loadHomeLibraryArtworkBooks(libraryId: String, online: Boolean): List<BookSummary> {
+        val catalog = bookCatalogModule()
+        val cached = homeArtworkLookup {
+            (if (catalog != null) catalog.loadCachedLibraryCatalog(libraryId)
+            else repository.loadCachedLibraryCatalog(libraryId))?.items
+        }.orEmpty()
+        if (cached.size >= 4 || !online || !libraryBookCatalogAvailable()) return cached
+        val page = homeArtworkLookup {
+            (if (catalog != null) catalog.loadBooksPage(libraryId, 0)
+            else repository.loadBooksPage(libraryId, 0)).items
+        }.orEmpty()
+        return cached + page
+    }
+
+    internal suspend fun loadHomeLibraryArtworkCover(book: BookSummary): ByteArray? = homeArtworkLookup {
+        val covers = bookCoverModule()
+        if (covers != null) covers.loadHomeBannerCover(book) else book.coverUrl?.let { repository.loadCatalogImage(it) }
+    }
+
+    private suspend fun <T> homeArtworkLookup(load: suspend () -> T?): T? = try {
+        load()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
+    internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = try {
+        bookCoverModule()?.loadCachedBookCover(book)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
     }
 
     suspend fun loadBookCover(book: BookSummary): ByteArray? = loadWithSessionRecovery(null) {
@@ -355,33 +385,27 @@ class AppCoordinator internal constructor(
             runCatching { loadLibraryBooksPage(targetId, 0) }
                 .onSuccess { page ->
                     val books = mergeKnownProgress(page.items, libraryId)
-                    showBrowser(
-                        current.copy(
-                            books = books,
-                            homeBooks = if (stack.isEmpty()) current.homeBooks.replaceLibrary(libraryId, books) else current.homeBooks,
-                            booksTotal = page.total ?: books.size,
-                            booksSeriesTotal = page.seriesTotal,
-                            booksPage = page.page ?: 0,
-                            booksPageSize = page.size,
-                            isCatalogComplete = page.isComplete,
-                            hasLoadedCatalogPage = true,
-                            isCatalogSyncing = false,
-                            catalogRefreshedAtMillis = page.refreshedAtMillis,
-                            libraryJumpBuckets = page.jumpBuckets,
-                            activeCatalogTargetId = targetId.takeUnless { stack.isEmpty() },
-                            catalogNavigationStack = stack,
-                            catalogNavigationEntries = if (stack.isEmpty()) page.navigationEntries else current.catalogNavigationEntries,
-                            catalogNavigationEntriesByTargetId = if (stack.isEmpty()) {
-                                emptyMap()
-                            } else {
-                                current.catalogNavigationEntriesByTargetId + (targetId to page.navigationEntries)
-                            },
-                            catalogFeedTitle = page.title ?: title,
-                            isRefreshing = false,
-                            isLoadingBooks = false,
-                            message = null
-                        )
-                    )
+                    showBrowser(current.copy(
+                        books = books,
+                        homeBooks = if (stack.isEmpty()) current.homeBooks.replaceLibrary(libraryId, books) else current.homeBooks,
+                        booksTotal = page.total ?: books.size,
+                        booksSeriesTotal = page.seriesTotal,
+                        booksPage = page.page ?: 0,
+                        booksPageSize = page.size,
+                        isCatalogComplete = page.isComplete,
+                        hasLoadedCatalogPage = true,
+                        isCatalogSyncing = false,
+                        catalogRefreshedAtMillis = page.refreshedAtMillis,
+                        libraryJumpBuckets = page.jumpBuckets,
+                        activeCatalogTargetId = targetId.takeUnless { stack.isEmpty() },
+                        catalogNavigationStack = stack,
+                        catalogNavigationEntries = if (stack.isEmpty()) page.navigationEntries else current.catalogNavigationEntries,
+                        catalogNavigationEntriesByTargetId = if (stack.isEmpty()) emptyMap() else current.catalogNavigationEntriesByTargetId + (targetId to page.navigationEntries),
+                        catalogFeedTitle = page.title ?: title,
+                        isRefreshing = false,
+                        isLoadingBooks = false,
+                        message = null
+                    ))
                 }
                 .onFailure { error ->
                     showBrowser(current.copy(isRefreshing = false, isLoadingBooks = false, message = userMessage(error, "Unable to open this catalog feed.")))
@@ -416,16 +440,8 @@ class AppCoordinator internal constructor(
                         booksPageSize = page.size,
                         isCatalogComplete = page.isComplete,
                         hasLoadedCatalogPage = true,
-                        catalogNavigationEntries = if (current.catalogNavigationStack.isEmpty()) {
-                            mergedNavigationEntries
-                        } else {
-                            current.catalogNavigationEntries
-                        },
-                        catalogNavigationEntriesByTargetId = if (current.catalogNavigationStack.isEmpty()) {
-                            emptyMap()
-                        } else {
-                            current.catalogNavigationEntriesByTargetId + (catalogTargetId to mergedNavigationEntries)
-                        },
+                        catalogNavigationEntries = if (current.catalogNavigationStack.isEmpty()) mergedNavigationEntries else current.catalogNavigationEntries,
+                        catalogNavigationEntriesByTargetId = if (current.catalogNavigationStack.isEmpty()) emptyMap() else current.catalogNavigationEntriesByTargetId + (catalogTargetId to mergedNavigationEntries),
                         catalogFeedTitle = page.title ?: current.catalogFeedTitle,
                         isCatalogSyncing = false,
                         isRefreshing = false,
@@ -1089,10 +1105,6 @@ class AppCoordinator internal constructor(
                     lastUsedAtMillis = System.currentTimeMillis()
                 )
             )
-            if (providerId == PROVIDER_OPDS) {
-                continueOpdsConnection()
-                return@launch
-            }
             showLogin(
                 message = uiText(
                     R.string.error_connect_complete_sign_in,
@@ -1115,8 +1127,7 @@ class AppCoordinator internal constructor(
             val oldServerUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
             val oldProviderId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
             if (oldServerUrl.isNotBlank() &&
-                (if (providerId == PROVIDER_OPDS && oldProviderId == PROVIDER_OPDS) oldServerUrl == serverUrl
-                else serverUrlsMatch(oldServerUrl, serverUrl)) &&
+                serverUrlsMatch(oldServerUrl, serverUrl) &&
                 oldProviderId == providerId &&
                 (targetProfileId == null || serverProfileStore?.activeId() == targetProfileId)
             ) {
@@ -1144,8 +1155,7 @@ class AppCoordinator internal constructor(
             val restoreOffline = setupFailure != null && oldServerUrl.isBlank() &&
                 checkResult.isConnectivityFailure() &&
                 serverProfileStore?.readAll()?.any {
-                    (if (providerId == PROVIDER_OPDS) it.serverUrl == serverUrl else serverUrlsMatch(it.serverUrl, serverUrl)) &&
-                        it.providerId == providerId
+                    serverUrlsMatch(it.serverUrl, serverUrl) && it.providerId == providerId
                 } == true
             if (setupFailure != null && !restoreOffline) {
                 _screen.value = setupFailure
@@ -1176,10 +1186,6 @@ class AppCoordinator internal constructor(
                     lastUsedAtMillis = System.currentTimeMillis()
                 )
             )
-            if (providerId == PROVIDER_OPDS) {
-                continueOpdsConnection()
-                return@launch
-            }
             if (restoreOffline) {
                 // Startup restores the profile session and falls back to offline content; this is
                 // the user's own saved profile, so its offline library may be shown.
@@ -2013,8 +2019,7 @@ class AppCoordinator internal constructor(
                         homeShelves = homeShelves,
                         pendingProgressCount = pendingProgressCount,
                         isRefreshing = userInitiated,
-                        isCatalogSyncing = !deferInitialCatalogLoad,
-                        hasLoadedCatalogPage = !deferInitialCatalogLoad
+                        isCatalogSyncing = !deferInitialCatalogLoad
                     )
                 )
 
@@ -2376,6 +2381,16 @@ class AppCoordinator internal constructor(
         openBook(book, ReaderLaunchMode.NORMAL)
     }
 
+    fun continueBook(book: BookSummary) {
+        scope.launch {
+            val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+            val providerId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
+            val last = lastOpenedFormatStore?.read("$providerId|$serverUrl", book)
+            val format = continueFormatCandidate(providerId, book, last)
+            openBook(if (format == null) book else book.withContinueFormat(format), ReaderLaunchMode.NORMAL)
+        }
+    }
+
     fun previewBook(book: BookSummary) {
         openBook(book, ReaderLaunchMode.PREVIEW)
     }
@@ -2513,6 +2528,9 @@ class AppCoordinator internal constructor(
                         ?: throw UserFacingException(
                         uiText(R.string.error_audiobook_unavailable, "Audiobook playback is unavailable.")
                     )
+                    if (launchMode == ReaderLaunchMode.NORMAL) {
+                        lastOpenedFormatStore?.record(activeFormatScope(), readerState.book)
+                    }
                     saveActiveReader(readerState.book, launchMode)
                     if (!opener(readerState, true)) {
                         clearActiveReader()
@@ -2520,6 +2538,7 @@ class AppCoordinator internal constructor(
                     }
                 } else {
                     if (launchMode == ReaderLaunchMode.NORMAL) {
+                        lastOpenedFormatStore?.record(activeFormatScope(), readerState.book)
                         saveActiveReader(readerState.book)
                     }
                     _screen.value = AppScreen.Reader(readerState)
@@ -2974,7 +2993,13 @@ class AppCoordinator internal constructor(
             )
         ) {
             completedDownloadBookIdsAwaitingRefresh -= book.id
-            refreshBrowser()
+            val current = lastBrowserState
+            val nestedTarget = current?.catalogNavigationStack?.lastOrNull()
+            if (current != null && current.activeCatalogTargetId != null && nestedTarget != null) {
+                loadCatalogFeed(current, nestedTarget.targetId, nestedTarget.title, current.catalogNavigationStack)
+            } else {
+                loadBrowser()
+            }
         }
     }
 
@@ -4366,37 +4391,6 @@ class AppCoordinator internal constructor(
             this == ServerCheckResult.Timeout ||
             this == ServerCheckResult.NetworkFailure
 
-    private suspend fun continueOpdsConnection() {
-        when (loginModule()?.getSessionState() ?: repository.getSessionState()) {
-            SessionState.Authenticated -> {
-                allowCachedLoginFallback = true
-                loadBrowser()
-            }
-            SessionState.Unauthenticated -> {
-                allowCachedLoginFallback = false
-                if (!trySavedCredentialLogin(PostLoginDestination.Browser)) {
-                    showLogin(
-                        message = uiText(
-                            R.string.opds_login_required,
-                            "This feed requires authentication. Sign in with the OPDS account username and password."
-                        ),
-                        destination = PostLoginDestination.Browser
-                    )
-                }
-            }
-            SessionState.Unavailable -> {
-                allowCachedLoginFallback = true
-                showLogin(
-                    message = uiText(
-                        R.string.error_server_unavailable_retry_login,
-                        "The server is unavailable. Keep the login page open or retry when the connection recovers."
-                    ),
-                    destination = PostLoginDestination.Browser
-                )
-            }
-        }
-    }
-
     private fun serverSetupFailure(
         serverUrl: String,
         result: ServerCheckResult,
@@ -4481,15 +4475,14 @@ class AppCoordinator internal constructor(
             ProgressSyncDiagnostics.log("coordinator_queue_start percent=${percent ?: "missing"} locator_cfi_present=$cfiPresent")
         }
         try {
-            val progressModule = readingProgressModule() ?: resolveProviderReadingProgressModule(repository)
-            progressModule.queueProgress(
+            (readingProgressModule() ?: resolveProviderReadingProgressModule(repository)).queueProgress(
                 book = book,
                 position = progress.position,
                 pageIndex = progress.pageIndex,
                 progressPercent = progress.progressPercent
             )
             queuedProgressByTarget[key] = progress
-            if (progressModule.refreshesLocalBooksHomeAfterProgress) {
+            if (readingProgressModule()?.refreshesLocalBooksHomeAfterProgress == true) {
                 lastBrowserState?.let { browser ->
                     showBrowser(browser.copy(localBooksRevision = browser.localBooksRevision + 1))
                 }
@@ -4517,6 +4510,12 @@ class AppCoordinator internal constructor(
             fileId = fileId,
             mediaKind = mediaKind
         )
+    }
+
+    private suspend fun activeFormatScope(): String {
+        val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+        val providerId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
+        return "$providerId|$serverUrl"
     }
 
     private fun BookSummary.readingActivityKey() = ReadingActivityKey(libraryId, id)

@@ -219,6 +219,7 @@ data class BookSummary(
     val isLocalOnlyOverride: Boolean? = null,
     val availableFormats: List<String> = emptyList(),
     val downloadedFormats: List<String> = emptyList(),
+    val offlineSizeBytes: Long? = null,
     val genres: List<String> = emptyList(),
     val currentlyReadingTieOrder: Int? = null,
     val serverLastReadAtMillis: Long? = null
@@ -236,9 +237,14 @@ data class BookSummary(
  * authoritative/most useful representative before applying this projection.
  */
 internal fun logicalLocalBooks(books: List<BookSummary>): List<BookSummary> {
+    val audioSizes = books.filter { it.mediaKind == MediaKind.AUDIO }
+        .groupBy { it.id }
+        .mapValues { (_, values) -> values.mapNotNull { it.offlineSizeBytes }.sum().takeIf { it > 0L } }
     val seenAudioBookIds = mutableSetOf<String>()
-    return books.filter { book ->
-        book.mediaKind != MediaKind.AUDIO || seenAudioBookIds.add(book.id)
+    return books.mapNotNull { book ->
+        if (book.mediaKind != MediaKind.AUDIO || seenAudioBookIds.add(book.id)) {
+            book.copy(offlineSizeBytes = audioSizes[book.id] ?: book.offlineSizeBytes)
+        } else null
     }
 }
 

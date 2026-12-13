@@ -3,6 +3,7 @@
     <string name="audio_preparing">Preparing audiobook…</string>
     <string name="audio_local_file">LOCAL FILE</string>
     <string name="audio_stream">STREAM</string>
+    <string name="audio_expand_player">Expand audiobook player</string>
     <string name="audio_collapse_player">Collapse audiobook player</string>
     <string name="audio_more_actions">More audiobook actions</string>
     <string name="audio_session_history">Play session history</string>

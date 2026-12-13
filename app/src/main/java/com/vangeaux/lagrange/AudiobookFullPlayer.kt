@@ -3,7 +3,6 @@ package com.vangeaux.lagrange
 import androidx.compose.ui.res.stringResource
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,15 +28,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 
-import androidx.compose.foundation.shape.CircleShape
+
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
+
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -136,7 +134,7 @@ internal fun audiobookChapterBounds(
     val startMs = chapters[index].startMs.coerceIn(0L, totalDurationMs)
     val endMs = chapters.getOrNull(index + 1)?.startMs?.coerceIn(startMs, totalDurationMs)
         ?: totalDurationMs
-    return startMs to endMs
+    return (startMs to endMs).takeIf { (start, end) -> end > start }
 }
 
 internal fun audiobookChapterEndMs(
@@ -205,8 +203,8 @@ internal fun ReadiumFullAudioPlayer(
     val bounds = audiobookChapterBounds(chapters, playback.positionMs, playback.durationMs)
     val activeChapterIndex = chapters.indexOfLast { it.startMs <= playback.positionMs }.coerceAtLeast(0)
     val chapterStartMs = bounds?.first ?: 0L
-    val chapterEndMs = bounds?.second ?: 1L
-    val chapterPositionMs = (playback.positionMs - chapterStartMs).coerceIn(0L, (chapterEndMs - chapterStartMs).coerceAtLeast(1L))
+    val chapterEndMs = bounds?.second ?: 0L
+    val chapterPositionMs = (playback.positionMs - chapterStartMs).coerceIn(0L, chapterEndMs - chapterStartMs)
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
         FullPlayerLandscape(
             controller = controller,
@@ -240,7 +238,6 @@ internal fun ReadiumFullAudioPlayer(
     var skipForwardSeconds by remember { mutableIntStateOf(preferences.readAudioSkipForwardSeconds()) }
     var intervalDirection by remember { mutableStateOf<SkipDirection?>(null) }
     var sleepMenuExpanded by remember { mutableStateOf(false) }
-    var chapterMenuExpanded by remember { mutableStateOf(false) }
     var speedOverlayVisible by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
     var showSessionHistory by remember { mutableStateOf(false) }
@@ -292,8 +289,8 @@ internal fun ReadiumFullAudioPlayer(
             val groupScale = fullPlayerGroupScale(maxHeight.value, landscape = false)
             val contentPadding = (24f * groupScale).coerceAtLeast(16f).dp
             val verticalPadding = (8f * groupScale).coerceAtLeast(4f).dp
-            val sectionGap = (8f * groupScale).coerceAtLeast(4f).dp
-            val controlGap = (12f * groupScale).coerceAtLeast(6f).dp
+            val sectionGap = (4f * groupScale).coerceAtLeast(2f).dp
+            val controlGap = (6f * groupScale).coerceAtLeast(2f).dp
             val coverFraction = (0.5f * groupScale).coerceAtLeast(0.36f)
             val primaryControlSize = (76f * groupScale).coerceAtLeast(64f).dp
             val secondaryControlSize = (76f * groupScale).coerceAtLeast(64f).dp
@@ -440,41 +437,53 @@ internal fun ReadiumFullAudioPlayer(
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(sectionGap))
-            AudioSeekBar(
-                positionMs = overallSeekPosition,
-                durationMs = playback.durationMs,
-                onSeeking = { isSeekingOverall = true; overallSeekPosition = it },
-                onSeekFinished = { requestSeek(overallSeekPosition.toLong()); isSeekingOverall = false },
-                leading = formatPlaybackTime(scaleAudioTimeMs(overallSeekPosition.toLong(), playback.speed, scaleBySpeed)),
-                trailing = "−${formatPlaybackTime(scaleAudioTimeMs((playback.durationMs - overallSeekPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
-                label = formatFullPlayerProgressLabel(
-                    stringResource(R.string.audio_book_progress),
-                    absoluteProgressPercent(overallSeekPosition.toLong(), playback.durationMs)
-                ),
-                layoutScale = groupScale,
-                description = stringResource(R.string.audio_seek_audiobook)
-            )
-            AudioSeekBar(
-                positionMs = chapterSeekPosition,
-                durationMs = (chapterEndMs - chapterStartMs).coerceAtLeast(1L),
-                onSeeking = { isSeekingChapter = true; chapterSeekPosition = it },
-                onSeekFinished = {
-                    requestSeek(chapterStartMs + chapterSeekPosition.toLong())
-                    isSeekingChapter = false
-                },
-                leading = formatPlaybackTime(scaleAudioTimeMs(chapterSeekPosition.toLong(), playback.speed, scaleBySpeed)),
-                trailing = "−${formatPlaybackTime(scaleAudioTimeMs((chapterEndMs - chapterStartMs - chapterSeekPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
-                label = formatFullPlayerProgressLabel(
-                    stringResource(R.string.audio_chapter_progress),
-                    chapterProgressPercent(
-                        chapterSeekPosition.toLong(),
-                        (chapterEndMs - chapterStartMs).coerceAtLeast(0L)
+            ModernMediaSurface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color.Transparent,
+                tonalElevation = 0.dp
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                ) {
+                    AudioSeekBar(
+                        positionMs = overallSeekPosition,
+                        durationMs = playback.durationMs,
+                        onSeeking = { isSeekingOverall = true; overallSeekPosition = it },
+                        onSeekFinished = { requestSeek(overallSeekPosition.toLong()); isSeekingOverall = false },
+                        leading = formatPlaybackTime(scaleAudioTimeMs(overallSeekPosition.toLong(), playback.speed, scaleBySpeed)),
+                        trailing = "−${formatPlaybackTime(scaleAudioTimeMs((playback.durationMs - overallSeekPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
+                        label = formatFullPlayerProgressLabel(
+                            stringResource(R.string.audio_book_progress),
+                            absoluteProgressPercent(overallSeekPosition.toLong(), playback.durationMs)
+                        ),
+                        layoutScale = groupScale,
+                        description = stringResource(R.string.audio_seek_audiobook),
+                        enabled = playback.durationMs > 0L
                     )
-                ),
-                layoutScale = groupScale,
-                description = stringResource(R.string.audio_seek_chapter),
-                enabled = bounds != null
-            )
+                    AudioSeekBar(
+                        positionMs = chapterSeekPosition,
+                        durationMs = (chapterEndMs - chapterStartMs).coerceAtLeast(0L),
+                        onSeeking = { isSeekingChapter = true; chapterSeekPosition = it },
+                        onSeekFinished = {
+                            requestSeek(chapterStartMs + chapterSeekPosition.toLong())
+                            isSeekingChapter = false
+                        },
+                        leading = formatPlaybackTime(scaleAudioTimeMs(chapterSeekPosition.toLong(), playback.speed, scaleBySpeed)),
+                        trailing = "−${formatPlaybackTime(scaleAudioTimeMs((chapterEndMs - chapterStartMs - chapterSeekPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
+                        label = formatFullPlayerProgressLabel(
+                            stringResource(R.string.audio_chapter_progress),
+                            chapterProgressPercent(
+                                chapterSeekPosition.toLong(),
+                                (chapterEndMs - chapterStartMs).coerceAtLeast(0L)
+                            )
+                        ),
+                        layoutScale = groupScale,
+                        description = stringResource(R.string.audio_seek_chapter),
+                        enabled = bounds != null
+                    )
+                }
+            }
             Spacer(Modifier.height(controlGap))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -497,16 +506,15 @@ internal fun ReadiumFullAudioPlayer(
                     },
                     onLongClick = { intervalDirection = SkipDirection.BACK }
                 )
-                IconButton(
+                ModernMediaPlayButton(
+                    isPlaying = playback.isPlaying,
+                    description = stringResource(
+                        if (playback.isPlaying) R.string.audio_pause else R.string.audio_play
+                    ),
                     onClick = { if (playback.isPlaying) current.player.pause() else current.player.play() },
-                    modifier = Modifier.size(primaryControlSize).background(MaterialTheme.colorScheme.primary, CircleShape)
-                ) {
-                    Icon(
-                        if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = stringResource(if (playback.isPlaying) R.string.audio_pause else R.string.audio_play),
-                        modifier = Modifier.size((38f * groupScale).coerceAtLeast(32f).dp)
-                    )
-                }
+                    buttonSize = primaryControlSize,
+                    modifier = Modifier.size(primaryControlSize)
+                )
                 if (!playerLocked) FullPlayerIconButton(
                     icon = Icons.Default.Forward30,
                     description = stringResource(R.string.audio_skip_forward_seconds, skipForwardSeconds),
@@ -537,16 +545,6 @@ internal fun ReadiumFullAudioPlayer(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
                             Text(stringResource(R.string.audio_chapter), style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    DropdownMenu(expanded = chapterMenuExpanded, onDismissRequest = { chapterMenuExpanded = false }) {
-                        chapters.forEachIndexed { index, chapter ->
-                            AudiobookChapterMenuItem(
-                                index = index,
-                                title = chapter.title,
-                                selected = index == activeChapterIndex,
-                                onClick = { chapterMenuExpanded = false; current.seekToAbsolutePosition(chapter.startMs) }
-                            )
                         }
                     }
                 }
@@ -858,7 +856,6 @@ private fun FullPlayerLandscape(
     val scaleBySpeed = remember(playback.speed, playback.positionMs) { preferences.read().scaleProgressByPlaybackSpeed }
     val sleepTimer by controller.sleepTimer.collectAsState()
     var showCoverViewer by remember(current.book.id, current.book.fileId) { mutableStateOf(false) }
-    var chapterMenuExpanded by remember { mutableStateOf(false) }
     var speedOverlayVisible by remember { mutableStateOf(false) }
     var sleepMenuExpanded by remember { mutableStateOf(false) }
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -912,7 +909,7 @@ private fun FullPlayerLandscape(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val groupScale = fullPlayerGroupScale(maxHeight.value, landscape = true)
             val contentPadding = (16f * groupScale).coerceAtLeast(8f).dp
-            val controlGap = (8f * groupScale).coerceAtLeast(2f).dp
+            val controlGap = (4f * groupScale).coerceAtLeast(1f).dp
             val secondaryControlSize = 64.dp
             val primaryControlSize = (72f * groupScale).coerceAtLeast(64f).dp
             val titleStyle = MaterialTheme.typography.titleLarge.copy(
@@ -1056,42 +1053,54 @@ private fun FullPlayerLandscape(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height((8f * groupScale).coerceAtLeast(2f).dp))
-                AudioSeekBar(
-                    positionMs = overallPosition,
-                    durationMs = playback.durationMs,
-                    onSeeking = { isSeekingOverall = true; overallPosition = it },
-                    onSeekFinished = { requestSeek(overallPosition.toLong()); isSeekingOverall = false },
-                    leading = formatPlaybackTime(scaleAudioTimeMs(overallPosition.toLong(), playback.speed, scaleBySpeed)),
-                    trailing = "−${formatPlaybackTime(scaleAudioTimeMs((playback.durationMs - overallPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
-                    label = formatFullPlayerProgressLabel(
-                        stringResource(R.string.audio_book_progress),
-                        absoluteProgressPercent(overallPosition.toLong(), playback.durationMs)
-                    ),
-                    layoutScale = groupScale,
-                    description = stringResource(R.string.audio_seek_audiobook)
-                )
-                AudioSeekBar(
-                    positionMs = chapterPosition,
-                    durationMs = (chapterEndMs - chapterStartMs).coerceAtLeast(1L),
-                    onSeeking = { isSeekingChapter = true; chapterPosition = it },
-                    onSeekFinished = {
-                        requestSeek(chapterStartMs + chapterPosition.toLong())
-                        isSeekingChapter = false
-                    },
-                    leading = formatPlaybackTime(scaleAudioTimeMs(chapterPosition.toLong(), playback.speed, scaleBySpeed)),
-                    trailing = "−${formatPlaybackTime(scaleAudioTimeMs((chapterEndMs - chapterStartMs - chapterPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
-                    label = formatFullPlayerProgressLabel(
-                        stringResource(R.string.audio_chapter_progress),
-                        chapterProgressPercent(
-                            chapterPosition.toLong(),
-                            (chapterEndMs - chapterStartMs).coerceAtLeast(0L)
+                Spacer(Modifier.height((2f * groupScale).coerceAtLeast(1f).dp))
+                ModernMediaSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color.Transparent,
+                    tonalElevation = 0.dp
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        AudioSeekBar(
+                            positionMs = overallPosition,
+                            durationMs = playback.durationMs,
+                            onSeeking = { isSeekingOverall = true; overallPosition = it },
+                            onSeekFinished = { requestSeek(overallPosition.toLong()); isSeekingOverall = false },
+                            leading = formatPlaybackTime(scaleAudioTimeMs(overallPosition.toLong(), playback.speed, scaleBySpeed)),
+                            trailing = "−${formatPlaybackTime(scaleAudioTimeMs((playback.durationMs - overallPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
+                            label = formatFullPlayerProgressLabel(
+                                stringResource(R.string.audio_book_progress),
+                                absoluteProgressPercent(overallPosition.toLong(), playback.durationMs)
+                            ),
+                            layoutScale = groupScale,
+                            description = stringResource(R.string.audio_seek_audiobook),
+                            enabled = playback.durationMs > 0L
                         )
-                    ),
-                    layoutScale = groupScale,
-                    description = stringResource(R.string.audio_seek_chapter),
-                    enabled = chapterBoundsAvailable
-                )
+                        AudioSeekBar(
+                            positionMs = chapterPosition,
+                            durationMs = (chapterEndMs - chapterStartMs).coerceAtLeast(0L),
+                            onSeeking = { isSeekingChapter = true; chapterPosition = it },
+                            onSeekFinished = {
+                                requestSeek(chapterStartMs + chapterPosition.toLong())
+                                isSeekingChapter = false
+                            },
+                            leading = formatPlaybackTime(scaleAudioTimeMs(chapterPosition.toLong(), playback.speed, scaleBySpeed)),
+                            trailing = "−${formatPlaybackTime(scaleAudioTimeMs((chapterEndMs - chapterStartMs - chapterPosition).toLong().coerceAtLeast(0L), playback.speed, scaleBySpeed))}",
+                            label = formatFullPlayerProgressLabel(
+                                stringResource(R.string.audio_chapter_progress),
+                                chapterProgressPercent(
+                                    chapterPosition.toLong(),
+                                    (chapterEndMs - chapterStartMs).coerceAtLeast(0L)
+                                )
+                            ),
+                            layoutScale = groupScale,
+                            description = stringResource(R.string.audio_seek_chapter),
+                            enabled = chapterBoundsAvailable
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1112,16 +1121,15 @@ private fun FullPlayerLandscape(
                         },
                         onLongClick = { intervalDirection = SkipDirection.BACK }
                     )
-                    IconButton(
+                    ModernMediaPlayButton(
+                        isPlaying = playback.isPlaying,
+                        description = stringResource(
+                            if (playback.isPlaying) R.string.audio_pause else R.string.audio_play
+                        ),
                         onClick = { if (playback.isPlaying) current.player.pause() else current.player.play() },
-                        modifier = Modifier.size(primaryControlSize).background(MaterialTheme.colorScheme.primary, CircleShape)
-                    ) {
-                        Icon(
-                            if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = stringResource(if (playback.isPlaying) R.string.audio_pause else R.string.audio_play),
-                            modifier = Modifier.size((36f * groupScale).coerceAtLeast(30f).dp)
-                        )
-                    }
+                        buttonSize = primaryControlSize,
+                        modifier = Modifier.size(primaryControlSize)
+                    )
                     if (!playerLocked) FullPlayerIconButton(
                         icon = Icons.Default.Forward30,
                         description = stringResource(R.string.audio_skip_forward_seconds, skipForwardSeconds),
@@ -1142,16 +1150,6 @@ private fun FullPlayerLandscape(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
                                 Text(stringResource(R.string.audio_chapter), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                        DropdownMenu(expanded = chapterMenuExpanded, onDismissRequest = { chapterMenuExpanded = false }) {
-                            chapters.forEachIndexed { index, chapter ->
-                                AudiobookChapterMenuItem(
-                                    index = index,
-                                    title = chapter.title,
-                                    selected = index == activeChapterIndex,
-                                    onClick = { chapterMenuExpanded = false; current.seekToAbsolutePosition(chapter.startMs) }
-                                )
                             }
                         }
                     }
@@ -1297,7 +1295,7 @@ private fun FullPlayerIconButton(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
-    Box(
+    Surface(
         modifier = Modifier
             .size(52.dp)
             .then(
@@ -1308,9 +1306,14 @@ private fun FullPlayerIconButton(
                 }
             )
             .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        tonalElevation = 1.dp
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(30.dp))
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
+        }
     }
 }
 
@@ -1328,6 +1331,7 @@ private fun AudioSeekBar(
     enabled: Boolean = true
 ) {
     val palette = fullPlayerPalette(MaterialTheme.colorScheme)
+    val safeDurationMs = durationMs.coerceAtLeast(1L)
     Column(modifier = Modifier.fillMaxWidth().semantics { contentDescription = description }) {
         val timestampStyle = MaterialTheme.typography.labelMedium.copy(
             fontSize = (MaterialTheme.typography.labelMedium.fontSize.value * layoutScale).coerceAtLeast(10f).sp
@@ -1354,10 +1358,10 @@ private fun AudioSeekBar(
             )
         }
         Slider(
-            value = positionMs.coerceIn(0f, durationMs.toFloat()),
+            value = if (enabled) positionMs.coerceIn(0f, safeDurationMs.toFloat()) else 0f,
             onValueChange = onSeeking,
             onValueChangeFinished = onSeekFinished,
-            valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+            valueRange = 0f..safeDurationMs.toFloat(),
             enabled = enabled,
             colors = SliderDefaults.colors(
                 activeTrackColor = MaterialTheme.colorScheme.primary,
