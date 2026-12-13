@@ -2442,7 +2442,7 @@ class AppCoordinator internal constructor(
                     serverProgressFetched = fetchServerProgress
                 )
                 if (preparedState.followInitialPage) {
-                    forgetRememberedProgress(preparedState.book.id)
+                    forgetRememberedProgress(preparedState.book.progressKey())
                 }
                 val audioTotalDurationMs = detailForOpen
                     ?.durationSeconds
@@ -3912,14 +3912,16 @@ class AppCoordinator internal constructor(
     }
 
     /**
-     * Forgets the progress this session remembered for a book whose open followed the server's
+     * Forgets the progress this session remembered for a file whose open followed the server's
      * page over this device's own. Remembered as queued, a close back on that older page would
      * look unchanged and never be queued, and the server would keep the other device's page.
      * Progress not yet sent stays in the provider's queue; at worst a page is uploaded twice.
+     * Only that file's entries go, so another file of the book, such as its audiobook, keeps a
+     * position it hasn't queued yet.
      */
-    private fun forgetRememberedProgress(bookId: String) {
-        latestProgressByTarget.entries.removeAll { (key, _) -> key.bookId == bookId }
-        queuedProgressByTarget.entries.removeAll { (key, _) -> key.bookId == bookId }
+    private fun forgetRememberedProgress(key: BookProgressKey) {
+        latestProgressByTarget.remove(key)
+        queuedProgressByTarget.remove(key)
     }
 
     private suspend fun flushReaderProgress(reader: AppScreen.Reader?) {
