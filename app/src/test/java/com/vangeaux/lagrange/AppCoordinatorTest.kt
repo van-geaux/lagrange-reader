@@ -3015,6 +3015,72 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `reopening at the server's page lets a close back on this device's old page queue again`() = runTest {
+        val pdf = book.copy(format = "pdf", mediaKind = MediaKind.PDF)
+        val repository = FakeBookOrbitDataSource(
+            bookDetailResult = BookDetailInfo(book = pdf),
+            buildReaderResult = ReaderState(book = pdf, pageIndex = 10)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(pdf),
+                isOfflineSnapshot = false
+            )
+        )
+        coordinator.openBook(pdf)
+        advanceUntilIdle()
+        coordinator.onProgress(pdf, position = 0L, pageIndex = 10, progressPercent = 3.8f)
+        coordinator.closeReader()
+        advanceUntilIdle()
+
+        // Another device went back to page 7 and this open follows it, with no full refresh between.
+        repository.buildReaderResult = ReaderState(book = pdf, pageIndex = 6, followInitialPage = true)
+        coordinator.openBook(pdf)
+        advanceUntilIdle()
+        coordinator.onProgress(pdf, position = 0L, pageIndex = 10, progressPercent = 3.8f)
+        coordinator.closeReader()
+        advanceUntilIdle()
+
+        assertEquals(listOf(10, 10), repository.queuedProgressPages)
+    }
+
+    @Test
+    fun `reopening at this device's own page still skips an unchanged close`() = runTest {
+        val pdf = book.copy(format = "pdf", mediaKind = MediaKind.PDF)
+        val repository = FakeBookOrbitDataSource(
+            bookDetailResult = BookDetailInfo(book = pdf),
+            buildReaderResult = ReaderState(book = pdf, pageIndex = 10)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(pdf),
+                isOfflineSnapshot = false
+            )
+        )
+        coordinator.openBook(pdf)
+        advanceUntilIdle()
+        coordinator.onProgress(pdf, position = 0L, pageIndex = 10, progressPercent = 3.8f)
+        coordinator.closeReader()
+        advanceUntilIdle()
+
+        coordinator.openBook(pdf)
+        advanceUntilIdle()
+        coordinator.onProgress(pdf, position = 0L, pageIndex = 10, progressPercent = 3.8f)
+        coordinator.closeReader()
+        advanceUntilIdle()
+
+        assertEquals(listOf(10), repository.queuedProgressPages)
+    }
+
+    @Test
     fun `adjacent comic preparation does not wait for pending progress sync`() = runTest {
         val current = book.copy(
             mediaKind = MediaKind.COMIC,
@@ -5385,6 +5451,7 @@ private class FakeBookOrbitDataSource(
     var maxConcurrentDownloads = 0
     private var concurrentDownloads = 0
     val queuedProgress = mutableListOf<BookSummary>()
+    val queuedProgressPages = mutableListOf<Int>()
     val markedReadBooks = mutableListOf<BookSummary>()
     val resetReadingStateBooks = mutableListOf<BookSummary>()
     val readingStatusUpdates = mutableListOf<Pair<BookSummary, BookReadStatus>>()
@@ -5602,6 +5669,7 @@ private class FakeBookOrbitDataSource(
     override suspend fun queueProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
         queueProgressError?.let { throw it }
         queuedProgress += book
+        queuedProgressPages += pageIndex
     }
 
     override suspend fun pendingProgressCount(): Int = pendingProgressCountResult

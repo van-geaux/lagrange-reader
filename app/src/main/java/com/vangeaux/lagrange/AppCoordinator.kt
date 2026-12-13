@@ -2441,6 +2441,9 @@ class AppCoordinator internal constructor(
                     localOnly = offlineOpen,
                     serverProgressFetched = fetchServerProgress
                 )
+                if (preparedState.followInitialPage) {
+                    forgetRememberedProgress(preparedState.book.id)
+                }
                 val audioTotalDurationMs = detailForOpen
                     ?.durationSeconds
                     ?.takeIf { it > 0L }
@@ -3906,6 +3909,17 @@ class AppCoordinator internal constructor(
             )
             is PostLoginDestination.DownloadBook -> downloadBook(destination.book)
         }
+    }
+
+    /**
+     * Forgets the progress this session remembered for a book whose open followed the server's
+     * page over this device's own. Remembered as queued, a close back on that older page would
+     * look unchanged and never be queued, and the server would keep the other device's page.
+     * Progress not yet sent stays in the provider's queue; at worst a page is uploaded twice.
+     */
+    private fun forgetRememberedProgress(bookId: String) {
+        latestProgressByTarget.entries.removeAll { (key, _) -> key.bookId == bookId }
+        queuedProgressByTarget.entries.removeAll { (key, _) -> key.bookId == bookId }
     }
 
     private suspend fun flushReaderProgress(reader: AppScreen.Reader?) {
