@@ -665,7 +665,8 @@ class BookOrbitRepositoryHelpersTest {
         mediaKind: MediaKind = MediaKind.PDF,
         pageIndex: Int? = 6,
         percent: Float? = 2.4f,
-        serverPercent: Float? = percent
+        serverPercent: Float? = percent,
+        serverPage: Int? = pageIndex.takeIf { serverPercent != null }
     ) = BookSummary(
         libraryId = "lib-1",
         id = "book-1",
@@ -674,7 +675,8 @@ class BookOrbitRepositoryHelpersTest {
         mediaKind = mediaKind,
         progressPercent = percent,
         progressPageIndex = pageIndex,
-        serverProgressPercent = serverPercent
+        serverProgressPercent = serverPercent,
+        serverProgressPageIndex = serverPage
     )
 
     private fun localProgress(
@@ -790,6 +792,43 @@ class BookOrbitRepositoryHelpersTest {
         assertNull(
             serverProgressToRecordAsSynced(book, synced, restored, serverProgressFetched = false, nowMillis = 5L)
         )
+    }
+
+    @Test
+    fun `fresh server progress without a page number keeps the further progress as before`() {
+        // An older app on page 1, or a percentage only client, wrote no page, so BookOrbit cleared
+        // it and the book still has the page cached from an earlier fetch.
+        val cached = pagedBook(pageIndex = 6, percent = 2.4f, serverPercent = null)
+        val book = BookOrbitPayloadParser.parseReaderProgress(
+            book = cached,
+            payload = """[{"fileId":"file-1","percentage":0.4}]"""
+        )
+        val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
+
+        val restored = resolveRestoredReaderProgress(book, synced)
+
+        assertFalse(book.hasFreshServerPage())
+        assertEquals(10, restored.pageIndex)
+        assertFalse(readerFollowsInitialPage(restored, synced))
+        assertNull(serverProgressToRecordAsSynced(book, synced, restored, nowMillis = 5L))
+    }
+
+    @Test
+    fun `fresh server progress with a page number wins even when it is the first page`() {
+        val cached = pagedBook(pageIndex = 6, percent = 2.4f, serverPercent = null)
+        val book = BookOrbitPayloadParser.parseReaderProgress(
+            book = cached,
+            payload = """[{"fileId":"file-1","percentage":0.4,"pageNumber":1}]"""
+        )
+        val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
+
+        val restored = resolveRestoredReaderProgress(book, synced)
+
+        assertTrue(book.hasFreshServerPage())
+        assertEquals(0, restored.pageIndex)
+        assertEquals(0.4f, restored.progressPercent)
+        assertTrue(readerFollowsInitialPage(restored, synced))
+        assertEquals(0, serverProgressToRecordAsSynced(book, synced, restored, nowMillis = 5L)?.pageIndex)
     }
 
     @Test

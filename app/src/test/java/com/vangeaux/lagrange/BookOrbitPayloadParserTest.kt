@@ -1705,6 +1705,67 @@ class BookOrbitPayloadParserTest {
         assertEquals(6, hydrated.progressPageIndex)
     }
 
+    @Test
+    fun `parseReaderProgress records the server page only when the entry has one`() {
+        val book = BookSummary(
+            libraryId = "lib-progress",
+            id = "pdf-progress",
+            fileId = "pdf-file",
+            title = "Progress PDF",
+            mediaKind = MediaKind.PDF,
+            progressPercent = 3.8f,
+            progressPageIndex = 10
+        )
+
+        val withPage = BookOrbitPayloadParser.parseReaderProgress(
+            book = book,
+            payload = """[{"fileId":"pdf-file","percentage":0.4,"pageNumber":1}]"""
+        )
+        val withoutPage = BookOrbitPayloadParser.parseReaderProgress(
+            book = book,
+            payload = """[{"fileId":"pdf-file","percentage":0.4}]"""
+        )
+
+        assertEquals(0, withPage.serverProgressPageIndex)
+        assertEquals(0, withPage.progressPageIndex)
+        assertEquals(0.4f, withoutPage.serverProgressPercent)
+        assertNull(withoutPage.serverProgressPageIndex)
+        assertEquals(10, withoutPage.progressPageIndex)
+    }
+
+    @Test
+    fun `parseReaderProgress round trips the first page this app uploads`() {
+        val book = BookSummary(
+            libraryId = "lib-progress",
+            id = "comic-progress",
+            fileId = "7",
+            title = "Progress Comic",
+            mediaKind = MediaKind.COMIC,
+            progressPageIndex = 10
+        )
+        val uploaded = buildProgressPayload(
+            ProgressUpdate(
+                id = "progress-1",
+                serverUrl = "https://example.test",
+                bookId = "comic-progress",
+                fileId = "7",
+                mediaKind = MediaKind.COMIC,
+                positionMs = 0L,
+                pageIndex = 0,
+                progressPercent = 0.5f,
+                updatedAtMillis = 1L
+            )
+        )!!.put("fileId", "7")
+
+        val hydrated = BookOrbitPayloadParser.parseReaderProgress(
+            book = book,
+            payload = "[$uploaded]"
+        )
+
+        assertEquals(0, hydrated.serverProgressPageIndex)
+        assertEquals(0, hydrated.progressPageIndex)
+    }
+
     @Test(expected = UserFacingException::class)
     fun `parseLibraries rejects malformed payloads with a user facing error`() {
         BookOrbitPayloadParser.parseLibraries("{not-json")

@@ -5593,7 +5593,8 @@ internal object BookOrbitPayloadParser {
             progressPercent = percentage ?: progressPercent,
             progressPositionMs = positionMs ?: progressPositionMs,
             progressPageIndex = pageIndex ?: progressPageIndex,
-            serverProgressPercent = percentage
+            serverProgressPercent = percentage,
+            serverProgressPageIndex = pageIndex
         )
     }
 
@@ -6324,7 +6325,11 @@ internal fun buildProgressPayload(item: ProgressUpdate): JSONObject? {
             put("currentFileId", item.fileId?.toIntOrNull() ?: return null)
             put("positionSeconds", item.positionMs / 1000.0)
         } else {
-            if (item.pageIndex > 0) {
+            // BookOrbit clears its stored page when a write leaves pageNumber out. PDFs and comics
+            // reopen at the server's page, so they send it on every page, the first one included.
+            if (item.mediaKind == MediaKind.PDF || item.mediaKind == MediaKind.COMIC) {
+                put("pageNumber", item.pageIndex.coerceAtLeast(0) + 1)
+            } else if (item.pageIndex > 0) {
                 put("pageNumber", item.pageIndex + 1)
             }
             if (item.positionMs > 0L) {
@@ -6588,10 +6593,10 @@ private val SERVER_PAGE_WINS_MEDIA_KINDS = setOf(MediaKind.PDF, MediaKind.COMIC)
 /**
  * Whether the book's progress wins over this device's local progress, even when it's behind.
  *
- * That's the case for PDFs and comics when the server's progress was fetched for this open and
- * this device has nothing unsent. The server already has this device's last sync, so any
- * difference was made on another device, including moving back. Progress still queued here may
- * be newer than the server's, so then the further one wins as before.
+ * That's the case for PDFs and comics when the server's progress was fetched for this open with a
+ * page, and this device has nothing unsent. The server already has this device's last sync, so
+ * any difference was made on another device, including moving back. Progress still queued here
+ * may be newer than the server's, so then the further one wins as before.
  */
 internal fun serverProgressWinsOnOpen(
     mediaKind: MediaKind,
@@ -6603,14 +6608,23 @@ internal fun serverProgressWinsOnOpen(
     !localProgress.queued
 
 /**
+ * Whether the book's progress was read from the server for this open and named a page. The
+ * coordinator clears [BookSummary.serverProgressPercent] before fetching it. When the server's
+ * entry has no page, BookOrbit was written without one and [BookSummary.progressPageIndex] is an
+ * older page cached here, so it mustn't win over this device's progress.
+ */
+internal fun BookSummary.hasFreshServerPage(): Boolean =
+    serverProgressPercent != null && serverProgressPageIndex != null
+
+/**
  * The progress a reader opens at, from the book's progress and this device's latest local
- * progress. [serverProgressFetched] says the book's progress was read from the server for this
- * open; the coordinator clears [BookSummary.serverProgressPercent] before fetching it.
+ * progress. [serverProgressFetched] says the book's progress, with its page, was read from the
+ * server for this open.
  */
 internal fun resolveRestoredReaderProgress(
     book: BookSummary,
     localProgress: LocalReaderProgress?,
-    serverProgressFetched: Boolean = book.serverProgressPercent != null
+    serverProgressFetched: Boolean = book.hasFreshServerPage()
 ): ReaderProgressState {
     val savedProgress = ReaderProgressState(
         positionMs = book.progressPositionMs ?: 0L,
@@ -6654,7 +6668,7 @@ internal fun serverProgressToRecordAsSynced(
     book: BookSummary,
     localProgress: LocalReaderProgress?,
     restored: ReaderProgressState,
-    serverProgressFetched: Boolean = book.serverProgressPercent != null,
+    serverProgressFetched: Boolean = book.hasFreshServerPage(),
     nowMillis: Long
 ): ProgressUpdate? {
     if (localProgress == null) return null

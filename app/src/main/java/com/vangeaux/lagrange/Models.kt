@@ -210,6 +210,8 @@ data class BookSummary(
     val lastReadAtMillis: Long? = null,
     /** Set only by a progress fetch that matched this file; cleared before each fetch so it is never stale. */
     val serverProgressPercent: Float? = null,
+    /** The page in that same fetched progress, or null when the server's entry had none. */
+    val serverProgressPageIndex: Int? = null,
     val readerPageIndex: Int? = null,
     val readerPageCount: Int? = null,
     val readerLocatorJson: String? = null,
