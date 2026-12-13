@@ -21,10 +21,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -204,6 +206,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -360,10 +363,17 @@ private val PrimaryNavigationOrder = listOf(
     BrowserDestination.LIBRARY,
     BrowserDestination.MY
 )
-private const val PRIMARY_NAVIGATION_ANIMATION_MILLIS = 320
+private const val PRIMARY_NAVIGATION_ANIMATION_MILLIS = 200
 
-private fun BrowserDestination.primaryNavigationOrdinal(): Int? =
-    PrimaryNavigationOrder.indexOf(this).takeIf { it >= 0 }
+private fun BrowserDestination.primaryNavigationOrdinal(): Int? = when {
+    this == BrowserDestination.HOME || toHomeSection() != null -> 0
+    this == BrowserDestination.LIBRARY -> 1
+    isMyNavigationDestination() -> 2
+    else -> null
+}
+
+internal fun BrowserDestination.browserPageDepth(): Int =
+    if (this in PrimaryNavigationOrder) 0 else 1
 
 internal fun primaryNavigationDirection(
     initial: BrowserDestination,
@@ -376,6 +386,33 @@ internal fun primaryNavigationDirection(
         targetOrdinal < initialOrdinal -> -1
         else -> 0
     }
+}
+
+private data class BrowserPageState(
+    val destination: BrowserDestination,
+    val searchOpen: Boolean,
+    val activeBookGenre: String?,
+    val activeSeriesGenre: String?,
+    val selectedBook: BookSummary?,
+    val selectedSeriesKey: String?,
+    val selectedSeriesName: String?,
+    val selectedAuthor: AuthorSummary?,
+    val selectedCollection: BookCollection?
+) {
+    val depth: Int
+        get() {
+            val nestedLevel = when {
+                selectedBook != null ||
+                    selectedSeriesKey != null ||
+                    selectedAuthor != null -> 1
+                selectedCollection != null -> 2
+                searchOpen ||
+                    activeBookGenre != null ||
+                    activeSeriesGenre != null -> 1
+                else -> 0
+            }
+            return destination.browserPageDepth() + nestedLevel
+        }
 }
 
 private const val HOME_PREVIEW_LIMIT = 8
@@ -2219,6 +2256,17 @@ internal fun NativeLibraryBrowserScreen(
             primaryNavigationTransitionDirection = 0
 }
     }
+    val browserPageState = BrowserPageState(
+        destination = destination,
+        searchOpen = isSearchOpen,
+        activeBookGenre = activeBookGenre,
+        activeSeriesGenre = activeSeriesGenre,
+        selectedBook = selectedBook,
+        selectedSeriesKey = selectedSeriesKey,
+        selectedSeriesName = selectedSeriesName,
+        selectedAuthor = selectedAuthor,
+        selectedCollection = selectedCollection
+    )
     Row(modifier = Modifier.fillMaxSize()) {
         if (tabletLayoutEnabled) {
             Surface(
@@ -2382,38 +2430,60 @@ internal fun NativeLibraryBrowserScreen(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
-                targetState = destination,
+                targetState = browserPageState,
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
-                    when (primaryNavigationTransitionDirection) {
-                        1 -> {
-                            val slideSpec = tween<IntOffset>(
-                                durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
-                                easing = FastOutSlowInEasing
-                            )
-                            slideInHorizontally(slideSpec) { width -> -width } togetherWith
-                                slideOutHorizontally(slideSpec) { width -> width }
-                        }
-                        -1 -> {
-                            val slideSpec = tween<IntOffset>(
-                                durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
-                                easing = FastOutSlowInEasing
-                            )
-                            slideInHorizontally(slideSpec) { width -> width } togetherWith
-                                slideOutHorizontally(slideSpec) { width -> -width }
-                        }
+                    val offsetSpec = tween<IntOffset>(
+                        durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
+                        easing = LinearOutSlowInEasing
+                    )
+                    val alphaSpec = tween<Float>(
+                        durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
+                        easing = LinearOutSlowInEasing
+                    )
+                    when {
+                        primaryNavigationTransitionDirection > 0 ->
+                            slideInHorizontally(offsetSpec) { width -> -width } togetherWith
+                                slideOutHorizontally(offsetSpec) { width -> width }
+                        primaryNavigationTransitionDirection < 0 ->
+                            slideInHorizontally(offsetSpec) { width -> width } togetherWith
+                                slideOutHorizontally(offsetSpec) { width -> -width }
+                        targetState.depth > initialState.depth ->
+                            slideInHorizontally(offsetSpec) { width -> width } togetherWith
+                                (
+                                    fadeOut(alphaSpec) +
+                                        scaleOut(
+                                            animationSpec = alphaSpec,
+                                            targetScale = 0.94f,
+                                            transformOrigin = TransformOrigin.Center
+                                        )
+                                    )
+                        targetState.depth < initialState.depth ->
+                            slideInHorizontally(offsetSpec) { width -> -width } togetherWith
+                                fadeOut(alphaSpec)
+                        initialState != targetState ->
+                            slideInHorizontally(offsetSpec) { width -> width } togetherWith
+                                (
+                                    fadeOut(alphaSpec) +
+                                        scaleOut(
+                                            animationSpec = alphaSpec,
+                                            targetScale = 0.94f,
+                                            transformOrigin = TransformOrigin.Center
+                                        )
+                                    )
                         else -> EnterTransition.None togetherWith ExitTransition.None
                     }
                 },
-                label = "primary-navigation"
-            ) { activeDestination ->
+                label = "browser-navigation"
+            ) { activePage ->
+                val activeDestination = activePage.destination
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("browser_page_${activeDestination.name.lowercase()}")
                 ) {
                     when {
-                        isSearchOpen && selectedBook == null -> SearchLayerContent(
+                        activePage.searchOpen && activePage.selectedBook == null -> SearchLayerContent(
                     query = query,
                     onQueryChange = { query = it },
                     books = filteredBooks,
@@ -2434,8 +2504,8 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
-                activeBookGenre != null && !isSearchOpen -> GenreBooksScreen(
-                    genre = activeBookGenre!!,
+                        activePage.activeBookGenre != null && !activePage.searchOpen -> GenreBooksScreen(
+                    genre = activePage.activeBookGenre,
                     state = state,
                     modifier = Modifier.padding(padding),
                     loader = libraryBooksPageLoader,
@@ -2449,11 +2519,12 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
-                activeSeriesGenre != null && !isSearchOpen -> SeriesCatalogScreen(
+                        activePage.activeSeriesGenre != null && !activePage.searchOpen ->
+                            SeriesCatalogScreen(
                     catalogScope = state.serverUrl to state.profileId,
                     query = "",
-                    initialFilter = SeriesCatalogFilter(genre = activeSeriesGenre),
-                    persistenceKey = "series-genre:all:$activeSeriesGenre",
+                    initialFilter = SeriesCatalogFilter(genre = activePage.activeSeriesGenre),
+                    persistenceKey = "series-genre:all:${activePage.activeSeriesGenre}",
                     appPreferences = appPreferences,
                     onAppPreferencesChange = onAppPreferencesChange,
                     libraryOptions = state.libraries,
@@ -2469,8 +2540,8 @@ internal fun NativeLibraryBrowserScreen(
                         detailReturnDestination = BrowserDestination.SERIES
                     }
                 )
-                selectedBook != null -> BookDetails(
-                    book = selectedBook!!,
+                activePage.selectedBook != null -> BookDetails(
+                    book = activePage.selectedBook,
                     openSessionHistory = openSessionHistoryRequest,
                     state = state,
                     modifier = Modifier.padding(padding),
@@ -2506,7 +2577,7 @@ internal fun NativeLibraryBrowserScreen(
                     onSeriesSelected = { seriesKey ->
                         val seriesNavigation = bookDetailSeriesNavigation(
                             seriesKey = seriesKey,
-                            seriesName = selectedBook?.seriesName
+                            seriesName = activePage.selectedBook.seriesName
                         )
                         isSearchOpen = seriesNavigation.isSearchOpen
                         selectedSeriesKey = seriesNavigation.selectedSeriesKey
@@ -2527,14 +2598,14 @@ internal fun NativeLibraryBrowserScreen(
                     },
                     onBookSelected = { selectedBook = it },
                     onGenreSelected = { genre ->
-                        genreSourceBook = selectedBook
+                        genreSourceBook = activePage.selectedBook
                         selectedBook = null
                         activeBookGenre = genre
                     }
                 )
-                selectedSeriesKey != null -> SeriesDetails(
-                    seriesKey = selectedSeriesKey!!,
-                    seriesNameHint = selectedSeriesName,
+                activePage.selectedSeriesKey != null -> SeriesDetails(
+                    seriesKey = activePage.selectedSeriesKey,
+                    seriesNameHint = activePage.selectedSeriesName,
                     books = (state.books + state.homeBooks).distinctBy { it.id to it.fileId },
                     libraries = state.libraries,
                     groupingMode = appPreferences.seriesGroupingMode,
@@ -2556,13 +2627,13 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsRead = onMarkAsRead,
                     onMarkAsUnread = onMarkAsUnread,
                     onGenreSelected = { genre ->
-                        genreSourceSeriesKey = selectedSeriesKey
+                        genreSourceSeriesKey = activePage.selectedSeriesKey
                         selectedSeriesKey = null
                         activeSeriesGenre = genre
                     }
                 )
-                selectedAuthor != null -> AuthorDetails(
-                    author = selectedAuthor!!,
+                activePage.selectedAuthor != null -> AuthorDetails(
+                    author = activePage.selectedAuthor,
                     modifier = Modifier.padding(padding),
                     booksLoader = authorBooksLoader,
                     coverLoader = coverLoader,
@@ -2898,7 +2969,8 @@ internal fun NativeLibraryBrowserScreen(
                             onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading
                         )
                     }
-                activeDestination == BrowserDestination.COLLECTIONS && selectedCollection == null ->
+                activeDestination == BrowserDestination.COLLECTIONS &&
+                    activePage.selectedCollection == null ->
                     CollectionsCatalogScreen(
                         serverUrl = state.serverUrl,
                         profileId = state.profileId,
@@ -2919,9 +2991,10 @@ internal fun NativeLibraryBrowserScreen(
                         onCollectionSelected = { selectedCollection = it },
                         modifier = Modifier.padding(padding)
                     )
-                activeDestination == BrowserDestination.COLLECTIONS && selectedCollection != null ->
+                activeDestination == BrowserDestination.COLLECTIONS &&
+                    activePage.selectedCollection != null ->
                     CollectionBooksScreen(
-                        collection = selectedCollection!!,
+                        collection = activePage.selectedCollection,
                         state = state,
                         collectionBooksPageLoader = collectionBooksPageLoader,
                         smartScopeBooksPageLoader = smartScopeBooksPageLoader,

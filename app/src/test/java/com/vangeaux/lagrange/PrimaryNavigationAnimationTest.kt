@@ -37,16 +37,16 @@ class PrimaryNavigationAnimationTest {
     }
 
     @Test
-    fun `nested destinations do not trigger primary navigation slides`() {
+    fun `primary navigation direction uses the current destination group`() {
         assertEquals(
-            0,
+            1,
             primaryNavigationDirection(
                 BrowserDestination.HOME,
                 BrowserDestination.COLLECTIONS
             )
         )
         assertEquals(
-            0,
+            -1,
             primaryNavigationDirection(
                 BrowserDestination.OPTIONS,
                 BrowserDestination.HOME
@@ -59,5 +59,15 @@ class PrimaryNavigationAnimationTest {
                 BrowserDestination.MY
             )
         )
+    }
+
+    @Test
+    fun `subpage depth separates forward and return transitions`() {
+        assertEquals(0, BrowserDestination.HOME.browserPageDepth())
+        assertEquals(0, BrowserDestination.LIBRARY.browserPageDepth())
+        assertEquals(0, BrowserDestination.MY.browserPageDepth())
+        assertEquals(1, BrowserDestination.OPTIONS.browserPageDepth())
+        assertEquals(1, BrowserDestination.COLLECTIONS.browserPageDepth())
+        assertEquals(1, BrowserDestination.RECENTLY_ADDED_BOOKS.browserPageDepth())
     }
 }
