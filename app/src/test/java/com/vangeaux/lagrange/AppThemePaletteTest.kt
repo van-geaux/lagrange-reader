@@ -3,6 +3,7 @@ package com.vangeaux.lagrange
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppThemePaletteTest {
@@ -53,5 +54,22 @@ class AppThemePaletteTest {
         assertEquals(Color(0xFF003F8F), colorEink.primary)
         assertEquals(Color.White, colorEink.onPrimary)
         assertEquals(Color.Transparent, colorEink.surfaceTint)
+    }
+
+    @Test
+    fun `oled accent roles use related blue shades`() {
+        val oledBlack = appColorSchemeForTheme(AppThemeMode.OLED_BLACK, systemDark = true)
+
+        listOf(
+            oledBlack.primary,
+            oledBlack.primaryContainer,
+            oledBlack.secondary,
+            oledBlack.secondaryContainer,
+            oledBlack.tertiary,
+            oledBlack.tertiaryContainer
+        ).forEach { color ->
+            assertTrue(color.blue > color.red)
+            assertTrue(color.blue > color.green)
+        }
     }
 }

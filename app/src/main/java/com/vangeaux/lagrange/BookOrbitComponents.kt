@@ -6,12 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.Image
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,78 +24,109 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookOrbitTopBar(
     title: String,
     modifier: Modifier = Modifier,
-    navigationIcon: @Composable () -> Unit = {},
-    actions: @Composable RowScope.() -> Unit = {},
-    showBrand: Boolean = true,
-    onTitleClick: (() -> Unit)? = null,
-    titleContent: (@Composable () -> Unit)? = null
+    backAction: (() -> Unit)? = null,
+    breadcrumb: String? = null,
+    titleContent: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}
 ) {
     TopAppBar(
         title = {
-            if (showBrand) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.height(60.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Image(
-                        painter = painterResource(
-                            if (LocalColorEinkTheme.current) {
-                                R.drawable.ic_lagrange_color_eink
-                            } else {
-                                R.drawable.ic_launcher_foreground
+                    when {
+                        backAction != null -> {
+                            IconButton(
+                                onClick = backAction,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .testTag("book_orbit_top_bar_back")
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.browse_back),
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .testTag("book_orbit_top_bar_back_icon")
+                                )
                             }
-                        ),
-                        contentDescription = stringResource(R.string.cd_lagrange_logo),
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Text(text = title, style = MaterialTheme.typography.titleLarge, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        titleContent != null -> titleContent()
+                        else -> {
+                            Text(
+                                text = title,
+                                modifier = Modifier.testTag("book_orbit_top_bar_title"),
+                                style = bookOrbitPageTitleTextStyle(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
-            } else if (titleContent != null) {
-                titleContent()
-            } else {
-                if (onTitleClick != null) {
-                    Row(
-                        modifier = Modifier.clickable(onClick = onTitleClick),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(text = title, style = MaterialTheme.typography.titleLarge)
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = stringResource(R.string.cd_open_library_selector)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    breadcrumb?.takeIf { it.isNotBlank() }?.let { label ->
+                        Text(
+                            text = label,
+                            modifier = Modifier
+                                .padding(start = if (backAction != null) 17.dp else 0.dp)
+                                .testTag("book_orbit_top_bar_breadcrumb"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                letterSpacing = 0.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                } else {
-                    Text(text = title, style = MaterialTheme.typography.titleLarge)
                 }
             }
         },
         modifier = modifier,
-        navigationIcon = navigationIcon,
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
-            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-            actionIconContentColor = MaterialTheme.colorScheme.onSurface
+            navigationIconContentColor = MaterialTheme.colorScheme.primary,
+            actionIconContentColor = MaterialTheme.colorScheme.primary
         )
     )
 }
+
+@Composable
+internal fun bookOrbitPageTitleTextStyle() =
+    MaterialTheme.typography.headlineSmall.copy(
+        fontSize = 30.sp,
+        lineHeight = 36.sp
+    )
 
 internal enum class OrbitMessageTone {
     INFO,

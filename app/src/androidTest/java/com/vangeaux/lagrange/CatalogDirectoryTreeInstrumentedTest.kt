@@ -213,8 +213,11 @@ class CatalogDirectoryTreeInstrumentedTest {
                     onMarkAsUnread = {},
                     appPreferences = AppPreferences(),
                     onAppPreferencesChange = {},
-                    browseOptionsExpanded = false,
-                    onBrowseOptionsExpandedChange = {}
+                    browseLibraryName = "Library",
+                    onDownloadLibrary = null,
+                    downloadLibraryEnabled = true,
+                    onDeleteLibraryLocalCopies = null,
+                    deleteLibraryLocalCopiesEnabled = true
                 )
             }
         }

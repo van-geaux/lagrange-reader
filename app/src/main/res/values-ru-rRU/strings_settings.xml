@@ -1,15 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings screen shell -->
-    <string name="settings_options_eyebrow">Настройки</string>
     <string name="settings_title">Настройки</string>
-    <string name="settings_interface_title">Интерфейс</string>
-    <string name="settings_back_to_settings">Вернуться к настройкам</string>
-    <string name="settings_choose_category_summary">Выберите, какие настройки приложения хотите изменить.</string>
     <!-- Settings categories -->
     <!-- General preferences -->
     <string name="settings_lock_orientation">Заблокировать ориентацию</string>
     <string name="settings_lock_orientation_summary">Сохранить текущую ориентацию экрана</string>
+    <string name="settings_paginated_home_feeds">Постраничная главная</string>
+    <string name="settings_paginated_home_feeds_summary">Показывать разделы «Сейчас читаю», «Недавно добавлено», «Недавно обновлено» и «Недавно прочитано» отдельными страницами с вкладками вместо вертикальных полок.</string>
+    <string name="settings_tablet_mode">Режим планшета</string>
+    <string name="settings_tablet_mode_summary">Использовать интерфейс для планшетов. Автоматический режим определяет планшет по соотношению сторон окна.</string>
+    <string name="settings_tablet_mode_active">Сейчас включён интерфейс планшета.</string>
+    <string name="settings_tablet_mode_inactive">Сейчас используется интерфейс телефона.</string>
+    <string name="settings_tablet_mode_auto">Автоматически</string>
+    <string name="settings_tablet_mode_always">Всегда</string>
+    <string name="settings_tablet_mode_landscape_only">Только альбомная ориентация</string>
+    <string name="settings_tablet_mode_never">Никогда</string>
     <string name="settings_immersive_hide_nav">На весь экран: скрыть панель навигации</string>
     <string name="settings_immersive_hide_nav_summary">Действует в режиме чтения EPUB, PDF и комиксов во всех библиотеках.</string>
     <string name="settings_immersive_hide_status">На весь экран: скрыть строку состояния</string>
@@ -186,6 +192,14 @@
     <string name="settings_volume_page_navigation_summary">Кнопки громкости будут листать страницы, а не изменять громкость.</string>
     <string name="settings_swap_volume_buttons">Поменять действия кнопок громкости</string>
     <string name="settings_swap_volume_buttons_summary">Громкость вниз — предыдущая страница, громкость вверх — следующая</string>
+    <string name="settings_continuous_auto_navigation">Автоматическая непрерывная навигация</string>
+    <string name="settings_continuous_auto_navigation_summary">Автоматически продолжать переход по разделам EPUB и книгам комиксов. Если параметр выключен, на границах нужно потянуть и подтвердить переход к другой книге комиксов.</string>
+    <string name="comic_pull_to_open_previous_book">Потяните вниз, чтобы открыть предыдущую книгу</string>
+    <string name="comic_pull_to_open_next_book">Потяните вверх, чтобы открыть следующую книгу</string>
+    <string name="comic_change_book_dialog_title">Открыть другую книгу?</string>
+    <string name="comic_change_book_dialog_message">Перейти к «%1$s»?</string>
+    <string name="comic_change_book_dialog_confirm">Открыть книгу</string>
+    <string name="comic_no_adjacent_book">Соседняя книга недоступна.</string>
     <string name="settings_show_header">Показывать верхний колонтитул</string>
     <string name="settings_show_header_summary">Показывать автора и название книги вверху страницы.</string>
     <string name="settings_show_header_footer_borders">Показывать линии у колонтитулов</string>

@@ -87,7 +87,6 @@ import androidx.compose.material.icons.outlined.BatteryFull
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -442,6 +441,8 @@ private fun BookOrbitDestination(
             state = screen.browserState,
             onRefresh = coordinator::refreshBrowser,
             onLoadMoreLibraryBooks = coordinator::loadMoreLibraryBooks,
+            onNavigateCatalogFeed = coordinator::openCatalogFeedPath,
+            onNavigateCatalogBack = coordinator::navigateBackCatalogFeed,
             onSignIn = coordinator::beginSignIn,
             onSignOut = coordinator::signOut,
             onNewServer = coordinator::clearServer,
@@ -469,6 +470,9 @@ private fun BookOrbitDestination(
             seriesDetailLoader = coordinator::loadSeriesDetail,
             seriesCatalogLoader = coordinator::loadSeriesCatalog,
             libraryBookCatalogAvailable = coordinator.libraryBookCatalogAvailable(),
+            libraryRecommendationsAvailable = coordinator.libraryRecommendationsAvailable(),
+            libraryCatalogNavigationAvailable = coordinator.libraryCatalogNavigationAvailable(),
+            homeUsesLocalBooksAsHome = coordinator.homeUsesLocalBooksAsHome(),
             seriesCatalogAvailable = coordinator.seriesCatalogAvailable(),
             smartScopesLoader = coordinator::loadSmartScopes,
             smartScopesAvailable = coordinator.smartScopesAvailable(),
@@ -578,17 +582,14 @@ private fun ReaderLoadingScreen(
 ) {
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        if (launchMode == ReaderLaunchMode.PREVIEW) {
-                            stringResource(R.string.reader_preview_title, book.title)
-                        } else {
-                            book.title
-                        }
-                    )
+            BookOrbitTopBar(
+                title = if (launchMode == ReaderLaunchMode.PREVIEW) {
+                    stringResource(R.string.reader_preview_title, book.title)
+                } else {
+                    book.title
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.shell_back)) } }
+                backAction = onBack,
+                breadcrumb = stringResource(R.string.browse_book_details)
             )
         }
     ) { padding ->
@@ -1056,17 +1057,14 @@ private fun ReaderScreen(
     }
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        if (isPreview) {
-                            stringResource(R.string.reader_preview_title, state.book.title)
-                        } else {
-                            state.book.title
-                        }
-                    )
+            BookOrbitTopBar(
+                title = if (isPreview) {
+                    stringResource(R.string.reader_preview_title, state.book.title)
+                } else {
+                    state.book.title
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.shell_back)) } }
+                backAction = onBack,
+                breadcrumb = stringResource(R.string.browse_book_details)
             )
         }
     ) { padding ->

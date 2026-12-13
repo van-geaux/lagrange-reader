@@ -1,15 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings screen shell -->
-    <string name="settings_options_eyebrow">选项</string>
     <string name="settings_title">设置</string>
-    <string name="settings_interface_title">界面</string>
-    <string name="settings_back_to_settings">返回设置</string>
-    <string name="settings_choose_category_summary">选择类别以更改应用设置。</string>
     <!-- Settings categories -->
     <!-- General preferences -->
     <string name="settings_lock_orientation">锁定屏幕方向</string>
     <string name="settings_lock_orientation_summary">保持当前使用的屏幕方向</string>
+    <string name="settings_paginated_home_feeds">主页分页展示</string>
+    <string name="settings_paginated_home_feeds_summary">使用标签页直接展示正在阅读、最近添加、最近更新和最近阅读中的全部内容，不再显示“查看全部”。</string>
+    <string name="settings_tablet_mode">平板模式</string>
+    <string name="settings_tablet_mode_summary">使用针对平板优化的界面。自动模式会根据窗口长宽比例判断是否为平板。</string>
+    <string name="settings_tablet_mode_active">当前已启用平板布局。</string>
+    <string name="settings_tablet_mode_inactive">当前使用手机布局。</string>
+    <string name="settings_tablet_mode_auto">自动</string>
+    <string name="settings_tablet_mode_always">总是</string>
+    <string name="settings_tablet_mode_landscape_only">仅横屏</string>
+    <string name="settings_tablet_mode_never">从不</string>
     <string name="settings_immersive_hide_nav">沉浸阅读：隐藏导航栏</string>
     <string name="settings_immersive_hide_nav_summary">此设置将应用于所有书库中的 EPUB、PDF 和漫画阅读器。</string>
     <string name="settings_immersive_hide_status">沉浸阅读：隐藏状态栏</string>
@@ -186,6 +192,14 @@
     <string name="settings_volume_page_navigation_summary">使用音量加、音量减键进行阅读导航，而不是调节音量。</string>
     <string name="settings_swap_volume_buttons">交换音量键功能</string>
     <string name="settings_swap_volume_buttons_summary">使用音量减键上一页，音量加键下一页</string>
+    <string name="settings_continuous_auto_navigation">自动连续导航</string>
+    <string name="settings_continuous_auto_navigation_summary">自动继续浏览 EPUB 的后续章节和漫画书籍。关闭后，在边界处需拉动并确认才能切换漫画书籍。</string>
+    <string name="comic_pull_to_open_previous_book">下拉以打开上一本书</string>
+    <string name="comic_pull_to_open_next_book">上拉以打开下一本书</string>
+    <string name="comic_change_book_dialog_title">打开另一本书？</string>
+    <string name="comic_change_book_dialog_message">继续打开“%1$s”？</string>
+    <string name="comic_change_book_dialog_confirm">打开图书</string>
+    <string name="comic_no_adjacent_book">没有可用的相邻图书。</string>
     <string name="settings_show_header">显示页眉</string>
     <string name="settings_show_header_summary">在页面顶部显示图书作者和标题。</string>
     <string name="settings_show_header_footer_borders">显示页眉/页脚边框</string>
