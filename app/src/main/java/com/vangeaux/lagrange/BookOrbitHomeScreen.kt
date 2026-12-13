@@ -415,6 +415,9 @@ private data class BrowserPageState(
             collectionKey = selectedCollection?.key
         )
 
+    val saveableStateKey: String
+        get() = navigationKey.toString()
+
     val depth: Int
         get() {
             val nestedLevel = when {
@@ -2496,7 +2499,7 @@ internal fun NativeLibraryBrowserScreen(
                 label = "browser-navigation"
             ) { activePage ->
                 val activeDestination = activePage.destination
-                browserPageStateHolder.SaveableStateProvider(activePage.navigationKey) {
+                browserPageStateHolder.SaveableStateProvider(activePage.saveableStateKey) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
