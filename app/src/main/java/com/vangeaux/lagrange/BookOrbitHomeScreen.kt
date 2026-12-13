@@ -5480,11 +5480,9 @@ internal fun OptionsScreen(
                         showClearDownloadedBooks = false
                         isClearingDownloadedBooks = true
                         scope.launch {
-                            val result = clearLocalCopiesForServer(context, serverUrl)
-                            // This removal doesn't go through the coordinator, so the local
-                            // copies' revision stays put. Forget the last local-books shelf so
-                            // neither screen shows the removed books when it opens next.
-                            localBooksShelfCache.clear()
+                            val result = forgettingLocalBooksShelf {
+                                clearLocalCopiesForServer(context, serverUrl)
+                            }
                             storageMessage = buildString {
                                 append(
                                     context.getString(
@@ -8451,6 +8449,23 @@ internal class LocalBooksShelfLoads(
 
 internal val localBooksShelfCache = LocalBooksShelfCache()
 
+/**
+ * Runs [remove], a removal of local copies that doesn't go through the coordinator, so the
+ * local-books revision stays put. Forgets the last shelf before and after, even when leaving
+ * Settings cancels the removal part way, so neither screen shows removed books when it opens.
+ */
+internal suspend fun <T> forgettingLocalBooksShelf(
+    cache: LocalBooksShelfCache = localBooksShelfCache,
+    remove: suspend () -> T
+): T {
+    cache.clear()
+    try {
+        return remove()
+    } finally {
+        cache.clear()
+    }
+}
+
 /** Which account a local-books shelf belongs to, and which revision of its local copies. */
 internal data class LocalBooksShelfKey(val account: Any, val revision: Int)
 
@@ -8471,14 +8486,16 @@ private fun rememberLocalBooksShelf(
     loader: suspend () -> List<BookSummary>,
     reloadOnEntry: Boolean = false,
     reloadKey: Int = 0,
-    onLoadFinished: () -> Unit = {}
+    onLoadFinished: (reloadKey: Int) -> Unit = {}
 ): List<BookSummary>? {
     val shelfKey = localBooksShelfKey(state)
     val localCopyRemovedAtRevision = state.localCopyRemovedAtRevision
-    // The load the screen wants now. A load cancelled because a newer one started, such as the
-    // first read when a refresh starts, doesn't report finishing while the newer one runs: only
-    // the current load calls onLoadFinished, and it always does, even when it fails.
-    val currentLoad by rememberUpdatedState(shelfKey to reloadKey)
+    // The shelf key the screen wants now. It only changes through recomposition, which happens
+    // before the load it replaces is cancelled, so a load cancelled for a newer revision or
+    // account doesn't report finishing while the newer one runs. The current load always
+    // reports, even when it fails, with its reload key: the screen changes that key itself, so
+    // it compares the key with its own live state rather than a recomposition behind.
+    val currentShelfKey by rememberUpdatedState(shelfKey)
     // A new revision keeps showing the last shelf until the reload lands, so it doesn't blink
     // empty, both on an open screen (produceState keeps its value when its key changes) and on
     // one opened afterwards (the cache hands back the account's last shelf, less the books
@@ -8492,7 +8509,7 @@ private fun rememberLocalBooksShelf(
             try {
                 loads.load(shelfKey, reloadKey, loader)?.let { books -> value = books }
             } finally {
-                if (currentLoad == shelfKey to reloadKey) onLoadFinished()
+                if (currentShelfKey == shelfKey) onLoadFinished(reloadKey)
             }
         }.value
     }
@@ -11802,7 +11819,8 @@ private fun LocalBooksScreen(
         loader,
         reloadOnEntry = true,
         reloadKey = reloadKey,
-        onLoadFinished = { isRefreshing = false }
+        // Reads reloadKey's live value: a refresh started since this load does the clearing.
+        onLoadFinished = { finishedReloadKey -> if (finishedReloadKey == reloadKey) isRefreshing = false }
     )
     val onRefresh: () -> Unit = {
         if (!isRefreshing) {

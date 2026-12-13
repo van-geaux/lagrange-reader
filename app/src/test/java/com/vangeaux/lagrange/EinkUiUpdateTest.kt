@@ -4,6 +4,10 @@ import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.RippleDefaults
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -209,6 +213,32 @@ class EinkUiUpdateTest {
 
         assertNull(cache.load(key, reload = true) { error("card removed") })
         assertSame(books, cache.cached(key))
+    }
+
+    @Test
+    fun `removing downloads in settings forgets the shelf even when it is cancelled`() = runBlocking {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        cache.store(key, listOf(book))
+        assertEquals(3, forgettingLocalBooksShelf(cache) { 3 })
+        assertNull(cache.cached(key))
+
+        cache.store(key, listOf(book))
+        val removing = CompletableDeferred<Unit>()
+        val removal = launch {
+            forgettingLocalBooksShelf(cache) {
+                assertNull(cache.cached(key))
+                // Anything stored while the removal runs is forgotten afterwards too.
+                cache.store(key, listOf(book))
+                removing.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        removing.await()
+        // Leaving Settings cancels the removal part way.
+        removal.cancelAndJoin()
+
+        assertNull(cache.cached(key))
     }
 
     @Test

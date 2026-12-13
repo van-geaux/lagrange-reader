@@ -2758,7 +2758,11 @@ class AppCoordinatorTest {
     fun `deleting a local copy updates open detail state without a catalog reload`() = runTest {
         val downloadedBook = book.copy(localPath = "/downloads/sample.epub")
         val repository = FakeBookOrbitDataSource()
-        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
         coordinator.bootstrapIntoBrowser(
             BrowserState(
                 serverUrl = serverUrl,
@@ -2793,7 +2797,11 @@ class AppCoordinatorTest {
             cachedBrowserState = snapshot,
             loadLibrariesError = IOException("offline")
         )
-        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
         coordinator.bootstrapIntoBrowser(snapshot)
         coordinator.deleteLocalCopy(downloadedBook)
         advanceUntilIdle()
@@ -2806,6 +2814,96 @@ class AppCoordinatorTest {
         val browser = (coordinator.screen.value as AppScreen.Browser).browserState
         assertTrue(browser.isOfflineSnapshot)
         assertEquals(1, browser.localBooksRevision)
+        // The removal survives the snapshot too.
+        assertEquals(mapOf(requireNotNull(book.fileId) to 1), browser.localCopyRemovedAtRevision)
+        assertTrue(browser.localFilePathOverrides.containsKey(book.fileId))
+    }
+
+    @Test
+    fun `local copy removals survive a library reload with or without a library`() = runTest {
+        val downloadedBook = book.copy(localPath = "/downloads/sample.epub")
+        val repository = FakeBookOrbitDataSource(serverUrl = serverUrl).apply {
+            loadLibrariesResult = listOf(library)
+        }
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(serverUrl = serverUrl, libraries = listOf(library), selectedLibraryId = library.id, books = emptyList())
+        )
+        coordinator.deleteLocalCopy(downloadedBook)
+        advanceUntilIdle()
+        val fileId = requireNotNull(book.fileId)
+
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val reloaded = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(library.id, reloaded.selectedLibraryId)
+        assertEquals(mapOf(fileId to 1), reloaded.localCopyRemovedAtRevision)
+        assertTrue(reloaded.localFilePathOverrides.containsKey(fileId))
+
+        repository.loadLibrariesResult = emptyList()
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val noLibrary = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(null, noLibrary.selectedLibraryId)
+        assertEquals(mapOf(fileId to 1), noLibrary.localCopyRemovedAtRevision)
+        assertTrue(noLibrary.localFilePathOverrides.containsKey(fileId))
+    }
+
+    @Test
+    fun `a coordinator created again in the same process carries on the revision and removals`() = runTest {
+        val revisions = LocalBooksRevisions()
+        val first = book.copy(localPath = "/downloads/first.epub")
+        val second = book.copy(id = "book-2", fileId = "file-2", localPath = "/downloads/second.epub")
+        val state = BrowserState(serverUrl = serverUrl, libraries = listOf(library), selectedLibraryId = library.id, books = emptyList())
+        val before = AppCoordinator(FakeBookOrbitDataSource(), StandardTestDispatcher(testScheduler), localBooksRevisions = revisions)
+        before.bootstrapIntoBrowser(state)
+        before.deleteLocalCopy(first)
+        advanceUntilIdle()
+
+        // After a language change, the activity makes a new coordinator.
+        val offline = FakeBookOrbitDataSource(serverUrl = serverUrl, loadLibrariesError = IOException("offline"))
+        val after = AppCoordinator(offline, StandardTestDispatcher(testScheduler), localBooksRevisions = revisions)
+        after.loadBrowser()
+        advanceUntilIdle()
+        // Rebuilt from scratch, with no cache, the state still has the revision and the removal.
+        val rebuilt = (after.screen.value as AppScreen.Browser).browserState
+        assertEquals(1, rebuilt.localBooksRevision)
+        assertEquals(mapOf(requireNotNull(first.fileId) to 1), rebuilt.localCopyRemovedAtRevision)
+
+        after.bootstrapIntoBrowser(state)
+        after.deleteLocalCopy(second)
+        advanceUntilIdle()
+        val browser = (after.screen.value as AppScreen.Browser).browserState
+        assertEquals(2, browser.localBooksRevision)
+        assertEquals(mapOf(requireNotNull(first.fileId) to 1, "file-2" to 2), browser.localCopyRemovedAtRevision)
+    }
+
+    @Test
+    fun `downloading a removed copy again in the app clears its removal`() = runTest {
+        val repository = FakeBookOrbitDataSource()
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(serverUrl = serverUrl, libraries = listOf(library), selectedLibraryId = library.id, books = listOf(book))
+        )
+        coordinator.deleteLocalCopy(book.copy(localPath = "/downloads/sample.epub"))
+        advanceUntilIdle()
+        val fileId = requireNotNull(book.fileId)
+        assertEquals(mapOf(fileId to 1), (coordinator.screen.value as AppScreen.Browser).browserState.localCopyRemovedAtRevision)
+
+        coordinator.downloadBook(book)
+        advanceUntilIdle()
+
+        val browser = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(emptyMap<String, Int>(), browser.localCopyRemovedAtRevision)
+        assertTrue(browser.localFilePathOverrides[fileId] != null)
     }
 
     @Test
@@ -2820,7 +2918,11 @@ class AppCoordinatorTest {
         val repository = FakeBookOrbitDataSource(
             deleteLocalErrorsByBookId = mapOf(second.id to IOException("File is locked."))
         )
-        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
         coordinator.bootstrapIntoBrowser(
             BrowserState(
                 serverUrl = serverUrl,

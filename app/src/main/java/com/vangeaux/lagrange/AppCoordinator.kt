@@ -99,6 +99,42 @@ internal fun BrowserState.withQueuedDownloads(downloads: List<ScheduledDownload>
     )
 }
 
+/**
+ * The local-books revision and removal stamps for the whole process. The local-books shelf
+ * cache lives as long as the process, but a coordinator is created again with its activity, for
+ * example after a language change, so a new coordinator carries on from here instead of starting
+ * the revision over at 0 and losing the stamps.
+ */
+internal class LocalBooksRevisions {
+    @Volatile
+    var current = 0
+        private set
+
+    /** See [BrowserState.localCopyRemovedAtRevision]. */
+    @Volatile
+    var removedAt: Map<String, Int> = emptyMap()
+        private set
+
+    /** Moves the revision on, above [shown] too, and returns it. */
+    @Synchronized
+    fun next(shown: Int): Int {
+        current = maxOf(current, shown) + 1
+        return current
+    }
+
+    @Synchronized
+    fun removed(fileIds: Collection<String>, revision: Int) {
+        removedAt = removedAt + fileIds.associateWith { revision }
+    }
+
+    @Synchronized
+    fun downloaded(fileId: String) {
+        removedAt = removedAt - fileId
+    }
+}
+
+internal val processLocalBooksRevisions = LocalBooksRevisions()
+
 enum class ReleaseCheckStatus {
     IDLE,
     CHECKING,
@@ -145,6 +181,7 @@ class AppCoordinator internal constructor(
     , private val uiContext: Context? = null
     , private val savedLoginCredentialsStore: SavedLoginCredentialsRepository? = null
     , private val activeProfileIdProvider: (() -> String?)? = null
+    , private val localBooksRevisions: LocalBooksRevisions = processLocalBooksRevisions
 ) {
     private val lastOpenedFormatStore = uiContext?.let(::LastOpenedFormatStore)
     private fun uiText(id: Int, fallback: String, vararg args: Any): String =
@@ -751,11 +788,12 @@ class AppCoordinator internal constructor(
     /** Stamped on every browser state shown; see [BrowserState.sessionGeneration]. */
     private var sessionGeneration = 0
     /**
-     * Stamped on every browser state shown as [BrowserState.localBooksRevision]. It only goes up,
-     * so a state rebuilt from scratch or from a snapshot can't bring back an older revision that
-     * screens already cached the local-books shelf under.
+     * Stamped on every browser state shown as [BrowserState.localBooksRevision], with the removal
+     * stamps. It only goes up, for the whole process, so a state rebuilt from scratch or from a
+     * snapshot, or by a recreated coordinator, can't bring back an older revision that screens
+     * already cached the local-books shelf under.
      */
-    private var localBooksRevision = 0
+    private val localBooksRevision: Int get() = localBooksRevisions.current
     private var restoredInterruptedDownloads: Map<String, DownloadRecord> = emptyMap()
     private var loginRefreshInFlight = false
     private var loginSubmitInFlight = false
@@ -1822,6 +1860,7 @@ class AppCoordinator internal constructor(
                             isRefreshing = false,
                             isLoadingLibraries = false,
                             isLoadingBooks = false,
+                            localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
                             debugPendingProgressCount = pendingProgressCount,
                             isOfflineSnapshot = false
                         )
@@ -2023,6 +2062,7 @@ class AppCoordinator internal constructor(
                             } else {
                                 cached.homeShelves
                             },
+                            localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
                             isOfflineSnapshot = true,
                             message = uiText(
                                 R.string.error_cached_snapshot_refresh_failed,
@@ -2054,6 +2094,7 @@ class AppCoordinator internal constructor(
                             isRefreshing = false,
                             isLoadingLibraries = false,
                             isLoadingBooks = false,
+                            localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
                             message = userMessage(
                                 error,
                                 uiText(R.string.error_unable_load_libraries, "Unable to load libraries.")
@@ -2171,6 +2212,7 @@ class AppCoordinator internal constructor(
                     )).copy(
                         selectedLibraryId = libraryId,
                         isLoadingBooks = false,
+                        localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
                         isOfflineSnapshot = cachedForLibrary != null,
                         message = if (cachedForLibrary != null) {
                             val cachedDetail = userMessage(
@@ -3623,7 +3665,6 @@ class AppCoordinator internal constructor(
                 ?: restoredInterruptedDownloads,
             localFilePathOverrides = transient?.localFilePathOverrides.orEmpty(),
             localBooksRevision = transient?.localBooksRevision ?: 0,
-            localCopyRemovedAtRevision = transient?.localCopyRemovedAtRevision.orEmpty(),
             debugPendingProgressCount = pendingProgressCount,
             isOfflineSnapshot = false
         )
@@ -3633,7 +3674,8 @@ class AppCoordinator internal constructor(
         val profileScopedState = state.withLocalReadingActivity().copy(
             profileId = serverProfileStore?.activeId() ?: state.profileId,
             sessionGeneration = sessionGeneration,
-            localBooksRevision = localBooksRevision
+            localBooksRevision = localBooksRevision,
+            localCopyRemovedAtRevision = localBooksRevisions.removedAt
         )
         val restored = restoredInterruptedDownloads
         val reconciledDownloads = reconciledActiveDownloadsByFileId
@@ -3659,14 +3701,20 @@ class AppCoordinator internal constructor(
     }
 
     private fun navigateToBrowser(state: BrowserState) {
+        val removedAt = localBooksRevisions.removedAt
         val next = state.withLocalReadingActivity().let { scoped ->
             if (
                 scoped.sessionGeneration == sessionGeneration &&
-                scoped.localBooksRevision == localBooksRevision
+                scoped.localBooksRevision == localBooksRevision &&
+                scoped.localCopyRemovedAtRevision == removedAt
             ) {
                 scoped
             } else {
-                scoped.copy(sessionGeneration = sessionGeneration, localBooksRevision = localBooksRevision)
+                scoped.copy(
+                    sessionGeneration = sessionGeneration,
+                    localBooksRevision = localBooksRevision,
+                    localCopyRemovedAtRevision = removedAt
+                )
             }
         }
         lastBrowserState = next
@@ -3681,10 +3729,10 @@ class AppCoordinator internal constructor(
         val current = lastBrowserState ?: return
         val nextOverrides = current.localFilePathOverrides + (fileId to localPath)
         val revision = nextLocalBooksRevision(current)
-        val removedAtRevision = if (localPath == null) {
-            current.localCopyRemovedAtRevision + (fileId to revision)
+        if (localPath == null) {
+            localBooksRevisions.removed(listOf(fileId), revision)
         } else {
-            current.localCopyRemovedAtRevision - fileId
+            localBooksRevisions.downloaded(fileId)
         }
         showBrowser(
             current.copy(
@@ -3709,8 +3757,7 @@ class AppCoordinator internal constructor(
                     }
                 },
                 localFilePathOverrides = nextOverrides,
-                localBooksRevision = revision,
-                localCopyRemovedAtRevision = removedAtRevision
+                localBooksRevision = revision
             )
         )
     }
@@ -3719,15 +3766,14 @@ class AppCoordinator internal constructor(
      * Moves [localBooksRevision] on and returns it. It goes above [shown]'s revision too, so the
      * local-books shelf reloads even for a state that reached the screen without being stamped.
      */
-    private fun nextLocalBooksRevision(shown: BrowserState): Int {
-        localBooksRevision = maxOf(localBooksRevision, shown.localBooksRevision) + 1
-        return localBooksRevision
-    }
+    private fun nextLocalBooksRevision(shown: BrowserState): Int =
+        localBooksRevisions.next(shown.localBooksRevision)
 
     private fun clearLocalFileStates(fileIds: Set<String>, message: String?) {
         val current = lastBrowserState ?: return
         val nextOverrides = current.localFilePathOverrides + fileIds.associateWith { null }
         val revision = nextLocalBooksRevision(current)
+        localBooksRevisions.removed(fileIds, revision)
         showBrowser(
             current.copy(
                 books = current.books.map { book ->
@@ -3738,7 +3784,6 @@ class AppCoordinator internal constructor(
                 },
                 localFilePathOverrides = nextOverrides,
                 localBooksRevision = revision,
-                localCopyRemovedAtRevision = current.localCopyRemovedAtRevision + fileIds.associateWith { revision },
                 message = message ?: current.message
             )
         )
