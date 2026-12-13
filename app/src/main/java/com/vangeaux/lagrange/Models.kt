@@ -928,8 +928,8 @@ data class ReaderState(
     val pageIndex: Int = 0,
     /**
      * Whether the PDF or comic reader opens at [pageIndex] instead of the locator it saved on this
-     * device: set when [pageIndex] came from elsewhere, such as another device through the server,
-     * or when this device has no progress of its own for the book.
+     * device: set only on an open that read the server's page, when that page isn't this device's
+     * own latest one or this device has no progress of its own for the book.
      */
     val followInitialPage: Boolean = false,
     val readerPageIndex: Int = 0,

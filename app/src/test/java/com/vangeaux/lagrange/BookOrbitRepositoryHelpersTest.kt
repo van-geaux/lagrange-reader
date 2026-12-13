@@ -626,7 +626,11 @@ class BookOrbitRepositoryHelpersTest {
             updatedAtMillis = 1L
         )
 
-        val restored = resolveRestoredReaderProgress(book, LocalReaderProgress(queuedProgress, queued = true))
+        val restored = resolveRestoredReaderProgress(
+            book,
+            LocalReaderProgress(queuedProgress, queued = true),
+            serverPageFetched = false
+        )
 
         assertEquals(12, restored.pageIndex)
         assertEquals(62f, restored.progressPercent)
@@ -655,7 +659,11 @@ class BookOrbitRepositoryHelpersTest {
             updatedAtMillis = 1L
         )
 
-        val restored = resolveRestoredReaderProgress(book, LocalReaderProgress(queuedProgress, queued = true))
+        val restored = resolveRestoredReaderProgress(
+            book,
+            LocalReaderProgress(queuedProgress, queued = true),
+            serverPageFetched = false
+        )
 
         assertEquals(10, restored.pageIndex)
         assertEquals(55f, restored.progressPercent)
@@ -699,16 +707,34 @@ class BookOrbitRepositoryHelpersTest {
         queued = queued
     )
 
+    /** What buildReaderState decides on an open that did, or didn't, read the server's progress. */
+    private fun restoreOnOpen(book: BookSummary, localProgress: LocalReaderProgress?, fetched: Boolean = true) =
+        resolveRestoredReaderProgress(book, localProgress, book.hasFreshServerPage(fetched))
+
+    private fun followsOnOpen(
+        book: BookSummary,
+        restored: ReaderProgressState,
+        localProgress: LocalReaderProgress?,
+        fetched: Boolean = true
+    ) = readerFollowsInitialPage(book.mediaKind, restored, localProgress, book.hasFreshServerPage(fetched))
+
+    private fun recordedOnOpen(
+        book: BookSummary,
+        localProgress: LocalReaderProgress?,
+        restored: ReaderProgressState,
+        fetched: Boolean = true
+    ) = serverProgressToRecordAsSynced(book, localProgress, restored, book.hasFreshServerPage(fetched), nowMillis = 5L)
+
     @Test
     fun `restored pdf progress is the book's when this device has none`() {
         val book = pagedBook(pageIndex = 6, percent = 2.4f)
 
-        val restored = resolveRestoredReaderProgress(book, localProgress = null)
+        val restored = restoreOnOpen(book, localProgress = null)
 
         assertEquals(6, restored.pageIndex)
         assertEquals(2.4f, restored.progressPercent)
-        assertTrue(readerFollowsInitialPage(restored, localProgress = null))
-        assertNull(serverProgressToRecordAsSynced(book, null, restored, nowMillis = 5L))
+        assertTrue(followsOnOpen(book, restored, localProgress = null))
+        assertNull(recordedOnOpen(book, null, restored))
     }
 
     @Test
@@ -716,11 +742,11 @@ class BookOrbitRepositoryHelpersTest {
         val book = pagedBook(pageIndex = 6, percent = 2.4f)
         val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
 
-        val restored = resolveRestoredReaderProgress(book, synced)
+        val restored = restoreOnOpen(book, synced)
 
         assertEquals(6, restored.pageIndex)
         assertEquals(2.4f, restored.progressPercent)
-        assertTrue(readerFollowsInitialPage(restored, synced))
+        assertTrue(followsOnOpen(book, restored, synced))
     }
 
     @Test
@@ -728,10 +754,10 @@ class BookOrbitRepositoryHelpersTest {
         val book = pagedBook(mediaKind = MediaKind.COMIC, pageIndex = 3, percent = 15f)
         val synced = localProgress(pageIndex = 9, percent = 45f, queued = false, mediaKind = MediaKind.COMIC)
 
-        val restored = resolveRestoredReaderProgress(book, synced)
+        val restored = restoreOnOpen(book, synced)
 
         assertEquals(3, restored.pageIndex)
-        assertTrue(readerFollowsInitialPage(restored, synced))
+        assertTrue(followsOnOpen(book, restored, synced))
     }
 
     @Test
@@ -739,10 +765,10 @@ class BookOrbitRepositoryHelpersTest {
         val book = pagedBook(pageIndex = 20, percent = 7f)
         val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
 
-        val restored = resolveRestoredReaderProgress(book, synced)
+        val restored = restoreOnOpen(book, synced)
 
         assertEquals(20, restored.pageIndex)
-        assertTrue(readerFollowsInitialPage(restored, synced))
+        assertTrue(followsOnOpen(book, restored, synced))
     }
 
     @Test
@@ -750,12 +776,12 @@ class BookOrbitRepositoryHelpersTest {
         val book = pagedBook(pageIndex = 6, percent = 2.4f)
         val queued = localProgress(pageIndex = 10, percent = 3.8f, queued = true)
 
-        val restored = resolveRestoredReaderProgress(book, queued)
+        val restored = restoreOnOpen(book, queued)
 
         assertEquals(10, restored.pageIndex)
         assertEquals(3.8f, restored.progressPercent)
-        assertFalse(readerFollowsInitialPage(restored, queued))
-        assertNull(serverProgressToRecordAsSynced(book, queued, restored, nowMillis = 5L))
+        assertFalse(followsOnOpen(book, restored, queued))
+        assertNull(recordedOnOpen(book, queued, restored))
     }
 
     @Test
@@ -763,10 +789,10 @@ class BookOrbitRepositoryHelpersTest {
         val book = pagedBook(pageIndex = 12, percent = 4.5f)
         val queued = localProgress(pageIndex = 10, percent = 3.8f, queued = true)
 
-        val restored = resolveRestoredReaderProgress(book, queued)
+        val restored = restoreOnOpen(book, queued)
 
         assertEquals(12, restored.pageIndex)
-        assertTrue(readerFollowsInitialPage(restored, queued))
+        assertTrue(followsOnOpen(book, restored, queued))
     }
 
     @Test
@@ -774,24 +800,61 @@ class BookOrbitRepositoryHelpersTest {
         val book = pagedBook(pageIndex = 6, percent = 2.4f, serverPercent = null)
         val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
 
-        val restored = resolveRestoredReaderProgress(book, synced)
+        val restored = restoreOnOpen(book, synced, fetched = false)
 
         assertEquals(10, restored.pageIndex)
-        assertFalse(readerFollowsInitialPage(restored, synced))
-        assertNull(serverProgressToRecordAsSynced(book, synced, restored, nowMillis = 5L))
+        assertFalse(followsOnOpen(book, restored, synced, fetched = false))
+        assertNull(recordedOnOpen(book, synced, restored, fetched = false))
     }
 
     @Test
-    fun `restore without a server fetch ignores a server percent carried on the book`() {
-        val book = pagedBook(pageIndex = 6, percent = 2.4f, serverPercent = 2.4f)
+    fun `an open without a server fetch ignores server fields carried on the book`() {
+        // Books in browser state and caches can keep the server fields of an earlier fetch.
+        val book = pagedBook(pageIndex = 6, percent = 2.4f, serverPercent = 2.4f, serverPage = 6)
         val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
 
-        val restored = resolveRestoredReaderProgress(book, synced, serverProgressFetched = false)
+        val restored = restoreOnOpen(book, synced, fetched = false)
 
+        assertFalse(book.hasFreshServerPage(serverProgressFetched = false))
         assertEquals(10, restored.pageIndex)
-        assertNull(
-            serverProgressToRecordAsSynced(book, synced, restored, serverProgressFetched = false, nowMillis = 5L)
-        )
+        assertFalse(followsOnOpen(book, restored, synced, fetched = false))
+        assertNull(recordedOnOpen(book, synced, restored, fetched = false))
+    }
+
+    @Test
+    fun `an unfetched book page ahead of this device's queued page keeps the saved locator`() {
+        // Offline on page 20, then back to page 1: the cached page 20 is still further, as before,
+        // but the reader keeps the locator it saved on page 1 instead of following it.
+        val book = pagedBook(pageIndex = 19, percent = 19f, serverPercent = null)
+        val queued = localProgress(pageIndex = 0, percent = 1f, queued = true)
+
+        val restored = restoreOnOpen(book, queued, fetched = false)
+
+        assertEquals(19, restored.pageIndex)
+        assertFalse(followsOnOpen(book, restored, queued, fetched = false))
+        assertNull(recordedOnOpen(book, queued, restored, fetched = false))
+    }
+
+    @Test
+    fun `an unfetched book page ahead of this device's synced page keeps the saved locator`() {
+        val book = pagedBook(mediaKind = MediaKind.COMIC, pageIndex = 19, percent = 40f, serverPercent = 40f)
+        val synced = localProgress(pageIndex = 4, percent = 10f, queued = false, mediaKind = MediaKind.COMIC)
+
+        val restored = restoreOnOpen(book, synced, fetched = false)
+
+        assertEquals(19, restored.pageIndex)
+        assertFalse(followsOnOpen(book, restored, synced, fetched = false))
+        assertNull(recordedOnOpen(book, synced, restored, fetched = false))
+    }
+
+    @Test
+    fun `an unfetched book with no progress on this device keeps the saved locator`() {
+        val book = pagedBook(pageIndex = 6, percent = 2.4f, serverPercent = null)
+
+        val restored = restoreOnOpen(book, localProgress = null, fetched = false)
+
+        assertEquals(6, restored.pageIndex)
+        assertFalse(followsOnOpen(book, restored, localProgress = null, fetched = false))
     }
 
     @Test
@@ -805,12 +868,12 @@ class BookOrbitRepositoryHelpersTest {
         )
         val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
 
-        val restored = resolveRestoredReaderProgress(book, synced)
+        val restored = restoreOnOpen(book, synced)
 
-        assertFalse(book.hasFreshServerPage())
+        assertFalse(book.hasFreshServerPage(serverProgressFetched = true))
         assertEquals(10, restored.pageIndex)
-        assertFalse(readerFollowsInitialPage(restored, synced))
-        assertNull(serverProgressToRecordAsSynced(book, synced, restored, nowMillis = 5L))
+        assertFalse(followsOnOpen(book, restored, synced))
+        assertNull(recordedOnOpen(book, synced, restored))
     }
 
     @Test
@@ -822,13 +885,13 @@ class BookOrbitRepositoryHelpersTest {
         )
         val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
 
-        val restored = resolveRestoredReaderProgress(book, synced)
+        val restored = restoreOnOpen(book, synced)
 
-        assertTrue(book.hasFreshServerPage())
+        assertTrue(book.hasFreshServerPage(serverProgressFetched = true))
         assertEquals(0, restored.pageIndex)
         assertEquals(0.4f, restored.progressPercent)
-        assertTrue(readerFollowsInitialPage(restored, synced))
-        assertEquals(0, serverProgressToRecordAsSynced(book, synced, restored, nowMillis = 5L)?.pageIndex)
+        assertTrue(followsOnOpen(book, restored, synced))
+        assertEquals(0, recordedOnOpen(book, synced, restored)?.pageIndex)
     }
 
     @Test
@@ -836,11 +899,23 @@ class BookOrbitRepositoryHelpersTest {
         val book = pagedBook(mediaKind = MediaKind.EPUB, pageIndex = 6, percent = 20f)
         val synced = localProgress(pageIndex = 10, percent = 35f, queued = false, mediaKind = MediaKind.EPUB)
 
-        val restored = resolveRestoredReaderProgress(book, synced)
+        val restored = restoreOnOpen(book, synced)
 
         assertEquals(10, restored.pageIndex)
         assertEquals(35f, restored.progressPercent)
-        assertNull(serverProgressToRecordAsSynced(book, synced, restored, nowMillis = 5L))
+        assertFalse(followsOnOpen(book, restored, synced))
+        assertNull(recordedOnOpen(book, synced, restored))
+    }
+
+    @Test
+    fun `epub never follows the initial page even when fresh server progress is further`() {
+        val book = pagedBook(mediaKind = MediaKind.EPUB, pageIndex = 14, percent = 50f)
+        val synced = localProgress(pageIndex = 10, percent = 35f, queued = false, mediaKind = MediaKind.EPUB)
+
+        val restored = restoreOnOpen(book, synced)
+
+        assertEquals(14, restored.pageIndex)
+        assertFalse(followsOnOpen(book, restored, synced))
     }
 
     @Test
@@ -848,21 +923,21 @@ class BookOrbitRepositoryHelpersTest {
         val book = pagedBook(pageIndex = 10, percent = 3.8f)
         val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
 
-        val restored = resolveRestoredReaderProgress(book, synced)
+        val restored = restoreOnOpen(book, synced)
 
         assertEquals(10, restored.pageIndex)
         assertEquals(3.8f, restored.progressPercent)
-        assertFalse(readerFollowsInitialPage(restored, synced))
-        assertNull(serverProgressToRecordAsSynced(book, synced, restored, nowMillis = 5L))
+        assertFalse(followsOnOpen(book, restored, synced))
+        assertNull(recordedOnOpen(book, synced, restored))
     }
 
     @Test
     fun `server progress that replaced a synced page becomes the last synced progress`() {
         val book = pagedBook(pageIndex = 6, percent = 2.4f)
         val synced = localProgress(pageIndex = 10, percent = 3.8f, queued = false)
-        val restored = resolveRestoredReaderProgress(book, synced)
+        val restored = restoreOnOpen(book, synced)
 
-        val recorded = serverProgressToRecordAsSynced(book, synced, restored, nowMillis = 5L)
+        val recorded = recordedOnOpen(book, synced, restored)
 
         assertEquals(synced.progress.progressKey(), recorded?.progressKey())
         assertEquals(6, recorded?.pageIndex)

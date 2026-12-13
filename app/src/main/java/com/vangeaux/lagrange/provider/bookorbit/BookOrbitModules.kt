@@ -66,6 +66,8 @@ class BookOrbitModuleSet(private val source: BookOrbitDataSource) {
         reader = object : ReaderModule {
             override suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption>) = source.loadReaderProgress(book, availableFiles)
             override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean) = source.buildReaderState(book, localOnly)
+            override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean, serverProgressFetched: Boolean) =
+                source.buildReaderState(book, localOnly, serverProgressFetched)
             override suspend fun buildComicReaderState(
                 book: BookSummary,
                 localOnly: Boolean,

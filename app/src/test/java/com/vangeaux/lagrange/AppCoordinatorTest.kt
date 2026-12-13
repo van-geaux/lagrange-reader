@@ -2044,6 +2044,62 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `normal open says it fetched server progress and drops server fields carried in`() = runTest {
+        val carriedBook = book.copy(serverProgressPercent = 40f, serverProgressPageIndex = 19)
+        val repository = FakeBookOrbitDataSource(
+            bookDetailResult = BookDetailInfo(book = carriedBook),
+            buildReaderResult = ReaderState(book = book)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(carriedBook),
+                isOfflineSnapshot = false
+            )
+        )
+
+        coordinator.openBook(carriedBook)
+        advanceUntilIdle()
+
+        assertEquals(listOf(book), repository.readerProgressBooks)
+        assertEquals(listOf(book), repository.buildReaderBooks)
+        assertEquals(listOf(true), repository.buildReaderServerProgressFetched)
+    }
+
+    @Test
+    fun `open without a server fetch says so and drops server fields carried in`() = runTest {
+        val carriedBook = book.copy(serverProgressPercent = 40f, serverProgressPageIndex = 19)
+        val transient = FakeBookOrbitDataSource(
+            syncPendingProgressResult = SyncAttemptResult.TransientFailure,
+            bookDetailResult = BookDetailInfo(book = carriedBook),
+            buildReaderResult = ReaderState(book = book)
+        )
+        val offline = FakeBookOrbitDataSource(buildReaderResult = ReaderState(book = book))
+        listOf(transient to false, offline to true).forEach { (repository, offlineSnapshot) ->
+            val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+            coordinator.bootstrapIntoBrowser(
+                BrowserState(
+                    serverUrl = serverUrl,
+                    libraries = listOf(library),
+                    selectedLibraryId = library.id,
+                    books = listOf(carriedBook),
+                    isOfflineSnapshot = offlineSnapshot
+                )
+            )
+
+            coordinator.openBook(carriedBook)
+            advanceUntilIdle()
+
+            assertTrue(repository.readerProgressBooks.isEmpty())
+            assertEquals(listOf(book), repository.buildReaderBooks)
+            assertEquals(listOf(false), repository.buildReaderServerProgressFetched)
+        }
+    }
+
+    @Test
     fun `offline normal open keeps cached progress without server refresh`() = runTest {
         val staleBook = book.copy(progressPositionMs = 12_000L, progressPageIndex = 2, progressPercent = 25f)
         val authoritativeBook = staleBook.copy(progressPositionMs = 90_000L, progressPageIndex = 9, progressPercent = 50f)
@@ -5463,6 +5519,17 @@ private class FakeBookOrbitDataSource(
         userRatingUpdates += book to rating
         setBookUserRatingError?.let { throw it }
         return userRatingResult ?: BookDetailInfo(book = book, userRating = rating)
+    }
+
+    val buildReaderServerProgressFetched = mutableListOf<Boolean>()
+
+    override suspend fun buildReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        serverProgressFetched: Boolean
+    ): ReaderState {
+        buildReaderServerProgressFetched += serverProgressFetched
+        return buildReaderState(book, localOnly)
     }
 
     override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState {

@@ -510,6 +510,15 @@ interface BookOrbitDataSource {
     suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo? = null
     suspend fun loadCachedBrowserState(libraryId: String? = null): BrowserState?
     suspend fun buildReaderState(book: BookSummary, localOnly: Boolean = false): ReaderState
+    /**
+     * Like [buildReaderState], for an open that has just read [book]'s progress from the server
+     * when [serverProgressFetched] is true. Providers that don't need to know build it as usual.
+     */
+    suspend fun buildReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        serverProgressFetched: Boolean
+    ): ReaderState = buildReaderState(book, localOnly)
     suspend fun prepareEpubImageLibrarySource(
         book: BookSummary,
         allowRemoteCache: Boolean
@@ -2353,7 +2362,10 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
     override suspend fun loadReaderProgress(
         book: BookSummary,
         availableFiles: List<BookFileOption>
-    ): BookSummary = fetchReaderProgress(book.copy(serverProgressPercent = null), availableFiles)
+    ): BookSummary = fetchReaderProgress(
+        book.copy(serverProgressPercent = null, serverProgressPageIndex = null),
+        availableFiles
+    )
 
     private suspend fun fetchReaderProgress(
         book: BookSummary,
@@ -2584,7 +2596,14 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         )
     }
 
-    override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState = withContext(Dispatchers.IO) {
+    override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState =
+        buildReaderState(book, localOnly, serverProgressFetched = false)
+
+    override suspend fun buildReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        serverProgressFetched: Boolean
+    ): ReaderState = withContext(Dispatchers.IO) {
         val serverUrl = getServerUrl().orEmpty()
         val localResolution = resolveReadableFile(book, allowRemoteCache = !localOnly)
         val localFile = localResolution.file
@@ -2608,11 +2627,13 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
             localFileError = localResolution.localFileError
         )
         val localProgress = latestLocalProgress(serverUrl, book.id, book.fileId, book.mediaKind)
+        val serverPageFetched = book.hasFreshServerPage(serverProgressFetched)
         val restoredProgress = resolveRestoredReaderProgress(
             book = book,
-            localProgress = localProgress
+            localProgress = localProgress,
+            serverPageFetched = serverPageFetched
         )
-        rememberServerProgressAsSynced(book, localProgress, restoredProgress)
+        rememberServerProgressAsSynced(book, localProgress, restoredProgress, serverPageFetched)
         ReaderState(
             book = if (localFile != null) book.copy(localPath = localFile.absolutePath) else book,
             localFile = localFile,
@@ -2620,7 +2641,12 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
             comicPagesUrl = comicPagesUrl,
             lastKnownPosition = restoredProgress.positionMs,
             pageIndex = restoredProgress.pageIndex,
-            followInitialPage = readerFollowsInitialPage(restoredProgress, localProgress),
+            followInitialPage = readerFollowsInitialPage(
+                mediaKind = book.mediaKind,
+                restored = restoredProgress,
+                localProgress = localProgress,
+                serverPageFetched = serverPageFetched
+            ),
             readerPageIndex = 0,
             progressPercent = restoredProgress.progressPercent,
             lastReportedProgressPercent = normalizeStoredProgressPercent(localProgress?.progress?.progressPercent)
@@ -2662,8 +2688,13 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                 remoteBook.fileId,
                 remoteBook.mediaKind
             )
-            val restoredProgress = resolveRestoredReaderProgress(remoteBook, localProgress)
-            rememberServerProgressAsSynced(remoteBook, localProgress, restoredProgress)
+            // Adjacent-volume opens don't say whether the server's progress was read for them, so
+            // they keep the further progress and the reader's saved locator.
+            val restoredProgress = resolveRestoredReaderProgress(
+                book = remoteBook,
+                localProgress = localProgress,
+                serverPageFetched = false
+            )
             ReaderState(
                 book = remoteBook,
                 streamUrl = streamUrl,
@@ -2671,7 +2702,6 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                 comicPageCount = remoteBook.readerPageCount,
                 lastKnownPosition = restoredProgress.positionMs,
                 pageIndex = restoredProgress.pageIndex,
-                followInitialPage = readerFollowsInitialPage(restoredProgress, localProgress),
                 readerPageIndex = remoteBook.readerPageIndex ?: 0,
                 progressPercent = restoredProgress.progressPercent,
                 lastReportedProgressPercent = normalizeStoredProgressPercent(localProgress?.progress?.progressPercent),
@@ -3010,7 +3040,7 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                     bookForRestore.fileId,
                     bookForRestore.mediaKind
                 ),
-            serverProgressFetched = false
+            serverPageFetched = false
         )
         ReaderState(
             book = if (localFile != null) {
@@ -4131,12 +4161,14 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
     private suspend fun rememberServerProgressAsSynced(
         book: BookSummary,
         localProgress: LocalReaderProgress?,
-        restoredProgress: ReaderProgressState
+        restoredProgress: ReaderProgressState,
+        serverPageFetched: Boolean
     ) {
         val serverProgress = serverProgressToRecordAsSynced(
             book = book,
             localProgress = localProgress,
             restored = restoredProgress,
+            serverPageFetched = serverPageFetched,
             nowMillis = System.currentTimeMillis()
         ) ?: return
         try {
@@ -6593,38 +6625,39 @@ private val SERVER_PAGE_WINS_MEDIA_KINDS = setOf(MediaKind.PDF, MediaKind.COMIC)
 /**
  * Whether the book's progress wins over this device's local progress, even when it's behind.
  *
- * That's the case for PDFs and comics when the server's progress was fetched for this open with a
- * page, and this device has nothing unsent. The server already has this device's last sync, so
- * any difference was made on another device, including moving back. Progress still queued here
- * may be newer than the server's, so then the further one wins as before.
+ * That's the case for PDFs and comics when [serverPageFetched] (see [hasFreshServerPage]) and
+ * this device has nothing unsent. The server already has this device's last sync, so any
+ * difference was made on another device, including moving back. Progress still queued here may
+ * be newer than the server's, so then the further one wins as before.
  */
 internal fun serverProgressWinsOnOpen(
     mediaKind: MediaKind,
     localProgress: LocalReaderProgress?,
-    serverProgressFetched: Boolean
+    serverPageFetched: Boolean
 ): Boolean = mediaKind in SERVER_PAGE_WINS_MEDIA_KINDS &&
-    serverProgressFetched &&
+    serverPageFetched &&
     localProgress != null &&
     !localProgress.queued
 
 /**
- * Whether the book's progress was read from the server for this open and named a page. The
- * coordinator clears [BookSummary.serverProgressPercent] before fetching it. When the server's
- * entry has no page, BookOrbit was written without one and [BookSummary.progressPageIndex] is an
- * older page cached here, so it mustn't win over this device's progress.
+ * Whether the book's progress was read from the server for this open, as the caller says with
+ * [serverProgressFetched], and the server's entry named a page.
+ *
+ * Only the open itself knows it fetched: books in browser state and caches can carry server
+ * fields from an earlier fetch. When the server's entry has no page, BookOrbit was written
+ * without one and [BookSummary.progressPageIndex] is an older page cached here.
  */
-internal fun BookSummary.hasFreshServerPage(): Boolean =
-    serverProgressPercent != null && serverProgressPageIndex != null
+internal fun BookSummary.hasFreshServerPage(serverProgressFetched: Boolean): Boolean =
+    serverProgressFetched && serverProgressPercent != null && serverProgressPageIndex != null
 
 /**
  * The progress a reader opens at, from the book's progress and this device's latest local
- * progress. [serverProgressFetched] says the book's progress, with its page, was read from the
- * server for this open.
+ * progress. [serverPageFetched] is [hasFreshServerPage] for this open.
  */
 internal fun resolveRestoredReaderProgress(
     book: BookSummary,
     localProgress: LocalReaderProgress?,
-    serverProgressFetched: Boolean = book.hasFreshServerPage()
+    serverPageFetched: Boolean
 ): ReaderProgressState {
     val savedProgress = ReaderProgressState(
         positionMs = book.progressPositionMs ?: 0L,
@@ -6640,7 +6673,7 @@ internal fun resolveRestoredReaderProgress(
     }
     return when {
         queuedOrSyncedProgress == null -> savedProgress
-        serverProgressWinsOnOpen(book.mediaKind, localProgress, serverProgressFetched) -> savedProgress
+        serverProgressWinsOnOpen(book.mediaKind, localProgress, serverPageFetched) -> savedProgress
         queuedOrSyncedProgress.isAheadOf(savedProgress) -> queuedOrSyncedProgress
         else -> savedProgress
     }
@@ -6648,13 +6681,19 @@ internal fun resolveRestoredReaderProgress(
 
 /**
  * Whether a PDF or comic reader opens at [restored]'s page instead of the locator it saved on
- * this device: when that page isn't this device's own latest one, so it came from elsewhere, or
- * when this device has no progress of its own for the book.
+ * this device. Only on an open that read the server's page ([serverPageFetched]), and then when
+ * that page isn't this device's own latest one, so it came from elsewhere, or when this device
+ * has no progress of its own for the book. Otherwise the restored page may be an older one cached
+ * here, and the saved locator wins as before.
  */
 internal fun readerFollowsInitialPage(
+    mediaKind: MediaKind,
     restored: ReaderProgressState,
-    localProgress: LocalReaderProgress?
-): Boolean = localProgress == null || restored.pageIndex != localProgress.progress.pageIndex
+    localProgress: LocalReaderProgress?,
+    serverPageFetched: Boolean
+): Boolean = mediaKind in SERVER_PAGE_WINS_MEDIA_KINDS &&
+    serverPageFetched &&
+    (localProgress == null || restored.pageIndex != localProgress.progress.pageIndex)
 
 /**
  * The server's progress to keep as this device's last synced progress, when it won over a
@@ -6668,11 +6707,11 @@ internal fun serverProgressToRecordAsSynced(
     book: BookSummary,
     localProgress: LocalReaderProgress?,
     restored: ReaderProgressState,
-    serverProgressFetched: Boolean = book.hasFreshServerPage(),
+    serverPageFetched: Boolean,
     nowMillis: Long
 ): ProgressUpdate? {
     if (localProgress == null) return null
-    if (!serverProgressWinsOnOpen(book.mediaKind, localProgress, serverProgressFetched)) return null
+    if (!serverProgressWinsOnOpen(book.mediaKind, localProgress, serverPageFetched)) return null
     val synced = localProgress.progress
     if (restored.pageIndex == synced.pageIndex) return null
     return synced.copy(

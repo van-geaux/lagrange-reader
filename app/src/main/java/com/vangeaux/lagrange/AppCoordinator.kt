@@ -2423,8 +2423,9 @@ class AppCoordinator internal constructor(
                     !offlineOpen &&
                     syncResult != SyncAttemptResult.TransientFailure &&
                     syncResult != SyncAttemptResult.AuthenticationBlocked
-                // A book carried over from an earlier reader session must not pass as fresh server progress.
-                val unfetchedBook = readerBook.copy(serverProgressPercent = null)
+                // A book carried over from an earlier reader session or the browser must not pass as
+                // fresh server progress, so only this fetch can set its server fields.
+                val unfetchedBook = readerBook.copy(serverProgressPercent = null, serverProgressPageIndex = null)
                 val progressBook = if (fetchServerProgress) {
                     readerModule()?.loadReaderProgress(unfetchedBook, audioFiles)
                         ?: repository.loadReaderProgress(unfetchedBook, audioFiles)
@@ -2433,10 +2434,12 @@ class AppCoordinator internal constructor(
                 }
                 val preparedState = readerModule()?.buildReaderState(
                     book = progressBook,
-                    localOnly = offlineOpen
+                    localOnly = offlineOpen,
+                    serverProgressFetched = fetchServerProgress
                 ) ?: repository.buildReaderState(
                     book = progressBook,
-                    localOnly = offlineOpen
+                    localOnly = offlineOpen,
+                    serverProgressFetched = fetchServerProgress
                 )
                 val audioTotalDurationMs = detailForOpen
                     ?.durationSeconds
