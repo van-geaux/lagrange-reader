@@ -317,6 +317,7 @@
     <string name="browse_progress_ellipsis">%1$s…</string>
     <string name="browse_downloading_count">Загружается: %1$d</string>
     <string name="browse_waiting_count">В очереди: %1$d</string>
+    <string name="browse_failed_count">Ошибок: %1$d</string>
     <string name="browse_downloading_file_progress">Загрузка: %1$d файл · %2$d%%</string>
     <string name="browse_downloading_files_progress">Загрузка файлов (%1$d) · %2$d%%</string>
     <string name="browse_downloading_file">Загрузка: %1$d файл…</string>

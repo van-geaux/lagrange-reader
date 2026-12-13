@@ -119,6 +119,8 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -317,6 +319,25 @@ internal fun libraryTabForAvailability(
 
 internal fun usesLocalBooksScreen(destination: BrowserDestination): Boolean =
     destination == BrowserDestination.LOCAL_BOOKS
+
+internal data class DownloadActivitySummary(
+    val activeCount: Int,
+    val waitingCount: Int,
+    val attentionCount: Int
+) {
+    val hasAttention: Boolean get() = attentionCount > 0
+    val hasActivity: Boolean get() = activeCount > 0 || waitingCount > 0 || hasAttention
+}
+
+internal fun downloadActivitySummary(state: BrowserState): DownloadActivitySummary =
+    DownloadActivitySummary(
+        activeCount = state.downloadingFileIds.size,
+        waitingCount = state.queuedDownloadFileIds.size,
+        attentionCount = (
+            state.failedDownloadFileIds +
+                state.permissionDeniedDownloadFileIds
+            ).size
+    )
 
 private const val HOME_PREVIEW_LIMIT = 8
 private const val COLLECTION_CATALOG_CACHE_TTL_MILLIS = 5 * 60 * 1000L
@@ -1919,9 +1940,18 @@ internal fun NativeLibraryBrowserScreen(
         activeBookGenre == null &&
             activeSeriesGenre == null &&
             selectedAuthor == null
+    val downloadActivity = remember(
+        state.downloadingFileIds,
+        state.queuedDownloadFileIds,
+        state.failedDownloadFileIds,
+        state.permissionDeniedDownloadFileIds
+    ) {
+        downloadActivitySummary(state)
+    }
     val tabletLayoutEnabled = TabletLayout.state.enabled
     val openHome = {
         browserRootReturnDestination = BrowserDestination.HOME
+        isSearchOpen = false
         destination = BrowserDestination.HOME
         query = ""
         selectedCollection = null
@@ -1931,6 +1961,7 @@ internal fun NativeLibraryBrowserScreen(
     }
     val openLibraries = {
         browserRootReturnDestination = BrowserDestination.HOME
+        isSearchOpen = false
         destination = BrowserDestination.LIBRARY
         showLibraryPicker = state.selectedLibraryId == null
         libraryTab = LibraryTab.RECOMMENDED
@@ -1939,6 +1970,18 @@ internal fun NativeLibraryBrowserScreen(
         selectedBook = null
         selectedAuthor = null
         selectedSeriesKey = null
+    }
+    val openSearch = {
+        isSearchOpen = true
+        query = ""
+        selectedCollection = null
+        selectedBook = null
+        selectedAuthor = null
+        selectedSeriesKey = null
+        activeBookGenre = null
+        activeSeriesGenre = null
+        genreSourceBook = null
+        genreSourceSeriesKey = null
     }
     Row(modifier = Modifier.fillMaxSize()) {
         if (tabletLayoutEnabled) {
@@ -1950,8 +1993,11 @@ internal fun NativeLibraryBrowserScreen(
             ) {
                 TabletBrowserNavigationRail(
                     destination = destination,
+                    searchOpen = isSearchOpen,
+                    downloadActivity = downloadActivity,
                     onHome = openHome,
                     onLibraries = openLibraries,
+                    onSearch = openSearch,
                     onMy = openMy
                 )
             }
@@ -1974,8 +2020,8 @@ internal fun NativeLibraryBrowserScreen(
                     ),
                     backAction = browserBackAction,
                     breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = { isSearchOpen = true },
-                    showSearchAction = true
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 activeSeriesGenre != null -> BrowserTopBar(
                     title = stringResource(
@@ -1984,32 +2030,36 @@ internal fun NativeLibraryBrowserScreen(
                     ),
                     backAction = browserBackAction,
                     breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = { isSearchOpen = true },
-                    showSearchAction = true
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 selectedBook == null && destination.toHomeSection() != null -> BrowserTopBar(
                     title = stringResource(destination.toHomeSection()!!.titleRes),
                     backAction = browserBackAction,
                     breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = { isSearchOpen = true }
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 selectedBook != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_book_details),
                     backAction = browserBackAction,
                     breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = { isSearchOpen = true }
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 selectedSeriesKey != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_series),
                     backAction = browserBackAction,
                     breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = { isSearchOpen = true }
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 selectedAuthor != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_author),
                     backAction = browserBackAction,
                     breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = { isSearchOpen = true }
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 destination == BrowserDestination.LIBRARY -> BrowserTopBar(
                     title = stringResource(R.string.browse_library),
@@ -2027,7 +2077,8 @@ internal fun NativeLibraryBrowserScreen(
                             }
                         )
                     },
-                    onSearch = { isSearchOpen = true }
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 else -> BrowserTopBar(
                     title = when {
@@ -2045,8 +2096,9 @@ internal fun NativeLibraryBrowserScreen(
                         destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
                         else -> stringResource(R.string.browse_home)
                     },
-                    onSearch = { isSearchOpen = true },
-                    showSearchAction = destination != BrowserDestination.MY,
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation &&
+                        destination != BrowserDestination.MY,
                     backAction = browserBackAction,
                     breadcrumbParent = browserBreadcrumbParent
                 )
@@ -2064,8 +2116,11 @@ internal fun NativeLibraryBrowserScreen(
                 if (!tabletLayoutEnabled && showBrowserBottomNavigation) {
                     BrowserBottomNavigation(
                         destination = destination,
+                        searchOpen = isSearchOpen,
+                        downloadActivity = downloadActivity,
                         onHome = openHome,
                         onLibraries = openLibraries,
+                        onSearch = openSearch,
                         onMy = openMy
                     )
                 }
@@ -2298,6 +2353,7 @@ internal fun NativeLibraryBrowserScreen(
                 )
                 destination == BrowserDestination.MY -> MyPageScreen(
                     modifier = Modifier.padding(padding),
+                    downloadActivity = downloadActivity,
                     seriesAvailable = seriesCatalogAvailable,
                     authorsAvailable = authorsAvailable,
                     statisticsAvailable = statisticsAvailable,
@@ -2692,7 +2748,7 @@ private fun browserDestinationBreadcrumbTitle(destination: BrowserDestination): 
         destination == BrowserDestination.RECENTLY_UPDATED_SERIES -> stringResource(R.string.browse_series)
     destination == BrowserDestination.AUTHORS -> stringResource(R.string.browse_authors)
     destination == BrowserDestination.ANNOTATIONS -> stringResource(R.string.browse_annotations)
-    destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_local_books)
+    destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_downloads)
     destination == BrowserDestination.STATISTICS -> stringResource(R.string.browse_statistics)
     destination == BrowserDestination.ACHIEVEMENTS -> stringResource(R.string.browse_achievements)
     destination == BrowserDestination.MY -> stringResource(R.string.browse_my)
@@ -2822,11 +2878,15 @@ private val MainNavigationSelectedColor = Color(0xFF3B4954)
 @Composable
 private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
+    searchOpen: Boolean,
+    downloadActivity: DownloadActivitySummary,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
+    onSearch: () -> Unit,
     onMy: () -> Unit
 ) {
     val colorEink = LocalColorEinkTheme.current
+    val downloadStatus = downloadActivityStatusText(downloadActivity)
     val itemColors = if (colorEink) {
         NavigationRailItemDefaults.colors(
             selectedIconColor = Color.White,
@@ -2853,45 +2913,63 @@ private fun TabletBrowserNavigationRail(
             .testTag("browser_tablet_navigation"),
         containerColor = Color.Transparent
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             NavigationRailItem(
-                modifier = Modifier.testTag("tablet_navigation_home"),
-                selected = destination == BrowserDestination.HOME,
-                onClick = onHome,
-                icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                label = { Text(stringResource(R.string.browse_home)) },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .testTag("tablet_navigation_search"),
+                selected = searchOpen,
+                onClick = onSearch,
+                icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                label = { Text(stringResource(R.string.browse_search)) },
                 colors = itemColors
             )
-            NavigationRailItem(
-                modifier = Modifier.testTag("tablet_navigation_libraries"),
-                selected = destination == BrowserDestination.LIBRARY,
-                onClick = onLibraries,
-                icon = {
-                    Icon(
-                        Icons.Default.LocalLibrary,
-                        contentDescription = stringResource(R.string.browse_cd_libraries)
-                    )
-                },
-                label = { Text(stringResource(R.string.browse_libraries)) },
-                colors = itemColors
-            )
-            NavigationRailItem(
-                modifier = Modifier.testTag("tablet_navigation_my"),
-                selected = destination.isMyNavigationDestination(),
-                onClick = onMy,
-                icon = {
-                    Icon(
-                        Icons.Default.Person,
-                        contentDescription = stringResource(R.string.browse_my)
-                    )
-                },
-                label = { Text(stringResource(R.string.browse_my)) },
-                colors = itemColors
-            )
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                NavigationRailItem(
+                    modifier = Modifier.testTag("tablet_navigation_home"),
+                    selected = !searchOpen && destination == BrowserDestination.HOME,
+                    onClick = onHome,
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    label = { Text(stringResource(R.string.browse_home)) },
+                    colors = itemColors
+                )
+                NavigationRailItem(
+                    modifier = Modifier.testTag("tablet_navigation_libraries"),
+                    selected = !searchOpen && destination == BrowserDestination.LIBRARY,
+                    onClick = onLibraries,
+                    icon = {
+                        Icon(
+                            Icons.Default.LocalLibrary,
+                            contentDescription = stringResource(R.string.browse_cd_libraries)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.browse_libraries)) },
+                    colors = itemColors
+                )
+                NavigationRailItem(
+                    modifier = Modifier
+                        .testTag("tablet_navigation_my")
+                        .semantics {
+                            downloadStatus?.let { stateDescription = it }
+                        },
+                    selected = !searchOpen && destination.isMyNavigationDestination(),
+                    onClick = onMy,
+                    icon = {
+                        DownloadActivityBadgeIcon(
+                            icon = Icons.Default.Person,
+                            contentDescription = stringResource(R.string.browse_my),
+                            summary = downloadActivity,
+                            colorEink = colorEink
+                        )
+                    },
+                    label = { Text(stringResource(R.string.browse_my)) },
+                    colors = itemColors
+                )
+            }
         }
     }
 }
@@ -2913,11 +2991,15 @@ private fun BrowserDestination.isMyNavigationDestination(): Boolean = when (this
 @Composable
 private fun BrowserBottomNavigation(
     destination: BrowserDestination,
+    searchOpen: Boolean,
+    downloadActivity: DownloadActivitySummary,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
+    onSearch: () -> Unit,
     onMy: () -> Unit
 ) {
     val colorEink = LocalColorEinkTheme.current
+    val downloadStatus = downloadActivityStatusText(downloadActivity)
     val itemColors = if (colorEink) {
         NavigationBarItemDefaults.colors(
             selectedIconColor = Color.White,
@@ -2942,7 +3024,7 @@ private fun BrowserBottomNavigation(
     ) {
         NavigationBarItem(
             modifier = Modifier.testTag("browser_navigation_home"),
-            selected = destination == BrowserDestination.HOME,
+            selected = !searchOpen && destination == BrowserDestination.HOME,
             onClick = onHome,
             icon = { Icon(Icons.Default.Home, contentDescription = null) },
             label = { Text(stringResource(R.string.browse_home), maxLines = 1) },
@@ -2950,28 +3032,94 @@ private fun BrowserBottomNavigation(
         )
         NavigationBarItem(
             modifier = Modifier.testTag("browser_navigation_libraries"),
-            selected = destination == BrowserDestination.LIBRARY,
+            selected = !searchOpen && destination == BrowserDestination.LIBRARY,
             onClick = onLibraries,
             icon = { Icon(Icons.Default.LocalLibrary, contentDescription = null) },
             label = { Text(stringResource(R.string.browse_library), maxLines = 1) },
             colors = itemColors
         )
         NavigationBarItem(
-            modifier = Modifier.testTag("browser_navigation_my"),
-            selected = destination.isMyNavigationDestination(),
+            modifier = Modifier.testTag("browser_navigation_search"),
+            selected = searchOpen,
+            onClick = onSearch,
+            icon = { Icon(Icons.Default.Search, contentDescription = null) },
+            label = { Text(stringResource(R.string.browse_search), maxLines = 1) },
+            colors = itemColors
+        )
+        NavigationBarItem(
+            modifier = Modifier
+                .testTag("browser_navigation_my")
+                .semantics {
+                    downloadStatus?.let { stateDescription = it }
+                },
+            selected = !searchOpen && destination.isMyNavigationDestination(),
             onClick = onMy,
-            icon = { Icon(Icons.Default.Person, contentDescription = null) },
+            icon = {
+                DownloadActivityBadgeIcon(
+                    icon = Icons.Default.Person,
+                    contentDescription = null,
+                    summary = downloadActivity,
+                    colorEink = colorEink
+                )
+            },
             label = { Text(stringResource(R.string.browse_my)) },
             colors = itemColors
         )
     }
 }
 
+@Composable
+private fun DownloadActivityBadgeIcon(
+    icon: ImageVector,
+    contentDescription: String?,
+    summary: DownloadActivitySummary,
+    colorEink: Boolean
+) {
+    BadgedBox(
+        badge = {
+            if (summary.hasActivity) {
+                val badgeColor = when {
+                    summary.hasAttention -> MaterialTheme.colorScheme.error
+                    colorEink -> MaterialTheme.colorScheme.onSurface
+                    else -> MaterialTheme.colorScheme.primary
+                }
+                Badge(containerColor = badgeColor)
+            }
+        }
+    ) {
+        Icon(icon, contentDescription = contentDescription)
+    }
+}
+
+@Composable
+private fun downloadActivityStatusText(summary: DownloadActivitySummary): String? {
+    val downloading = if (summary.activeCount > 0) {
+        stringResource(R.string.browse_downloading_count, summary.activeCount)
+    } else {
+        null
+    }
+    val waiting = if (summary.waitingCount > 0) {
+        stringResource(R.string.browse_waiting_count, summary.waitingCount)
+    } else {
+        null
+    }
+    val attention = if (summary.attentionCount > 0) {
+        stringResource(R.string.browse_failed_count, summary.attentionCount)
+    } else {
+        null
+    }
+    return listOfNotNull(downloading, waiting, attention)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" · ")
+}
+
 private data class MyPageEntry(
     val label: String,
     val icon: ImageVector,
     val onClick: () -> Unit,
-    val testTag: String
+    val testTag: String,
+    val supportingText: String? = null,
+    val supportingTextIsError: Boolean = false
 )
 
 private data class MyPageSection(
@@ -2983,6 +3131,7 @@ private data class MyPageSection(
 @Composable
 private fun MyPageScreen(
     modifier: Modifier,
+    downloadActivity: DownloadActivitySummary,
     seriesAvailable: Boolean,
     authorsAvailable: Boolean,
     statisticsAvailable: Boolean,
@@ -3005,7 +3154,18 @@ private fun MyPageScreen(
     val context = LocalContext.current
     var showDeleteSavedPasswords by rememberSaveable { mutableStateOf(false) }
     val tabletLayoutEnabled = TabletLayout.state.enabled
+    val downloadStatus = downloadActivityStatusText(downloadActivity)
     val contentEntries = buildList {
+        add(
+            MyPageEntry(
+                label = stringResource(R.string.browse_downloads),
+                icon = Icons.Default.DownloadForOffline,
+                onClick = onLocalBooks,
+                testTag = "my-page-downloads",
+                supportingText = downloadStatus,
+                supportingTextIsError = downloadActivity.hasAttention
+            )
+        )
         add(
             MyPageEntry(
                 label = stringResource(R.string.browse_collections),
@@ -3040,14 +3200,6 @@ private fun MyPageScreen(
                 icon = Icons.Default.Highlight,
                 onClick = onAnnotations,
                 testTag = "my-page-annotations"
-            )
-        )
-        add(
-            MyPageEntry(
-                label = stringResource(R.string.browse_local_books),
-                icon = Icons.Default.DownloadForOffline,
-                onClick = onLocalBooks,
-                testTag = "my-page-local-books"
             )
         )
     }
@@ -3226,6 +3378,19 @@ private fun MyPageSectionCard(section: MyPageSection) {
                                 entry.label,
                                 style = MaterialTheme.typography.bodyLarge
                             )
+                        },
+                        supportingContent = entry.supportingText?.let { text ->
+                            {
+                                Text(
+                                    text = text,
+                                    color = if (entry.supportingTextIsError) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         },
                         leadingContent = {
                             Icon(
@@ -11980,7 +12145,8 @@ private fun DownloadTransfersSection(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = sectionMaxHeight / 2),
+                        .heightIn(max = sectionMaxHeight / 2)
+                        .testTag("local-downloads-list"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(

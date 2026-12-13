@@ -314,6 +314,7 @@
     <string name="browse_progress_ellipsis">%1$s…</string>
     <string name="browse_downloading_count">%1$d 个正在下载</string>
     <string name="browse_waiting_count">%1$d 个等待中</string>
+    <string name="browse_failed_count">%1$d 个失败</string>
     <string name="browse_downloading_file_progress">正在下载 %1$d 个文件 · %2$d%%</string>
     <string name="browse_downloading_files_progress">正在下载 %1$d 个文件 · %2$d%%</string>
     <string name="browse_downloading_file">正在下载 %1$d 个文件…</string>

@@ -321,6 +321,7 @@
     <string name="browse_progress_ellipsis">%1$s…</string>
     <string name="browse_downloading_count">%1$d downloading</string>
     <string name="browse_waiting_count">%1$d waiting</string>
+    <string name="browse_failed_count">%1$d failed</string>
     <string name="browse_downloading_file_progress">Downloading %1$d file · %2$d%%</string>
     <string name="browse_downloading_files_progress">Downloading %1$d files · %2$d%%</string>
     <string name="browse_downloading_file">Downloading %1$d file…</string>

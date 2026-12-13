@@ -11,6 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -755,7 +758,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("browser_tablet_navigation").assertIsDisplayed()
         composeRule.onAllNodesWithTag("tablet_navigation_more").assertCountEquals(0)
         composeRule.onAllNodesWithTag("tablet_navigation_profile").assertCountEquals(0)
-        composeRule.onAllNodesWithTag("tablet_navigation_search").assertCountEquals(0)
+        composeRule.onNodeWithTag("tablet_navigation_search").assertIsDisplayed()
 
         val railBounds = composeRule.onNodeWithTag("browser_tablet_navigation")
             .fetchSemanticsNode().boundsInRoot
@@ -770,14 +773,22 @@ class BookOrbitAppInstrumentedTest {
             8f
         )
 
-        composeRule.onNodeWithContentDescription("Search").performClick()
+        val searchBounds = composeRule.onNodeWithTag("tablet_navigation_search")
+            .fetchSemanticsNode().boundsInRoot
+        val homeTitleBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(searchBounds.bottom < homeRailBounds.top)
+        assertTrue(kotlin.math.abs(searchBounds.top - homeTitleBounds.top) <= 24f)
+
+        composeRule.onNodeWithTag("tablet_navigation_search").performClick()
+        composeRule.onNodeWithText("Search your library").assertIsDisplayed()
         composeRule.onNodeWithTag("tablet_navigation_home").assertIsDisplayed()
         composeRule.onNodeWithTag("tablet_navigation_libraries").assertIsDisplayed()
         composeRule.onNodeWithTag("tablet_navigation_my").assertIsDisplayed()
 
         composeRule.onNodeWithTag("tablet_navigation_my").performClick()
         composeRule.onNodeWithTag("my-page").assertIsDisplayed()
-        composeRule.onAllNodesWithContentDescription("Search").assertCountEquals(0)
+        composeRule.onNodeWithTag("tablet_navigation_search").assertIsDisplayed()
         composeRule.onNodeWithTag("my-page-section-content").assertIsDisplayed()
         val pageBounds = composeRule.onNodeWithTag("my-page")
             .fetchSemanticsNode().boundsInRoot
@@ -787,9 +798,15 @@ class BookOrbitAppInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot
         assertEquals(titleBounds.left, contentSectionBounds.left, 1f)
         assertTrue(contentSectionBounds.right - contentSectionBounds.left < pageBounds.right - pageBounds.left)
+        composeRule.onNodeWithTag("my-page-downloads").assertIsDisplayed()
+        composeRule.onNodeWithText("Downloads").assertIsDisplayed()
         composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
-        scrollMyPageTo("my-page-local-books")
-        composeRule.onNodeWithTag("my-page-local-books").assertIsDisplayed()
+        assertTrue(
+            composeRule.onNodeWithTag("my-page-downloads")
+                .fetchSemanticsNode().boundsInRoot.top <
+                composeRule.onNodeWithTag("my-page-collections")
+                    .fetchSemanticsNode().boundsInRoot.top
+        )
         composeRule.onNodeWithTag("my-page")
             .performScrollToNode(hasTestTag("my-page-section-app"))
         composeRule.onNodeWithTag("my-page-section-app").assertIsDisplayed()
@@ -857,10 +874,16 @@ class BookOrbitAppInstrumentedTest {
 
         composeRule.onNodeWithTag("browser_bottom_navigation").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("User profile").assertCountEquals(0)
+        composeRule.onNodeWithTag("browser_navigation_search")
+            .assertIsDisplayed()
+            .performClick()
+            .assertIsSelected()
+        composeRule.onNodeWithText("Search your library").assertIsDisplayed()
         composeRule.onNodeWithTag("browser_navigation_my")
             .assertIsDisplayed()
             .performClick()
         composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_navigation_search").assertIsNotSelected()
         composeRule.onNodeWithTag("my-page-section-content").assertIsDisplayed()
         composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
     }
@@ -2209,18 +2232,20 @@ class BookOrbitAppInstrumentedTest {
         }
 
         openMyPage()
-        clickMyPageItem("my-page-local-books")
+        composeRule.onNodeWithTag("browser_navigation_my").assert(
+            SemanticsMatcher.expectValue(
+                SemanticsProperties.StateDescription,
+                "2 downloading · 1 failed"
+            )
+        )
+        composeRule.onNodeWithText("2 downloading · 1 failed").assertIsDisplayed()
+        clickMyPageItem("my-page-downloads")
         composeRule.onNodeWithTag("local-downloads-section").assertIsDisplayed()
-        composeRule.onNodeWithText("Downloads").assertIsDisplayed()
         composeRule.onNodeWithText("2 downloading").assertIsDisplayed()
         composeRule.onNodeWithText("Active Download").assertIsDisplayed()
         composeRule.onNodeWithText("Chapter 02.mp3").assertIsDisplayed()
         composeRule.onNodeWithText("Downloading · 50%").assertIsDisplayed()
-        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
-        composeRule.onNodeWithText("Failed Download").assertIsDisplayed()
-        composeRule.onNodeWithText("Download failed").assertIsDisplayed()
-        composeRule.onNodeWithText("Retry").assertIsDisplayed()
-        composeRule.onNodeWithText("Clear").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Cancel").assertCountEquals(2)
         composeRule.onNodeWithText("Clear all").assertIsDisplayed()
         composeRule.onNodeWithTag("download-row-download-active-title").assertIsDisplayed()
         composeRule.onNodeWithTag("download-row-download-active-progress").assertIsDisplayed()
@@ -2230,9 +2255,17 @@ class BookOrbitAppInstrumentedTest {
         val actionBounds = composeRule.onNodeWithTag("download-row-download-active-action")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(actionBounds.left >= progressBounds.right - 1f)
+        composeRule.onNodeWithTag("local-downloads-list")
+            .performScrollToNode(hasTestTag("download-row-download-failed-title"))
+        composeRule.onNodeWithText("Failed Download").assertIsDisplayed()
+        composeRule.onNodeWithText("Download failed").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry").assertIsDisplayed()
+        composeRule.onNodeWithText("Clear").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Collapse downloads").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Active Download").assertIsNotDisplayed()
         composeRule.onNodeWithContentDescription("Expand downloads").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("local-downloads-list")
+            .performScrollToNode(hasTestTag("download-row-download-active-title"))
         composeRule.onNodeWithText("Active Download").assertIsDisplayed()
     }
 
@@ -2257,7 +2290,7 @@ class BookOrbitAppInstrumentedTest {
         }
 
         openMyPage()
-        clickMyPageItem("my-page-local-books")
+        clickMyPageItem("my-page-downloads")
         composeRule.onAllNodesWithTag("local-downloads-section").assertCountEquals(0)
     }
 
@@ -2311,7 +2344,7 @@ class BookOrbitAppInstrumentedTest {
         }
 
         openMyPage()
-        clickMyPageItem("my-page-local-books")
+        clickMyPageItem("my-page-downloads")
         composeRule.onNodeWithContentDescription("More options for Local Delete One").performClick()
         composeRule.onNodeWithText("Delete local").assertIsDisplayed()
         composeRule.onNodeWithText("Delete local").performClick()
@@ -2431,7 +2464,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Search").performClick()
+        composeRule.onNodeWithTag("browser_navigation_search").performClick()
         composeRule.onNodeWithText("Search your library").assertIsDisplayed()
         composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
         composeRule.onAllNodesWithText("a BookOrbit reader").assertCountEquals(0)
@@ -2471,8 +2504,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("my-page-series").assertIsDisplayed()
         scrollMyPageTo("my-page-authors")
         composeRule.onNodeWithTag("my-page-authors").assertIsDisplayed()
-        scrollMyPageTo("my-page-local-books")
-        composeRule.onNodeWithTag("my-page-local-books").assertIsDisplayed()
+        composeRule.onNodeWithTag("my-page-downloads").assertIsDisplayed()
         composeRule.onAllNodesWithText("Smart scopes").assertCountEquals(0)
         clickMyPageItem("my-page-collections")
         composeRule.onNodeWithTag("collections_catalog_screen").assertIsDisplayed()
@@ -2966,18 +2998,20 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Search").performClick()
+        composeRule.onNodeWithTag("browser_navigation_search").performClick()
         composeRule.onNodeWithText("Search your library").performTextInput("Search Result")
         composeRule.waitUntil { dataSource.searchQueries == listOf("Search Result") }
 
         composeRule.onNodeWithText("Search Result Book").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("More options for Search Result Book").performClick()
         composeRule.onAllNodesWithText("Delete local").assertCountEquals(0)
-        composeRule.onNodeWithText("Mark as read").performClick()
+        composeRule.onNodeWithText("Mark as...").performClick()
+        composeRule.onNodeWithTag("book-detail-status-read").performClick()
         composeRule.waitUntil { dataSource.markedReadBooks == listOf(searchBook) }
 
         composeRule.onNodeWithTag("search_result_book_${searchBook.id}").performTouchInput { longClick() }
-        composeRule.onNodeWithText("Mark as unread").performClick()
+        composeRule.onNodeWithText("Mark as...").performClick()
+        composeRule.onNodeWithTag("book-detail-status-unread").performClick()
         composeRule.waitUntil { dataSource.resetReadingStateBooks == listOf(searchBook) }
     }
 
