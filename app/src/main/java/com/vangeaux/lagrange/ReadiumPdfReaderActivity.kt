@@ -199,6 +199,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private var tapZoneTutorialHasShown = false
     private var tapZoneTutorialHideJob: Job? = null
     private var restoredLocator: Locator? = null
+    private var followInitialPage = false
     private var readingSessionEnded = false
 
     private val locatorStore by lazy { ReadiumPdfLocatorStore(this) }
@@ -265,6 +266,10 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         } ?: LibraryReaderPreferences()
         readingDirection = readerPreferences.readingDirection
         isPreview = intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
+        followInitialPage = readerFollowsInitialPageOnCreate(
+            requestedByIntent = intent.getBooleanExtra(EXTRA_FOLLOW_INITIAL_PAGE, false),
+            savedState = savedInstanceState?.getBoolean(STATE_READER_FOLLOW_INITIAL_PAGE)
+        )
         readingSessionReporter = ViewModelProvider(this)[ReadingSessionReporterViewModel::class.java].reporter(
             context = this,
             fileId = intent.getStringExtra(EXTRA_FILE_ID),
@@ -680,11 +685,17 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     }
 
     private fun initialLocator(openedPublication: Publication): Locator? {
+        val followRequestedPage = followInitialPage
+        // Only this first open follows the app's page; a recreated reader keeps its own place.
+        followInitialPage = false
         if (!isPreview) {
             locatorStore.read(readerKey)?.let { stored ->
-                if (openedPublication.readingOrder.any { link ->
-                        link.url().isEquivalent(stored.href.removeFragment())
-                    }
+                if (opensAtSavedLocator(
+                        followInitialPage = followRequestedPage,
+                        savedLocatorIsValid = openedPublication.readingOrder.any { link ->
+                            link.url().isEquivalent(stored.href.removeFragment())
+                        }
+                    )
                 ) {
                     return stored
                 }
@@ -963,6 +974,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         outState.putBoolean(STATE_READER_CHROME_VISIBLE, areLightweightControlsVisible())
         outState.putBoolean(STATE_READER_OPTIONS_VISIBLE, areReaderOptionsVisible())
         outState.putBoolean(STATE_READER_TUTORIAL_SHOWN, tapZoneTutorialHasShown)
+        outState.putBoolean(STATE_READER_FOLLOW_INITIAL_PAGE, followInitialPage)
         super.onSaveInstanceState(outState)
     }
 
@@ -983,6 +995,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         private const val EXTRA_FILE_ID = "readium_pdf_file_id"
         private const val EXTRA_IS_PREVIEW = "readium_pdf_is_preview"
         private const val EXTRA_INITIAL_PAGE = "readium_pdf_initial_page"
+        private const val EXTRA_FOLLOW_INITIAL_PAGE = "readium_pdf_follow_initial_page"
         private const val EXTRA_INITIAL_PERCENT = "readium_pdf_initial_percent"
         private const val EXTRA_RESULT_PAGE = "readium_pdf_result_page"
         private const val EXTRA_RESULT_PAGE_COUNT = "readium_pdf_result_page_count"
@@ -998,7 +1011,8 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             readerKey: String,
             libraryId: String = "",
             launchMode: ReaderLaunchMode,
-            initialPage: Int
+            initialPage: Int,
+            followInitialPage: Boolean = false
         ): Intent = Intent(context, ReadiumPdfReaderActivity::class.java)
             .putExtra(EXTRA_FILE_PATH, file.absolutePath)
             .putExtra(EXTRA_FILE_ID, fileId)
@@ -1008,6 +1022,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_LIBRARY_ID, libraryId)
             .putExtra(EXTRA_IS_PREVIEW, launchMode == ReaderLaunchMode.PREVIEW)
             .putExtra(EXTRA_INITIAL_PAGE, initialPage)
+            .putExtra(EXTRA_FOLLOW_INITIAL_PAGE, followInitialPage)
 
         internal fun readProgressResult(data: Intent?): ReadiumPdfProgressResult? {
             if (data == null || !data.hasExtra(EXTRA_RESULT_PAGE)) return null

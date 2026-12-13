@@ -331,7 +331,10 @@ internal class OpdsRepository private constructor(
             val provider = if (legacyCwa) "Calibre-Web Automated" else "OPDS"
             throw UserFacingException("Download this $provider publication before opening it.")
         }
+        // OPDS progress stays on this device, so the PDF and comic readers keep their own saved
+        // locator instead of the BookOrbit decision made for the base state.
         val baseState = baseRepository.buildReaderState(localBook, localOnly = true)
+            .copy(followInitialPage = false)
         val progress = readLocalProgress(localBook)
             ?: return baseState.copy(book = localBook, lastKnownPosition = 0L, pageIndex = 0, progressPercent = null, lastReportedProgressPercent = null)
         val progressedBook = localBook.copy(

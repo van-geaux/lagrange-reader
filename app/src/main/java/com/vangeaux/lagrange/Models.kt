@@ -924,6 +924,12 @@ data class ReaderState(
     val comicPageCount: Int? = null,
     val lastKnownPosition: Long = 0L,
     val pageIndex: Int = 0,
+    /**
+     * Whether the PDF or comic reader opens at [pageIndex] instead of the locator it saved on this
+     * device: set when [pageIndex] came from elsewhere, such as another device through the server,
+     * or when this device has no progress of its own for the book.
+     */
+    val followInitialPage: Boolean = false,
     val readerPageIndex: Int = 0,
     val progressPercent: Float? = null,
     /** What this device itself last reported to the server (queued or synced), to recognize its own writes. */

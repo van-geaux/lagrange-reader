@@ -1023,6 +1023,7 @@ private fun ReaderScreen(
             readerKey = listOf(state.book.id, state.book.fileId.orEmpty()).joinToString("|"),
             launchMode = state.launchMode,
             initialPage = if (isPreview) 0 else state.pageIndex,
+            followInitialPage = !isPreview && state.followInitialPage,
             continuousSources = currentContinuousSource,
             loadContinuousSources = deferredContinuousSources,
             onProgress = { book, pageIndex, _, percent ->
@@ -1048,6 +1049,7 @@ private fun ReaderScreen(
             libraryId = state.book.libraryId,
             launchMode = state.launchMode,
             initialPage = if (isPreview) 0 else state.pageIndex,
+            followInitialPage = !isPreview && state.followInitialPage,
             onProgress = { pageIndex, _, percent ->
                 readerProgress(state.book, 0L, pageIndex, percent)
             },

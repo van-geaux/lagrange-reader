@@ -309,6 +309,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var tapZoneTutorialHasShown = false
     private var tapZoneTutorialHideJob: Job? = null
     private var restoredLocator: Locator? = null
+    private var followInitialPage = false
     private var readingSessionEnded = false
 
     private val locatorStore by lazy { ReadiumComicLocatorStore(this) }
@@ -480,6 +481,10 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         } ?: LibraryReaderPreferences()
         readingDirection = readerPreferences.readingDirection
         isPreview = intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
+        followInitialPage = readerFollowsInitialPageOnCreate(
+            requestedByIntent = intent.getBooleanExtra(EXTRA_FOLLOW_INITIAL_PAGE, false),
+            savedState = savedInstanceState?.getBoolean(STATE_READER_FOLLOW_INITIAL_PAGE)
+        )
         readingSessionReporter = ViewModelProvider(this)[ReadingSessionReporterViewModel::class.java].reporter(
             context = this,
             fileId = restoredInitialSourceDescriptor?.fileId ?: intent.getStringExtra(EXTRA_FILE_ID),
@@ -1866,11 +1871,17 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     }
 
     private fun initialLocator(openedPublication: Publication): Locator {
+        val followRequestedPage = followInitialPage
+        // Only this first open follows the app's page; a recreated reader keeps its own place.
+        followInitialPage = false
         if (!isPreview) {
             locatorStore.read(readerKey)?.let { stored ->
-                if (openedPublication.readingOrder.any { link ->
-                        link.url().isEquivalent(stored.href.removeFragment())
-                    }
+                if (opensAtSavedLocator(
+                        followInitialPage = followRequestedPage,
+                        savedLocatorIsValid = openedPublication.readingOrder.any { link ->
+                            link.url().isEquivalent(stored.href.removeFragment())
+                        }
+                    )
                 ) {
                     return stored
                 }
@@ -2358,6 +2369,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         outState.putBoolean(STATE_READER_CHROME_VISIBLE, areLightweightControlsVisible())
         outState.putBoolean(STATE_READER_OPTIONS_VISIBLE, areReaderOptionsVisible())
         outState.putBoolean(STATE_READER_TUTORIAL_SHOWN, tapZoneTutorialHasShown)
+        outState.putBoolean(STATE_READER_FOLLOW_INITIAL_PAGE, followInitialPage)
         super.onSaveInstanceState(outState)
     }
 
@@ -2417,6 +2429,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         private const val EXTRA_FILE_ID = "readium_comic_file_id"
         private const val EXTRA_IS_PREVIEW = "readium_comic_is_preview"
         private const val EXTRA_INITIAL_PAGE = "readium_comic_initial_page"
+        private const val EXTRA_FOLLOW_INITIAL_PAGE = "readium_comic_follow_initial_page"
         private const val EXTRA_INITIAL_PERCENT = "readium_comic_initial_percent"
         private const val EXTRA_CONTINUOUS_SOURCES = "readium_comic_continuous_sources"
         private const val EXTRA_CONTINUOUS_SOURCE_LOADER_TOKEN = "readium_comic_continuous_source_loader_token"
@@ -2438,6 +2451,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             libraryId: String = "",
             launchMode: ReaderLaunchMode,
             initialPage: Int,
+            followInitialPage: Boolean = false,
             continuousSourcePayload: String? = null,
             continuousSourceLoaderToken: String? = null
         ): Intent = Intent(context, ReadiumComicReaderActivity::class.java)
@@ -2449,6 +2463,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_LIBRARY_ID, libraryId)
             .putExtra(EXTRA_IS_PREVIEW, launchMode == ReaderLaunchMode.PREVIEW)
             .putExtra(EXTRA_INITIAL_PAGE, initialPage)
+            .putExtra(EXTRA_FOLLOW_INITIAL_PAGE, followInitialPage)
             .putExtra(EXTRA_CONTINUOUS_SOURCES, continuousSourcePayload)
             .putExtra(EXTRA_CONTINUOUS_SOURCE_LOADER_TOKEN, continuousSourceLoaderToken)
 
@@ -2464,6 +2479,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             libraryId: String = "",
             launchMode: ReaderLaunchMode,
             initialPage: Int,
+            followInitialPage: Boolean = false,
             continuousSourcePayload: String? = null,
             continuousSourceLoaderToken: String? = null
         ): Intent = Intent(context, ReadiumComicReaderActivity::class.java)
@@ -2477,6 +2493,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_LIBRARY_ID, libraryId)
             .putExtra(EXTRA_IS_PREVIEW, launchMode == ReaderLaunchMode.PREVIEW)
             .putExtra(EXTRA_INITIAL_PAGE, initialPage)
+            .putExtra(EXTRA_FOLLOW_INITIAL_PAGE, followInitialPage)
             .putExtra(EXTRA_CONTINUOUS_SOURCES, continuousSourcePayload)
             .putExtra(EXTRA_CONTINUOUS_SOURCE_LOADER_TOKEN, continuousSourceLoaderToken)
 
