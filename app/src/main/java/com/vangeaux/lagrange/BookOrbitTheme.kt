@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.sp
 
 internal val LocalColorEinkTheme = staticCompositionLocalOf { false }
 
+internal val BookOrbitSelectionContainer = Color(0xFF3B4954)
+internal val BookOrbitSelectionContent = Color.White
+
 internal fun isColorEinkTheme(themeMode: AppThemeMode): Boolean =
     themeMode == AppThemeMode.COLOR_EINK
 

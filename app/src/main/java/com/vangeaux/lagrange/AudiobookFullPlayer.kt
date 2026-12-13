@@ -795,16 +795,21 @@ private fun AudiobookChapterMenuItem(
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp),
         color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
+            BookOrbitSelectionContainer
         } else {
             Color.Transparent
+        },
+        contentColor = if (selected) {
+            BookOrbitSelectionContent
+        } else {
+            MaterialTheme.colorScheme.onSurface
         },
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 stringResource(R.string.audio_chapter_number, index + 1),
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) BookOrbitSelectionContent else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium
             )
             Text(

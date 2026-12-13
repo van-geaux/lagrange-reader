@@ -149,6 +149,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -2704,8 +2706,6 @@ private fun BrowserTopBar(
     )
 }
 
-private val MainNavigationSelectedColor = Color(0xFF3B4954)
-
 @Composable
 private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
@@ -2716,9 +2716,9 @@ private fun TabletBrowserNavigationRail(
     val colorEink = LocalColorEinkTheme.current
     val itemColors = if (colorEink) {
         NavigationRailItemDefaults.colors(
-            selectedIconColor = Color.White,
+            selectedIconColor = BookOrbitSelectionContent,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = MainNavigationSelectedColor,
+            indicatorColor = BookOrbitSelectionContainer,
             unselectedIconColor = MaterialTheme.colorScheme.onSurface,
             unselectedTextColor = MaterialTheme.colorScheme.onSurface,
             disabledIconColor = MaterialTheme.colorScheme.outline,
@@ -2726,9 +2726,9 @@ private fun TabletBrowserNavigationRail(
         )
     } else {
         NavigationRailItemDefaults.colors(
-            selectedIconColor = Color.White,
+            selectedIconColor = BookOrbitSelectionContent,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = MainNavigationSelectedColor
+            indicatorColor = BookOrbitSelectionContainer
         )
     }
 
@@ -2807,9 +2807,9 @@ private fun BrowserBottomNavigation(
     val colorEink = LocalColorEinkTheme.current
     val itemColors = if (colorEink) {
         NavigationBarItemDefaults.colors(
-            selectedIconColor = Color.White,
+            selectedIconColor = BookOrbitSelectionContent,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = MainNavigationSelectedColor,
+            indicatorColor = BookOrbitSelectionContainer,
             unselectedIconColor = MaterialTheme.colorScheme.onSurface,
             unselectedTextColor = MaterialTheme.colorScheme.onSurface,
             disabledIconColor = MaterialTheme.colorScheme.outline,
@@ -2817,9 +2817,9 @@ private fun BrowserBottomNavigation(
         )
     } else {
         NavigationBarItemDefaults.colors(
-            selectedIconColor = Color.White,
+            selectedIconColor = BookOrbitSelectionContent,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = MainNavigationSelectedColor
+            indicatorColor = BookOrbitSelectionContainer
         )
     }
     NavigationBar(
@@ -2858,8 +2858,7 @@ private data class MyPageEntry(
     val label: String,
     val icon: ImageVector,
     val onClick: () -> Unit,
-    val testTag: String,
-    val summary: String? = null
+    val testTag: String
 )
 
 private data class MyPageSection(
@@ -2891,7 +2890,7 @@ private fun MyPageScreen(
     onSessionAction: () -> Unit
 ) {
     val context = LocalContext.current
-    var showForgetSavedPasswords by rememberSaveable { mutableStateOf(false) }
+    var showDeleteSavedPasswords by rememberSaveable { mutableStateOf(false) }
     val tabletLayoutEnabled = TabletLayout.state.enabled
     val contentEntries = buildList {
         add(
@@ -2989,11 +2988,10 @@ private fun MyPageScreen(
             testTag = "my-page-change-server"
         ),
         MyPageEntry(
-            label = stringResource(R.string.settings_forget_saved_passwords),
+            label = stringResource(R.string.account_delete_saved_passwords),
             icon = Icons.Default.Lock,
-            onClick = { showForgetSavedPasswords = true },
-            testTag = "my-page-forget-saved-passwords",
-            summary = stringResource(R.string.settings_forget_saved_passwords_summary)
+            onClick = { showDeleteSavedPasswords = true },
+            testTag = "my-page-delete-saved-passwords"
         ),
         MyPageEntry(
             label = sessionActionLabel,
@@ -3057,28 +3055,28 @@ private fun MyPageScreen(
         }
     }
 
-    if (showForgetSavedPasswords) {
+    if (showDeleteSavedPasswords) {
         AlertDialog(
-            onDismissRequest = { showForgetSavedPasswords = false },
-            title = { Text(stringResource(R.string.settings_forget_saved_passwords_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_forget_saved_passwords_confirm_message)) },
+            onDismissRequest = { showDeleteSavedPasswords = false },
+            title = { Text(stringResource(R.string.account_delete_saved_passwords_confirm_title)) },
+            text = { Text(stringResource(R.string.account_delete_saved_passwords_confirm_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showForgetSavedPasswords = false
+                        showDeleteSavedPasswords = false
                         onForgetSavedLoginCredentials()
                         Toast.makeText(
                             context,
-                            R.string.settings_forget_saved_passwords_done,
+                            R.string.account_delete_saved_passwords_deleted,
                             Toast.LENGTH_SHORT
                         ).show()
                     }
                 ) {
-                    Text(stringResource(R.string.settings_forget_saved_passwords_confirm))
+                    Text(stringResource(R.string.account_delete_saved_passwords_confirm_action))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showForgetSavedPasswords = false }) {
+                TextButton(onClick = { showDeleteSavedPasswords = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }
@@ -3115,15 +3113,6 @@ private fun MyPageSectionCard(section: MyPageSection) {
                                 entry.label,
                                 style = MaterialTheme.typography.bodyLarge
                             )
-                        },
-                        supportingContent = entry.summary?.let { summary ->
-                            {
-                                Text(
-                                    summary,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
                         },
                         leadingContent = {
                             Icon(
@@ -3872,7 +3861,8 @@ private fun <T> FilterChoiceRow(
             FilterChip(
                 selected = option == selected,
                 onClick = { onSelected(option) },
-                label = { Text(label(option)) }
+                label = { Text(label(option)) },
+                colors = bookOrbitFilterChipColors()
             )
         }
     }
@@ -5665,7 +5655,8 @@ internal fun AutomaticBookDownloadConfiguration(
                     label = {
                         Text(stringResource(R.string.settings_auto_download_scope_selected))
                     },
-                    modifier = Modifier.testTag("automatic-download-scope-selected")
+                    modifier = Modifier.testTag("automatic-download-scope-selected"),
+                    colors = bookOrbitFilterChipColors()
                 )
                 FilterChip(
                     selected = policy.scope == AutomaticDownloadScope.ALL_LIBRARIES,
@@ -5673,7 +5664,8 @@ internal fun AutomaticBookDownloadConfiguration(
                         onPolicyChange(policy.copy(scope = AutomaticDownloadScope.ALL_LIBRARIES))
                     },
                     label = { Text(stringResource(R.string.settings_auto_download_scope_all)) },
-                    modifier = Modifier.testTag("automatic-download-scope-all")
+                    modifier = Modifier.testTag("automatic-download-scope-all"),
+                    colors = bookOrbitFilterChipColors()
                 )
             }
             if (policy.scope == AutomaticDownloadScope.SELECTED_LIBRARIES) {
@@ -5701,7 +5693,8 @@ internal fun AutomaticBookDownloadConfiguration(
                                 label = { Text(library.name) },
                                 modifier = Modifier.testTag(
                                     "automatic-download-library-${library.id}"
-                                )
+                                ),
+                                colors = bookOrbitFilterChipColors()
                             )
                         }
                     }
@@ -5733,7 +5726,8 @@ internal fun AutomaticBookDownloadConfiguration(
                     },
                     label = {
                         Text(stringResource(R.string.settings_auto_download_existing_and_future))
-                    }
+                    },
+                    colors = bookOrbitFilterChipColors()
                 )
                 FilterChip(
                     selected = policy.initialMode == AutomaticDownloadInitialMode.NEW_BOOKS_ONLY,
@@ -5742,7 +5736,8 @@ internal fun AutomaticBookDownloadConfiguration(
                             policy.copy(initialMode = AutomaticDownloadInitialMode.NEW_BOOKS_ONLY)
                         )
                     },
-                    label = { Text(stringResource(R.string.settings_auto_download_new_books)) }
+                    label = { Text(stringResource(R.string.settings_auto_download_new_books)) },
+                    colors = bookOrbitFilterChipColors()
                 )
             }
             if (policy.initialMode == AutomaticDownloadInitialMode.NEW_BOOKS_ONLY) {
@@ -6227,7 +6222,8 @@ private fun OfflineLibraryCacheConfiguration(
                                 onPreferencesChange(preferences.copy(offlineCacheLibraryIds = updated))
                             },
                             label = { Text(library.name) },
-                            modifier = Modifier.testTag("offline-cache-library-${library.id}")
+                            modifier = Modifier.testTag("offline-cache-library-${library.id}"),
+                            colors = bookOrbitFilterChipColors()
                         )
                     }
                 }
@@ -6930,7 +6926,12 @@ private fun ReaderLayoutModeSettings(
                 selected = layoutMode == mode,
                 onClick = { onLayoutModeChange(mode) },
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                modifier = Modifier.testTag("$testTagPrefix-layout-${mode.name.lowercase()}")
+                modifier = Modifier.testTag("$testTagPrefix-layout-${mode.name.lowercase()}"),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = BookOrbitSelectionContainer,
+                    activeContentColor = BookOrbitSelectionContent,
+                    activeBorderColor = BookOrbitSelectionContainer
+                )
             ) {
                 Text(stringResource(mode.displayNameRes), maxLines = 1)
             }
@@ -7029,7 +7030,8 @@ private fun ReaderTextColorSettings(
                 }
             },
             label = { Text(stringResource(R.string.sheet_text_color_default)) },
-            modifier = Modifier.testTag("$testTagPrefix-text-color-default")
+            modifier = Modifier.testTag("$testTagPrefix-text-color-default"),
+            colors = bookOrbitFilterChipColors()
         )
         FilterChip(
             selected = value.useCustomTextColor,
@@ -7042,7 +7044,8 @@ private fun ReaderTextColorSettings(
                 }
             },
             label = { Text(stringResource(R.string.sheet_text_color_custom)) },
-            modifier = Modifier.testTag("$testTagPrefix-text-color-custom")
+            modifier = Modifier.testTag("$testTagPrefix-text-color-custom"),
+            colors = bookOrbitFilterChipColors()
         )
     }
     if (value.useCustomTextColor) {
@@ -8126,7 +8129,8 @@ private fun <T> AppPreferenceChoiceDialog(
                     ) {
                         RadioButton(
                             selected = choice == selected,
-                            onClick = { onSelect(choice) }
+                            onClick = { onSelect(choice) },
+                            colors = bookOrbitRadioButtonColors()
                         )
                         Text(label(choice), style = MaterialTheme.typography.bodyLarge)
                     }
@@ -8827,7 +8831,7 @@ private fun PagedHomeFeed(
                     Text(
                         stringResource(tab.labelRes),
                         color = if (selected) {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.colorScheme.onSurface
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -8839,7 +8843,7 @@ private fun PagedHomeFeed(
                             .height(2.dp)
                             .background(
                                 if (selected) {
-                                    MaterialTheme.colorScheme.primary
+                                    BookOrbitSelectionContainer
                                 } else {
                                     Color.Transparent
                                 }
@@ -9879,16 +9883,28 @@ private fun LibraryContentScreen(
                 }
             }
             if (libraryRecommendationsAvailable) {
-                TabRow(selectedTabIndex = tab.ordinal) {
+                TabRow(
+                    selectedTabIndex = tab.ordinal,
+                    indicator = { tabPositions ->
+                        TabRowDefaults.SecondaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(tabPositions[tab.ordinal]),
+                            color = BookOrbitSelectionContainer
+                        )
+                    }
+                ) {
                     Tab(
                         selected = tab == LibraryTab.RECOMMENDED,
                         onClick = { onTabChange(LibraryTab.RECOMMENDED) },
-                        text = { Text(stringResource(R.string.browse_recommended)) }
+                        text = { Text(stringResource(R.string.browse_recommended)) },
+                        selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Tab(
                         selected = tab == LibraryTab.BROWSE,
                         onClick = { onTabChange(LibraryTab.BROWSE) },
-                        text = { Text(stringResource(R.string.browse_browse)) }
+                        text = { Text(stringResource(R.string.browse_browse)) },
+                        selectedContentColor = MaterialTheme.colorScheme.onSurface,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -13721,7 +13737,11 @@ internal fun BookDetailAvailableFileSheet(
                                 }
                             }
                             if (isSelected) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.browse_selected))
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = stringResource(R.string.browse_selected),
+                                    tint = BookOrbitSelectionContainer
+                                )
                             }
                         }
                     }
@@ -14018,7 +14038,8 @@ private fun BookDetailReadingStatusMenu(
                 leadingIcon = {
                     RadioButton(
                         selected = status == currentStatus,
-                        onClick = null
+                        onClick = null,
+                        colors = bookOrbitRadioButtonColors()
                     )
                 },
                 modifier = Modifier.testTag("book-detail-status-${status.wireValue}"),
@@ -14838,7 +14859,8 @@ private fun SeriesGroupingControls(
                     )
                 },
                 label = { Text(stringResource(R.string.browse_library)) },
-                modifier = Modifier.testTag("series-group-by-library")
+                modifier = Modifier.testTag("series-group-by-library"),
+                colors = bookOrbitFilterChipColors()
             )
             FilterChip(
                 selected = groupingMode == SeriesGroupingMode.FORMAT,
@@ -14848,7 +14870,8 @@ private fun SeriesGroupingControls(
                     )
                 },
                 label = { Text(stringResource(R.string.browse_file_format)) },
-                modifier = Modifier.testTag("series-group-by-format")
+                modifier = Modifier.testTag("series-group-by-format"),
+                colors = bookOrbitFilterChipColors()
             )
         }
     }

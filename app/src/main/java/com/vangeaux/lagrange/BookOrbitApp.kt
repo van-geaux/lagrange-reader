@@ -741,7 +741,8 @@ private fun LibraryBrowserScreen(
                                 selected = library.id == state.selectedLibraryId,
                                 onClick = { onLibrarySelected(library.id) },
                                 enabled = !state.isLoadingBooks,
-                                label = { Text(library.name) }
+                                label = { Text(library.name) },
+                                colors = bookOrbitFilterChipColors()
                             )
                         }
                     }
@@ -2234,19 +2235,24 @@ private fun ReaderPositionListDialog(
                                     if (selected) stateDescription = currentStateDescription
                                 },
                             color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
+                                BookOrbitSelectionContainer
                             } else {
                                 Color.Transparent
                             },
+                            contentColor = if (selected) {
+                                BookOrbitSelectionContent
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                             shape = RoundedCornerShape(12.dp),
                             border = if (selected && outlineOnly) {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                                BorderStroke(1.dp, BookOrbitSelectionContainer)
                             } else null
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                                 Text(
                                     stringResource(R.string.chrome_position_with_number, positionKind, index + 1),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (selected) BookOrbitSelectionContent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelMedium
                                 )
                                 Text(

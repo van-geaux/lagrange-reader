@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -56,14 +58,16 @@ internal fun BookOrbitTopBar(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.browse_back),
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(34.dp)
                                 .testTag("book_orbit_top_bar_back_icon")
                         )
                     }
                     breadcrumb?.takeIf { it.isNotBlank() }?.let { label ->
                         Text(
                             text = label,
-                            modifier = Modifier.testTag("book_orbit_top_bar_breadcrumb"),
+                            modifier = Modifier
+                                .padding(start = 17.dp)
+                                .testTag("book_orbit_top_bar_breadcrumb"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontSize = 14.sp,
@@ -98,6 +102,19 @@ internal fun BookOrbitTopBar(
         )
     )
 }
+
+@Composable
+internal fun bookOrbitFilterChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = BookOrbitSelectionContainer,
+    selectedLabelColor = BookOrbitSelectionContent,
+    selectedLeadingIconColor = BookOrbitSelectionContent,
+    selectedTrailingIconColor = BookOrbitSelectionContent
+)
+
+@Composable
+internal fun bookOrbitRadioButtonColors() = RadioButtonDefaults.colors(
+    selectedColor = BookOrbitSelectionContainer
+)
 
 internal enum class OrbitMessageTone {
     INFO,
