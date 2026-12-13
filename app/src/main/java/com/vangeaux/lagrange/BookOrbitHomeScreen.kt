@@ -8347,11 +8347,12 @@ private suspend fun loadCatalogBitmap(
 }
 
 /**
- * The downloaded books behind the library screen's local-books shelf, kept from the last load.
- * Loading reads every download record, which checks each copy on a removable card, and the whole
- * saved catalogue. It ran on every return to that screen, and the shelf appeared late. The screen
- * now starts from the last result and reloads only when local copies changed or the result is
- * older than [maxAgeMillis]: downloads finished by the background worker do not tell the screens.
+ * The downloaded books behind the library screen's local-books shelf and the Downloads screen,
+ * kept from the last load. Loading reads every download record, which checks each copy on a
+ * removable card, and the whole saved catalogue. It ran on every return to those screens, and the
+ * books appeared late. They now start from the last result and reload only when local copies
+ * changed, the result is older than [maxAgeMillis] or a manual refresh asks: downloads finished
+ * by the background worker do not tell the screens.
  */
 internal class LocalBooksShelfCache(
     private val maxAgeMillis: Long = 60_000L,
@@ -8387,6 +8388,28 @@ internal class LocalBooksShelfCache(
     fun store(key: LocalBooksShelfKey, books: List<BookSummary>) {
         entry = if (books.isEmpty()) null else Entry(key, books, clock())
     }
+
+    /**
+     * The shelf a screen shows for [key]: the [fresh] one, unless [reload] asks to read local
+     * copies again, as a manual refresh does; otherwise what [loader] reads, kept for the next
+     * screen. Null when the loader fails, so the screen keeps what it shows.
+     */
+    suspend fun load(
+        key: LocalBooksShelfKey,
+        reload: Boolean = false,
+        loader: suspend () -> List<BookSummary>
+    ): List<BookSummary>? {
+        if (!reload) fresh(key)?.let { return it }
+        val books = try {
+            loader()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            return null
+        }
+        store(key, books)
+        return books
+    }
 }
 
 internal val localBooksShelfCache = LocalBooksShelfCache()
@@ -8408,22 +8431,25 @@ internal fun localBooksShelfKey(state: BrowserState): LocalBooksShelfKey =
 @Composable
 private fun rememberLocalBooksShelf(
     state: BrowserState,
-    loader: suspend () -> List<BookSummary>
+    loader: suspend () -> List<BookSummary>,
+    reloadKey: Int = 0,
+    onLoadFinished: () -> Unit = {}
 ): List<BookSummary>? {
     val shelfKey = localBooksShelfKey(state)
     // A new revision keeps showing the last shelf until the reload lands, so it doesn't blink
     // empty, both on an open screen (produceState keeps its value when its key changes) and on
     // one opened afterwards (the cache hands back the account's last shelf). A new account
-    // starts over from its own cache instead of the last account's shelf.
+    // starts over from its own cache instead of the last account's shelf. A new reloadKey is a
+    // manual refresh: it reads local copies again even when the cached shelf is fresh.
     return key(shelfKey.account) {
-        produceState(initialValue = localBooksShelfCache.cached(shelfKey), shelfKey) {
-            localBooksShelfCache.fresh(shelfKey)?.let { books ->
-                value = books
-                return@produceState
-            }
-            runCatching { loader() }.getOrNull()?.let { books ->
-                localBooksShelfCache.store(shelfKey, books)
-                value = books
+        var loadedReloadKey by remember { mutableIntStateOf(reloadKey) }
+        produceState(initialValue = localBooksShelfCache.cached(shelfKey), shelfKey, reloadKey) {
+            try {
+                localBooksShelfCache.load(shelfKey, reload = reloadKey != loadedReloadKey, loader)
+                    ?.let { books -> value = books }
+                loadedReloadKey = reloadKey
+            } finally {
+                onLoadFinished()
             }
         }.value
     }
@@ -11724,13 +11750,9 @@ private fun LocalBooksScreen(
 ) {
     var isRefreshing by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
-    val books by produceState<List<BookSummary>?>(initialValue = null, state.localBooksRevision, reloadKey) {
-        try {
-            value = loader()
-        } finally {
-            isRefreshing = false
-        }
-    }
+    // Starts from the account's last list, like the library's local-books shelf, so a return
+    // visit doesn't show the loading state first. A refresh still reads local copies again.
+    val books = rememberLocalBooksShelf(state, loader, reloadKey, onLoadFinished = { isRefreshing = false })
     val onRefresh: () -> Unit = {
         if (!isRefreshing) {
             isRefreshing = true

@@ -4,6 +4,7 @@ import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.RippleDefaults
 import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -150,6 +151,63 @@ class EinkUiUpdateTest {
 
         assertNull(cache.fresh(key))
         assertNull(cache.cached(key))
+    }
+
+    @Test
+    fun `a return visit to downloads starts from the last list without reading it again`() = runBlocking {
+        var now = 1_000L
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { now })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        val books = listOf(book)
+        var loads = 0
+        val loader: suspend () -> List<BookSummary> = {
+            loads += 1
+            books
+        }
+
+        assertNull(cache.cached(key))
+        assertSame(books, cache.load(key, loader = loader))
+        assertEquals(1, loads)
+
+        // Opened again within a minute: the list shows straight away and isn't read again.
+        assertSame(books, cache.cached(key))
+        assertSame(books, cache.load(key, loader = loader))
+        assertEquals(1, loads)
+
+        // Once it is old, a visit still starts from it but reads local copies again.
+        now += 60_000L
+        assertSame(books, cache.cached(key))
+        assertSame(books, cache.load(key, loader = loader))
+        assertEquals(2, loads)
+    }
+
+    @Test
+    fun `a manual refresh or a delete reads local copies again even when the list is fresh`() = runBlocking {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        val before = listOf(book)
+        val refreshed = listOf(book, book.copy(id = "book-2", fileId = "file-2", title = "Second"))
+        cache.store(key, before)
+
+        assertSame(refreshed, cache.load(key, reload = true) { refreshed })
+        assertSame(refreshed, cache.fresh(key))
+
+        // A delete moves the revision on: the old list shows until the reload lands.
+        val deleted = key.copy(revision = 2)
+        assertSame(refreshed, cache.cached(deleted))
+        assertSame(before, cache.load(deleted) { before })
+        assertSame(before, cache.fresh(deleted))
+    }
+
+    @Test
+    fun `a failed reload keeps the list the screen shows`() = runBlocking {
+        val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
+        val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 1)
+        val books = listOf(book)
+        cache.store(key, books)
+
+        assertNull(cache.load(key, reload = true) { error("card removed") })
+        assertSame(books, cache.cached(key))
     }
 
     @Test
