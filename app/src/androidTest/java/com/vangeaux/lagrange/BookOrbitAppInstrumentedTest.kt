@@ -7,7 +7,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -73,29 +72,30 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun topBarTitlePositionDoesNotDependOnNavigationAction() {
-        val showNavigation = mutableStateOf(false)
+    fun topBarBackArrowReplacesTitleAtTheSameHorizontalPosition() {
+        val showBack = mutableStateOf(false)
         composeRule.setContent {
             BookOrbitTheme {
                 BookOrbitTopBar(
                     title = "Page title",
-                    navigationIcon = {
-                        if (showNavigation.value) {
-                            TextButton(onClick = {}) { Text("Back") }
-                        }
-                    }
+                    backAction = if (showBack.value) ({}) else null,
+                    breadcrumb = if (showBack.value) "Parent › Page title" else null
                 )
             }
         }
 
-        val withoutNavigation = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+        val withoutBack = composeRule.onNodeWithTag("book_orbit_top_bar_title")
             .fetchSemanticsNode().boundsInRoot
-        composeRule.runOnIdle { showNavigation.value = true }
-        val withNavigation = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+        composeRule.runOnIdle { showBack.value = true }
+        val withBack = composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
             .fetchSemanticsNode().boundsInRoot
 
-        assertEquals(withoutNavigation.left, withNavigation.left, 0.5f)
-        assertEquals(withoutNavigation.top, withNavigation.top, 0.5f)
+        assertEquals(withoutBack.left, withBack.left, 0.5f)
+        composeRule.onAllNodesWithTag("book_orbit_top_bar_title").assertCountEquals(0)
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertIsDisplayed()
+            .assertTextEquals("Parent › Page title")
     }
 
     @Test
@@ -596,7 +596,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Favorites").assertIsDisplayed()
         composeRule.onNodeWithText("Collection Test Book").assertIsDisplayed()
         composeRule.onAllNodesWithTag("collections-title-selector").assertCountEquals(0)
-        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
         composeRule.runOnIdle {
             assertEquals(1, dataSource.loadCollectionsCalls)
             assertEquals(1, dataSource.loadSmartScopesCalls)
@@ -707,22 +707,25 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("my-page-session-action").assertIsDisplayed()
 
         clickMyPageItem("my-page-options")
-        val leftBackBounds = composeRule.onNodeWithTag("tablet_navigation_back")
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
             .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot
-        val tabletTitleBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
-            .fetchSemanticsNode().boundsInRoot
-        val homeWithBackBounds = composeRule.onNodeWithTag("tablet_navigation_home")
-            .fetchSemanticsNode().boundsInRoot
-        assertEquals(homeRailBounds.top, homeWithBackBounds.top, 0.5f)
-        assertEquals(homeRailBounds.bottom, homeWithBackBounds.bottom, 0.5f)
-        assertEquals(
-            (tabletTitleBounds.top + tabletTitleBounds.bottom) / 2f,
-            (leftBackBounds.top + leftBackBounds.bottom) / 2f,
-            12f
-        )
-        composeRule.onNodeWithText("Back").assertIsDisplayed()
-        composeRule.onNodeWithTag("tablet_navigation_back").performClick()
+            .assertTextEquals("My › Options")
+        composeRule.onAllNodesWithText("Back").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Options").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Settings").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("options-category-general").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("My › Options › General")
+        pressBack()
+        composeRule.onNodeWithTag("options-category-general").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("options-category-general").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
+        composeRule.onNodeWithTag("options-category-general").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
         composeRule.onNodeWithTag("my-page").assertIsDisplayed()
     }
 
@@ -781,7 +784,7 @@ class BookOrbitAppInstrumentedTest {
 
         openMyPage()
         clickMyPageItem("my-page-options")
-        composeRule.onNodeWithText("Back").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("my-page").assertIsDisplayed()
 
         clickMyPageItem("my-page-options")
@@ -1040,7 +1043,7 @@ class BookOrbitAppInstrumentedTest {
 
         composeRule.onNodeWithContentDescription("Filter Genres by Science fiction").performClick()
         composeRule.onNodeWithText("Books · Science fiction").assertIsDisplayed()
-        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
 
         composeRule.onNodeWithContentDescription("Open series Orbit Saga").performClick()
         composeRule.onNodeWithText("Orbit Saga").assertIsDisplayed()
@@ -2305,7 +2308,7 @@ class BookOrbitAppInstrumentedTest {
 
         composeRule.onNodeWithContentDescription("Search").performClick()
         composeRule.onNodeWithText("Search your library").assertIsDisplayed()
-        composeRule.onNodeWithText("Back").performClick()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
         composeRule.onAllNodesWithText("a BookOrbit reader").assertCountEquals(0)
         openMyPage()
         composeRule.onNodeWithTag("my-page-section-activity").assertIsDisplayed()
@@ -2347,7 +2350,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("my-page-local-books").assertIsDisplayed()
         composeRule.onAllNodesWithText("Smart scopes").assertCountEquals(0)
         clickMyPageItem("my-page-collections")
-        composeRule.onNodeWithText("Collections").assertIsDisplayed()
+        composeRule.onNodeWithTag("collections_catalog_screen").assertIsDisplayed()
     }
 
     @Test

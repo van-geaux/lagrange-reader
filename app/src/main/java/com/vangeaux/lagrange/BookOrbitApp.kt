@@ -585,7 +585,8 @@ private fun ReaderLoadingScreen(
                 } else {
                     book.title
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.shell_back)) } }
+                backAction = onBack,
+                breadcrumb = stringResource(R.string.browse_book_details)
             )
         }
     ) { padding ->
@@ -1059,7 +1060,8 @@ private fun ReaderScreen(
                 } else {
                     state.book.title
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.shell_back)) } }
+                backAction = onBack,
+                breadcrumb = stringResource(R.string.browse_book_details)
             )
         }
     ) { padding ->

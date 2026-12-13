@@ -19,7 +19,6 @@
     <!-- App shell: startup and loading -->
     <string name="shell_tagline">a Lagrange reader</string>
     <string name="shell_loading_library">Loading your library…</string>
-    <string name="shell_back">Back</string>
 
     <!-- App shell: library browser -->
     <string name="shell_libraries_title">Libraries</string>

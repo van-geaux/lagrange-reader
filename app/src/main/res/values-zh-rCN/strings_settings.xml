@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings screen shell -->
-    <string name="settings_options_eyebrow">选项</string>
     <string name="settings_title">设置</string>
-    <string name="settings_interface_title">界面</string>
-    <string name="settings_back_to_settings">返回设置</string>
-    <string name="settings_choose_category_summary">选择类别以更改应用设置。</string>
     <!-- Settings categories -->
     <!-- General preferences -->
     <string name="settings_lock_orientation">锁定屏幕方向</string>

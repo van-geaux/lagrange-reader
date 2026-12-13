@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,27 +38,52 @@ import androidx.compose.ui.unit.sp
 internal fun BookOrbitTopBar(
     title: String,
     modifier: Modifier = Modifier,
-    navigationIcon: @Composable () -> Unit = {},
+    backAction: (() -> Unit)? = null,
+    breadcrumb: String? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     TopAppBar(
         title = {
-            Text(
-                text = title,
-                modifier = Modifier.testTag("book_orbit_top_bar_title"),
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 30.sp,
-                    lineHeight = 36.sp
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (backAction != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    IconButton(
+                        onClick = backAction,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("book_orbit_top_bar_back")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.browse_back),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    breadcrumb?.takeIf { it.isNotBlank() }?.let { label ->
+                        Text(
+                            text = label,
+                            modifier = Modifier.testTag("book_orbit_top_bar_breadcrumb"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = title,
+                    modifier = Modifier.testTag("book_orbit_top_bar_title"),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 30.sp,
+                        lineHeight = 36.sp
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         },
         modifier = modifier,
-        actions = {
-            navigationIcon()
-            actions()
-        },
+        actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             titleContentColor = MaterialTheme.colorScheme.onSurface,

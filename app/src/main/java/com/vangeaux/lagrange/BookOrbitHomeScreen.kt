@@ -383,7 +383,7 @@ private enum class OptionsDialog {
     CLEAR_CACHE
 }
 
-private enum class OptionsCategory(
+internal enum class OptionsCategory(
     @StringRes val titleRes: Int,
     @StringRes val summaryRes: Int
 ) {
@@ -1336,6 +1336,12 @@ internal fun NativeLibraryBrowserScreen(
     var browserRootReturnDestination by rememberSaveable {
         mutableStateOf(BrowserDestination.HOME)
     }
+    var optionsCategory by rememberSaveable {
+        mutableStateOf<OptionsCategory?>(null)
+    }
+    var optionsSubDestination by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
     LaunchedEffect(seriesCatalogAvailable, destination) {
         if (!seriesCatalogAvailable && destination == BrowserDestination.SERIES) {
             destination = BrowserDestination.LIBRARY
@@ -1557,6 +1563,8 @@ internal fun NativeLibraryBrowserScreen(
         genreSourceBook = null
         genreSourceSeriesKey = null
         selectedBook = null
+        optionsCategory = null
+        optionsSubDestination = null
     }
     val openCollections = { openBrowserRoot(BrowserDestination.COLLECTIONS) }
     val openSeries = { openBrowserRoot(BrowserDestination.SERIES) }
@@ -1624,17 +1632,45 @@ internal fun NativeLibraryBrowserScreen(
         destination == BrowserDestination.COLLECTIONS && selectedCollection != null -> {
             { selectedCollection = null }
         }
+        destination == BrowserDestination.OPTIONS && optionsSubDestination != null -> {
+            { optionsSubDestination = null }
+        }
+        destination == BrowserDestination.OPTIONS && optionsCategory != null -> {
+            { optionsCategory = null }
+        }
         destination.isMyNavigationDestination() && destination != BrowserDestination.MY -> {
             { destination = browserRootReturnDestination }
         }
         else -> null
     }
-    val browserBackButton: @Composable () -> Unit = {
-        browserBackAction?.let { back ->
-            TextButton(onClick = back) {
-                Text(stringResource(R.string.browse_back))
-            }
-        }
+    val optionsCategoryTitle = optionsCategory?.let { stringResource(it.titleRes) }
+    val optionsSubDestinationTitle = if (optionsSubDestination == "android_auto") {
+        "Android Auto"
+    } else {
+        null
+    }
+    val browserBreadcrumbParent = when {
+        isSearchOpen -> browserDestinationBreadcrumbTitle(destination)
+        activeBookGenre != null -> stringResource(R.string.browse_book_details)
+        activeSeriesGenre != null -> stringResource(R.string.browse_series)
+        selectedBook == null && destination.toHomeSection() != null ->
+            browserDestinationBreadcrumbTitle(homeSectionReturnDestination)
+        selectedBook != null -> browserDestinationBreadcrumbTitle(detailReturnDestination)
+        selectedSeriesKey != null -> browserDestinationBreadcrumbTitle(detailReturnDestination)
+        selectedAuthor != null -> stringResource(R.string.browse_authors)
+        destination == BrowserDestination.COLLECTIONS && selectedCollection != null ->
+            stringResource(R.string.browse_collections)
+        destination == BrowserDestination.OPTIONS && optionsSubDestination != null ->
+            listOfNotNull(
+                stringResource(R.string.browse_my),
+                stringResource(R.string.browse_options),
+                optionsCategoryTitle
+            ).joinToString(" › ")
+        destination == BrowserDestination.OPTIONS && optionsCategory != null ->
+            "${stringResource(R.string.browse_my)} › ${stringResource(R.string.browse_options)}"
+        destination.isMyNavigationDestination() && destination != BrowserDestination.MY ->
+            stringResource(R.string.browse_my)
+        else -> null
     }
     val collectionDetailBackEnabled = destination == BrowserDestination.COLLECTIONS &&
         selectedCollection != null &&
@@ -1900,7 +1936,6 @@ internal fun NativeLibraryBrowserScreen(
             ) {
                 TabletBrowserNavigationRail(
                     destination = destination,
-                    onBack = browserBackAction,
                     onHome = openHome,
                     onLibraries = openLibraries,
                     onMy = openMy
@@ -1913,7 +1948,8 @@ internal fun NativeLibraryBrowserScreen(
             when {
                 isSearchOpen && selectedBook == null -> BrowserTopBar(
                     title = stringResource(R.string.browse_search),
-                    navigationIcon = browserBackButton,
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
                     onSearch = {},
                     showSearchAction = false
                 )
@@ -1922,7 +1958,8 @@ internal fun NativeLibraryBrowserScreen(
                         R.string.browse_books_genre_title,
                         activeBookGenre!!
                     ),
-                    navigationIcon = browserBackButton,
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
                     onSearch = { isSearchOpen = true },
                     showSearchAction = true
                 )
@@ -1931,28 +1968,33 @@ internal fun NativeLibraryBrowserScreen(
                         R.string.browse_series_genre_title,
                         activeSeriesGenre!!
                     ),
-                    navigationIcon = browserBackButton,
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
                     onSearch = { isSearchOpen = true },
                     showSearchAction = true
                 )
                 selectedBook == null && destination.toHomeSection() != null -> BrowserTopBar(
                     title = stringResource(destination.toHomeSection()!!.titleRes),
-                    navigationIcon = browserBackButton,
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
                     onSearch = { isSearchOpen = true }
                 )
                 selectedBook != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_book_details),
-                    navigationIcon = browserBackButton,
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
                     onSearch = { isSearchOpen = true }
                 )
                 selectedSeriesKey != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_series),
-                    navigationIcon = browserBackButton,
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
                     onSearch = { isSearchOpen = true }
                 )
                 selectedAuthor != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_author),
-                    navigationIcon = browserBackButton,
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
                     onSearch = { isSearchOpen = true }
                 )
                 else -> BrowserTopBar(
@@ -1966,13 +2008,16 @@ internal fun NativeLibraryBrowserScreen(
                         destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_downloads)
                         destination == BrowserDestination.ACHIEVEMENTS -> stringResource(R.string.browse_achievements)
                         destination == BrowserDestination.MY -> stringResource(R.string.browse_my)
-                        destination == BrowserDestination.OPTIONS -> stringResource(R.string.browse_options)
+                        destination == BrowserDestination.OPTIONS ->
+                            optionsSubDestinationTitle ?: optionsCategoryTitle
+                            ?: stringResource(R.string.browse_options)
                         destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
                         else -> stringResource(R.string.browse_home)
                     },
                     onSearch = { isSearchOpen = true },
                     showSearchAction = destination != BrowserDestination.MY,
-                    navigationIcon = browserBackButton
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent
                 )
             }
         },
@@ -2263,6 +2308,10 @@ internal fun NativeLibraryBrowserScreen(
                     onCancelOfflineCacheUpdate = onCancelOfflineCacheUpdate,
                     onClearOfflineCache = onClearOfflineCache,
                     onForgetSavedLoginCredentials = onForgetSavedLoginCredentials,
+                    controlledSelectedCategory = optionsCategory,
+                    controlledSubDestination = optionsSubDestination,
+                    onSelectedCategoryChange = { optionsCategory = it },
+                    onSubDestinationChange = { optionsSubDestination = it },
                     modifier = Modifier.padding(padding)
                 )
                 destination == BrowserDestination.ABOUT -> AboutScreen(
@@ -2610,20 +2659,40 @@ internal fun serverUrlsMatch(current: String, candidate: String): Boolean {
 }
 
 @Composable
+private fun browserDestinationBreadcrumbTitle(destination: BrowserDestination): String = when {
+    destination == BrowserDestination.LIBRARY -> stringResource(R.string.browse_library)
+    destination == BrowserDestination.COLLECTIONS -> stringResource(R.string.browse_collections)
+    destination == BrowserDestination.SERIES ||
+        destination == BrowserDestination.RECENTLY_ADDED_SERIES ||
+        destination == BrowserDestination.RECENTLY_UPDATED_SERIES -> stringResource(R.string.browse_series)
+    destination == BrowserDestination.AUTHORS -> stringResource(R.string.browse_authors)
+    destination == BrowserDestination.ANNOTATIONS -> stringResource(R.string.browse_annotations)
+    destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_local_books)
+    destination == BrowserDestination.STATISTICS -> stringResource(R.string.browse_statistics)
+    destination == BrowserDestination.ACHIEVEMENTS -> stringResource(R.string.browse_achievements)
+    destination == BrowserDestination.MY -> stringResource(R.string.browse_my)
+    destination == BrowserDestination.OPTIONS -> stringResource(R.string.browse_options)
+    destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
+    else -> stringResource(R.string.browse_home)
+}
+
+@Composable
 private fun BrowserTopBar(
     title: String,
-    navigationIcon: @Composable () -> Unit = {},
+    backAction: (() -> Unit)? = null,
+    breadcrumbParent: String? = null,
     onSearch: () -> Unit,
     showSearchAction: Boolean = true
 ) {
     BookOrbitTopBar(
         title = title,
+        backAction = backAction,
+        breadcrumb = breadcrumbParent?.let { parent -> "$parent › $title" },
         modifier = if (TabletLayout.state.enabled) {
             Modifier.padding(top = 12.dp)
         } else {
             Modifier
         },
-        navigationIcon = navigationIcon,
         actions = {
             if (shouldShowBrowserSearchAction(showSearchAction, LocalLibrarySearchAvailable.current)) {
                 IconButton(onClick = onSearch) {
@@ -2637,7 +2706,6 @@ private fun BrowserTopBar(
 @Composable
 private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
-    onBack: (() -> Unit)?,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
     onMy: () -> Unit
@@ -2665,68 +2733,45 @@ private fun TabletBrowserNavigationRail(
             .testTag("browser_tablet_navigation"),
         containerColor = Color.Transparent
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (onBack != null) {
-                Column(
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    NavigationRailItem(
-                        modifier = Modifier.testTag("tablet_navigation_back"),
-                        selected = false,
-                        onClick = onBack,
-                        icon = {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.browse_back),
-                                modifier = Modifier.size(28.dp)
-                            )
-                        },
-                        colors = itemColors
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            NavigationRailItem(
+                modifier = Modifier.testTag("tablet_navigation_home"),
+                selected = destination == BrowserDestination.HOME,
+                onClick = onHome,
+                icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                label = { Text(stringResource(R.string.browse_home)) },
+                colors = itemColors
+            )
+            NavigationRailItem(
+                modifier = Modifier.testTag("tablet_navigation_libraries"),
+                selected = destination == BrowserDestination.LIBRARY,
+                onClick = onLibraries,
+                icon = {
+                    Icon(
+                        Icons.Default.LocalLibrary,
+                        contentDescription = stringResource(R.string.browse_cd_libraries)
                     )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                NavigationRailItem(
-                    modifier = Modifier.testTag("tablet_navigation_home"),
-                    selected = destination == BrowserDestination.HOME,
-                    onClick = onHome,
-                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                    label = { Text(stringResource(R.string.browse_home)) },
-                    colors = itemColors
-                )
-                NavigationRailItem(
-                    modifier = Modifier.testTag("tablet_navigation_libraries"),
-                    selected = destination == BrowserDestination.LIBRARY,
-                    onClick = onLibraries,
-                    icon = {
-                        Icon(
-                            Icons.Default.LocalLibrary,
-                            contentDescription = stringResource(R.string.browse_cd_libraries)
-                        )
-                    },
-                    label = { Text(stringResource(R.string.browse_libraries)) },
-                    colors = itemColors
-                )
-                NavigationRailItem(
-                    modifier = Modifier.testTag("tablet_navigation_my"),
-                    selected = destination.isMyNavigationDestination(),
-                    onClick = onMy,
-                    icon = {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = stringResource(R.string.browse_my)
-                        )
-                    },
-                    label = { Text(stringResource(R.string.browse_my)) },
-                    colors = itemColors
-                )
-            }
+                },
+                label = { Text(stringResource(R.string.browse_libraries)) },
+                colors = itemColors
+            )
+            NavigationRailItem(
+                modifier = Modifier.testTag("tablet_navigation_my"),
+                selected = destination.isMyNavigationDestination(),
+                onClick = onMy,
+                icon = {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = stringResource(R.string.browse_my)
+                    )
+                },
+                label = { Text(stringResource(R.string.browse_my)) },
+                colors = itemColors
+            )
         }
     }
 }
@@ -4338,13 +4383,41 @@ internal fun OptionsScreen(
     onCancelOfflineCacheUpdate: suspend () -> Unit = {},
     onClearOfflineCache: suspend () -> Unit = {},
     onForgetSavedLoginCredentials: () -> Unit = {},
+    controlledSelectedCategory: OptionsCategory? = null,
+    controlledSubDestination: String? = null,
+    onSelectedCategoryChange: ((OptionsCategory?) -> Unit)? = null,
+    onSubDestinationChange: ((String?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var openDialog by rememberSaveable { mutableStateOf<OptionsDialog?>(null) }
-    var selectedCategory by rememberSaveable { mutableStateOf<OptionsCategory?>(null) }
-    BackHandler(enabled = selectedCategory != null) { selectedCategory = null }
-    var subDestination by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = subDestination != null) { subDestination = null }
+    var localSelectedCategory by rememberSaveable { mutableStateOf<OptionsCategory?>(null) }
+    var localSubDestination by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedCategory = if (onSelectedCategoryChange == null) {
+        localSelectedCategory
+    } else {
+        controlledSelectedCategory
+    }
+    val subDestination = if (onSubDestinationChange == null) {
+        localSubDestination
+    } else {
+        controlledSubDestination
+    }
+    val updateSelectedCategory: (OptionsCategory?) -> Unit = { next ->
+        if (onSelectedCategoryChange == null) {
+            localSelectedCategory = next
+        } else {
+            onSelectedCategoryChange(next)
+        }
+    }
+    val updateSubDestination: (String?) -> Unit = { next ->
+        if (onSubDestinationChange == null) {
+            localSubDestination = next
+        } else {
+            onSubDestinationChange(next)
+        }
+    }
+    BackHandler(enabled = selectedCategory != null) { updateSelectedCategory(null) }
+    BackHandler(enabled = subDestination != null) { updateSubDestination(null) }
     var readingLibraryId by rememberSaveable {
         mutableStateOf(libraries.firstOrNull()?.id)
     }
@@ -4520,53 +4593,6 @@ internal fun OptionsScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        item(key = "options-intro") {
-            Column(
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (selectedCategory != null || subDestination != null) {
-                    IconButton(
-                        onClick = { 
-                            if (subDestination != null) {
-                                subDestination = null 
-                            } else {
-                                selectedCategory = null 
-                            }
-                        },
-                        modifier = Modifier.testTag("options-back")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            stringResource(R.string.settings_back_to_settings)
-                        )
-                    }
-                }
-                val categoryForHeader = selectedCategory
-                val headerTitle = when {
-                    subDestination == "android_auto" -> "Android Auto"
-                    categoryForHeader == OptionsCategory.APPEARANCE ->
-                        stringResource(R.string.settings_interface_title)
-                    categoryForHeader == null -> stringResource(R.string.settings_title)
-                    else -> stringResource(categoryForHeader.titleRes)
-                }
-                val headerSummary = when {
-                    subDestination == "android_auto" ->
-                        "Configure playback speed buttons, skip increments, and vehicle controls"
-                    categoryForHeader != null -> stringResource(categoryForHeader.summaryRes)
-                    else -> stringResource(R.string.settings_choose_category_summary)
-                }
-                Text(
-                    headerTitle,
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Text(
-                    headerSummary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
         if (selectedCategory == null) {
             OptionsCategory.values().forEach { category ->
                 item(key = "category-${category.name}") {
@@ -4605,7 +4631,7 @@ internal fun OptionsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.medium)
-                            .clickable { selectedCategory = category }
+                            .clickable { updateSelectedCategory(category) }
                             .testTag("options-category-${category.name.lowercase()}")
                     )
                 }
@@ -4798,7 +4824,7 @@ internal fun OptionsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { subDestination = "android_auto" }
+                    .clickable { updateSubDestination("android_auto") }
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("options-playback-android-auto"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)

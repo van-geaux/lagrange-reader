@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings screen shell -->
-    <string name="settings_options_eyebrow">Options</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_interface_title">Interface</string>
-    <string name="settings_back_to_settings">Back to settings</string>
-    <string name="settings_choose_category_summary">Choose a category to change application settings.</string>
 
     <!-- Settings categories -->
 
