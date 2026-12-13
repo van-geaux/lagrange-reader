@@ -16,6 +16,7 @@ This folder contains focused public engineering documentation for Lagrange Reade
 - [Testing](./testing.md) — current automated gate and manual validation procedures.
 - [Provider Module/Function Matrix](./provider-checklists/module-function-matrix.md) — compare supported, unsupported, partial, and unverified functions across target servers.
 - [Grimmory provider checklist](./provider-checklists/grimmory.md) — native API capabilities, current automated evidence, and remaining device checks.
+- [Generic OPDS provider checklist](./provider-checklists/opds.md) — recorded directory-navigation confirmation and remaining live-feed/device checks.
 - [Provider Manual Validation Checklist](./provider-checklists/provider-checklist-template.md) — copyable maintainer/user checklist for validating each target server/provider.
 - [UI/UX Workstream](./ui-ux.md) — current interaction contracts, design rules, and unresolved UX decisions.
 - [Roadmap](./roadmap.md) — current priorities and deferred work.
