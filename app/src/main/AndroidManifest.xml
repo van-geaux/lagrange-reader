@@ -38,21 +38,27 @@
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
 
+        <!-- keyboard|keyboardHidden: a device that stops its input method at sleep flips keyboard
+             availability twice, and without these the open reader is rebuilt twice per sleep. -->
         <activity
             android:name=".ReadiumEpubReaderActivity"
+            android:configChanges="keyboard|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.BookOrbit.Reader" />
         <activity
             android:name=".SoftwareRenderedEpubReaderActivity"
+            android:configChanges="keyboard|keyboardHidden"
             android:exported="false"
             android:hardwareAccelerated="false"
             android:theme="@style/Theme.BookOrbit.Reader" />
         <activity
             android:name=".ReadiumComicReaderActivity"
+            android:configChanges="keyboard|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.BookOrbit.Reader" />
         <activity
             android:name=".ReadiumPdfReaderActivity"
+            android:configChanges="keyboard|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.BookOrbit.Reader" />
 
@@ -102,7 +108,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
