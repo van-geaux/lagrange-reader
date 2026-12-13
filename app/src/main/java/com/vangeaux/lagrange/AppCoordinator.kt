@@ -4200,7 +4200,9 @@ class AppCoordinator internal constructor(
 /**
  * The whole percent the UI shows for a download, truncated the way the progress labels and bars
  * do. Workers report several times a second, and only a change in this value is worth a browser
- * update; the stored progress stays the reported value, so what is shown doesn't change.
+ * update. A report within the same whole percent isn't stored, so the stored progress is the
+ * reported value from when the shown percent last changed, and labels and bars show the same
+ * percent as they would with every report.
  */
 internal fun shownDownloadPercent(progress: Float?): Int? =
     progress?.let { (it.coerceIn(0f, 1f) * 100).toInt() }
