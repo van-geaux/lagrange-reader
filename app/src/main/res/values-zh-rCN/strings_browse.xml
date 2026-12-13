@@ -65,10 +65,6 @@
     <string name="browse_faq">常见问题</string>
     <string name="browse_cd_options">选项图标</string>
     <string name="browse_cd_libraries">书库图标</string>
-    <string name="browse_cd_series">系列图标</string>
-    <string name="browse_cd_authors">作者图标</string>
-    <string name="browse_cd_annotations">批注图标</string>
-    <string name="browse_cd_local_books">本地图书图标</string>
     <string name="browse_search_placeholder">搜索你的书库</string>
     <string name="browse_search_summary">搜索所有可访问的图书。</string>
     <string name="browse_choose_library">选择书库</string>

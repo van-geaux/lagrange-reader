@@ -68,10 +68,6 @@
     <string name="browse_faq">Частые вопросы</string>
     <string name="browse_cd_options">Значок настроек</string>
     <string name="browse_cd_libraries">Значок библиотек</string>
-    <string name="browse_cd_series">Значок серий</string>
-    <string name="browse_cd_authors">Значок авторов</string>
-    <string name="browse_cd_annotations">Значок аннотаций</string>
-    <string name="browse_cd_local_books">Значок локальных книг</string>
     <string name="browse_search_placeholder">Поиск по библиотеке</string>
     <string name="browse_search_summary">Поиск по всем доступным книгам.</string>
     <string name="browse_choose_library">Выберите библиотеку</string>

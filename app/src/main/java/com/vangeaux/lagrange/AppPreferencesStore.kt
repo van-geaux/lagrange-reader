@@ -27,14 +27,11 @@ enum class DefaultOpeningScreen(
     LOCAL_BOOKS("Local books", R.string.settings_opening_local_books)
 }
 
-enum class TabletLayoutMode(
-    val displayName: String,
-    @StringRes val displayNameRes: Int
-) {
-    AUTO("Auto", R.string.settings_tablet_mode_auto),
-    ALWAYS("Always", R.string.settings_tablet_mode_always),
-    LANDSCAPE_ONLY("Landscape only", R.string.settings_tablet_mode_landscape_only),
-    NEVER("Never", R.string.settings_tablet_mode_never)
+enum class TabletLayoutMode(@StringRes val displayNameRes: Int) {
+    AUTO(R.string.settings_tablet_mode_auto),
+    ALWAYS(R.string.settings_tablet_mode_always),
+    LANDSCAPE_ONLY(R.string.settings_tablet_mode_landscape_only),
+    NEVER(R.string.settings_tablet_mode_never)
 }
 
 enum class CellularDownloadPolicy(

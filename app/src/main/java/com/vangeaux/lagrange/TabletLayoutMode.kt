@@ -17,8 +17,7 @@ internal const val TABLET_AUTO_MAX_ASPECT_RATIO = 1.7f
 
 @Immutable
 internal data class TabletLayoutState(
-    val enabled: Boolean,
-    val preference: TabletLayoutMode
+    val enabled: Boolean
 )
 
 internal fun resolveTabletLayoutEnabled(
@@ -40,7 +39,7 @@ internal fun resolveTabletLayoutEnabled(
 }
 
 private val LocalTabletLayoutState = staticCompositionLocalOf {
-    TabletLayoutState(enabled = false, preference = TabletLayoutMode.AUTO)
+    TabletLayoutState(enabled = false)
 }
 
 internal object TabletLayout {
@@ -65,8 +64,7 @@ internal fun ProvideTabletLayout(
                 preference = preference,
                 widthDp = configuration.screenWidthDp,
                 heightDp = configuration.screenHeightDp
-            ),
-            preference = preference
+            )
         )
     }
     CompositionLocalProvider(LocalTabletLayoutState provides state, content = content)

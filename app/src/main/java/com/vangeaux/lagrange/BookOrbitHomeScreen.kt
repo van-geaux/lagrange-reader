@@ -1945,8 +1945,7 @@ internal fun NativeLibraryBrowserScreen(
                                 }) { Text(stringResource(R.string.browse_back)) }
                             }
                         }
-                    },
-                    onTitleClick = null
+                    }
                 )
             }
         },
@@ -2380,7 +2379,6 @@ internal fun NativeLibraryBrowserScreen(
                             state = state,
                             modifier = Modifier.padding(padding),
                             appPreferences = appPreferences,
-                            onAppPreferencesChange = onAppPreferencesChange,
                             recentBooksPageLoader = recentBooksPageLoader,
                             seriesCatalogLoader = seriesCatalogLoader,
                             catalogImageLoader = catalogImageLoader,
@@ -2589,10 +2587,7 @@ private fun BrowserTopBar(
     title: String,
     navigationIcon: @Composable () -> Unit = {},
     onSearch: () -> Unit,
-    showSearchAction: Boolean = true,
-    onTitleClick: (() -> Unit)? = null,
-    titleContent: (@Composable () -> Unit)? = null,
-    onMore: (() -> Unit)? = null
+    showSearchAction: Boolean = true
 ) {
     BookOrbitTopBar(
         title = title,
@@ -2601,8 +2596,6 @@ private fun BrowserTopBar(
         } else {
             Modifier
         },
-        onTitleClick = onTitleClick,
-        titleContent = titleContent,
         navigationIcon = navigationIcon,
         actions = {
             if (shouldShowBrowserSearchAction(showSearchAction, LocalLibrarySearchAvailable.current)) {
@@ -8713,7 +8706,6 @@ private fun PagedHomeFeed(
     state: BrowserState,
     modifier: Modifier,
     appPreferences: AppPreferences,
-    onAppPreferencesChange: (AppPreferences) -> Unit,
     recentBooksPageLoader: suspend (String, HomeSection, Int) -> LibraryBooksPage,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     catalogImageLoader: suspend (String) -> ByteArray?,

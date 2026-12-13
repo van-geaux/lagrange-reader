@@ -66,10 +66,6 @@
     <string name="browse_faq">FAQ</string>
     <string name="browse_cd_options">Options icon</string>
     <string name="browse_cd_libraries">Libraries icon</string>
-    <string name="browse_cd_series">Series icon</string>
-    <string name="browse_cd_authors">Authors icon</string>
-    <string name="browse_cd_annotations">Annotations icon</string>
-    <string name="browse_cd_local_books">Local books icon</string>
     <string name="browse_search_placeholder">Search your library</string>
     <string name="browse_search_summary">Search across all accessible books.</string>
     <string name="browse_choose_library">Choose a library</string>
