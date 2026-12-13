@@ -479,7 +479,6 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithText("Recently added books").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Lagrange logo").assertIsDisplayed()
         composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Open library selector").assertIsDisplayed()
@@ -712,6 +711,43 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("my-page").assertIsDisplayed()
         composeRule.onNodeWithTag("my-page-section-content").assertIsDisplayed()
         composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
+    }
+
+    @Test
+    fun topBarTitlePositionIsStableAcrossDestinations() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            loadBooksResult = emptyList()
+        }
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+
+        val homeBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        val libraryBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("browser_navigation_my").performClick()
+        val myBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+
+        assertEquals(homeBounds.left, libraryBounds.left, 0.5f)
+        assertEquals(homeBounds.left, myBounds.left, 0.5f)
+        assertEquals(homeBounds.top, libraryBounds.top, 0.5f)
+        assertEquals(homeBounds.top, myBounds.top, 0.5f)
     }
 
     @Test
@@ -2922,10 +2958,9 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Lagrange logo").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription("Lagrange logo").assertCountEquals(0)
         composeRule.onNodeWithText("Libraries").performClick()
         composeRule.onNodeWithText("Main").assertIsDisplayed()
-        composeRule.onAllNodesWithContentDescription("Lagrange logo").assertCountEquals(0)
         composeRule.onNodeWithText("Browse").performClick()
         composeRule.onNodeWithTag("library_browse_options_toggle").performClick()
         composeRule.onNodeWithText("Collapse series").performClick()

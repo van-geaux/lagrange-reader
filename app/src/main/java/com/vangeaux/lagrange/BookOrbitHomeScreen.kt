@@ -1921,11 +1921,7 @@ internal fun NativeLibraryBrowserScreen(
                         else -> stringResource(R.string.browse_home)
                     },
                     onSearch = { isSearchOpen = true },
-                    showBrand = destination == BrowserDestination.HOME,
-                    showSearchAction = false,
-                    navigationIcon = if (destination == BrowserDestination.HOME && showHomeLibraryPicker) {
-                        { TextButton(onClick = { showHomeLibraryPicker = false }) { Text(stringResource(R.string.browse_back)) } }
-                    } else if (destination == BrowserDestination.COLLECTIONS && selectedCollection != null) {
+                    navigationIcon = if (destination == BrowserDestination.COLLECTIONS && selectedCollection != null) {
                         {
                             TextButton(onClick = {
                                 selectedCollection = null
@@ -2549,7 +2545,6 @@ private fun BrowserTopBar(
     navigationIcon: @Composable () -> Unit = {},
     onSearch: () -> Unit,
     showSearchAction: Boolean = true,
-    showBrand: Boolean = false,
     onTitleClick: (() -> Unit)? = null,
     titleContent: (@Composable () -> Unit)? = null,
     onMore: (() -> Unit)? = null
@@ -2557,7 +2552,6 @@ private fun BrowserTopBar(
     val showTopBarActions = !TabletLayout.state.enabled
     BookOrbitTopBar(
         title = title,
-        showBrand = showBrand,
         onTitleClick = onTitleClick,
         titleContent = titleContent,
         navigationIcon = navigationIcon,

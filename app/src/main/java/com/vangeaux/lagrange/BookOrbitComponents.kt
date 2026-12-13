@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.Image
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -27,7 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -40,48 +40,40 @@ internal fun BookOrbitTopBar(
     modifier: Modifier = Modifier,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    showBrand: Boolean = true,
     onTitleClick: (() -> Unit)? = null,
     titleContent: (@Composable () -> Unit)? = null
 ) {
     TopAppBar(
         title = {
-            if (showBrand) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Image(
-                        painter = painterResource(
-                            if (LocalColorEinkTheme.current) {
-                                R.drawable.ic_lagrange_color_eink
-                            } else {
-                                R.drawable.ic_launcher_foreground
-                            }
-                        ),
-                        contentDescription = stringResource(R.string.cd_lagrange_logo),
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Text(text = title, style = MaterialTheme.typography.titleLarge, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }
-            } else if (titleContent != null) {
-                titleContent()
-            } else {
-                if (onTitleClick != null) {
-                    Row(
-                        modifier = Modifier.clickable(onClick = onTitleClick),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(text = title, style = MaterialTheme.typography.titleLarge)
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = stringResource(R.string.cd_open_library_selector)
+            Box(modifier = Modifier.testTag("book_orbit_top_bar_title")) {
+                if (titleContent != null) {
+                    titleContent()
+                } else {
+                    if (onTitleClick != null) {
+                        Row(
+                            modifier = Modifier.clickable(onClick = onTitleClick),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = stringResource(R.string.cd_open_library_selector)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                } else {
-                    Text(text = title, style = MaterialTheme.typography.titleLarge)
                 }
             }
         },
@@ -91,8 +83,8 @@ internal fun BookOrbitTopBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
-            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-            actionIconContentColor = MaterialTheme.colorScheme.onSurface
+            navigationIconContentColor = MaterialTheme.colorScheme.primary,
+            actionIconContentColor = MaterialTheme.colorScheme.primary
         )
     )
 }

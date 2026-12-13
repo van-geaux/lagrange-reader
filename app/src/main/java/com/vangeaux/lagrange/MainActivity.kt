@@ -19,6 +19,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -211,6 +214,18 @@ class MainActivity : ComponentActivity() {
                 LocalReduceMotion provides appPreferences.reduceMotion
             ) {
                 BookOrbitTheme(themeMode = appPreferences.themeMode) {
+                    val systemBarBackground = MaterialTheme.colorScheme.background
+                    val lightSystemBarIcons = systemBarBackground.luminance() > 0.5f
+                    LaunchedEffect(systemBarBackground, lightSystemBarIcons) {
+                        val backgroundArgb = systemBarBackground.toArgb()
+                        window.statusBarColor = backgroundArgb
+                        window.navigationBarColor = backgroundArgb
+                        window.decorView.setBackgroundColor(backgroundArgb)
+                        WindowCompat.getInsetsController(window, window.decorView).apply {
+                            isAppearanceLightStatusBars = lightSystemBarIcons
+                            isAppearanceLightNavigationBars = lightSystemBarIcons
+                        }
+                    }
                     ProvideTabletLayout(appPreferences.tabletLayoutMode) {
                         BookOrbitApp(
                             screen = screen,
