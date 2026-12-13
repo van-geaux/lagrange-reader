@@ -50,10 +50,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -146,6 +146,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -196,6 +197,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -1264,6 +1266,7 @@ internal fun NativeLibraryBrowserScreen(
     seriesDetailLoader: suspend (String) -> SeriesDetailInfo?,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     libraryBookCatalogAvailable: Boolean = true,
+    libraryRecommendationsAvailable: Boolean = true,
     seriesCatalogAvailable: Boolean = true,
     smartScopesLoader: suspend () -> List<SmartScope> = { emptyList() },
     smartScopesAvailable: Boolean = true,
@@ -1904,10 +1907,7 @@ internal fun NativeLibraryBrowserScreen(
                 )
                 else -> BrowserTopBar(
                     title = when {
-                        destination == BrowserDestination.LIBRARY && !showLibraryPicker ->
-                            state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.name
-                                ?: stringResource(R.string.browse_library)
-                        destination == BrowserDestination.LIBRARY -> stringResource(R.string.browse_libraries)
+                        destination == BrowserDestination.LIBRARY -> stringResource(R.string.browse_library)
                         destination == BrowserDestination.COLLECTIONS ->
                             selectedCollection?.name ?: stringResource(R.string.browse_collections)
                         destination == BrowserDestination.SERIES -> stringResource(R.string.browse_series)
@@ -1930,13 +1930,7 @@ internal fun NativeLibraryBrowserScreen(
                     } else {
                         {}
                     },
-                    onTitleClick = if (destination == BrowserDestination.LIBRARY) {
-                        if (showLibraryPicker) {
-                            { showLibraryPicker = false }
-                        } else {
-                            { showLibraryPicker = true }
-                        }
-                    } else null
+                    onTitleClick = null
                 )
             }
         },
@@ -2460,6 +2454,8 @@ internal fun NativeLibraryBrowserScreen(
                     state = state,
                     tab = libraryTab,
                     onTabChange = { libraryTab = it },
+                    libraryRecommendationsAvailable = libraryRecommendationsAvailable,
+                    onChooseLibrary = { showLibraryPicker = true },
                     modifier = Modifier.padding(padding),
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
@@ -2552,6 +2548,11 @@ private fun BrowserTopBar(
     val showTopBarActions = !TabletLayout.state.enabled
     BookOrbitTopBar(
         title = title,
+        modifier = if (TabletLayout.state.enabled) {
+            Modifier.padding(top = 12.dp)
+        } else {
+            Modifier
+        },
         onTitleClick = onTitleClick,
         titleContent = titleContent,
         navigationIcon = navigationIcon,
@@ -2594,6 +2595,8 @@ private fun TabletBrowserNavigationRail(
 
     NavigationRail(
         modifier = Modifier
+            .padding(top = 12.dp)
+            .requiredWidth(104.dp)
             .fillMaxHeight()
             .testTag("browser_tablet_navigation"),
         containerColor = MaterialTheme.colorScheme.surface
@@ -2926,7 +2929,7 @@ private fun MyPageSectionCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("my-page-section-${section.testTag}"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             section.title,
@@ -2934,29 +2937,30 @@ private fun MyPageSectionCard(
             color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.labelLarge
         )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = if (fullBleed) RoundedCornerShape(0.dp) else MaterialTheme.shapes.large
-        ) {
-            Column {
-                section.entries.forEachIndexed { index, entry ->
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            section.entries.forEach { entry ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(entry.testTag)
+                        .clickable(onClick = entry.onClick),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface
+                ) {
                     ListItem(
-                        headlineContent = { Text(entry.label) },
+                        headlineContent = {
+                            Text(
+                                entry.label,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        },
                         leadingContent = {
-                            Surface(
-                                modifier = Modifier.size(40.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        entry.icon,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(22.dp),
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                            }
+                            Icon(
+                                entry.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         },
                         trailingContent = {
                             Icon(
@@ -2964,14 +2968,8 @@ private fun MyPageSectionCard(
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        },
-                        modifier = Modifier
-                            .testTag(entry.testTag)
-                            .clickable(onClick = entry.onClick)
+                        }
                     )
-                    if (index < section.entries.lastIndex) {
-                        HorizontalDivider(modifier = Modifier.padding(start = 72.dp))
-                    }
                 }
             }
         }
@@ -9432,6 +9430,8 @@ private fun LibraryContentScreen(
     state: BrowserState,
     tab: LibraryTab,
     onTabChange: (LibraryTab) -> Unit,
+    libraryRecommendationsAvailable: Boolean = true,
+    onChooseLibrary: () -> Unit,
     modifier: Modifier,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
@@ -9598,20 +9598,65 @@ private fun LibraryContentScreen(
         modifier = modifier.fillMaxSize()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            androidx.compose.material3.SecondaryTabRow(
-                selectedTabIndex = tab.ordinal,
-                containerColor = MaterialTheme.colorScheme.background
+            val selectedLibraryName = state.libraries
+                .firstOrNull { it.id == state.selectedLibraryId }
+                ?.name
+                ?: stringResource(R.string.browse_library)
+            val openLibrarySelectorDescription = stringResource(R.string.cd_open_library_selector)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 8.dp)
+                    .testTag("library-selector")
+                    .clickable(onClick = onChooseLibrary)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = openLibrarySelectorDescription
+                        role = Role.Button
+                    },
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface
             ) {
-                Tab(
-                    selected = tab == LibraryTab.RECOMMENDED,
-                    onClick = { onTabChange(LibraryTab.RECOMMENDED) },
-                    text = { Text(stringResource(R.string.browse_recommended)) }
-                )
-                Tab(
-                    selected = tab == LibraryTab.BROWSE,
-                    onClick = { onTabChange(LibraryTab.BROWSE) },
-                    text = { Text(stringResource(R.string.browse_browse)) }
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        Icons.Default.LocalLibrary,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.browse_library),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        Text(
+                            selectedLibraryName,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    Icon(
+                        Icons.Default.ArrowDropDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (libraryRecommendationsAvailable) {
+                TabRow(selectedTabIndex = tab.ordinal) {
+                    Tab(
+                        selected = tab == LibraryTab.RECOMMENDED,
+                        onClick = { onTabChange(LibraryTab.RECOMMENDED) },
+                        text = { Text(stringResource(R.string.browse_recommended)) }
+                    )
+                    Tab(
+                        selected = tab == LibraryTab.BROWSE,
+                        onClick = { onTabChange(LibraryTab.BROWSE) },
+                        text = { Text(stringResource(R.string.browse_browse)) }
+                    )
+                }
             }
             when (tab) {
                 LibraryTab.RECOMMENDED -> HomeFeed(

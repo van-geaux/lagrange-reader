@@ -88,6 +88,7 @@ This document contains current interaction contracts, design rules, and unresolv
 - The main application exposes a Tablet mode preference with Auto, Always, Landscape only, and Never. Auto is the default and treats windows with a long-to-short side ratio up to 17:10 as tablet-like. The resolved state is provided at the Compose root; reader page layouts remain outside this setting.
 - Tablet mode and phone mode share a single My destination. Tablet mode exposes it in a vertically centered left navigation rail; phone mode replaces More and the top-bar user-profile action with a person-icon My item in the bottom navigation. The My page groups all former More and profile actions into consistent Material 3 sections.
 - Main App pages use one shared top bar with a fixed title slot and no title-bar brand icon. The top bar, page content, and system status-bar background follow the theme background; only the tablet navigation rail retains its distinct surface color.
+- My-page actions are separate rounded Material 3 surfaces with neutral icons and spacing rather than divider lines. The library selector is part of library-page content below the shared top bar, and tablet mode uses a wider rail plus additional top spacing for page chrome.
 - Preserve meaningful touch targets and TalkBack semantics even when compacting visual layout.
 - Prefer reusable Compose components and theme tokens over screen-local spacing and styling.
 - Keep action rows stable at narrow widths; move optional actions into More rather than wrapping required actions.

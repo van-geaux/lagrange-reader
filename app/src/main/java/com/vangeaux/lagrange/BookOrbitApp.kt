@@ -468,6 +468,7 @@ private fun BookOrbitDestination(
             seriesDetailLoader = coordinator::loadSeriesDetail,
             seriesCatalogLoader = coordinator::loadSeriesCatalog,
             libraryBookCatalogAvailable = coordinator.libraryBookCatalogAvailable(),
+            libraryRecommendationsAvailable = coordinator.libraryRecommendationsAvailable(),
             seriesCatalogAvailable = coordinator.seriesCatalogAvailable(),
             smartScopesLoader = coordinator::loadSmartScopes,
             smartScopesAvailable = coordinator.smartScopesAvailable(),

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -45,40 +46,54 @@ internal fun BookOrbitTopBar(
 ) {
     TopAppBar(
         title = {
-            Box(modifier = Modifier.testTag("book_orbit_top_bar_title")) {
-                if (titleContent != null) {
-                    titleContent()
-                } else {
-                    if (onTitleClick != null) {
-                        Row(
-                            modifier = Modifier.clickable(onClick = onTitleClick),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier.width(72.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    navigationIcon()
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("book_orbit_top_bar_title")
+                ) {
+                    if (titleContent != null) {
+                        titleContent()
+                    } else {
+                        if (onTitleClick != null) {
+                            Row(
+                                modifier = Modifier.clickable(onClick = onTitleClick),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = stringResource(R.string.cd_open_library_selector)
+                                )
+                            }
+                        } else {
                             Text(
                                 text = title,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.headlineSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Icon(
-                                imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = stringResource(R.string.cd_open_library_selector)
-                            )
                         }
-                    } else {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }
         },
         modifier = modifier,
-        navigationIcon = navigationIcon,
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,

@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -69,6 +70,32 @@ class BookOrbitAppInstrumentedTest {
     private fun clickMyPageItem(testTag: String) {
         scrollMyPageTo(testTag)
         composeRule.onNodeWithTag(testTag).performClick()
+    }
+
+    @Test
+    fun topBarTitlePositionDoesNotDependOnNavigationAction() {
+        val showNavigation = mutableStateOf(false)
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitTopBar(
+                    title = "Page title",
+                    navigationIcon = {
+                        if (showNavigation.value) {
+                            TextButton(onClick = {}) { Text("Back") }
+                        }
+                    }
+                )
+            }
+        }
+
+        val withoutNavigation = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        composeRule.runOnIdle { showNavigation.value = true }
+        val withNavigation = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+
+        assertEquals(withoutNavigation.left, withNavigation.left, 0.5f)
+        assertEquals(withoutNavigation.top, withNavigation.top, 0.5f)
     }
 
     @Test
@@ -484,11 +511,9 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithContentDescription("Open library selector").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("Refresh").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Open library selector").performClick()
-        composeRule.onNodeWithContentDescription("Open library selector").performClick()
+        composeRule.onNodeWithText("Main").performClick()
         composeRule.onNodeWithText("Browse").performClick()
-        composeRule.onNodeWithContentDescription("Jump to T").assertIsDisplayed()
         composeRule.onNodeWithText("The Test Book").assertIsDisplayed()
-        composeRule.onNodeWithText("Test Author").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("The Test Book").performClick()
         composeRule.onNodeWithContentDescription("Read").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Download").assertIsEnabled()
