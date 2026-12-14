@@ -134,6 +134,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -436,8 +437,18 @@ private fun BookOrbitDestination(
         is AppScreen.Browser -> checkNotNull(browserStateHolder).SaveableStateProvider(
             "${screen.browserState.serverUrl}|${screen.browserState.profileId.orEmpty()}"
         ) {
+            val configuration = LocalConfiguration.current
+            val resolvedLibraryCardSize = remember(
+                appPreferences.libraryCardSize,
+                configuration.screenWidthDp
+            ) {
+                resolveLibraryCardSize(
+                    preference = appPreferences.libraryCardSize,
+                    windowWidthDp = configuration.screenWidthDp
+                )
+            }
             CompositionLocalProvider(
-                LocalLibraryCardSize provides appPreferences.libraryCardSize,
+                LocalLibraryCardSize provides resolvedLibraryCardSize,
                 LocalShowBookCardDetails provides appPreferences.showDetailedBookCards
             ) {
             NativeLibraryBrowserScreen(

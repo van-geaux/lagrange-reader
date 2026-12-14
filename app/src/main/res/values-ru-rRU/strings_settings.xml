@@ -33,6 +33,8 @@
     <string name="settings_reduce_motion_summary">Переходить к нужному месту в каталоге без анимации прокрутки</string>
     <string name="settings_library_card_size">Размер карточек в библиотеке</string>
     <string name="settings_library_card_size_summary">Одинаковый размер карточек для всех библиотек и типов материалов</string>
+    <string name="settings_library_card_size_auto_summary">Использовать большие карточки на планшетах и в широких окнах, а маленькие — на телефонах.</string>
+    <string name="settings_library_card_size_small_warning">Маленькие карточки могут снизить плавность прокрутки на планшетах. Для более плавной прокрутки отключите «Подробные карточки книг» в разделе «Настройки → Библиотека».</string>
     <string name="settings_show_detailed_book_cards">Подробные карточки книг</string>
     <string name="settings_show_detailed_book_cards_summary">Показывать формат, серию, состояние чтения и загрузки под обложкой. Отключите для более компактной и быстрой прокрутки.</string>
     <string name="settings_epub_image_min_size">Мин. размер для галереи иллюстраций EPUB</string>
@@ -250,6 +252,7 @@
     <string name="settings_background_wifi">Только Wi-Fi</string>
     <string name="settings_background_disabled">Отключено</string>
     <string name="settings_card_small">Маленькие</string>
+    <string name="settings_card_auto">Автоматически</string>
     <string name="settings_card_medium">Средние</string>
     <string name="settings_card_large">Большие</string>
     <!-- About screen -->

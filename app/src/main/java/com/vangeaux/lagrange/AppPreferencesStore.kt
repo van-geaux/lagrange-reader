@@ -62,6 +62,7 @@ enum class LibraryCardSize(
     val displayName: String,
     @StringRes val displayNameRes: Int
 ) {
+    AUTO("Auto", R.string.settings_card_auto),
     SMALL("Small", R.string.settings_card_small),
     MEDIUM("Medium", R.string.settings_card_medium),
     LARGE("Large", R.string.settings_card_large)
@@ -104,7 +105,7 @@ data class AppPreferences(
     val vehicleSkipButtonsJumpChapters: Boolean = false, // Added preference field
     val epubImageMinimumDimensionPx: Int = DEFAULT_EPUB_IMAGE_MINIMUM_DIMENSION_PX,
     val seriesGroupingMode: SeriesGroupingMode = SeriesGroupingMode.LIBRARY,
-    val libraryCardSize: LibraryCardSize = LibraryCardSize.SMALL,
+    val libraryCardSize: LibraryCardSize = LibraryCardSize.AUTO,
     val showDetailedBookCards: Boolean = true,
     val libraryReaderPreferences: Map<String, LibraryReaderPreferences> = emptyMap(),
     val lockedBookFilters: Map<String, String> = emptyMap(),
@@ -678,7 +679,9 @@ internal fun libraryCardSizeStorageValue(value: LibraryCardSize): String = value
 internal fun libraryCardSizeFromStorage(value: String?): LibraryCardSize = when (
     value?.trim()?.lowercase()
 ) {
+    "small" -> LibraryCardSize.SMALL
     "medium" -> LibraryCardSize.MEDIUM
     "large" -> LibraryCardSize.LARGE
-    else -> LibraryCardSize.SMALL
+    "auto" -> LibraryCardSize.AUTO
+    else -> LibraryCardSize.AUTO
 }

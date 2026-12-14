@@ -33,6 +33,8 @@
     <string name="settings_reduce_motion_summary">目录跳转时直接定位，不使用滚动动画</string>
     <string name="settings_library_card_size">书库卡片大小</string>
     <string name="settings_library_card_size_summary">在所有书库和内容类型中统一卡片大小</string>
+    <string name="settings_library_card_size_auto_summary">在平板和宽窗口中自动使用大尺寸，在手机上使用小尺寸。</string>
+    <string name="settings_library_card_size_small_warning">在平板上使用小尺寸卡片可能导致滚动卡顿。如需更流畅，请在“设置 → 书库”中关闭“显示书籍卡片详细信息”。</string>
     <string name="settings_show_detailed_book_cards">显示书籍卡片详细信息</string>
     <string name="settings_show_detailed_book_cards_summary">在封面下显示格式、系列、阅读状态和下载信息。关闭后卡片更紧凑，滚动更流畅。</string>
     <string name="settings_epub_image_min_size">EPUB 图片库最小尺寸</string>
@@ -250,6 +252,7 @@
     <string name="settings_background_wifi">仅 Wi-Fi</string>
     <string name="settings_background_disabled">已禁用</string>
     <string name="settings_card_small">小</string>
+    <string name="settings_card_auto">自动</string>
     <string name="settings_card_medium">中</string>
     <string name="settings_card_large">大</string>
     <!-- About screen -->

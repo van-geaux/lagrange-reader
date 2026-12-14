@@ -339,13 +339,13 @@ class AppPreferencesStoreTest {
     }
 
     @Test
-    fun `stored library card sizes round trip and default to small`() {
+    fun `stored library card sizes round trip and default to auto`() {
         LibraryCardSize.values().forEach { value ->
             assertEquals(value, libraryCardSizeFromStorage(libraryCardSizeStorageValue(value)))
         }
         assertEquals(LibraryCardSize.MEDIUM, libraryCardSizeFromStorage(" MEDIUM "))
-        assertEquals(LibraryCardSize.SMALL, libraryCardSizeFromStorage("unknown"))
-        assertEquals(LibraryCardSize.SMALL, libraryCardSizeFromStorage(null))
+        assertEquals(LibraryCardSize.AUTO, libraryCardSizeFromStorage("unknown"))
+        assertEquals(LibraryCardSize.AUTO, libraryCardSizeFromStorage(null))
     }
 
     @Test

@@ -516,8 +516,10 @@ internal fun ReaderConfigurationFormat.tapZoneTutorialPreferenceTitleRes(): Int 
 
 private val CATALOG_GRID_PADDING = 16.dp
 private val CATALOG_JUMP_RAIL_END_PADDING = 32.dp
+private const val AUTO_LARGE_LIBRARY_CARD_MIN_WIDTH_DP = 600
 
 internal fun libraryCardGridMinSize(size: LibraryCardSize): androidx.compose.ui.unit.Dp = when (size) {
+        LibraryCardSize.AUTO -> error("Auto card size must be resolved for the current window")
         LibraryCardSize.SMALL -> 88.dp
         LibraryCardSize.MEDIUM -> 110.dp
         LibraryCardSize.LARGE -> 132.dp
@@ -535,6 +537,7 @@ internal fun libraryGridColumnCount(
     .coerceAtLeast(1)
 
 internal fun libraryShelfCardWidth(size: LibraryCardSize): androidx.compose.ui.unit.Dp = when (size) {
+        LibraryCardSize.AUTO -> error("Auto card size must be resolved for the current window")
         LibraryCardSize.SMALL -> 84.dp
         LibraryCardSize.MEDIUM -> 105.dp
         LibraryCardSize.LARGE -> 126.dp
@@ -589,6 +592,18 @@ internal fun BrowserState?.cardDownloadState(book: BookSummary): CardDownloadSta
         failed = fileId != null && fileId in failedDownloadFileIds,
         offline = isOfflineSnapshot
     )
+}
+
+internal fun resolveLibraryCardSize(
+    preference: LibraryCardSize,
+    windowWidthDp: Int
+): LibraryCardSize = when (preference) {
+    LibraryCardSize.AUTO -> if (windowWidthDp >= AUTO_LARGE_LIBRARY_CARD_MIN_WIDTH_DP) {
+        LibraryCardSize.LARGE
+    } else {
+        LibraryCardSize.SMALL
+    }
+    else -> preference
 }
 
 /** The library list card's view, which also counts a download started from another file of the book. */
@@ -5412,10 +5427,15 @@ internal fun OptionsScreen(
             )
         }
         if (selectedCategory == OptionsCategory.LIBRARY) item(key = "library-card-size") {
+            val cardSizeSummary = when (preferences.libraryCardSize) {
+                LibraryCardSize.AUTO -> stringResource(R.string.settings_library_card_size_auto_summary)
+                LibraryCardSize.SMALL -> stringResource(R.string.settings_library_card_size_small_warning)
+                else -> stringResource(R.string.settings_library_card_size_summary)
+            }
             AppPreferenceSelectionRow(
                 title = stringResource(R.string.settings_library_card_size),
                 value = libraryCardSizeLabels.getValue(preferences.libraryCardSize),
-                summary = stringResource(R.string.settings_library_card_size_summary),
+                summary = cardSizeSummary,
                 testTag = "options-library-card-size",
                 onClick = { openDialog = OptionsDialog.LIBRARY_CARD_SIZE }
             )

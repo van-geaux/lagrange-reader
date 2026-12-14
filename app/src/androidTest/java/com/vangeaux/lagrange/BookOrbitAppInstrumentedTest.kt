@@ -2994,6 +2994,11 @@ class BookOrbitAppInstrumentedTest {
         pressBack()
         composeRule.onNodeWithText("Library").performClick()
         composeRule.onNodeWithTag("options-library-card-size").performScrollTo().performClick()
+        composeRule.onNodeWithText("Auto").assertIsDisplayed()
+        composeRule.onNodeWithText("Small").performClick()
+        composeRule.onNodeWithText("Small cards can make scrolling less smooth", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("options-library-card-size").performScrollTo().performClick()
         composeRule.onNodeWithText("Medium").performClick()
         composeRule.runOnIdle {
             assertEquals(LibraryCardSize.MEDIUM, preferences.value.libraryCardSize)
