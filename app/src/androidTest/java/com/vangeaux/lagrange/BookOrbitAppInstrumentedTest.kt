@@ -52,6 +52,7 @@ import com.vangeaux.lagrange.core.HomeShelfModule
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -82,6 +83,51 @@ class BookOrbitAppInstrumentedTest {
     private fun clickMyPageItem(testTag: String) {
         scrollMyPageTo(testTag)
         composeRule.onNodeWithTag(testTag).performClick()
+    }
+
+    private fun setBookDetailsContent(
+        book: BookSummary,
+        cachedDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
+        detailLoader: suspend (BookSummary) -> BookDetailInfo?
+    ) {
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookDetails(
+                    book = book,
+                    openSessionHistory = false,
+                    state = BrowserState(
+                        serverUrl = "https://books.example.test",
+                        libraries = listOf(LibrarySummary("library", "Library")),
+                        selectedLibraryId = "library",
+                        books = listOf(book)
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                    coverLoader = { null },
+                    detailLoader = detailLoader,
+                    cachedDetailLoader = cachedDetailLoader,
+                    epubImageLibrarySourceLoader = { _, _ -> EpubImageLibrarySourceResult.Unavailable("") },
+                    onDownloadForEpubImageLibrary = { _, _ -> },
+                    appPreferences = AppPreferences(),
+                    sessionHistoryLoader = { emptyList() },
+                    onSessionHistoryEntryClick = { _, _ -> },
+                    onClearSessionHistory = {},
+                    serverReadingSessionsLoader = { BookReadingSessionsResult() },
+                    serverReadingAttemptsLoader = { ReadingAttemptsResult() },
+                    onBookUserRatingChange = { _, _ -> null },
+                    seriesDetailLoader = { null },
+                    onRead = {},
+                    onPreview = {},
+                    onDownload = {},
+                    onCancelDownload = {},
+                    onDeleteLocalCopy = {},
+                    onMarkAsStatus = null,
+                    onSeriesSelected = {},
+                    onAuthorSelected = {},
+                    onBookSelected = {},
+                    onGenreSelected = {}
+                )
+            }
+        }
     }
 
     @Test
@@ -1478,6 +1524,113 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun bookDetailShowsCachedFilesWhileBackgroundRefreshIsPending() {
+        val book = BookSummary(
+            libraryId = "library",
+            id = "cached-detail-book",
+            fileId = "cached-detail-file",
+            title = "Cached detail book",
+            format = "epub",
+            mediaKind = MediaKind.EPUB
+        )
+        val refreshGate = CompletableDeferred<Unit>()
+        val cachedDetail = BookDetailInfo(
+            book = book,
+            availableFiles = listOf(
+                BookFileOption(book = book, filename = "cached-copy.epub", sizeBytes = 1024)
+            )
+        )
+        val refreshedDetail = cachedDetail.copy(
+            availableFiles = listOf(
+                BookFileOption(book = book, filename = "server-copy.epub", sizeBytes = 2048)
+            )
+        )
+
+        setBookDetailsContent(
+            book = book,
+            cachedDetailLoader = { cachedDetail },
+            detailLoader = {
+                refreshGate.await()
+                refreshedDetail
+            }
+        )
+
+        composeRule.onNodeWithTag("book-detail-available-file").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-available-file-name")
+            .assertTextEquals("cached-copy.epub")
+        val summaryBounds = composeRule.onNodeWithTag("book-detail-available-file")
+            .fetchSemanticsNode().boundsInRoot
+        val formatBounds = composeRule.onNodeWithTag("book-detail-available-file-format")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            summaryBounds.center.y,
+            formatBounds.center.y,
+            1f
+        )
+
+        refreshGate.complete(Unit)
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithText("server-copy.epub")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("book-detail-available-file-name")
+            .assertTextEquals("server-copy.epub")
+    }
+
+    @Test
+    fun bookDetailReservesFileSummarySlotUntilFirstLoadCompletes() {
+        val book = BookSummary(
+            libraryId = "library",
+            id = "uncached-detail-book",
+            fileId = "uncached-detail-file",
+            title = "Uncached detail book",
+            format = "epub",
+            mediaKind = MediaKind.EPUB
+        )
+        val refreshGate = CompletableDeferred<Unit>()
+
+        setBookDetailsContent(
+            book = book,
+            cachedDetailLoader = { null },
+            detailLoader = {
+                refreshGate.await()
+                BookDetailInfo(book)
+            }
+        )
+
+        composeRule.onNodeWithTag("book-detail-available-file-loading").assertIsDisplayed()
+        composeRule.onNodeWithText("Loading file details…").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-actions").assertIsDisplayed()
+        refreshGate.complete(Unit)
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithTag("book-detail-available-file-loading")
+                .fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    @Test
+    fun bookDetailShowsStableUnavailableSlotWhenFileDetailsFail() {
+        val book = BookSummary(
+            libraryId = "library",
+            id = "failed-detail-book",
+            fileId = "failed-detail-file",
+            title = "Failed detail book",
+            format = "epub",
+            mediaKind = MediaKind.EPUB
+        )
+
+        setBookDetailsContent(
+            book = book,
+            cachedDetailLoader = { null },
+            detailLoader = { error("detail unavailable") }
+        )
+
+        composeRule.onNodeWithTag("book-detail-available-file-unavailable").assertIsDisplayed()
+        composeRule.onNodeWithText("File details unavailable. Pull to refresh.").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-actions").assertIsDisplayed()
+    }
+
+    @Test
     fun bookDetailTagsStartCollapsedAndExpandToShowEveryTag() {
         val book = BookSummary(
             libraryId = "library",
@@ -2840,6 +2993,11 @@ class BookOrbitAppInstrumentedTest {
 
         pressBack()
         composeRule.onNodeWithText("Library").performClick()
+        composeRule.onNodeWithTag("options-library-card-size").performScrollTo().performClick()
+        composeRule.onNodeWithText("Auto").assertIsDisplayed()
+        composeRule.onNodeWithText("Small").performClick()
+        composeRule.onNodeWithText("Small cards can make scrolling less smooth", substring = true)
+            .assertIsDisplayed()
         composeRule.onNodeWithTag("options-library-card-size").performScrollTo().performClick()
         composeRule.onNodeWithText("Medium").performClick()
         composeRule.runOnIdle {

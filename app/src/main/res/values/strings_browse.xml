@@ -21,6 +21,8 @@
     <string name="browse_search">Search</string>
     <string name="browse_back">Back</string>
     <string name="browse_book_details">Book details</string>
+    <string name="browse_loading_book_details">Loading file details…</string>
+    <string name="browse_file_details_unavailable">File details unavailable. Pull to refresh.</string>
     <string name="browse_series">Series</string>
     <string name="browse_author">Author</string>
     <string name="browse_library">Library</string>

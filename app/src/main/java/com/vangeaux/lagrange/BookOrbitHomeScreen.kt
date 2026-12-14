@@ -61,8 +61,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -220,9 +218,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
@@ -526,8 +521,10 @@ internal fun ReaderConfigurationFormat.tapZoneTutorialPreferenceTitleRes(): Int 
 
 private val CATALOG_GRID_PADDING = 16.dp
 private val CATALOG_JUMP_RAIL_END_PADDING = 32.dp
+private const val AUTO_LARGE_LIBRARY_CARD_MIN_WIDTH_DP = 600
 
 internal fun libraryCardGridMinSize(size: LibraryCardSize): androidx.compose.ui.unit.Dp = when (size) {
+        LibraryCardSize.AUTO -> error("Auto card size must be resolved for the current window")
         LibraryCardSize.SMALL -> 88.dp
         LibraryCardSize.MEDIUM -> 110.dp
         LibraryCardSize.LARGE -> 132.dp
@@ -545,6 +542,7 @@ internal fun libraryGridColumnCount(
     .coerceAtLeast(1)
 
 internal fun libraryShelfCardWidth(size: LibraryCardSize): androidx.compose.ui.unit.Dp = when (size) {
+        LibraryCardSize.AUTO -> error("Auto card size must be resolved for the current window")
         LibraryCardSize.SMALL -> 84.dp
         LibraryCardSize.MEDIUM -> 105.dp
         LibraryCardSize.LARGE -> 126.dp
@@ -561,6 +559,7 @@ internal fun catalogGridEndPadding(hasJumpRail: Boolean) =
 
 internal val LocalReduceMotion = staticCompositionLocalOf { false }
 internal val LocalLibraryCardSize = staticCompositionLocalOf { LibraryCardSize.SMALL }
+internal val LocalShowBookCardDetails = staticCompositionLocalOf { true }
 internal val LocalLibrarySearchAvailable = staticCompositionLocalOf { true }
 
 internal fun shouldShowBrowserSearchAction(showSearchAction: Boolean, librarySearchAvailable: Boolean): Boolean =
@@ -598,6 +597,18 @@ internal fun BrowserState?.cardDownloadState(book: BookSummary): CardDownloadSta
         failed = fileId != null && fileId in failedDownloadFileIds,
         offline = isOfflineSnapshot
     )
+}
+
+internal fun resolveLibraryCardSize(
+    preference: LibraryCardSize,
+    windowWidthDp: Int
+): LibraryCardSize = when (preference) {
+    LibraryCardSize.AUTO -> if (windowWidthDp >= AUTO_LARGE_LIBRARY_CARD_MIN_WIDTH_DP) {
+        LibraryCardSize.LARGE
+    } else {
+        LibraryCardSize.SMALL
+    }
+    else -> preference
 }
 
 /** The library list card's view, which also counts a download started from another file of the book. */
@@ -1370,6 +1381,9 @@ internal fun seriesBookNeighbors(
     )
 }
 
+private const val DEFAULT_COVER_DECODE_WIDTH = 256
+private const val DEFAULT_COVER_DECODE_HEIGHT = 384
+
 private val coverBitmapCache = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
 }
@@ -1413,6 +1427,7 @@ internal fun NativeLibraryBrowserScreen(
     homeArtworkCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
     coverLoader: suspend (BookSummary) -> ByteArray?,
     bookDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
+    cachedBookDetailLoader: suspend (BookSummary) -> BookDetailInfo? = { null },
     epubImageLibrarySourceLoader: suspend (BookSummary, Boolean) -> EpubImageLibrarySourceResult =
         { _, _ -> EpubImageLibrarySourceResult.Unavailable("") },
     onDownloadForEpubImageLibrary: (BookSummary, (BookSummary) -> Unit) -> Unit = { _, _ -> },
@@ -2340,6 +2355,7 @@ internal fun NativeLibraryBrowserScreen(
                     modifier = Modifier.padding(padding),
                     coverLoader = coverLoader,
                     detailLoader = bookDetailLoader,
+                    cachedDetailLoader = cachedBookDetailLoader,
                     epubImageLibrarySourceLoader = epubImageLibrarySourceLoader,
                     onDownloadForEpubImageLibrary = onDownloadForEpubImageLibrary,
                     appPreferences = appPreferences,
@@ -4537,8 +4553,17 @@ private fun BookAvailableFormatsLabel(
     book: BookSummary,
     modifier: Modifier = Modifier
 ) {
-    val formats = bookAvailableFormatsForDisplay(book)
-    val downloaded = downloadedFormatLabels(book).toSet()
+    val formats = remember(book.availableFormats, book.format, book.mediaKind) {
+        bookAvailableFormatsForDisplay(book)
+    }
+    val downloaded = remember(
+        book.downloadedFormats,
+        book.localPath,
+        book.format,
+        book.mediaKind
+    ) {
+        downloadedFormatLabels(book).toSet()
+    }
     AvailableFormatsLabel(formats, "book-format-label-${book.id}", downloaded, modifier)
 }
 
@@ -4565,33 +4590,22 @@ private fun AvailableFormatsLabel(
     modifier: Modifier = Modifier
 ) {
     if (formats.isEmpty()) return
-    val downloadedAltText = stringResource(R.string.browse_downloaded)
-    val label = buildAnnotatedString {
-        formats.forEachIndexed { index, format ->
-            if (index > 0) append(" · ")
-            if (format in downloadedFormats) {
-                appendInlineContent("download-$format", downloadedAltText)
-                append(" ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val label = remember(formats, downloadedFormats, primaryColor) {
+        buildAnnotatedString {
+            formats.forEachIndexed { index, format ->
+                if (index > 0) append(" · ")
+                if (format in downloadedFormats) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
+                        append("✓ ")
+                        append(format)
+                    }
+                } else {
                     append(format)
                 }
-            } else {
-                append(format)
             }
         }
     }
-    val inlineContent = downloadedFormats.associateWith { format ->
-        "download-$format" to InlineTextContent(
-            placeholder = Placeholder(14.sp, 14.sp, PlaceholderVerticalAlign.TextCenter)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-    }.values.associate { (id, content) -> id to content }
     val availableFormatsDescription = stringResource(
         R.string.browse_available_formats_cd,
         formats.joinToString(", ")
@@ -4606,10 +4620,8 @@ private fun AvailableFormatsLabel(
     }
     Text(
         text = label,
-        inlineContent = inlineContent,
         modifier = modifier
             .fillMaxWidth()
-            .formatLabelMarquee(LocalReduceMotion.current, LocalColorEinkTheme.current)
             .semantics {
                 contentDescription = buildString {
                     append(availableFormatsDescription)
@@ -4623,6 +4635,101 @@ private fun AvailableFormatsLabel(
         style = MaterialTheme.typography.labelSmall
     )
 }
+
+@Composable
+private fun CombinedBookPosterText(
+    book: BookSummary,
+    displayTitle: String,
+    seriesMetadata: String,
+    statusText: String?
+) {
+    val formats = remember(book.availableFormats, book.format, book.mediaKind) {
+        bookAvailableFormatsForDisplay(book)
+    }
+    val downloaded = remember(
+        book.downloadedFormats,
+        book.localPath,
+        book.format,
+        book.mediaKind
+    ) {
+        downloadedFormatLabels(book).toSet()
+    }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val formatText = remember(
+        formats,
+        downloaded,
+        primaryColor,
+        labelStyle
+    ) {
+        buildAnnotatedString {
+            formats.forEachIndexed { index, format ->
+                if (index > 0) append(" · ")
+                withStyle(
+                    SpanStyle(
+                        color = primaryColor,
+                        fontSize = labelStyle.fontSize,
+                        fontWeight = if (format in downloaded) FontWeight.Bold else labelStyle.fontWeight
+                    )
+                ) {
+                    if (format in downloaded) append("✓ ")
+                    append(format)
+                }
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        if (formats.isNotEmpty()) {
+            Text(
+                text = formatText,
+                modifier = Modifier
+                    .testTag("book-format-label-${book.id}"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Text(
+            text = displayTitle,
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium
+        )
+        if (seriesMetadata.isNotBlank()) {
+            Text(
+                text = seriesMetadata,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        statusText?.let { value ->
+            Text(
+                text = value,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = primaryColor,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+    }
+}
+
+internal fun bookCardSeriesMetadata(
+    book: BookSummary,
+    showSeriesIndex: Boolean
+): String = buildList {
+    // Put the index first so ellipsizing a long series name keeps the index visible.
+    if (showSeriesIndex || !book.seriesName.isNullOrBlank()) {
+        book.seriesIndex?.let { index -> add("#${formatSeriesIndex(index)}") }
+    }
+    book.seriesName?.takeIf(String::isNotBlank)?.let(::add)
+}.joinToString(" · ")
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -4646,6 +4753,17 @@ internal fun BookPosterCard(
     isSelected: Boolean = false,
     onToggleSelection: (() -> Unit)? = null
 ) {
+    if (!LocalShowBookCardDetails.current) {
+        MinimalBookPosterCard(
+            book = book,
+            coverLoader = coverLoader,
+            displayTitle = displayTitle,
+            onClick = onClick,
+            enabled = enabled,
+            cardWidth = cardWidth
+        )
+        return
+    }
     val isBookCard = supportingText == null && displayTitle == book.title
     val fileId = book.fileId
     val isDownloading = downloadState.isDownloading
@@ -4671,6 +4789,20 @@ internal fun BookPosterCard(
             stringResource(R.string.browse_in_progress)
         else -> null
     }
+    val statusText = status?.let {
+        if (book.offlineSizeBytes != null && book.isDownloaded) {
+            stringResource(R.string.browse_offline_with_size, formatByteSize(book.offlineSizeBytes))
+        } else {
+            it
+        }
+    }
+    val secondaryMetadata = when {
+        isBookCard -> bookCardSeriesMetadata(book, showSeriesIndex)
+        else -> buildList {
+            supportingText?.takeIf(String::isNotBlank)?.let(::add)
+            book.author?.takeIf(String::isNotBlank)?.let(::add)
+        }.joinToString(" · ")
+    }
     val actions: @Composable () -> Unit = {
         if (hasActions) {
             Box {
@@ -4683,69 +4815,71 @@ internal fun BookPosterCard(
                         contentDescription = stringResource(R.string.browse_more_options_for, book.title)
                     )
                 }
-                DropdownMenu(
-                    expanded = showActions,
-                    onDismissRequest = { showActions = false }
-                ) {
-                    onMarkAsStatus?.let { markAsStatus ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_mark_as)) },
-                            onClick = {
-                                showActions = false
-                                showStatusMenu = true
-                            }
-                        )
-                    }
-                    if (onMarkAsStatus == null) onMarkAsRead?.let { markAsRead ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_mark_as_read)) },
-                            onClick = {
-                                showActions = false
-                                markAsRead()
-                            }
-                        )
-                    }
-                    if (onMarkAsStatus == null) onMarkAsUnread?.let { markAsUnread ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_mark_as_unread)) },
-                            onClick = {
-                                showActions = false
-                                markAsUnread()
-                            }
-                        )
-                    }
-                    if (isDownloading) {
-                        onCancelDownload?.let { cancel ->
-                            DropdownMenuItem(text = { Text(stringResource(R.string.common_cancel)) }, onClick = { showActions = false; cancel() })
-                        }
-                    } else if (downloadFailed) {
-                        if (!book.isServerMissing) onDownload?.let { retry ->
+                if (showActions) {
+                    DropdownMenu(
+                        expanded = true,
+                        onDismissRequest = { showActions = false }
+                    ) {
+                        onMarkAsStatus?.let { _ ->
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (book.isDownloaded) {
-                                            stringResource(R.string.browse_update_local)
-                                        } else {
-                                            stringResource(R.string.common_retry)
-                                        }
-                                    )
-                                },
-                                onClick = { showActions = false; retry() }
+                                text = { Text(stringResource(R.string.browse_mark_as)) },
+                                onClick = {
+                                    showActions = false
+                                    showStatusMenu = true
+                                }
                             )
                         }
-                        onClearFailedDownload?.let { clear ->
-                            DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() })
+                        if (onMarkAsStatus == null) onMarkAsRead?.let { markAsRead ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_mark_as_read)) },
+                                onClick = {
+                                    showActions = false
+                                    markAsRead()
+                                }
+                            )
                         }
-                    } else if (!book.isDownloaded && !book.isServerMissing && !downloadState.offline) {
-                        onDownload?.let { download ->
-                            DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() })
+                        if (onMarkAsStatus == null) onMarkAsUnread?.let { markAsUnread ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_mark_as_unread)) },
+                                onClick = {
+                                    showActions = false
+                                    markAsUnread()
+                                }
+                            )
                         }
+                        if (isDownloading) {
+                            onCancelDownload?.let { cancel ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.common_cancel)) }, onClick = { showActions = false; cancel() })
+                            }
+                        } else if (downloadFailed) {
+                            if (!book.isServerMissing) onDownload?.let { retry ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (book.isDownloaded) {
+                                                stringResource(R.string.browse_update_local)
+                                            } else {
+                                                stringResource(R.string.common_retry)
+                                            }
+                                        )
+                                    },
+                                    onClick = { showActions = false; retry() }
+                                )
+                            }
+                            onClearFailedDownload?.let { clear ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() })
+                            }
+                        } else if (!book.isDownloaded && !book.isServerMissing && !downloadState.offline) {
+                            onDownload?.let { download ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() })
+                            }
+                        }
+                        if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
                     }
-                    if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
                 }
-                onMarkAsStatus?.let { markAsStatus ->
+                if (showStatusMenu) onMarkAsStatus?.let { markAsStatus ->
                     BookDetailReadingStatusMenu(
-                        expanded = showStatusMenu,
+                        expanded = true,
                         currentStatus = book.readStatus,
                         onDismissRequest = { showStatusMenu = false },
                         onStatusSelected = { status ->
@@ -4786,74 +4920,44 @@ internal fun BookPosterCard(
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box {
-                BookCardCoverSlot(book, coverLoader)
+                BookCardCoverSlot(book, coverLoader, targetWidth = cardWidth)
                 Box(Modifier.align(Alignment.BottomEnd)) { actions() }
             }
-            BookAvailableFormatsLabel(book)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    displayTitle,
-                    modifier = Modifier.weight(1f),
-                    maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-            if (isBookCard) {
-                book.seriesName?.takeIf { it.isNotBlank() }?.let { seriesName ->
-                    Text(
-                        seriesName,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (showSeriesIndex || !book.seriesName.isNullOrBlank()) {
-                    book.seriesIndex?.let { index ->
-                        Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
-                            Text(
-                                "#${formatSeriesIndex(index)}",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
-                }
-            } else {
-                supportingText?.let { text ->
-                    Text(
-                        text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (!book.author.isNullOrBlank()) {
-                    Text(
-                        book.author,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-            status?.let {
-                Text(
-                    if (book.offlineSizeBytes != null && book.isDownloaded) {
-                        stringResource(R.string.browse_offline_with_size, formatByteSize(book.offlineSizeBytes))
-                    } else {
-                        it
-                    },
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
+            CombinedBookPosterText(
+                book = book,
+                displayTitle = displayTitle,
+                seriesMetadata = secondaryMetadata,
+                statusText = statusText
+            )
         }
+    }
+}
+
+@Composable
+private fun MinimalBookPosterCard(
+    book: BookSummary,
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    displayTitle: String,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    cardWidth: androidx.compose.ui.unit.Dp?
+) {
+    Column(
+        modifier = Modifier
+            .then(cardWidth?.let { Modifier.width(it) } ?: Modifier.fillMaxWidth())
+            .testTag("book_card_${book.id}")
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = displayTitle },
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        BookCardCoverSlot(book, coverLoader, targetWidth = cardWidth)
+        Text(
+            displayTitle,
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium
+        )
     }
 }
 
@@ -5347,12 +5451,28 @@ internal fun OptionsScreen(
             )
         }
         if (selectedCategory == OptionsCategory.LIBRARY) item(key = "library-card-size") {
+            val cardSizeSummary = when (preferences.libraryCardSize) {
+                LibraryCardSize.AUTO -> stringResource(R.string.settings_library_card_size_auto_summary)
+                LibraryCardSize.SMALL -> stringResource(R.string.settings_library_card_size_small_warning)
+                else -> stringResource(R.string.settings_library_card_size_summary)
+            }
             AppPreferenceSelectionRow(
                 title = stringResource(R.string.settings_library_card_size),
                 value = libraryCardSizeLabels.getValue(preferences.libraryCardSize),
-                summary = stringResource(R.string.settings_library_card_size_summary),
+                summary = cardSizeSummary,
                 testTag = "options-library-card-size",
                 onClick = { openDialog = OptionsDialog.LIBRARY_CARD_SIZE }
+            )
+        }
+        if (selectedCategory == OptionsCategory.LIBRARY) item(key = "detailed-book-cards") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_show_detailed_book_cards),
+                summary = stringResource(R.string.settings_show_detailed_book_cards_summary),
+                checked = preferences.showDetailedBookCards,
+                testTag = "options-show-detailed-book-cards",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(showDetailedBookCards = it))
+                }
             )
         }
         if (selectedCategory == OptionsCategory.LIBRARY) item(key = "paginated-home-feeds") {
@@ -10103,7 +10223,11 @@ private fun ShelfBookCard(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box {
-            BookCardCoverSlot(book, coverLoader)
+            BookCardCoverSlot(
+                book,
+                coverLoader,
+                targetWidth = LocalLibraryCardSize.current.shelfWidth
+            )
             Box(Modifier.align(Alignment.BottomEnd)) { actions() }
         }
         BookAvailableFormatsLabel(book)
@@ -10163,62 +10287,94 @@ internal val BOOK_CARD_COVER_ALIGNMENT: Alignment = Alignment.BottomCenter
 @Composable
 internal fun BookCardCoverSlot(
     book: BookSummary,
-    coverLoader: suspend (BookSummary) -> ByteArray?
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    targetWidth: androidx.compose.ui.unit.Dp? = null
 ) {
+    val density = LocalDensity.current
+    val targetSize = remember(targetWidth, book.coverAspectRatio, density) {
+        targetWidth?.let { width ->
+            val pixelWidth = with(density) { width.roundToPx() }.coerceAtLeast(1)
+            val pixelHeight = with(density) {
+                (width / book.coverAspectRatio.widthToHeight).roundToPx()
+            }.coerceAtLeast(1)
+            IntSize(pixelWidth, pixelHeight)
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(BOOK_CARD_COVER_SLOT_ASPECT_RATIO),
         contentAlignment = BOOK_CARD_COVER_ALIGNMENT
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(book.coverAspectRatio.widthToHeight),
-            content = {
-                BookCover(book, coverLoader)
-                if (book.isUnread() && !book.isServerMissing) {
-                    val markerSize = minOf(28.dp, maxWidth * 0.18f).coerceAtLeast(20.dp) * 0.84f
-                    val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
-                    Box(
-                        modifier = Modifier
-                            .align(AbsoluteAlignment.TopRight)
-                            .size(markerSize)
-                            .testTag("unread-book-marker")
-                            .semantics { contentDescription = unreadMarkerDescription }
-                    ) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val fold = size.width
-                            val marker = Path().apply {
-                                moveTo(size.width, 0f)
-                                lineTo(size.width - fold, 0f)
-                                lineTo(size.width, fold)
-                                close()
-                            }
-                            drawPath(path = marker, color = Color(0xFFFFC107))
-                            drawLine(
-                                color = Color(0xFF8D6E00),
-                                start = Offset(size.width - fold, 0f),
-                                end = Offset(size.width, fold),
-                                strokeWidth = 1.dp.toPx()
-                            )
+                .aspectRatio(book.coverAspectRatio.widthToHeight)
+        ) {
+            BookCover(
+                book = book,
+                coverLoader = coverLoader,
+                targetSize = targetSize
+            )
+            if (book.isUnread() && !book.isServerMissing) {
+                val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
+                Box(
+                    modifier = Modifier
+                        .align(AbsoluteAlignment.TopRight)
+                        .size(20.dp)
+                        .testTag("unread-book-marker")
+                        .semantics { contentDescription = unreadMarkerDescription }
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val fold = size.width
+                        val marker = Path().apply {
+                            moveTo(size.width, 0f)
+                            lineTo(size.width - fold, 0f)
+                            lineTo(size.width, fold)
+                            close()
                         }
+                        drawPath(path = marker, color = Color(0xFFFFC107))
+                        drawLine(
+                            color = Color(0xFF8D6E00),
+                            start = Offset(size.width - fold, 0f),
+                            end = Offset(size.width, fold),
+                            strokeWidth = 1.dp.toPx()
+                        )
                     }
                 }
             }
-        )
+        }
     }
 }
 
 @Composable
-private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> ByteArray?) {
+private fun BookCover(
+    book: BookSummary,
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    targetSize: IntSize? = null
+) {
+    val targetWidth = targetSize?.width ?: DEFAULT_COVER_DECODE_WIDTH
+    val targetHeight = targetSize?.height ?: DEFAULT_COVER_DECODE_HEIGHT
     // Start from the cached bitmap, like CatalogImage. Starting from null drew a placeholder frame
     // and then a second one on every return to a screen, and each is a full refresh on e-ink.
-    val cachedBitmap = remember(book.id, book.coverUrl, book.updatedAtMillis) {
-        coverBitmapCache.get(coverBitmapCacheKey(book))
+    val cachedBitmap = remember(
+        book.id,
+        book.coverUrl,
+        book.updatedAtMillis,
+        targetWidth,
+        targetHeight
+    ) {
+        coverBitmapCache.get(coverBitmapCacheKey(book, targetWidth, targetHeight))
     }
-    val bitmap by produceState(initialValue = cachedBitmap, book.id, book.coverUrl, book.updatedAtMillis) {
-        value = loadScaledCover(book, coverLoader)
+    val bitmap by produceState<Bitmap?>(
+        initialValue = cachedBitmap,
+        book.id,
+        book.coverUrl,
+        book.updatedAtMillis,
+        targetWidth,
+        targetHeight
+    ) {
+        value = loadScaledCover(book, coverLoader, targetWidth, targetHeight)
     }
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     val colors = listOf(
@@ -10284,9 +10440,11 @@ private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> B
 
 private suspend fun loadScaledCover(
     book: BookSummary,
-    coverLoader: suspend (BookSummary) -> ByteArray?
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    targetWidth: Int,
+    targetHeight: Int
 ): Bitmap? {
-    val key = coverBitmapCacheKey(book)
+    val key = coverBitmapCacheKey(book, targetWidth, targetHeight)
     coverBitmapCache.get(key)?.let { return it }
     val lock = coverLoadLocks[(key.hashCode() and Int.MAX_VALUE) % coverLoadLocks.size]
     return lock.withLock {
@@ -10302,7 +10460,7 @@ private suspend fun loadScaledCover(
             val bitmap = if (bytes != null && bytes.isNotEmpty()) {
                 try {
                     withContext(Dispatchers.Default) {
-                        decodeCoverBitmap(bytes, targetWidth = 256, targetHeight = 384)
+                        decodeCoverBitmap(bytes, targetWidth = targetWidth, targetHeight = targetHeight)
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -10322,10 +10480,15 @@ private suspend fun loadScaledCover(
     }
 }
 
-internal fun coverBitmapCacheKey(book: BookSummary): String = buildString {
+internal fun coverBitmapCacheKey(
+    book: BookSummary,
+    targetWidth: Int = DEFAULT_COVER_DECODE_WIDTH,
+    targetHeight: Int = DEFAULT_COVER_DECODE_HEIGHT
+): String = buildString {
     append(book.coverUrl ?: "book:${book.id}")
     book.localPath?.let { append("#local=").append(it) }
     book.updatedAtMillis?.let { append("#updated=").append(it) }
+    append("#target=").append(targetWidth).append('x').append(targetHeight)
 }
 
 internal fun decodeCoverBitmap(bytes: ByteArray, targetWidth: Int, targetHeight: Int): Bitmap? {
@@ -11886,7 +12049,11 @@ private fun LibraryBooks(
                 Text(resolvedEmptyMessage, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        gridItems(displayedBooks, key = { (book, seriesKey) -> localBookItemKey(book, seriesKey) }) { (book, seriesKey) ->
+        gridItems(
+            displayedBooks,
+            key = { (book, seriesKey) -> localBookItemKey(book, seriesKey) },
+            contentType = { (_, seriesKey) -> if (seriesKey == null) "library-book" else "library-series" }
+        ) { (book, seriesKey) ->
             BookPosterCard(
                 book = book,
                 coverLoader = coverLoader,
@@ -13007,6 +13174,28 @@ private fun LibraryBookCard(
     }
 }
 
+private enum class BookDetailFileLoadState {
+    LOADING,
+    RESOLVED,
+    FAILED
+}
+
+private fun BookDetailInfo.withCurrentBook(currentBook: BookSummary): BookDetailInfo =
+    copy(
+        book = book.copy(
+            localPath = currentBook.localPath,
+            progressLabel = currentBook.progressLabel ?: book.progressLabel,
+            progressPercent = currentBook.progressPercent ?: book.progressPercent,
+            progressPositionMs = currentBook.progressPositionMs ?: book.progressPositionMs,
+            progressPageIndex = currentBook.progressPageIndex ?: book.progressPageIndex,
+            lastReadAtMillis = currentBook.lastReadAtMillis ?: book.lastReadAtMillis,
+            readStatus = currentBook.readStatus ?: book.readStatus,
+            isRead = currentBook.isRead,
+            updatedAtMillis = currentBook.updatedAtMillis ?: book.updatedAtMillis,
+            downloadedSourceUpdatedAtMillis = currentBook.downloadedSourceUpdatedAtMillis
+        )
+    )
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookDetails(
@@ -13016,6 +13205,7 @@ internal fun BookDetails(
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     detailLoader: suspend (BookSummary) -> BookDetailInfo?,
+    cachedDetailLoader: suspend (BookSummary) -> BookDetailInfo? = { null },
     epubImageLibrarySourceLoader: suspend (BookSummary, Boolean) -> EpubImageLibrarySourceResult,
     onDownloadForEpubImageLibrary: (BookSummary, (BookSummary) -> Unit) -> Unit,
     appPreferences: AppPreferences,
@@ -13060,6 +13250,9 @@ internal fun BookDetails(
     var isRefreshing by remember(currentBook.id, currentBook.fileId) { mutableStateOf(false) }
     var reloadKey by remember(currentBook.id, currentBook.fileId) { mutableIntStateOf(0) }
     var isInitialDetailLoadComplete by remember(currentBook.id, currentBook.fileId) { mutableStateOf(false) }
+    var fileLoadState by remember(currentBook.id, currentBook.fileId) {
+        mutableStateOf(BookDetailFileLoadState.LOADING)
+    }
     val detail by key(currentBook.id, currentBook.fileId) {
         produceState(
             initialValue = BookDetailInfo(currentBook),
@@ -13070,22 +13263,31 @@ internal fun BookDetails(
             currentBookIsDownloading,
             reloadKey
         ) {
+            if (fileLoadState != BookDetailFileLoadState.RESOLVED) {
+                fileLoadState = BookDetailFileLoadState.LOADING
+            }
+            val cachedDetail = runCatching { cachedDetailLoader(currentBook) }.getOrNull()
+            if (cachedDetail != null) {
+                value = cachedDetail.withCurrentBook(currentBook)
+                if (cachedDetail.availableFiles.isNotEmpty()) {
+                    fileLoadState = BookDetailFileLoadState.RESOLVED
+                    isInitialDetailLoadComplete = true
+                }
+            }
             try {
-                value = value.copy(
-                    book = value.book.copy(
-                        localPath = currentBook.localPath,
-                        progressLabel = currentBook.progressLabel ?: value.book.progressLabel,
-                        progressPercent = currentBook.progressPercent ?: value.book.progressPercent,
-                        progressPositionMs = currentBook.progressPositionMs ?: value.book.progressPositionMs,
-                        progressPageIndex = currentBook.progressPageIndex ?: value.book.progressPageIndex,
-                        lastReadAtMillis = currentBook.lastReadAtMillis ?: value.book.lastReadAtMillis,
-                        readStatus = currentBook.readStatus ?: value.book.readStatus,
-                        isRead = currentBook.isRead,
-                        updatedAtMillis = currentBook.updatedAtMillis ?: value.book.updatedAtMillis,
-                        downloadedSourceUpdatedAtMillis = currentBook.downloadedSourceUpdatedAtMillis
-                    )
-                )
-                value = detailLoader(currentBook) ?: value
+                val authoritativeDetail = detailLoader(currentBook)
+                if (authoritativeDetail != null) {
+                    value = authoritativeDetail.withCurrentBook(currentBook)
+                    fileLoadState = BookDetailFileLoadState.RESOLVED
+                } else if (fileLoadState != BookDetailFileLoadState.RESOLVED) {
+                    fileLoadState = BookDetailFileLoadState.FAILED
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                if (fileLoadState != BookDetailFileLoadState.RESOLVED) {
+                    fileLoadState = BookDetailFileLoadState.FAILED
+                }
             } finally {
                 isRefreshing = false
                 isInitialDetailLoadComplete = true
@@ -13532,6 +13734,14 @@ internal fun BookDetails(
                         null
                     }
                 )
+            }
+        } else if (fileLoadState == BookDetailFileLoadState.LOADING) {
+            item {
+                BookDetailAvailableFilePlaceholder(loading = true)
+            }
+        } else if (fileLoadState == BookDetailFileLoadState.FAILED) {
+            item {
+                BookDetailAvailableFilePlaceholder(loading = false)
             }
         }
         item {
@@ -14401,6 +14611,7 @@ internal fun BookDetailAvailableFileSummary(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 56.dp)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -14459,6 +14670,58 @@ internal fun BookDetailAvailableFileSummary(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BookDetailAvailableFilePlaceholder(loading: Boolean) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(
+                if (loading) {
+                    "book-detail-available-file-loading"
+                } else {
+                    "book-detail-available-file-unavailable"
+                }
+            ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                        MaterialTheme.shapes.small
+                    )
+            )
+            Text(
+                text = stringResource(
+                    if (loading) {
+                        R.string.browse_loading_book_details
+                    } else {
+                        R.string.browse_file_details_unavailable
+                    }
+                ),
+                color = if (loading) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }
