@@ -508,6 +508,9 @@ class AppCoordinator internal constructor(
         bookDetailModule()?.loadBookDetail(book) ?: repository.loadBookDetail(book)
     }
 
+    suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? =
+        bookDetailModule()?.loadCachedBookDetail(book) ?: repository.loadCachedBookDetail(book)
+
     internal suspend fun loadAudiobookSessionHistory(book: BookSummary): List<AudiobookSessionEvent> {
         val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
         return sessionHistoryStore?.read(serverUrl, book).orEmpty()

@@ -21,6 +21,8 @@
     <string name="browse_search">Поиск</string>
     <string name="browse_back">Назад</string>
     <string name="browse_book_details">О книге</string>
+    <string name="browse_loading_book_details">Загрузка сведений о файлах…</string>
+    <string name="browse_file_details_unavailable">Сведения о файлах недоступны. Потяните вниз для обновления.</string>
     <string name="browse_series">Серия</string>
     <string name="browse_author">Автор</string>
     <string name="browse_library">Библиотека</string>

@@ -1408,6 +1408,7 @@ internal fun NativeLibraryBrowserScreen(
     homeArtworkCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
     coverLoader: suspend (BookSummary) -> ByteArray?,
     bookDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
+    cachedBookDetailLoader: suspend (BookSummary) -> BookDetailInfo? = { null },
     epubImageLibrarySourceLoader: suspend (BookSummary, Boolean) -> EpubImageLibrarySourceResult =
         { _, _ -> EpubImageLibrarySourceResult.Unavailable("") },
     onDownloadForEpubImageLibrary: (BookSummary, (BookSummary) -> Unit) -> Unit = { _, _ -> },
@@ -2319,6 +2320,7 @@ internal fun NativeLibraryBrowserScreen(
                     modifier = Modifier.padding(padding),
                     coverLoader = coverLoader,
                     detailLoader = bookDetailLoader,
+                    cachedDetailLoader = cachedBookDetailLoader,
                     epubImageLibrarySourceLoader = epubImageLibrarySourceLoader,
                     onDownloadForEpubImageLibrary = onDownloadForEpubImageLibrary,
                     appPreferences = appPreferences,
@@ -12965,6 +12967,28 @@ private fun LibraryBookCard(
     }
 }
 
+private enum class BookDetailFileLoadState {
+    LOADING,
+    RESOLVED,
+    FAILED
+}
+
+private fun BookDetailInfo.withCurrentBook(currentBook: BookSummary): BookDetailInfo =
+    copy(
+        book = book.copy(
+            localPath = currentBook.localPath,
+            progressLabel = currentBook.progressLabel ?: book.progressLabel,
+            progressPercent = currentBook.progressPercent ?: book.progressPercent,
+            progressPositionMs = currentBook.progressPositionMs ?: book.progressPositionMs,
+            progressPageIndex = currentBook.progressPageIndex ?: book.progressPageIndex,
+            lastReadAtMillis = currentBook.lastReadAtMillis ?: book.lastReadAtMillis,
+            readStatus = currentBook.readStatus ?: book.readStatus,
+            isRead = currentBook.isRead,
+            updatedAtMillis = currentBook.updatedAtMillis ?: book.updatedAtMillis,
+            downloadedSourceUpdatedAtMillis = currentBook.downloadedSourceUpdatedAtMillis
+        )
+    )
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookDetails(
@@ -12974,6 +12998,7 @@ internal fun BookDetails(
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     detailLoader: suspend (BookSummary) -> BookDetailInfo?,
+    cachedDetailLoader: suspend (BookSummary) -> BookDetailInfo? = { null },
     epubImageLibrarySourceLoader: suspend (BookSummary, Boolean) -> EpubImageLibrarySourceResult,
     onDownloadForEpubImageLibrary: (BookSummary, (BookSummary) -> Unit) -> Unit,
     appPreferences: AppPreferences,
@@ -13018,6 +13043,9 @@ internal fun BookDetails(
     var isRefreshing by remember(currentBook.id, currentBook.fileId) { mutableStateOf(false) }
     var reloadKey by remember(currentBook.id, currentBook.fileId) { mutableIntStateOf(0) }
     var isInitialDetailLoadComplete by remember(currentBook.id, currentBook.fileId) { mutableStateOf(false) }
+    var fileLoadState by remember(currentBook.id, currentBook.fileId) {
+        mutableStateOf(BookDetailFileLoadState.LOADING)
+    }
     val detail by key(currentBook.id, currentBook.fileId) {
         produceState(
             initialValue = BookDetailInfo(currentBook),
@@ -13028,22 +13056,31 @@ internal fun BookDetails(
             currentBookIsDownloading,
             reloadKey
         ) {
+            if (fileLoadState != BookDetailFileLoadState.RESOLVED) {
+                fileLoadState = BookDetailFileLoadState.LOADING
+            }
+            val cachedDetail = runCatching { cachedDetailLoader(currentBook) }.getOrNull()
+            if (cachedDetail != null) {
+                value = cachedDetail.withCurrentBook(currentBook)
+                if (cachedDetail.availableFiles.isNotEmpty()) {
+                    fileLoadState = BookDetailFileLoadState.RESOLVED
+                    isInitialDetailLoadComplete = true
+                }
+            }
             try {
-                value = value.copy(
-                    book = value.book.copy(
-                        localPath = currentBook.localPath,
-                        progressLabel = currentBook.progressLabel ?: value.book.progressLabel,
-                        progressPercent = currentBook.progressPercent ?: value.book.progressPercent,
-                        progressPositionMs = currentBook.progressPositionMs ?: value.book.progressPositionMs,
-                        progressPageIndex = currentBook.progressPageIndex ?: value.book.progressPageIndex,
-                        lastReadAtMillis = currentBook.lastReadAtMillis ?: value.book.lastReadAtMillis,
-                        readStatus = currentBook.readStatus ?: value.book.readStatus,
-                        isRead = currentBook.isRead,
-                        updatedAtMillis = currentBook.updatedAtMillis ?: value.book.updatedAtMillis,
-                        downloadedSourceUpdatedAtMillis = currentBook.downloadedSourceUpdatedAtMillis
-                    )
-                )
-                value = detailLoader(currentBook) ?: value
+                val authoritativeDetail = detailLoader(currentBook)
+                if (authoritativeDetail != null) {
+                    value = authoritativeDetail.withCurrentBook(currentBook)
+                    fileLoadState = BookDetailFileLoadState.RESOLVED
+                } else if (fileLoadState != BookDetailFileLoadState.RESOLVED) {
+                    fileLoadState = BookDetailFileLoadState.FAILED
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                if (fileLoadState != BookDetailFileLoadState.RESOLVED) {
+                    fileLoadState = BookDetailFileLoadState.FAILED
+                }
             } finally {
                 isRefreshing = false
                 isInitialDetailLoadComplete = true
@@ -13490,6 +13527,14 @@ internal fun BookDetails(
                         null
                     }
                 )
+            }
+        } else if (fileLoadState == BookDetailFileLoadState.LOADING) {
+            item {
+                BookDetailAvailableFilePlaceholder(loading = true)
+            }
+        } else if (fileLoadState == BookDetailFileLoadState.FAILED) {
+            item {
+                BookDetailAvailableFilePlaceholder(loading = false)
             }
         }
         item {
@@ -14351,6 +14396,7 @@ internal fun BookDetailAvailableFileSummary(
         Card(
             modifier = Modifier
                 .weight(1f)
+                .heightIn(min = 56.dp)
                 .then(if (canChooseFile) Modifier.clickable(onClick = onOpenSheet) else Modifier)
                 .testTag("book-detail-available-file"),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -14417,6 +14463,58 @@ internal fun BookDetailAvailableFileSummary(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BookDetailAvailableFilePlaceholder(loading: Boolean) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .testTag(
+                if (loading) {
+                    "book-detail-available-file-loading"
+                } else {
+                    "book-detail-available-file-unavailable"
+                }
+            ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                        MaterialTheme.shapes.small
+                    )
+            )
+            Text(
+                text = stringResource(
+                    if (loading) {
+                        R.string.browse_loading_book_details
+                    } else {
+                        R.string.browse_file_details_unavailable
+                    }
+                ),
+                color = if (loading) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }

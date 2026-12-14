@@ -21,6 +21,8 @@
     <string name="browse_search">搜索</string>
     <string name="browse_back">返回</string>
     <string name="browse_book_details">图书详情</string>
+    <string name="browse_loading_book_details">正在加载文件信息…</string>
+    <string name="browse_file_details_unavailable">无法加载文件信息，请下拉刷新。</string>
     <string name="browse_series">系列</string>
     <string name="browse_author">作者</string>
     <string name="browse_library">书库</string>
