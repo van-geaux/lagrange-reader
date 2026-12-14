@@ -4676,7 +4676,7 @@ private fun CombinedBookPosterText(
         if (metadataText.isNotEmpty()) {
             Text(
                 text = metadataText,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
@@ -4684,6 +4684,17 @@ private fun CombinedBookPosterText(
         }
     }
 }
+
+internal fun bookCardSeriesMetadata(
+    book: BookSummary,
+    showSeriesIndex: Boolean
+): String = buildList {
+    // Put the index first so ellipsizing a long series name keeps the index visible.
+    if (showSeriesIndex || !book.seriesName.isNullOrBlank()) {
+        book.seriesIndex?.let { index -> add("#${formatSeriesIndex(index)}") }
+    }
+    book.seriesName?.takeIf(String::isNotBlank)?.let(::add)
+}.joinToString(" · ")
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -4751,12 +4762,7 @@ internal fun BookPosterCard(
         }
     }
     val secondaryMetadata = when {
-        isBookCard -> buildList {
-            book.seriesName?.takeIf(String::isNotBlank)?.let(::add)
-            if (showSeriesIndex || !book.seriesName.isNullOrBlank()) {
-                book.seriesIndex?.let { index -> add("#${formatSeriesIndex(index)}") }
-            }
-        }.joinToString(" · ")
+        isBookCard -> bookCardSeriesMetadata(book, showSeriesIndex)
         else -> buildList {
             supportingText?.takeIf(String::isNotBlank)?.let(::add)
             book.author?.takeIf(String::isNotBlank)?.let(::add)
@@ -4773,7 +4779,7 @@ internal fun BookPosterCard(
         buildAnnotatedString {
             append(secondaryMetadata)
             statusText?.let { value ->
-                if (length > 0) append('\n')
+                if (length > 0) append(" · ")
                 withStyle(
                     SpanStyle(
                         color = primaryColor,
