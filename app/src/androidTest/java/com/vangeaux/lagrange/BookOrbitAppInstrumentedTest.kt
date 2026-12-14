@@ -5,11 +5,18 @@ import android.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -50,6 +57,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.test.espresso.Espresso.pressBack
 import com.vangeaux.lagrange.core.HomeShelfModule
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -61,6 +69,226 @@ import org.junit.Rule
 import org.junit.Test
 
 class BookOrbitAppInstrumentedTest {
+    @Test
+    fun libraryHeadingKeepsActionsInOverflowAndUsesAvailableWidth() {
+        val layoutWidth = mutableStateOf(300.dp)
+        val fontScale = mutableStateOf(1f)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale.value)) {
+                MaterialTheme {
+                    Box(Modifier.requiredWidth(layoutWidth.value)) {
+                        LibraryBrowseHeadingRow(
+                            libraryName = "Main Library",
+                            filterActive = false,
+                            onFilterClick = {},
+                            onSortClick = {},
+                            onDownloadLibrary = {},
+                            downloadLibraryEnabled = true,
+                            showSeriesCollapse = true,
+                            seriesCollapsed = false,
+                            onToggleSeriesCollapse = {},
+                            onDeleteLibraryLocalCopies = {},
+                            deleteLibraryLocalCopiesEnabled = true
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("library_browse_heading").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-sort").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("library-filter-icon", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithTag("library-sort-icon", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithText("Filter").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Sort").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("download-library").assertCountEquals(0)
+        val filterBounds = composeRule.onNodeWithTag("library-filter").fetchSemanticsNode().boundsInRoot
+        val sortBounds = composeRule.onNodeWithTag("library-sort").fetchSemanticsNode().boundsInRoot
+        val overflowBounds = composeRule.onNodeWithTag("library-browse-overflow").fetchSemanticsNode().boundsInRoot
+        assertTrue(filterBounds.right <= sortBounds.left)
+        assertTrue(sortBounds.right <= overflowBounds.left)
+        composeRule.onNodeWithTag("library-browse-overflow").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("library-filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-sort").assertIsDisplayed()
+        composeRule.onNodeWithTag("download-library").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-collapse-series").assertIsDisplayed()
+        composeRule.onNodeWithTag("delete-library-local-copies").assertIsDisplayed()
+        val menuContainerNode = composeRule.onNodeWithTag("library-browse-overflow-menu")
+            .assertIsDisplayed().fetchSemanticsNode()
+        val triggerNode = composeRule.onNodeWithTag("library-browse-overflow").fetchSemanticsNode()
+        val menuPosition = menuContainerNode.layoutInfo.coordinates.positionOnScreen()
+        val triggerPosition = triggerNode.layoutInfo.coordinates.positionOnScreen()
+        val menuHeight = menuContainerNode.layoutInfo.coordinates.size.height
+        val triggerHeight = triggerNode.layoutInfo.coordinates.size.height
+        val horizontalTolerance = with(composeRule.density) { 8.dp.toPx() }
+        val verticalTolerance = with(composeRule.density) { 16.dp.toPx() }
+        val horizontalOffset = menuPosition.x - triggerPosition.x
+        assertTrue(
+            "Overflow menu is not horizontally anchored to its trigger",
+            horizontalOffset >= -horizontalTolerance && horizontalOffset <= horizontalTolerance
+        )
+        val menuBottom = menuPosition.y + menuHeight
+        val triggerBottom = triggerPosition.y + triggerHeight
+        val verticalGap = when {
+            menuPosition.y >= triggerBottom -> menuPosition.y - triggerBottom
+            triggerPosition.y >= menuBottom -> triggerPosition.y - menuBottom
+            else -> maxOf(menuPosition.y, triggerPosition.y) - minOf(menuBottom, triggerBottom)
+        }
+        assertTrue(
+            "Overflow menu is not vertically anchored to its trigger",
+            verticalGap >= -verticalTolerance && verticalGap <= verticalTolerance
+        )
+        composeRule.onNodeWithTag("download-library").performClick()
+        composeRule.onAllNodesWithTag("download-library").assertCountEquals(0)
+
+        val initialHeadingWidth = composeRule.onNodeWithTag("library_browse_heading")
+            .fetchSemanticsNode().boundsInRoot.width
+        composeRule.runOnIdle { layoutWidth.value = 350.dp }
+        composeRule.waitForIdle()
+        val expandedHeadingWidth = composeRule.onNodeWithTag("library_browse_heading")
+            .fetchSemanticsNode().boundsInRoot.width
+        assertTrue(expandedHeadingWidth > initialHeadingWidth)
+        composeRule.onNodeWithTag("library-browse-overflow").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-browse-overflow").performClick()
+        composeRule.onNodeWithTag("download-library").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-collapse-series").assertIsDisplayed()
+        composeRule.onNodeWithTag("delete-library-local-copies").assertIsDisplayed()
+        composeRule.onNodeWithTag("download-library").performClick()
+
+        composeRule.runOnIdle {
+            layoutWidth.value = 480.dp
+            fontScale.value = 1.4f
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("library-filter-icon", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithTag("library-sort-icon", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithText("Filter").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Sort").assertCountEquals(0)
+
+        composeRule.runOnIdle {
+            layoutWidth.value = 600.dp
+            fontScale.value = 1f
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Filter").assertIsDisplayed()
+        composeRule.onNodeWithText("Sort").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("library-filter-icon", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithTag("library-sort-icon", useUnmergedTree = true).assertCountEquals(0)
+        val wideFilterBounds = composeRule.onNodeWithTag("library-filter").fetchSemanticsNode().boundsInRoot
+        val wideSortBounds = composeRule.onNodeWithTag("library-sort").fetchSemanticsNode().boundsInRoot
+        val wideOverflowBounds = composeRule.onNodeWithTag("library-browse-overflow").fetchSemanticsNode().boundsInRoot
+        assertTrue(wideFilterBounds.right <= wideSortBounds.left)
+        assertTrue(wideSortBounds.right <= wideOverflowBounds.left)
+    }
+
+    @Test
+    fun libraryCountMovesBesideTabsWhenWideAndStaysBelowWhenNarrow() {
+        val layoutWidth = mutableStateOf(360.dp)
+        val fontScale = mutableStateOf(1f)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale.value)) {
+                BookOrbitTheme {
+                    Box(Modifier.requiredWidth(layoutWidth.value)) {
+                        LibraryTabsAndCountRow(
+                            selected = LibraryTab.BROWSE,
+                            bookCount = 5418,
+                            seriesCount = 838,
+                            onSelected = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        val narrowTabBounds = composeRule.onNodeWithTag("library_tabs").fetchSemanticsNode().boundsInRoot
+        val narrowCountBounds = composeRule.onNodeWithTag("library_tab_count").fetchSemanticsNode().boundsInRoot
+        assertTrue(narrowCountBounds.top >= narrowTabBounds.bottom)
+
+        composeRule.runOnIdle { layoutWidth.value = 480.dp }
+        composeRule.waitForIdle()
+        val breakpointTabBounds = composeRule.onNodeWithTag("library_tabs").fetchSemanticsNode().boundsInRoot
+        val breakpointCountBounds = composeRule.onNodeWithTag("library_tab_count").fetchSemanticsNode().boundsInRoot
+        val breakpointBrowseBounds = composeRule.onNodeWithTag("library_tab_browse").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Count overlaps the Browse tab at the former breakpoint",
+            breakpointCountBounds.top >= breakpointTabBounds.bottom || breakpointCountBounds.left >= breakpointBrowseBounds.right
+        )
+
+        composeRule.runOnIdle { layoutWidth.value = 600.dp }
+        composeRule.waitForIdle()
+        val wideTabBounds = composeRule.onNodeWithTag("library_tabs").fetchSemanticsNode().boundsInRoot
+        val wideCountBounds = composeRule.onNodeWithTag("library_tab_count").fetchSemanticsNode().boundsInRoot
+        assertTrue(wideCountBounds.top < wideTabBounds.bottom)
+        assertTrue(wideCountBounds.center.y in wideTabBounds.top..wideTabBounds.bottom)
+        assertTrue(
+            "Wide count right edge is not aligned with the tab row",
+            wideTabBounds.right - wideCountBounds.right <= with(composeRule.density) { 20.dp.toPx() }
+        )
+        val wideBrowseBounds = composeRule.onNodeWithTag("library_tab_browse").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Count overlaps the Browse tab at wide width",
+            wideCountBounds.top >= wideTabBounds.bottom || wideCountBounds.left >= wideBrowseBounds.right
+        )
+
+        composeRule.runOnIdle { fontScale.value = 2f }
+        composeRule.waitForIdle()
+        val largeFontTabBounds = composeRule.onNodeWithTag("library_tabs").fetchSemanticsNode().boundsInRoot
+        val largeFontCountBounds = composeRule.onNodeWithTag("library_tab_count").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Count stayed inline and crowds the tabs at large font scale",
+            largeFontCountBounds.top >= largeFontTabBounds.bottom
+        )
+    }
+
+    @Test
+    fun libraryBrowseHeadingSitsCloseToTheCountRow() {
+        composeRule.setContent {
+            BookOrbitTheme {
+                Box(Modifier.requiredWidth(360.dp)) {
+                    Column {
+                        LibraryTabsAndCountRow(
+                            selected = LibraryTab.BROWSE,
+                            bookCount = 5418,
+                            seriesCount = 838,
+                            onSelected = {}
+                        )
+                        LibraryBooksToolbar(
+                            selectedBooks = emptyList(),
+                            onMarkAsRead = null,
+                            onMarkAsUnread = null,
+                            onDeleteLocalCopies = null,
+                            onClearSelection = {},
+                            bookCount = 5418,
+                            seriesCount = 838,
+                            filter = null,
+                            onFilterClick = {},
+                            onSortClick = {},
+                            showSeriesCollapse = false,
+                            seriesCollapsed = false,
+                            browseLibraryName = "Main",
+                            onDownloadLibrary = {},
+                            downloadLibraryEnabled = true,
+                            onDeleteLibraryLocalCopies = null,
+                            deleteLibraryLocalCopiesEnabled = true,
+                            onToggleSeriesCollapse = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        val countBounds = composeRule.onNodeWithTag("library_tab_count").fetchSemanticsNode().boundsInRoot
+        val headingBounds = composeRule.onNodeWithTag("library_browse_heading").fetchSemanticsNode().boundsInRoot
+        val gap = headingBounds.top - countBounds.bottom
+        assertTrue(
+            "Count-to-Browse-heading gap was ${with(composeRule.density) { gap.toDp() }}",
+            gap <= with(composeRule.density) { 21.dp.toPx() }
+        )
+    }
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -628,8 +856,7 @@ class BookOrbitAppInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot
         val tabCountBounds = composeRule.onNodeWithTag("library_tab_count")
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(tabCountBounds.center.y in tabRowBounds.top..tabRowBounds.bottom)
-        assertTrue(tabCountBounds.right > tabRowBounds.center.x)
+        assertTrue(tabCountBounds.top >= tabRowBounds.bottom)
         composeRule.onAllNodesWithContentDescription("Refresh").assertCountEquals(0)
         composeRule.onNodeWithTag("library-title-picker").performClick()
         composeRule.onNodeWithTag("library-picker-item-lib-1").performClick()
@@ -637,20 +864,21 @@ class BookOrbitAppInstrumentedTest {
             swipeLeft(startX = right * 0.7f, endX = right * 0.45f)
         }
         composeRule.onNodeWithTag("library_tab_browse").assertIsSelected()
-        composeRule.onNodeWithText("Browse all books in Main").assertIsDisplayed()
+        composeRule.onNodeWithTag("library_browse_heading").assertIsDisplayed()
         composeRule.onAllNodesWithTag("library_books_toolbar").assertCountEquals(1)
         composeRule.onAllNodesWithTag("library_browse_heading").assertCountEquals(1)
         composeRule.onNodeWithTag("library-filter").assertIsDisplayed()
-        composeRule.onNodeWithTag("download-library").assertIsDisplayed()
-        composeRule.onNodeWithTag("library-collapse-series").assertIsDisplayed()
-        val filterBounds = composeRule.onNodeWithTag("library-filter")
-            .fetchSemanticsNode().boundsInRoot
-        val downloadBounds = composeRule.onNodeWithTag("download-library")
-            .fetchSemanticsNode().boundsInRoot
-        val collapseBounds = composeRule.onNodeWithTag("library-collapse-series")
-            .fetchSemanticsNode().boundsInRoot
-        assertTrue(filterBounds.left < downloadBounds.left)
-        assertTrue(downloadBounds.left < collapseBounds.left)
+        composeRule.onNodeWithTag("library-sort").assertIsDisplayed()
+        if (composeRule.onAllNodesWithTag("library-browse-overflow").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithTag("library-browse-overflow").performClick()
+            composeRule.onNodeWithTag("download-library").assertIsDisplayed()
+            composeRule.onNodeWithTag("library-collapse-series").assertIsDisplayed()
+            composeRule.onNodeWithTag("download-library").performClick()
+            composeRule.onNodeWithText("Browse all books in Main").assertIsDisplayed()
+        } else {
+            composeRule.onNodeWithTag("download-library").assertIsDisplayed()
+            composeRule.onNodeWithTag("library-collapse-series").assertIsDisplayed()
+        }
         val browseHeadingBounds = composeRule.onNodeWithTag("library_browse_heading")
             .fetchSemanticsNode().boundsInRoot
         val browseBookTop = composeRule.onNode(

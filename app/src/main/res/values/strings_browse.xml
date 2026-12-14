@@ -90,6 +90,7 @@
     <string name="browse_reading_status">Reading status</string>
     <string name="browse_format">Format</string>
     <string name="browse_sort">Sort</string>
+    <string name="browse_more_actions">More library actions</string>
     <string name="browse_lock_filter">Lock filter</string>
     <string name="browse_lock_filter_summary">Restore this filter when returning to this screen.</string>
     <string name="browse_reset">Reset</string>
