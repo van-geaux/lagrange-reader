@@ -4605,7 +4605,6 @@ private fun AvailableFormatsLabel(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CombinedBookPosterText(
     book: BookSummary,
@@ -4648,13 +4647,8 @@ private fun CombinedBookPosterText(
             }
         }
     }
-    if (formats.isNotEmpty()) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-            maxItemsInEachRow = 2
-        ) {
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        if (formats.isNotEmpty()) {
             Text(
                 text = formatText,
                 modifier = Modifier
@@ -4664,51 +4658,35 @@ private fun CombinedBookPosterText(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
-            statusText?.let { value -> StatusText(value, primaryColor) }
         }
-    } else {
+        Text(
+            text = displayTitle,
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium
+        )
+        if (seriesMetadata.isNotBlank()) {
+            Text(
+                text = seriesMetadata,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         statusText?.let { value ->
-            StatusText(
+            Text(
                 text = value,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = primaryColor,
-                modifier = Modifier.fillMaxWidth()
+                style = MaterialTheme.typography.labelMedium
             )
         }
     }
-    Text(
-        text = displayTitle,
-        modifier = Modifier.fillMaxWidth(),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.titleMedium
-    )
-    if (seriesMetadata.isNotBlank()) {
-        Text(
-            text = seriesMetadata,
-            modifier = Modifier.fillMaxWidth(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
-}
-
-@Composable
-private fun StatusText(
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Text(
-        text = text,
-        modifier = modifier.padding(start = 8.dp),
-        textAlign = TextAlign.End,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        color = color,
-        style = MaterialTheme.typography.labelMedium
-    )
 }
 
 internal fun bookCardSeriesMetadata(
