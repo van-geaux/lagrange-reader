@@ -37,6 +37,21 @@ sealed interface AppScreen {
     ) : AppScreen
 }
 
+/**
+ * The screen without its download progress. Workers report progress several times a second and
+ * only the progress displays show it, so the activity sends it apart ([downloadProgress]) and a
+ * tick no longer recomposes, and on e-ink refreshes, the whole library screen.
+ */
+internal fun AppScreen.withoutDownloadProgress(): AppScreen =
+    if (this is AppScreen.Browser && browserState.downloadProgressByFileId.isNotEmpty()) {
+        copy(browserState = browserState.copy(downloadProgressByFileId = emptyMap()))
+    } else {
+        this
+    }
+
+internal fun AppScreen.downloadProgress(): Map<String, Float> =
+    (this as? AppScreen.Browser)?.browserState?.downloadProgressByFileId.orEmpty()
+
 data class ServerSignInState(
     val isVerifying: Boolean = false,
     val error: String? = null
