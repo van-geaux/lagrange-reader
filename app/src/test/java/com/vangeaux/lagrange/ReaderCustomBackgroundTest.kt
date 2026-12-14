@@ -85,6 +85,28 @@ class ReaderCustomBackgroundTest {
     }
 
     @Test
+    fun `reader overlay text keeps readable custom colors and rejects low contrast`() {
+        val darkBackground = 0xFF051626.toInt()
+        val readableCustomText = 0xFFE8E8E8.toInt()
+        val lowContrastCustomText = 0xFF222222.toInt()
+        val lightBackground = 0xFFFFFFFF.toInt()
+        val darkPresetText = 0xFF1F1C17.toInt()
+
+        assertEquals(readableCustomText, readableReaderOverlayTextColor(readableCustomText, darkBackground))
+        assertEquals(darkPresetText, readableReaderOverlayTextColor(darkPresetText, lightBackground))
+        assertEquals(
+            customReaderBackgroundTextColor(darkBackground),
+            readableReaderOverlayTextColor(lowContrastCustomText, darkBackground)
+        )
+        assertTrue(
+            contrastRatio(
+                readableReaderOverlayTextColor(lowContrastCustomText, darkBackground),
+                darkBackground
+            ) >= READER_OVERLAY_MINIMUM_TEXT_CONTRAST
+        )
+    }
+
+    @Test
     fun `default text color uses the preset theme on a preset background`() {
         assertEquals(
             0xFF1F1C17.toInt(),

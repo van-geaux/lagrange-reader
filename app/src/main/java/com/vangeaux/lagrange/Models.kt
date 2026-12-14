@@ -2,6 +2,7 @@ package com.vangeaux.lagrange
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import java.io.File
 import java.util.Locale
 
@@ -171,6 +172,14 @@ data class LibrarySummary(
     val coverAspectRatio: CoverAspectRatio = CoverAspectRatio.PORTRAIT
 )
 
+/** Provider-neutral audiobook coordinates: logical absolute time plus active track position. */
+data class AudioProgressPosition(
+    val absolutePositionMs: Long,
+    val trackIndex: Int,
+    val trackPositionMs: Long
+)
+
+@Immutable
 data class BookSummary(
     val libraryId: String,
     val id: String,
@@ -191,6 +200,7 @@ data class BookSummary(
     val progressLabel: String? = null,
     val progressPercent: Float? = null,
     val progressPositionMs: Long? = null,
+    val audioProgressPosition: AudioProgressPosition? = null,
     val progressPageIndex: Int? = null,
     val seriesId: String? = null,
     val seriesName: String? = null,
@@ -202,6 +212,8 @@ data class BookSummary(
     val lastReadAtMillis: Long? = null,
     /** Set only by a progress fetch that matched this file; cleared before each fetch so it is never stale. */
     val serverProgressPercent: Float? = null,
+    /** The page in that same fetched progress, or null when the server's entry had none. */
+    val serverProgressPageIndex: Int? = null,
     val readerPageIndex: Int? = null,
     val readerPageCount: Int? = null,
     val readerLocatorJson: String? = null,
@@ -211,6 +223,7 @@ data class BookSummary(
     val isLocalOnlyOverride: Boolean? = null,
     val availableFormats: List<String> = emptyList(),
     val downloadedFormats: List<String> = emptyList(),
+    val offlineSizeBytes: Long? = null,
     val genres: List<String> = emptyList(),
     val currentlyReadingTieOrder: Int? = null,
     val serverLastReadAtMillis: Long? = null
@@ -228,9 +241,14 @@ data class BookSummary(
  * authoritative/most useful representative before applying this projection.
  */
 internal fun logicalLocalBooks(books: List<BookSummary>): List<BookSummary> {
+    val audioSizes = books.filter { it.mediaKind == MediaKind.AUDIO }
+        .groupBy { it.id }
+        .mapValues { (_, values) -> values.mapNotNull { it.offlineSizeBytes }.sum().takeIf { it > 0L } }
     val seenAudioBookIds = mutableSetOf<String>()
-    return books.filter { book ->
-        book.mediaKind != MediaKind.AUDIO || seenAudioBookIds.add(book.id)
+    return books.mapNotNull { book ->
+        if (book.mediaKind != MediaKind.AUDIO || seenAudioBookIds.add(book.id)) {
+            book.copy(offlineSizeBytes = audioSizes[book.id] ?: book.offlineSizeBytes)
+        } else null
     }
 }
 
@@ -263,7 +281,13 @@ data class BookFileOption(
     val durationMs: Long? = null,
     val groupingPath: String? = null,
     val audioAssetId: String? = null,
-    val audioManifestRevision: String? = null
+    val audioManifestRevision: String? = null,
+    /** Stable playback identity when one provider file expands to several ordered tracks. */
+    val playbackItemId: String? = null,
+    /** Provider-native zero-based track index, when the provider exposes one. */
+    val audioTrackIndex: Int? = null,
+    /** Provider-reported absolute start of this track in the logical audiobook. */
+    val audioCumulativeStartMs: Long? = null
 ) {
     val fileId: String? get() = book.fileId
     val format: String? get() = book.format
@@ -788,6 +812,15 @@ data class LibraryJumpBucket(
     val index: Int
 )
 
+data class CatalogNavigationEntry(
+    val id: String,
+    val title: String,
+    /** Opaque, server-provided feed target. The provider module validates and resolves it. */
+    val targetId: String
+)
+
+data class CatalogNavigationTarget(val targetId: String, val title: String)
+
 data class LibraryBooksPage(
     val items: List<BookSummary> = emptyList(),
     val total: Int? = null,
@@ -796,7 +829,9 @@ data class LibraryBooksPage(
     val size: Int? = null,
     val isComplete: Boolean = false,
     val refreshedAtMillis: Long? = null,
-    val jumpBuckets: List<LibraryJumpBucket> = emptyList()
+    val jumpBuckets: List<LibraryJumpBucket> = emptyList(),
+    val title: String? = null,
+    val navigationEntries: List<CatalogNavigationEntry> = emptyList()
 )
 
 data class BrowserState(
@@ -813,9 +848,15 @@ data class BrowserState(
     val booksPage: Int = 0,
     val booksPageSize: Int? = null,
     val isCatalogComplete: Boolean = false,
+    val hasLoadedCatalogPage: Boolean = true,
     val isCatalogSyncing: Boolean = false,
     val catalogRefreshedAtMillis: Long? = null,
     val libraryJumpBuckets: List<LibraryJumpBucket> = emptyList(),
+    val activeCatalogTargetId: String? = null,
+    val catalogNavigationStack: List<CatalogNavigationTarget> = emptyList(),
+    val catalogNavigationEntries: List<CatalogNavigationEntry> = emptyList(),
+    val catalogNavigationEntriesByTargetId: Map<String, List<CatalogNavigationEntry>> = emptyMap(),
+    val catalogFeedTitle: String? = null,
     val isRefreshing: Boolean = false,
     val isLoadingLibraries: Boolean = false,
     val isLoadingBooks: Boolean = false,
@@ -828,10 +869,34 @@ data class BrowserState(
     val downloadMetadataByFileId: Map<String, DownloadRecord> = emptyMap(),
     val localFilePathOverrides: Map<String, String?> = emptyMap(),
     val localBooksRevision: Int = 0,
+    /**
+     * The [localBooksRevision] at which the app last removed each file's local copy. A file
+     * downloaded again in the app drops out. A local-books list loaded at an older revision can
+     * leave out the books removed since, and the revision only goes up, so a removal from
+     * before a list was loaded, or by an earlier account, never hides a book on it.
+     */
+    val localCopyRemovedAtRevision: Map<String, Int> = emptyMap(),
+    /**
+     * Changes whenever the signed-in account or the active profile may have changed (sign-out,
+     * profile or server switch). Screens key per-account caches on it, because a profile can be
+     * signed in to a different account with the same server URL and profile ID.
+     */
+    val sessionGeneration: Int = 0,
     val debugPendingProgressCount: Int = 0,
     val isOfflineSnapshot: Boolean = false,
+    /** Persistent top banner shown by server loss-friendly mode; null outside that mode. */
+    val offlineSessionNotice: OfflineSessionNotice? = null,
     val message: String? = null
 )
+
+/** Why a synced account is being shown from its offline library in server loss-friendly mode. */
+enum class OfflineSessionNotice {
+    /** The server rejected or lost the session; the user must sign in again to sync. */
+    SIGNED_OUT,
+
+    /** The server could not be reached; the saved session may still be valid. */
+    SERVER_UNREACHABLE
+}
 
 /** Provider-owned Home shelf choices that can be safely reflected by the native client. */
 enum class HomeShelfPreferenceSource {
@@ -871,6 +936,14 @@ enum class ReaderLaunchMode {
     PREVIEW
 }
 
+data class ContinuousComicReaderSource(
+    val book: BookSummary,
+    val localFile: File?,
+    val pagesUrl: String?,
+    val pageCount: Int?,
+    val initialPage: Int
+)
+
 data class ReaderState(
     val book: BookSummary,
     val localFile: File? = null,
@@ -879,6 +952,12 @@ data class ReaderState(
     val comicPageCount: Int? = null,
     val lastKnownPosition: Long = 0L,
     val pageIndex: Int = 0,
+    /**
+     * Whether the PDF or comic reader opens at [pageIndex] instead of the locator it saved on this
+     * device: set only on an open that read the server's page, when that page isn't this device's
+     * own latest one or this device has no progress of its own for the book.
+     */
+    val followInitialPage: Boolean = false,
     val readerPageIndex: Int = 0,
     val progressPercent: Float? = null,
     /** What this device itself last reported to the server (queued or synced), to recognize its own writes. */
@@ -893,7 +972,10 @@ data class ReaderState(
     val annotationChapterIndex: Int? = null,
     val annotationId: String? = null,
     val annotationColor: String? = null,
-    val annotationStyle: String? = null
+    val annotationStyle: String? = null,
+    val continuousComicSources: List<ContinuousComicReaderSource> = emptyList(),
+    val epubSeriesBooks: List<BookSummary> = emptyList(),
+    val openAtPublicationEnd: Boolean = false
 )
 
 data class ReaderOpenPosition(

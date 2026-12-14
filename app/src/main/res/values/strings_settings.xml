@@ -1,30 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Settings screen shell -->
-    <string name="settings_options_eyebrow">Options</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_interface_title">Interface</string>
-    <string name="settings_back_to_settings">Back to settings</string>
-    <string name="settings_choose_category_summary">Choose a category to change application settings.</string>
 
     <!-- Settings categories -->
 
     <!-- General preferences -->
     <string name="settings_lock_orientation">Lock orientation</string>
     <string name="settings_lock_orientation_summary">Keep the orientation currently in use</string>
+    <string name="settings_paginated_home_feeds">Paginated home sections</string>
+    <string name="settings_paginated_home_feeds_summary">Show Currently reading, Recently added, Recently updated, and Recently read as full pages with tabs instead of vertical shelves.</string>
+    <string name="settings_tablet_mode">Tablet mode</string>
+    <string name="settings_tablet_mode_summary">Use a layout designed for tablets. Auto detects tablets from the window aspect ratio.</string>
+    <string name="settings_tablet_mode_active">Tablet layout is currently active.</string>
+    <string name="settings_tablet_mode_inactive">Phone layout is currently active.</string>
+    <string name="settings_tablet_mode_auto">Auto</string>
+    <string name="settings_tablet_mode_always">Always</string>
+    <string name="settings_tablet_mode_landscape_only">Landscape only</string>
+    <string name="settings_tablet_mode_never">Never</string>
     <string name="settings_immersive_hide_nav">Immersive reading: hide navigation bar</string>
     <string name="settings_immersive_hide_nav_summary">Apply this setting to EPUB, PDF, and comic readers across all libraries.</string>
     <string name="settings_immersive_hide_status">Immersive reading: hide status bar</string>
     <string name="settings_immersive_hide_status_summary">Expand EPUB, PDF, and comic readers into the status-bar area. Off by default.</string>
+    <string name="settings_allow_publisher_scripts">Allow publisher scripts</string>
+    <string name="settings_allow_publisher_scripts_summary">Let EPUB publisher JavaScript run. Scripts are blocked by default to keep reading and footnotes consistent. Changes apply the next time the book is opened.</string>
+    <string name="settings_show_publisher_script_notice">Show script-blocked notice</string>
+    <string name="settings_show_publisher_script_notice_summary">Show a reminder when publisher scripts are disabled. Turn this back on if you previously selected “Don\'t show again”.</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_opening_screen">Default opening screen</string>
     <string name="settings_opening_screen_summary">Used the next time the app starts</string>
     <string name="settings_show_on_deck">Show On deck</string>
     <string name="settings_show_on_deck_summary">Used locally because BookOrbit shelf synchronization is off</string>
     <string name="settings_reduce_motion">Reduce motion</string>
-    <string name="settings_reduce_motion_summary">Use immediate catalog jumps instead of animated scrolling</string>
+    <string name="settings_reduce_motion_summary">Jump straight to catalog positions, and drop tap ripples and scrolling labels</string>
     <string name="settings_library_card_size">Library card size</string>
     <string name="settings_library_card_size_summary">Apply one card size across libraries and content types</string>
+    <string name="settings_library_card_size_auto_summary">Use large cards on tablets and wide windows, and small cards on phones.</string>
+    <string name="settings_library_card_size_small_warning">Small cards can make scrolling less smooth on tablets. For smoother scrolling, turn off “Show detailed book cards” in Settings → Library.</string>
+    <string name="settings_show_detailed_book_cards">Show detailed book cards</string>
+    <string name="settings_show_detailed_book_cards_summary">Show formats, series, reading status and download details below each cover. Turn off for faster, more compact scrolling.</string>
     <string name="settings_epub_image_min_size">EPUB Image Library minimum size</string>
     <string name="settings_epub_image_min_size_summary">%1$d x %1$d px; both width and height apply across all libraries</string>
     <string name="settings_epub_image_min_size_content_description">Minimum EPUB image width and height in pixels</string>
@@ -188,10 +202,24 @@
     <string name="settings_volume_page_navigation_summary">Use Volume Up and Volume Down for reader navigation instead of changing volume.</string>
     <string name="settings_swap_volume_buttons">Swap volume button actions</string>
     <string name="settings_swap_volume_buttons_summary">Use Volume Down for previous and Volume Up for next</string>
+    <string name="settings_continuous_auto_navigation">Automatic continuous navigation</string>
+    <string name="settings_continuous_auto_navigation_summary">Continue through EPUB sections and comic books automatically. When off, pull at boundaries and confirm before changing comic books.</string>
+    <string name="comic_pull_to_open_previous_book">Pull down to open the previous book</string>
+    <string name="comic_pull_to_open_next_book">Pull up to open the next book</string>
+    <string name="comic_change_book_dialog_title">Open another book?</string>
+    <string name="comic_change_book_dialog_message">Continue to &quot;%1$s&quot;?</string>
+    <string name="comic_change_book_dialog_confirm">Open book</string>
+    <string name="comic_no_adjacent_book">No adjacent book is available.</string>
     <string name="settings_show_header">Show header</string>
     <string name="settings_show_header_summary">Show the book\'s author and title at the top of the page.</string>
     <string name="settings_show_header_footer_borders">Show header/footer borders</string>
     <string name="settings_show_header_footer_borders_summary">When enabled draw a border below the header and/or above the footer.</string>
+    <string name="settings_show_time_and_battery">Show time and battery</string>
+    <string name="settings_show_time_and_battery_summary">Show the device time and battery level in the reader progress bar.</string>
+    <string name="settings_show_chapter_title">Show current chapter</string>
+    <string name="settings_show_chapter_title_summary">Show the current chapter name in the reader progress bar.</string>
+    <string name="settings_page_turn_animation">Page turn animation</string>
+    <string name="settings_page_turn_animation_summary">Animate tap and volume-key page turns. Dragging a page remains interactive.</string>
     <string name="settings_show_page_progress">Show page progress</string>
     <string name="settings_show_page_progress_summary">Show the page counter while reading and with reader controls.</string>
     <string name="settings_tap_zone_tutorial_epub">Show EPUB tap-zone tutorial after changes</string>
@@ -231,6 +259,7 @@
     <string name="settings_background_wifi">Wi-Fi only</string>
     <string name="settings_background_disabled">Disabled</string>
     <string name="settings_card_small">Small</string>
+    <string name="settings_card_auto">Auto</string>
     <string name="settings_card_medium">Medium</string>
     <string name="settings_card_large">Large</string>
 

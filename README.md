@@ -6,18 +6,18 @@
 
 # Lagrange Reader
 
-An offline-first Android reader for BookOrbit, Komga, and Kavita.
+An offline-first Android reader for BookOrbit, Komga, Kavita, and Grimmory.
 
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
-[![Version 2.1.3](https://img.shields.io/badge/version-2.1.3-blue)](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.1.3)
+[![Version 2.2.0](https://img.shields.io/badge/version-2.2.0-blue)](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.2.0)
 [![Build](https://img.shields.io/github/actions/workflow/status/van-geaux/lagrange-reader/android-debug.yml?branch=main&label=build)](https://github.com/van-geaux/lagrange-reader/actions/workflows/android-debug.yml)
 [![Downloads](https://img.shields.io/github/downloads/van-geaux/lagrange-reader/total?label=Downloads&logo=github)](https://github.com/van-geaux/lagrange-reader/releases)
 
 </div>
 
-Lagrange Reader is an independent Android app for reading and listening to books hosted on [BookOrbit](https://github.com/BookOrbit), [Komga](https://komga.org/), and [Kavita](https://www.kavitareader.com/). It began with a personal need: I wanted an app that lets me take my library with me and read offline.
+Lagrange Reader is an independent Android app for reading and listening to books hosted on [BookOrbit](https://github.com/BookOrbit), [Komga](https://komga.org/), [Kavita](https://www.kavitareader.com/), and [Grimmory](https://grimmory.org). It began with a personal need: I wanted an app that lets me take my library with me and read offline.
 
-It is now for anyone who already uses a BookOrbit, Komga, or Kavita server, whether they run it themselves or received an account from someone else, and wants a native Android experience for their library.
+It is now for anyone who already uses a BookOrbit, Komga, Kavita, or Grimmory server, whether they run it themselves or received an account from someone else, and wants a native Android experience for their library.
 
 Your configured server remains the source of truth for its library. Lagrange is the Android client: it lets you browse, download, read, listen where supported, and keep working when your connection is unavailable. When you reconnect, queued progress and other supported changes synchronize back to the active provider.
 
@@ -89,9 +89,9 @@ The important boundary is simple: the configured provider stays authoritative, w
 
 - **Offline-first library:** browse cached books and reopen downloaded EPUB, PDF, CBZ, and supported audiobook files without a connection.
 - **Two-way sync:** send supported local reading/listening progress to the configured provider, receive supported server-side progress and status changes, and replay queued offline progress after reconnecting.
-- **EPUB reading:** paginated chapters, themes, text size, independent margins, chapter/page navigation, exact resume, keep-awake mode, per-library font selection through grouped normal/accessibility menus, one imported custom `.ttf`/`.otf` font, read-along narration for local EPUB 3 media overlays, and service-owned Android text to speech with sentence highlighting, preset or custom 0.5×–2× speed and pitch, optional speed-scaled punctuation pauses, uninterrupted rotation/screen-lock playback, media controls, background progress persistence, and separate **Listen from here**/**Keep listening** actions.
+- **EPUB reading:** paginated chapters plus an experimental continuous vertical stream across reflowable spine resources, themes, text size, independent margins, chapter/page navigation, exact resume, keep-awake mode, per-library font selection through grouped normal/accessibility menus, one imported custom `.ttf`/`.otf` font, read-along narration for local EPUB 3 media overlays, and service-owned Android text to speech with sentence highlighting, preset or custom 0.5×–2× speed and pitch, optional speed-scaled punctuation pauses, uninterrupted rotation/screen-lock playback, media controls, background progress persistence, and separate **Listen from here**/**Keep listening** actions. Fixed-layout EPUBs and EPUB narration/TTS remain on the existing paginated route.
 - **EPUB bookmarks:** BookOrbit CFI bookmarks support list/add/open/edit/delete; Kavita PToC text bookmarks support list/add/open/delete with structural location mapping and no title/note editing. Komga does not expose this capability.
-- **PDF and comic reading:** Readium-powered PDF and image readers with fullscreen controls, page navigation, Preview isolation, and CBZ/online CBR support.
+- **PDF and comic reading:** Readium-powered PDF and image readers with fullscreen controls, page navigation, Preview isolation, CBZ/online CBR support, and an optional continuous comic stream across adjacent same-series books.
 - **Audiobook playback:** compact and full players with seeking, chapter selection, previous/next chapter controls, playback speed, sleep timer, resume, responsive portrait/landscape layouts, session history, read-along support, and optional pausing/resuming when Android reports competing audio focus (enabled by default).
 - **Library discovery:** Home, libraries, series, authors, search, achievements, local books, filters, sorting, and series navigation.
 - **Reliable offline downloads:** progress, cancellation, retry/update flows, cache validation, and safe local replacement. Release updates can be downloaded in-app and handed to Android's package installer.
@@ -111,11 +111,16 @@ The following ebook formats are intentionally not supported at this time: MOBI, 
 
 ## Supported providers
 
-Lagrange currently supports BookOrbit, Komga, and Kavita. Each provider has different capabilities, authentication methods, and offline behavior. See the provider documentation for details:
+The latest published release ([`v2.2.0`](docs/release-notes/v2.2.0.md)) supports BookOrbit, Komga, Kavita, and Grimmory. Each provider has different capabilities, authentication methods, and offline behavior. See the provider documentation for details:
 
 - [BookOrbit](docs/providers/bookorbit/)
 - [Komga](docs/providers/komga/)
 - [Kavita](docs/providers/kavita/)
+- [Grimmory](docs/providers/grimmory/)
+
+Grimmory is included as a native `/api/v1` provider. Some live validation remains incomplete: successful refresh-token rotation and authenticated status/progress read-after-write have not yet been verified. See the [integration status](docs/providers/grimmory/integration.md).
+
+The current development branch also includes a generic OPDS 1 adapter for Atom feeds under issue [#406](https://github.com/van-geaux/lagrange-reader/issues/406). It supports catalog navigation, acquisition downloads, server-linked paging, and optional HTTP Basic authentication with OPDS-account credentials. Bearer tokens, cookies, and server-specific authentication extensions are unsupported; live/device validation remains pending. See the [OPDS integration status](docs/providers/opds/integration.md).
 
 Provider-specific validation is tracked in the [provider function matrix](docs/provider-checklists/module-function-matrix.md).
 

@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -74,10 +76,17 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Battery0Bar
+import androidx.compose.material.icons.outlined.Battery1Bar
+import androidx.compose.material.icons.outlined.Battery2Bar
+import androidx.compose.material.icons.outlined.Battery3Bar
+import androidx.compose.material.icons.outlined.Battery4Bar
+import androidx.compose.material.icons.outlined.Battery5Bar
+import androidx.compose.material.icons.outlined.Battery6Bar
+import androidx.compose.material.icons.outlined.BatteryFull
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -99,6 +108,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -114,6 +124,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -123,10 +134,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -159,6 +173,8 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.File
 import java.net.URI
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.ZipFile
@@ -364,6 +380,12 @@ private fun BookOrbitDestination(
     onCheckForUpdates: () -> Unit,
     showCompactAudioPlayer: Boolean
 ) {
+    // Keep the originating browser route while a reader replaces its composition.
+    // Discard the holder at setup/sign-in so the next session starts fresh.
+    val browserStateHolder = when (screen) {
+        is AppScreen.Browser, is AppScreen.ReaderLoading, is AppScreen.Reader -> rememberSaveableStateHolder()
+        else -> null
+    }
     when (screen) {
         AppScreen.Loading -> LoadingScreen()
         is AppScreen.Startup -> StartupScreen(screen.message)
@@ -409,16 +431,38 @@ private fun BookOrbitDestination(
                 onNewServer = coordinator::clearServer,
                 onSubmit = coordinator::submitLogin,
                 onOpenOidcSignIn = coordinator::openOidcSignIn,
-                onOpenServerSignIn = coordinator::openServerSignIn
+                onOpenServerSignIn = coordinator::openServerSignIn,
+                offlineLibraryAvailable = screen.offlineLibraryAvailable,
+                serverLossFriendlyMode = appPreferences.serverLossFriendlyMode,
+                onServerLossFriendlyModeChange = { enabled ->
+                    onAppPreferencesChange(appPreferences.copy(serverLossFriendlyMode = enabled))
+                },
+                onOpenOfflineLibrary = coordinator::openOfflineLibrary
             )
         }
-        is AppScreen.Browser -> CompositionLocalProvider(
-            LocalLibraryCardSize provides appPreferences.libraryCardSize
+        is AppScreen.Browser -> checkNotNull(browserStateHolder).SaveableStateProvider(
+            "${screen.browserState.serverUrl}|${screen.browserState.profileId.orEmpty()}"
         ) {
+            val configuration = LocalConfiguration.current
+            val resolvedLibraryCardSize = remember(
+                appPreferences.libraryCardSize,
+                configuration.screenWidthDp
+            ) {
+                resolveLibraryCardSize(
+                    preference = appPreferences.libraryCardSize,
+                    windowWidthDp = configuration.screenWidthDp
+                )
+            }
+            CompositionLocalProvider(
+                LocalLibraryCardSize provides resolvedLibraryCardSize,
+                LocalShowBookCardDetails provides appPreferences.showDetailedBookCards
+            ) {
             NativeLibraryBrowserScreen(
             state = screen.browserState,
             onRefresh = coordinator::refreshBrowser,
             onLoadMoreLibraryBooks = coordinator::loadMoreLibraryBooks,
+            onNavigateCatalogFeed = coordinator::openCatalogFeedPath,
+            onNavigateCatalogBack = coordinator::navigateBackCatalogFeed,
             onSignIn = coordinator::beginSignIn,
             onSignOut = coordinator::signOut,
             onNewServer = coordinator::clearServer,
@@ -431,7 +475,11 @@ private fun BookOrbitDestination(
             libraryBooksPageLoader = coordinator::loadLibraryBooksPage,
             recentBooksPageLoader = coordinator::loadRecentBooksPage,
             coverLoader = coordinator::loadBookCover,
+            cachedHomeCoverLoader = coordinator::loadCachedBookCover,
+            homeArtworkBooksLoader = coordinator::loadHomeLibraryArtworkBooks,
+            homeArtworkCoverLoader = coordinator::loadHomeLibraryArtworkCover,
             bookDetailLoader = coordinator::loadBookDetail,
+            cachedBookDetailLoader = coordinator::loadCachedBookDetail,
             epubImageLibrarySourceLoader = coordinator::prepareEpubImageLibrarySource,
             sessionHistoryLoader = coordinator::loadAudiobookSessionHistory,
             onSessionHistoryEntryClick = coordinator::openAudiobookSessionHistory,
@@ -443,6 +491,9 @@ private fun BookOrbitDestination(
             seriesDetailLoader = coordinator::loadSeriesDetail,
             seriesCatalogLoader = coordinator::loadSeriesCatalog,
             libraryBookCatalogAvailable = coordinator.libraryBookCatalogAvailable(),
+            libraryRecommendationsAvailable = coordinator.libraryRecommendationsAvailable(),
+            libraryCatalogNavigationAvailable = coordinator.libraryCatalogNavigationAvailable(),
+            homeUsesLocalBooksAsHome = coordinator.homeUsesLocalBooksAsHome(),
             seriesCatalogAvailable = coordinator.seriesCatalogAvailable(),
             smartScopesLoader = coordinator::loadSmartScopes,
             smartScopesAvailable = coordinator.smartScopesAvailable(),
@@ -465,6 +516,7 @@ private fun BookOrbitDestination(
             statisticsAvailable = coordinator.statisticsAvailable(),
             catalogImageLoader = coordinator::loadCatalogImage,
             onBookOpen = coordinator::openBook,
+            onContinueBook = coordinator::continueBook,
             onPreview = coordinator::previewBook,
             onDownload = coordinator::downloadBook,
             onDownloadSingleFile = coordinator::downloadSingleFile,
@@ -506,11 +558,14 @@ private fun BookOrbitDestination(
                             onAppPreferencesChange(appPreferences.copy(confirmAudiobookSeek = enabled))
                         },
                         onClosed = coordinator::onAudioPlaybackClosed,
-                        onCoverClick = coordinator::openAudioPlayer
+                        onCoverClick = coordinator::openAudioPlayer,
+                        onBookDetails = { book -> controller.requestBookDetail(book) },
+                        browserDock = true
                     )
                 }
             }
             )
+            }
         }
         is AppScreen.ReaderLoading -> ReaderLoadingScreen(
             book = screen.book,
@@ -520,9 +575,18 @@ private fun BookOrbitDestination(
         is AppScreen.Reader -> ReaderScreen(
             state = screen.readerState,
             onBack = coordinator::closeReader,
+            onAdjacentEpubVolume = { direction ->
+                coordinator.openAdjacentEpubVolume(screen.readerState, direction)
+            },
             onProgress = coordinator::onProgress,
             onPreviewProgress = coordinator::onPreviewProgress,
+            onContinuousComicProgress = coordinator::onContinuousComicProgress,
+            loadContinuousComicSources = coordinator::loadContinuousComicReaderSources,
             comicPageLoader = coordinator::loadCatalogImage,
+            onPrepareAdjacentVolume = { direction ->
+                coordinator.prepareAdjacentPaginatedComicVolume(screen.readerState, direction)
+            },
+            onAdjacentVolumeConfirmed = coordinator::openPreparedAdjacentComicReaderState,
             audioPlaybackController = audioPlaybackController,
             onAudioReady = coordinator::minimizeAudioReader,
             onAudioFailure = coordinator::onAudioPlaybackFailed
@@ -539,17 +603,14 @@ private fun ReaderLoadingScreen(
 ) {
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        if (launchMode == ReaderLaunchMode.PREVIEW) {
-                            stringResource(R.string.reader_preview_title, book.title)
-                        } else {
-                            book.title
-                        }
-                    )
+            BookOrbitTopBar(
+                title = if (launchMode == ReaderLaunchMode.PREVIEW) {
+                    stringResource(R.string.reader_preview_title, book.title)
+                } else {
+                    book.title
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.shell_back)) } }
+                backAction = onBack,
+                breadcrumb = stringResource(R.string.browse_book_details)
             )
         }
     ) { padding ->
@@ -833,9 +894,14 @@ private fun LoadingRow(text: String) {
 private fun ReaderScreen(
     state: ReaderState,
     onBack: () -> Unit,
+    onAdjacentEpubVolume: (EpubSeriesVolumeDirection) -> Unit,
     onProgress: (BookSummary, Long, Int, Float?) -> Unit,
     onPreviewProgress: (BookSummary, Long, Int, Float?) -> Unit,
+    onContinuousComicProgress: (BookSummary, Long, Int, Float?) -> Unit,
+    loadContinuousComicSources: suspend (ReaderState) -> List<ContinuousComicReaderSource>,
     comicPageLoader: suspend (String) -> ByteArray?,
+    onPrepareAdjacentVolume: suspend (ComicVolumeNavigationDirection) -> ReaderState?,
+    onAdjacentVolumeConfirmed: (ReaderState) -> Unit,
     audioPlaybackController: ReadiumAudioPlaybackController?,
     onAudioReady: () -> Unit,
     onAudioFailure: (BookSummary, String) -> Unit
@@ -883,6 +949,16 @@ private fun ReaderScreen(
                 "unavailable-${UUID.randomUUID()}"
             }
             val resolvedFingerprint = publicationFingerprint
+            val hasPreviousSeriesVolume = !isPreview && adjacentEpubSeriesVolume(
+                state.book,
+                state.epubSeriesBooks,
+                EpubSeriesVolumeDirection.PREVIOUS
+            ) != null
+            val hasNextSeriesVolume = !isPreview && adjacentEpubSeriesVolume(
+                state.book,
+                state.epubSeriesBooks,
+                EpubSeriesVolumeDirection.NEXT
+            ) != null
             if (resolvedFingerprint == null) {
                 ReaderMessage(stringResource(R.string.epub_reader_preparing))
             } else ReadiumEpubReaderLauncher(
@@ -917,6 +993,10 @@ private fun ReaderScreen(
                 initialAnnotationId = state.annotationId,
                 initialAnnotationColor = state.annotationColor,
                 initialAnnotationStyle = state.annotationStyle,
+                hasPreviousSeriesVolume = hasPreviousSeriesVolume,
+                hasNextSeriesVolume = hasNextSeriesVolume,
+                openAtPublicationEnd = state.openAtPublicationEnd && !isPreview,
+                onAdjacentVolume = onAdjacentEpubVolume,
                 onProgress = { chapterIndex, pageIndex, pageCount, percent, locatorJson ->
                     readerProgress(
                         state.book.copy(
@@ -935,6 +1015,25 @@ private fun ReaderScreen(
         return
     }
     if (shouldUseReadiumComicReader(state.book, state.localFile, state.comicPagesUrl)) {
+        val context = LocalContext.current
+        val preferenceOwner = remember(context) { resolveReaderPreferenceOwner(context) }
+        val readerPreferences = remember(context, preferenceOwner, state.book.libraryId) {
+            val appPreferences = AppPreferencesStore(context).read()
+            preferenceOwner?.let { appPreferences.readerPreferencesFor(it, state.book.libraryId) }
+                ?: LibraryReaderPreferences()
+        }
+        val comicProgress: (BookSummary, Long, Int, Float?) -> Unit = when {
+            isPreview -> onPreviewProgress
+            readerPreferences.comicLayoutMode == ReaderLayoutMode.CONTINUOUS -> onContinuousComicProgress
+            else -> onProgress
+        }
+        val currentContinuousSource = continuousComicReaderSources(listOf(state))
+        val deferredContinuousSources: (suspend () -> List<ContinuousComicReaderSource>)? =
+            if (!isPreview && readerPreferences.comicLayoutMode == ReaderLayoutMode.CONTINUOUS) {
+                { loadContinuousComicSources(state) }
+            } else {
+                null
+            }
         ReadiumComicReaderLauncher(
             book = state.book,
             file = state.localFile,
@@ -945,10 +1044,15 @@ private fun ReaderScreen(
             readerKey = listOf(state.book.id, state.book.fileId.orEmpty()).joinToString("|"),
             launchMode = state.launchMode,
             initialPage = if (isPreview) 0 else state.pageIndex,
-            onProgress = { pageIndex, _, percent ->
-                readerProgress(state.book, 0L, pageIndex, percent)
+            followInitialPage = !isPreview && state.followInitialPage,
+            continuousSources = currentContinuousSource,
+            loadContinuousSources = deferredContinuousSources,
+            onProgress = { book, pageIndex, _, percent ->
+                comicProgress(book, 0L, pageIndex, percent)
             },
-            onFinished = onBack
+            onFinished = onBack,
+            onPrepareAdjacentVolume = onPrepareAdjacentVolume,
+            onAdjacentVolumeConfirmed = onAdjacentVolumeConfirmed
         )
         return
     }
@@ -966,6 +1070,7 @@ private fun ReaderScreen(
             libraryId = state.book.libraryId,
             launchMode = state.launchMode,
             initialPage = if (isPreview) 0 else state.pageIndex,
+            followInitialPage = !isPreview && state.followInitialPage,
             onProgress = { pageIndex, _, percent ->
                 readerProgress(state.book, 0L, pageIndex, percent)
             },
@@ -975,17 +1080,14 @@ private fun ReaderScreen(
     }
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        if (isPreview) {
-                            stringResource(R.string.reader_preview_title, state.book.title)
-                        } else {
-                            state.book.title
-                        }
-                    )
+            BookOrbitTopBar(
+                title = if (isPreview) {
+                    stringResource(R.string.reader_preview_title, state.book.title)
+                } else {
+                    state.book.title
                 },
-                navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.shell_back)) } }
+                backAction = onBack,
+                breadcrumb = stringResource(R.string.browse_book_details)
             )
         }
     ) { padding ->
@@ -1057,7 +1159,8 @@ internal data class EpubReaderProgressStatus(
     val chapterPageCount: Int,
     val overallPositionNumber: Int?,
     val overallPositionCount: Int?,
-    val layoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED
+    val layoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
+    val chapterTitle: String? = null
 )
 
 internal fun epubReaderProgressStatus(
@@ -1068,7 +1171,8 @@ internal fun epubReaderProgressStatus(
     completionPercent: Float = 0f,
     overallPositionNumber: Int? = null,
     overallPositionCount: Int? = null,
-    layoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED
+    layoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
+    chapterTitle: String? = null
 ): EpubReaderProgressStatus {
     val safeChapterCount = chapterCount.coerceAtLeast(1)
     val safeChapterIndex = chapterIndex.coerceIn(0, safeChapterCount - 1)
@@ -1086,7 +1190,8 @@ internal fun epubReaderProgressStatus(
         chapterPageCount = safePageCount,
         overallPositionNumber = safeOverallNumber,
         overallPositionCount = safeOverallCount,
-        layoutMode = layoutMode
+        layoutMode = layoutMode,
+        chapterTitle = chapterTitle?.trim()?.takeIf { it.isNotBlank() }
     )
 }
 
@@ -1128,25 +1233,28 @@ internal fun epubReaderPersistenceKey(
 
 internal fun EpubReaderProgressStatus.displayText(): String = buildList {
     add("${completionPercent.roundToInt()}%")
-    add("Chapter $chapterNumber/$chapterCount")
-    if (layoutMode == ReaderLayoutMode.PAGINATED) {
+    overallPagePair()?.let { (number, count) -> add("Page $number/$count") }
+    if (overallPagePair() == null && layoutMode == ReaderLayoutMode.PAGINATED) {
         add("Page $chapterPageNumber/$chapterPageCount")
     }
-    if (overallPositionNumber != null && overallPositionCount != null) {
-        add("Overall $overallPositionNumber/$overallPositionCount")
-    }
+    add("Chapter $chapterNumber/$chapterCount")
 }.joinToString(" · ")
 
 internal fun EpubReaderProgressStatus.accessibilityText(): String = buildList {
     add("Book completion ${completionPercent.roundToInt()} percent")
+    overallPagePair()?.let { (number, count) -> add("page $number of $count") }
+    if (overallPagePair() == null && layoutMode == ReaderLayoutMode.PAGINATED) {
+        add("page $chapterPageNumber of $chapterPageCount")
+    }
     add("chapter $chapterNumber of $chapterCount")
-    if (layoutMode == ReaderLayoutMode.PAGINATED) {
-        add("chapter page $chapterPageNumber of $chapterPageCount")
-    }
-    if (overallPositionNumber != null && overallPositionCount != null) {
-        add("overall page $overallPositionNumber of $overallPositionCount")
-    }
 }.joinToString("; ")
+
+private fun EpubReaderProgressStatus.overallPagePair(): Pair<Int, Int>? {
+    val count = overallPositionCount ?: return null
+    val number = overallPositionNumber ?: return null
+    if (count <= 0 || number !in 1..count) return null
+    return number to count
+}
 
 @Composable
 private fun AudioReader(
@@ -1236,13 +1344,21 @@ private fun AudioReader(
     }
 }
 
+private val EPUB_READER_FOOTER_TEXT_STYLE = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontSize = 13.sp,
+    lineHeight = 16.sp
+)
+
 @Composable
 internal fun EpubReaderProgressFooter(
     status: EpubReaderProgressStatus,
     theme: EpubReaderTheme,
     modifier: Modifier = Modifier,
     customBackgroundColor: Int? = null,
-    showBorder: Boolean = false
+    showBorder: Boolean = false,
+    showTimeAndBattery: Boolean = true,
+    showChapterTitle: Boolean = true
 ) {
     val footerBackground = customBackgroundColor ?: theme.backgroundColor
     val footerContent = if (customBackgroundColor != null) {
@@ -1250,122 +1366,164 @@ internal fun EpubReaderProgressFooter(
     } else {
         Color(android.graphics.Color.parseColor(theme.foregroundCss)).copy(alpha = 0.78f)
     }
+    val paginated = status.layoutMode == ReaderLayoutMode.PAGINATED
+    val pageNumber = status.overallPositionNumber
+        ?: status.chapterPageNumber.takeIf { paginated }
+    val pageCount = status.overallPositionCount
+        ?: status.chapterPageCount.takeIf { paginated }
+    val hasPage = pageNumber != null && pageCount != null
+    val centerText = if (hasPage) {
+        stringResource(
+            R.string.chrome_progress_compact_summary,
+            status.completionPercent.roundToInt(),
+            requireNotNull(pageNumber),
+            requireNotNull(pageCount),
+            status.chapterNumber,
+            status.chapterCount
+        )
+    } else {
+        stringResource(
+            R.string.chrome_progress_compact_summary_chapter_only,
+            status.completionPercent.roundToInt(),
+            status.chapterNumber,
+            status.chapterCount
+        )
+    }
+    val accessibilityText = if (hasPage) {
+        stringResource(
+            R.string.chrome_progress_a11y_compact_summary,
+            status.completionPercent.roundToInt(),
+            requireNotNull(pageNumber),
+            requireNotNull(pageCount),
+            status.chapterNumber,
+            status.chapterCount
+        )
+    } else {
+        stringResource(
+            R.string.chrome_progress_a11y_compact_summary_chapter_only,
+            status.completionPercent.roundToInt(),
+            status.chapterNumber,
+            status.chapterCount
+        )
+    }
     Surface(
         modifier = modifier.height(EPUB_READER_PROGRESS_FOOTER_HEIGHT),
         color = Color(footerBackground),
-        shadowElevation = 2.dp
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            val overallPosition = if (
-                status.overallPositionNumber != null && status.overallPositionCount != null
-            ) {
-                stringResource(
-                    R.string.chrome_progress_book_pages,
-                    status.overallPositionNumber,
-                    status.overallPositionCount
-                )
-            } else {
-                null
-            }
-            val overallPositionAccessibility = if (
-                status.overallPositionNumber != null && status.overallPositionCount != null
-            ) {
-                stringResource(
-                    R.string.chrome_progress_a11y_book_pages,
-                    status.overallPositionNumber,
-                    status.overallPositionCount
-                )
-            } else {
-                null
-            }
-            val paginated = status.layoutMode == ReaderLayoutMode.PAGINATED
-            val displayText = when {
-                paginated && overallPosition != null -> stringResource(
-                    R.string.chrome_progress_summary,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    status.chapterPageNumber,
-                    status.chapterPageCount,
-                    overallPosition
-                )
-                paginated -> stringResource(
-                    R.string.chrome_progress_summary_without_overall,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    status.chapterPageNumber,
-                    status.chapterPageCount
-                )
-                overallPosition != null -> stringResource(
-                    R.string.chrome_progress_continuous_summary,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    overallPosition
-                )
-                else -> stringResource(
-                    R.string.chrome_progress_continuous_summary_without_overall,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount
-                )
-            }
-            val accessibilityText = when {
-                paginated && overallPositionAccessibility != null -> stringResource(
-                    R.string.chrome_progress_a11y_summary,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    status.chapterPageNumber,
-                    status.chapterPageCount,
-                    overallPositionAccessibility
-                )
-                paginated -> stringResource(
-                    R.string.chrome_progress_a11y_summary_without_overall,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    status.chapterPageNumber,
-                    status.chapterPageCount
-                )
-                overallPositionAccessibility != null -> stringResource(
-                    R.string.chrome_progress_a11y_continuous_summary,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount,
-                    overallPositionAccessibility
-                )
-                else -> stringResource(
-                    R.string.chrome_progress_a11y_continuous_summary_without_overall,
-                    status.completionPercent.roundToInt(),
-                    status.chapterNumber,
-                    status.chapterCount
-                )
-            }
-            Text(
-                text = displayText,
-                modifier = Modifier.padding(horizontal = 8.dp).semantics {
-                    contentDescription = accessibilityText
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = footerContent,
-                style = MaterialTheme.typography.labelSmall
-            )
+        Box(modifier = Modifier.fillMaxSize()) {
             if (showBorder) {
                 HorizontalDivider(
                     modifier = Modifier.align(Alignment.TopCenter),
-                    color = footerContent,
+                    color = footerContent.copy(alpha = 0.28f),
                     thickness = 0.5.dp
                 )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showTimeAndBattery) {
+                    ReaderDeviceStatus(
+                        contentColor = footerContent,
+                        modifier = Modifier.weight(1.3f)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1.3f))
+                }
+                Text(
+                    text = centerText,
+                    color = footerContent,
+                    style = EPUB_READER_FOOTER_TEXT_STYLE,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(2.4f)
+                        .semantics { this.contentDescription = accessibilityText }
+                )
+                if (showChapterTitle) {
+                    Text(
+                        text = status.chapterTitle.orEmpty(),
+                        color = footerContent,
+                        style = EPUB_READER_FOOTER_TEXT_STYLE,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1.3f)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1.3f))
+                }
             }
         }
     }
 }
+
+@Composable
+private fun ReaderDeviceStatus(
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var batteryLevel by remember { mutableStateOf(readReaderBatteryLevel(context)) }
+    var clockText by remember { mutableStateOf(currentReaderClockText()) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(30_000L)
+            batteryLevel = readReaderBatteryLevel(context)
+            clockText = currentReaderClockText()
+        }
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = readerBatteryIcon(batteryLevel),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = batteryLevel?.let { "$it%" } ?: "--",
+            color = contentColor,
+            style = EPUB_READER_FOOTER_TEXT_STYLE,
+            maxLines = 1
+        )
+        Text(
+            text = clockText,
+            color = contentColor,
+            style = EPUB_READER_FOOTER_TEXT_STYLE,
+            maxLines = 1
+        )
+    }
+}
+
+private fun readReaderBatteryLevel(context: Context): Int? =
+    context.getSystemService(BatteryManager::class.java)
+        ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        ?.takeIf { it in 0..100 }
+
+private fun readerBatteryIcon(level: Int?): ImageVector = when {
+    level == null -> Icons.Outlined.Battery0Bar
+    level >= 95 -> Icons.Outlined.BatteryFull
+    level >= 80 -> Icons.Outlined.Battery6Bar
+    level >= 65 -> Icons.Outlined.Battery5Bar
+    level >= 50 -> Icons.Outlined.Battery4Bar
+    level >= 35 -> Icons.Outlined.Battery3Bar
+    level >= 20 -> Icons.Outlined.Battery2Bar
+    level >= 5 -> Icons.Outlined.Battery1Bar
+    else -> Icons.Outlined.Battery0Bar
+}
+
+private fun currentReaderClockText(): String = DateTimeFormatter
+    .ofPattern("HH:mm", Locale.getDefault())
+    .format(LocalTime.now())
 
 @Composable
 internal fun EpubReaderDismissScrim(
@@ -1729,6 +1887,13 @@ internal fun ReaderLightweightChrome(
     } else null
     val listenNarrationDescription = stringResource(R.string.chrome_listen_narration)
     val readerSettingsDescription = stringResource(R.string.chrome_reader_settings)
+    val listActionLabel = stringResource(
+        if (listPositionKind == "Chapter" || listPositionKind == chapterKind) {
+            R.string.chrome_chapters
+        } else {
+            R.string.chrome_pages
+        }
+    )
     val bookmarksDescription = stringResource(R.string.epub_bookmarks_title)
     val palette = theme.readerOptionsPalette()
     val parentTypography = MaterialTheme.typography
@@ -1784,7 +1949,9 @@ internal fun ReaderLightweightChrome(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("reader-lightweight-top-bar"),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = chromeSurfaceAlpha),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shadowElevation = 5.dp
@@ -1956,33 +2123,38 @@ internal fun ReaderLightweightChrome(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(bottom = EPUB_READER_PROGRESS_FOOTER_HEIGHT)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("reader-lightweight-bottom-bar"),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = chromeSurfaceAlpha),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shadowElevation = 5.dp
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(onClick = { showPositionList = true }) {
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = { showPositionList = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reader-lightweight-position-list")
+                            .semantics { contentDescription = listActionLabel },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
                         Text(
-                            text = stringResource(
-                                if (listPositionKind == "Chapter" || listPositionKind == chapterKind) {
-                                    R.string.chrome_chapters
-                                } else {
-                                    R.string.chrome_pages
-                                }
-                            ),
-                            modifier = Modifier.padding(start = 8.dp)
+                            text = listActionLabel,
+                            modifier = Modifier.padding(start = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     if (onListenToNarration != null) {
-                        OutlinedButton(
+                        TextButton(
                             onClick = { onListenToNarration() },
-                            modifier = Modifier
+                            modifier = Modifier.weight(1f)
                                 .testTag("reader-lightweight-listen")
                                 .semantics { contentDescription = listenNarrationDescription },
                             contentPadding = PaddingValues(horizontal = 10.dp)
@@ -1991,8 +2163,19 @@ internal fun ReaderLightweightChrome(
                             Text(stringResource(R.string.chrome_listen), modifier = Modifier.padding(start = 4.dp))
                         }
                     }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = readerSettingsDescription)
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reader-lightweight-settings")
+                            .semantics { contentDescription = readerSettingsDescription },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_title),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -2770,6 +2953,15 @@ private fun localizedBookStatus(
         parts += context.getString(R.string.shell_status_not_available_offline)
     }
     return parts.joinToString(" | ")
+}
+
+internal fun normalizeOpdsFeedUrl(value: String): String? {
+    val raw = value.trim()
+    if (raw.isBlank()) return null
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("http", ignoreCase = true) && !uri.scheme.equals("https", ignoreCase = true)) return null
+    if (uri.host.isNullOrBlank() || uri.userInfo != null || uri.fragment != null) return null
+    return raw
 }
 
 internal fun normalizeServerUrl(value: String): String? {

@@ -3,11 +3,15 @@ package com.vangeaux.lagrange
 import android.content.Context
 import com.vangeaux.lagrange.provider.komga.KomgaRepository
 import com.vangeaux.lagrange.provider.kavita.KavitaRepository
+import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
+import com.vangeaux.lagrange.provider.opds.OpdsRepository
 import com.vangeaux.lagrange.core.DownloadModule
 import com.vangeaux.lagrange.provider.bookorbit.BookOrbitModuleSet
 
 import com.vangeaux.lagrange.provider.*
 import com.vangeaux.lagrange.epubtts.EpubTtsModuleImpl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AppGraph private constructor(
     private val dependencies: Dependencies
@@ -33,9 +37,24 @@ class AppGraph private constructor(
         val sessionHistoryStore = sessionHistoryStore ?: return
         val reconfigure: (BookOrbitDataSource) -> Unit = { source ->
             val bookOrbitRepository = source as? BookOrbitRepository
+            coordinator.setAudioPlaybackOpener(
+                audioPlaybackOpenerForRepositoryType(source.javaClass) { state, playWhenReady ->
+                    controller.restorePersistedSession(state, playWhenReady)
+                }
+            )
             if (bookOrbitRepository == null) {
-                coordinator.setAudioPlaybackOpener(null)
                 coordinator.setAudioSessionHistoryOpener(null)
+                if (source is GrimmoryRepository) {
+                    val authenticatedMedia = resolveProviderAuthenticatedMediaModule(source)
+                    controller.setStreamingAuthentication(
+                        headersProvider = { url -> authenticatedMedia.requestHeaders(url.toString()) },
+                        recoverAuthentication = authenticatedMedia::recoverAuthentication
+                    )
+                    controller.setSessionHistoryStore(
+                        store = sessionHistoryStore,
+                        serverUrlProvider = source::getServerUrl
+                    )
+                }
             } else {
                 controller.setStreamingAuthentication(
                     headersProvider = { url ->
@@ -74,6 +93,11 @@ class AppGraph private constructor(
             val repository: BookOrbitDataSource = when (activeProfile?.providerId) {
                 PROVIDER_KOMGA -> KomgaRepository(context)
                 PROVIDER_KAVITA -> KavitaRepository(context)
+                PROVIDER_GRIMMORY -> GrimmoryRepository(context)
+                PROVIDER_OPDS -> OpdsRepository(context, activeProfile.serverUrl)
+                PROVIDER_CALIBRE_WEB_AUTOMATED -> OpdsRepository(
+                    context, activeProfile.serverUrl, legacyCwaProfileId = activeProfile.id
+                )
                 else -> BookOrbitRepository(context)
             }
             val sessionHistoryStore = AudiobookSessionHistoryStore(context)
@@ -115,6 +139,24 @@ class AppGraph private constructor(
                 , bookOrbitOidcModuleResolver = ::resolveProviderBookOrbitOidcModule
                 , uiContext = uiContext
                 , savedLoginCredentialsStore = SavedLoginCredentialsStore(context)
+                , serverLossFriendlyModeProvider = preferencesStore::readServerLossFriendlyMode
+                , syncedAccountProvider = {
+                    // An active binding is written only after an authoritative identity
+                    // response. Signing out, starting another sign-in and switching away from
+                    // the profile all deactivate it, so it marks a profile whose account was
+                    // synced here and has stayed in use since.
+                    serverProfileStore.activeId()
+                        ?.let { profileId -> AuthenticatedAccountScopeStore(context).read(profileId) }
+                        ?.isNotBlank() == true
+                }
+                , accountScopeProvider = {
+                    serverProfileStore.activeId()
+                        ?.let { profileId -> AuthenticatedAccountScopeStore(context).read(profileId) }
+                }
+                , sessionConfirmedListener = { profileId ->
+                    // Automatic downloads that paused for sign-in otherwise wait a whole day.
+                    withContext(Dispatchers.IO) { resumeAutomaticDownloadsAfterSignIn(context, profileId) }
+                }
             ).also {
                 it.setSessionHistoryStore(sessionHistoryStore)
                 it.setEpubTtsPlaybackCloser {
@@ -124,4 +166,14 @@ class AppGraph private constructor(
             return Dependencies(repository, sessionHistoryStore, coordinator)
         }
     }
+}
+
+internal fun audioPlaybackOpenerForRepositoryType(
+    repositoryType: Class<*>,
+    opener: suspend (ReaderState, Boolean) -> Boolean
+): (suspend (ReaderState, Boolean) -> Boolean)? {
+    val supportsAudiobookPlayback =
+        BookOrbitRepository::class.java.isAssignableFrom(repositoryType) ||
+            GrimmoryRepository::class.java.isAssignableFrom(repositoryType)
+    return opener.takeIf { supportsAudiobookPlayback }
 }

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 提供商与仓库层：经 AppCoordinator.userMessage() 展示给用户的错误文案。 -->
-
-    <!-- BookOrbit 仓库 -->
+    <!-- Provider and repository layer: user-facing errors surfaced through
+         AppCoordinator.userMessage() for UserFacingException. Keep the English values
+         byte-for-byte identical to the original literals (tests may rely on them). -->
+    <!-- BookOrbit repository -->
     <string name="perror_bookorbit_library_changed_refresh">媒体库在刷新期间发生了变化，请再次下拉刷新。</string>
     <string name="perror_bookorbit_annotation_syncing">此标注尚未完成同步，请等待同步完成后重试。</string>
     <string name="perror_bookorbit_rating_rejected">BookOrbit 未接受该评分；评分元数据可能已锁定。</string>
@@ -20,7 +21,6 @@
     <string name="perror_bookorbit_local_reader_integrity">本地阅读器文件未通过完整性检查。</string>
     <string name="perror_bookorbit_empty_reader_file">服务器返回了空的阅读器文件。</string>
     <string name="perror_bookorbit_no_server">未配置 BookOrbit 服务器。</string>
-
     <!-- Komga -->
     <string name="perror_komga_server_url">请输入有效的 Komga 服务器地址。</string>
     <string name="perror_komga_server_url_first">请先输入 Komga 服务器地址。</string>
@@ -41,7 +41,6 @@
     <string name="perror_komga_empty_file">Komga 返回了空的图书文件。</string>
     <string name="perror_komga_download_integrity">下载的 Komga 文件未通过完整性检查。</string>
     <string name="perror_komga_download_integrity_kept">下载的 Komga 文件未通过完整性检查。已保留上一份本地副本。</string>
-
     <!-- Kavita -->
     <string name="perror_kavita_server_url">请输入有效的 Kavita 服务器地址。</string>
     <string name="perror_kavita_username_required">请输入 Kavita 用户名。</string>
@@ -72,13 +71,13 @@
     <string name="perror_kavita_bookmark_location_unavailable">无法将此 EPUB 位置映射到 Kavita 阅读顺序。</string>
     <string name="perror_kavita_reader_info_http">无法加载 Kavita 阅读器信息（HTTP %1$d）。</string>
     <string name="perror_kavita_not_implemented">Kavita 目录与阅读支持尚未实现。</string>
-    <!-- 本地阅读文件可用性 -->
+    <!-- local reader availability -->
     <string name="perror_local_reader_audio_missing">此有声书既没有本地文件，也没有可播放的流。</string>
     <string name="perror_local_reader_pdf_unprepared">此 PDF 无法准备阅读，请先下载或重新连接服务器。</string>
     <string name="perror_local_reader_epub_unprepared">此 EPUB 无法准备阅读，请先下载或重新连接服务器。</string>
     <string name="perror_local_reader_comic_unprepared">此漫画无法准备阅读，请先下载或重新连接服务器。</string>
     <string name="perror_local_reader_unknown_format">此书籍没有可读取的本地文件或流。</string>
-    <!-- 提供商能力 -->
+    <!-- provider capabilities -->
     <string name="perror_komga_ratings_unavailable">Komga 不支持书籍评分。</string>
     <string name="perror_komga_reading_sessions_unavailable">Komga 不支持阅读会话同步。</string>
     <string name="perror_komga_annotations_unavailable">Komga 不支持标注。</string>
@@ -86,11 +85,11 @@
     <string name="perror_komga_smart_scopes_unavailable">Komga 不支持智能范围。</string>
     <string name="perror_komga_authors_unavailable">Komga 不支持作者。</string>
     <string name="perror_kavita_reader_unavailable">Kavita 阅读器暂不支持 %1$s 章节。</string>
-    <!-- 数据格式 / 响应大小 -->
+    <!-- malformed data / bounded responses -->
     <string name="perror_malformed_data">服务器返回的数据格式有误。</string>
     <string name="perror_audiobook_asset_identity_missing">BookOrbit 未返回有声书资源标识。</string>
     <string name="perror_catalog_image_too_large">图片响应过大。</string>
-    <!-- 漫画压缩包解压 -->
+    <!-- comic archive extraction -->
     <string name="perror_comic_encrypted">此漫画压缩包有密码保护，Lagrange 暂不支持加密压缩包。</string>
     <string name="perror_comic_unsupported_format">此漫画压缩包使用了暂不支持的压缩格式。</string>
     <string name="perror_comic_invalid_archive">无法读取此漫画压缩包，文件可能已损坏。</string>

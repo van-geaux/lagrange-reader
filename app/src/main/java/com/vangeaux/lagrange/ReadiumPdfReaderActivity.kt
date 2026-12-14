@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -196,9 +197,11 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private var currentPageCount by mutableStateOf(1)
     private var pageLocators: List<Locator> = emptyList()
     private var pdfiumPageIndexObserved = false
+    private var publicationLoaded = false
     private var tapZoneTutorialHasShown = false
     private var tapZoneTutorialHideJob: Job? = null
     private var restoredLocator: Locator? = null
+    private var followInitialPage = false
     private var readingSessionEnded = false
 
     private val locatorStore by lazy { ReadiumPdfLocatorStore(this) }
@@ -265,6 +268,13 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         } ?: LibraryReaderPreferences()
         readingDirection = readerPreferences.readingDirection
         isPreview = intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
+        followInitialPage = readerFollowsInitialPageOnCreate(
+            requestedByIntent = intent.getBooleanExtra(EXTRA_FOLLOW_INITIAL_PAGE, false),
+            savedState = savedInstanceState?.getBoolean(STATE_READER_FOLLOW_INITIAL_PAGE)
+        )
+        if (forgetsSavedLocatorOnCreate(followInitialPage, isPreview)) {
+            locatorStore.remove(readerKey)
+        }
         readingSessionReporter = ViewModelProvider(this)[ReadingSessionReporterViewModel::class.java].reporter(
             context = this,
             fileId = intent.getStringExtra(EXTRA_FILE_ID),
@@ -409,7 +419,8 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             visibility = View.GONE
             setContent {
                 BookOrbitTheme(themeMode = appThemeMode) {
-                    ReaderLightweightChrome(
+                    ModernReaderChromeBackdrop(modifier = Modifier.fillMaxSize()) {
+                        ReaderLightweightChrome(
                         title = if (isPreview) getString(R.string.reader_preview_title, displayTitle) else displayTitle,
                         theme = EpubReaderTheme.Dark,
                         positionKind = getString(R.string.reader_page_kind),
@@ -420,7 +431,8 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
                         onOpenSettings = ::showOptions,
                         onPositionSelected = ::goToPage,
                         modifier = Modifier.fillMaxSize()
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -607,6 +619,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             )
             pageLocators = loadedPageLocators
             currentPageCount = pageLocators.size.coerceAtLeast(1)
+            publicationLoaded = true
             val initialLocator = requestedLocator
                 ?.takeIf { saved ->
                     openedPublication.readingOrder.any { link ->
@@ -678,11 +691,17 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     }
 
     private fun initialLocator(openedPublication: Publication): Locator? {
+        val followRequestedPage = followInitialPage
+        // Only this first open follows the app's page; a recreated reader keeps its own place.
+        followInitialPage = false
         if (!isPreview) {
             locatorStore.read(readerKey)?.let { stored ->
-                if (openedPublication.readingOrder.any { link ->
-                        link.url().isEquivalent(stored.href.removeFragment())
-                    }
+                if (opensAtSavedLocator(
+                        followInitialPage = followRequestedPage,
+                        savedLocatorIsValid = openedPublication.readingOrder.any { link ->
+                            link.url().isEquivalent(stored.href.removeFragment())
+                        }
+                    )
                 ) {
                     return stored
                 }
@@ -876,7 +895,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         }
         val data = Intent().apply {
             reason?.let { putExtra(EXTRA_READER_COMPLETION_REASON, it.name) }
-            if (!isPreview) {
+            if (reportsReaderPage(publicationLoaded, isPreview)) {
                 putExtra(EXTRA_RESULT_PAGE, currentPage)
                 putExtra(EXTRA_RESULT_PAGE_COUNT, currentPageCount)
                 putExtra(EXTRA_RESULT_PERCENT, percent)
@@ -961,6 +980,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         outState.putBoolean(STATE_READER_CHROME_VISIBLE, areLightweightControlsVisible())
         outState.putBoolean(STATE_READER_OPTIONS_VISIBLE, areReaderOptionsVisible())
         outState.putBoolean(STATE_READER_TUTORIAL_SHOWN, tapZoneTutorialHasShown)
+        outState.putBoolean(STATE_READER_FOLLOW_INITIAL_PAGE, followInitialPage)
         super.onSaveInstanceState(outState)
     }
 
@@ -981,6 +1001,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         private const val EXTRA_FILE_ID = "readium_pdf_file_id"
         private const val EXTRA_IS_PREVIEW = "readium_pdf_is_preview"
         private const val EXTRA_INITIAL_PAGE = "readium_pdf_initial_page"
+        private const val EXTRA_FOLLOW_INITIAL_PAGE = "readium_pdf_follow_initial_page"
         private const val EXTRA_INITIAL_PERCENT = "readium_pdf_initial_percent"
         private const val EXTRA_RESULT_PAGE = "readium_pdf_result_page"
         private const val EXTRA_RESULT_PAGE_COUNT = "readium_pdf_result_page_count"
@@ -996,7 +1017,8 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             readerKey: String,
             libraryId: String = "",
             launchMode: ReaderLaunchMode,
-            initialPage: Int
+            initialPage: Int,
+            followInitialPage: Boolean = false
         ): Intent = Intent(context, ReadiumPdfReaderActivity::class.java)
             .putExtra(EXTRA_FILE_PATH, file.absolutePath)
             .putExtra(EXTRA_FILE_ID, fileId)
@@ -1006,6 +1028,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_LIBRARY_ID, libraryId)
             .putExtra(EXTRA_IS_PREVIEW, launchMode == ReaderLaunchMode.PREVIEW)
             .putExtra(EXTRA_INITIAL_PAGE, initialPage)
+            .putExtra(EXTRA_FOLLOW_INITIAL_PAGE, followInitialPage)
 
         internal fun readProgressResult(data: Intent?): ReadiumPdfProgressResult? {
             if (data == null || !data.hasExtra(EXTRA_RESULT_PAGE)) return null
@@ -1033,5 +1056,10 @@ internal class ReadiumPdfLocatorStore(context: Context) {
     fun save(readerKey: String, locator: Locator) {
         if (readerKey.isBlank()) return
         preferences.edit().putString(readerKey, locator.toJSON().toString()).apply()
+    }
+
+    fun remove(readerKey: String) {
+        if (readerKey.isBlank()) return
+        preferences.edit { remove(readerKey) }
     }
 }

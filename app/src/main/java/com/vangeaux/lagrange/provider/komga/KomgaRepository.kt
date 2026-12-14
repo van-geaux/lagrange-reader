@@ -147,6 +147,18 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
         }
     }
 
+    override suspend fun beginInteractiveSignIn() {
+        // The web sign-in must not ride on the previous account's saved credential or cookies.
+        authModule.clearSession()
+    }
+
+    override suspend fun discardPreviousAccountState() {
+        withContext(Dispatchers.IO) {
+            komgaRunCatching { browserSnapshotStore.clear() }
+                .onFailure { Log.w("KomgaRepository", "Unable to clear the previous account's library snapshot", it) }
+        }
+    }
+
     private suspend fun clearScopedEpubResumeState(scope: EpubReaderScope?) {
         if (scope == null) return
         bestEffortResumeCleanup("resume state") {
@@ -341,6 +353,8 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
                     format = record.mimeType,
                     mediaKind = record.mediaKind,
                     localPath = record.localPath,
+                    offlineSizeBytes = localDownloadAccess.length(record.localPath)
+                        .takeIf { it > 0L } ?: record.sizeBytes,
                     updatedAtMillis = record.sourceUpdatedAtMillis
                 )
             }
@@ -511,6 +525,30 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
             serverProgressAuthoritative = !localOnly,
             initialLocatorJson = readerBook.readerLocatorJson
         )
+    }
+
+    suspend fun buildComicReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        sourcePreference: ComicReaderSourcePreference
+    ): ReaderState = when (sourcePreference) {
+        ComicReaderSourcePreference.AUTOMATIC -> buildReaderState(book, localOnly)
+        ComicReaderSourcePreference.LOCAL_ONLY -> buildReaderState(book, localOnly = true)
+        ComicReaderSourcePreference.REMOTE_ONLY -> {
+            if (localOnly) throw UserFacingException("The selected comic source is not available offline.")
+            val resolvedBook = loadBookDetail(book).book.copy(localPath = null)
+            if (resolvedBook.mediaKind != MediaKind.COMIC) {
+                throw UserFacingException("The adjacent book is not a readable comic.")
+            }
+            ReaderState(
+                book = resolvedBook,
+                comicPagesUrl = "${getServerUrl().orEmpty().trimEnd('/')}/api/v1/books/${resolvedBook.id}/pages?zero_based=true",
+                pageIndex = komgaReaderPageIndex(resolvedBook),
+                progressPercent = resolvedBook.progressPercent,
+                serverProgressAuthoritative = true,
+                initialLocatorJson = resolvedBook.readerLocatorJson
+            )
+        }
     }
 
     override suspend fun saveActiveReader(book: BookSummary, launchMode: ReaderLaunchMode) {

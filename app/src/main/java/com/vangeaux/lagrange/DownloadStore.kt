@@ -41,7 +41,11 @@ internal fun downloadStorageScopeId(
         }
     } ?: return null
     val account = AuthenticatedAccountScopeStore(context).read(profile.id)
-        ?: return null
+        ?: when (profile.providerId) {
+            PROVIDER_OPDS -> "anonymous-feed:${profile.serverUrl}"
+            PROVIDER_CALIBRE_WEB_AUTOMATED -> "legacy-cwa-profile:${profile.id}"
+            else -> return null
+        }
     val identity = "${profile.providerId}\u0000$normalizedServer\u0000${profile.id}\u0000$account"
     return MessageDigest.getInstance("SHA-256")
         .digest(identity.toByteArray(Charsets.UTF_8))
@@ -708,7 +712,9 @@ class DownloadStore private constructor(
         atMillis: Long = System.currentTimeMillis()
     ): Boolean = mutex.withLock {
         val scope = currentScope(serverUrl)
-        val records = readSanitizedUnlocked(serverUrl, scope)
+        // Readers call this on every saved page. Sanitizing probes every removable-storage copy
+        // through its provider, which takes seconds on a large library, and a timestamp needs none of it.
+        val records = readUnlocked()
         var changed = false
         val updated = records.map { record ->
             if (record.inScope(serverUrl, scope) && record.fileId == fileId) {

@@ -29,3 +29,7 @@ docs/*-archive.md
 
 # Local sample fixtures
 samples/
+
+# Agent
+.agent/
+AGENTS.md

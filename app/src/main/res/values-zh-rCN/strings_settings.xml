@@ -1,21 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 设置界面外壳 -->
-    <string name="settings_options_eyebrow">选项</string>
+    <!-- Settings screen shell -->
     <string name="settings_title">设置</string>
-    <string name="settings_interface_title">界面</string>
-    <string name="settings_back_to_settings">返回设置</string>
-    <string name="settings_choose_category_summary">选择类别以更改应用设置。</string>
-
-    <!-- 设置类别 -->
-
-    <!-- 通用偏好 -->
+    <!-- Settings categories -->
+    <!-- General preferences -->
     <string name="settings_lock_orientation">锁定屏幕方向</string>
     <string name="settings_lock_orientation_summary">保持当前使用的屏幕方向</string>
+    <string name="settings_paginated_home_feeds">主页分页展示</string>
+    <string name="settings_paginated_home_feeds_summary">使用标签页直接展示正在阅读、最近添加、最近更新和最近阅读中的全部内容，不再显示“查看全部”。</string>
+    <string name="settings_tablet_mode">平板模式</string>
+    <string name="settings_tablet_mode_summary">使用针对平板优化的界面。自动模式会根据窗口长宽比例判断是否为平板。</string>
+    <string name="settings_tablet_mode_active">当前已启用平板布局。</string>
+    <string name="settings_tablet_mode_inactive">当前使用手机布局。</string>
+    <string name="settings_tablet_mode_auto">自动</string>
+    <string name="settings_tablet_mode_always">总是</string>
+    <string name="settings_tablet_mode_landscape_only">仅横屏</string>
+    <string name="settings_tablet_mode_never">从不</string>
     <string name="settings_immersive_hide_nav">沉浸阅读：隐藏导航栏</string>
     <string name="settings_immersive_hide_nav_summary">此设置将应用于所有书库中的 EPUB、PDF 和漫画阅读器。</string>
     <string name="settings_immersive_hide_status">沉浸阅读：隐藏状态栏</string>
     <string name="settings_immersive_hide_status_summary">让 EPUB、PDF 和漫画阅读器延伸至状态栏区域。默认关闭。</string>
+    <string name="settings_allow_publisher_scripts">允许出版方脚本</string>
+    <string name="settings_allow_publisher_scripts_summary">允许 EPUB 出版方运行 JavaScript。默认拦截脚本，以保证正文和脚注显示一致；更改会在下次打开图书时生效。</string>
+    <string name="settings_show_publisher_script_notice">显示脚本拦截提示</string>
+    <string name="settings_show_publisher_script_notice_summary">当出版方脚本被拦截时显示提示。若之前选择了“不再提示”，可在这里重新开启。</string>
     <string name="settings_theme">主题</string>
     <string name="settings_opening_screen">默认启动页</string>
     <string name="settings_opening_screen_summary">下次启动应用时生效</string>
@@ -25,11 +33,14 @@
     <string name="settings_reduce_motion_summary">目录跳转时直接定位，不使用滚动动画</string>
     <string name="settings_library_card_size">书库卡片大小</string>
     <string name="settings_library_card_size_summary">在所有书库和内容类型中统一卡片大小</string>
+    <string name="settings_library_card_size_auto_summary">在平板和宽窗口中自动使用大尺寸，在手机上使用小尺寸。</string>
+    <string name="settings_library_card_size_small_warning">在平板上使用小尺寸卡片可能导致滚动卡顿。如需更流畅，请在“设置 → 书库”中关闭“显示书籍卡片详细信息”。</string>
+    <string name="settings_show_detailed_book_cards">显示书籍卡片详细信息</string>
+    <string name="settings_show_detailed_book_cards_summary">在封面下显示格式、系列、阅读状态和下载信息。关闭后卡片更紧凑，滚动更流畅。</string>
     <string name="settings_epub_image_min_size">EPUB 图片库最小尺寸</string>
     <string name="settings_epub_image_min_size_summary">%1$d x %1$d 像素；宽度和高度限制适用于所有书库</string>
     <string name="settings_epub_image_min_size_content_description">EPUB 图片的最小宽度和高度（像素）</string>
-
-    <!-- 下载、存储与离线数据 -->
+    <!-- Downloads, storage, and offline data -->
     <string name="settings_data_eyebrow">数据</string>
     <string name="settings_network_storage">网络与存储</string>
     <string name="settings_network_storage_summary">控制自动网络访问与本地文件。</string>
@@ -64,8 +75,7 @@
     <string name="settings_background_refresh_summary">选择允许刷新元数据和封面的网络</string>
     <string name="settings_pause_audiobook">音频中断时暂停有声书</string>
     <string name="settings_pause_audiobook_summary">当其他应用或系统声音占用音频焦点时短暂暂停</string>
-
-    <!-- 自动下载图书 -->
+    <!-- Automatic book downloads -->
     <string name="settings_auto_download_title">自动下载图书</string>
     <string name="settings_auto_download_summary">以小型后台批次下载可阅读的图书文件。关闭同步后，已完成的文件仍会保留。</string>
     <string name="settings_auto_download_enable">启用自动下载图书</string>
@@ -122,8 +132,7 @@
     <string name="settings_auto_download_review_cleanup_disabled">自动清理：已禁用</string>
     <string name="settings_auto_download_review_no_limit">无限制</string>
     <string name="settings_auto_download_review_limit_gb">%1$s GB</string>
-
-    <!-- 离线书库缓存 -->
+    <!-- Offline library cache -->
     <string name="settings_offline_cache_title">离线书库缓存</string>
     <string name="settings_offline_cache_summary">让选定书库的元数据和缩略图可离线使用。此功能绝不会下载可阅读的图书文件。</string>
     <string name="settings_libraries">书库</string>
@@ -141,8 +150,7 @@
     <string name="settings_offline_cache_clear">清除离线缓存</string>
     <string name="settings_offline_cache_scope_required">请选择书库和至少一种缓存类型</string>
     <string name="settings_offline_cache_unavailable">此提供商不支持离线元数据缓存。</string>
-
-    <!-- 书库阅读器配置 -->
+    <!-- Library reader profile -->
     <string name="settings_reading_config_eyebrow">阅读配置</string>
     <string name="settings_library_reader_profile">书库阅读器配置</string>
     <string name="settings_library_reader_profile_summary">阅读方向、排版、页边距和格式布局按书库独立保存。</string>
@@ -167,6 +175,8 @@
     <string name="settings_margin_left">左</string>
     <string name="settings_margin_right">右</string>
     <string name="settings_margin_percent">%1$s %2$d%%</string>
+    <string name="settings_margin_tap_zone_exclusion">从点击区域中排除边距：%1$d%%</string>
+    <string name="settings_margin_tap_zone_exclusion_summary">配置的页面边距中不响应点击和翻页滑动的百分比。</string>
     <string name="settings_epub_text">EPUB 文本</string>
     <string name="settings_unfolded_screens">展开屏幕</string>
     <string name="settings_format_layout">%1$s 布局</string>
@@ -182,16 +192,28 @@
     <string name="settings_tap_zones">点击区域</string>
     <string name="settings_tap_zone_layout">点击区域布局</string>
     <string name="settings_tap_zone_inversion">点击区域反转</string>
-    <string name="settings_margin_tap_zone_exclusion">从点击区域中排除边距：%1$d%%</string>
-    <string name="settings_margin_tap_zone_exclusion_summary">配置的页面边距中不响应点击和翻页滑动的百分比。</string>
     <string name="settings_volume_page_navigation">使用音量键翻页</string>
     <string name="settings_volume_page_navigation_summary">使用音量加、音量减键进行阅读导航，而不是调节音量。</string>
     <string name="settings_swap_volume_buttons">交换音量键功能</string>
     <string name="settings_swap_volume_buttons_summary">使用音量减键上一页，音量加键下一页</string>
+    <string name="settings_continuous_auto_navigation">自动连续导航</string>
+    <string name="settings_continuous_auto_navigation_summary">自动继续浏览 EPUB 的后续章节和漫画书籍。关闭后，在边界处需拉动并确认才能切换漫画书籍。</string>
+    <string name="comic_pull_to_open_previous_book">下拉以打开上一本书</string>
+    <string name="comic_pull_to_open_next_book">上拉以打开下一本书</string>
+    <string name="comic_change_book_dialog_title">打开另一本书？</string>
+    <string name="comic_change_book_dialog_message">继续打开“%1$s”？</string>
+    <string name="comic_change_book_dialog_confirm">打开图书</string>
+    <string name="comic_no_adjacent_book">没有可用的相邻图书。</string>
     <string name="settings_show_header">显示页眉</string>
     <string name="settings_show_header_summary">在页面顶部显示图书作者和标题。</string>
     <string name="settings_show_header_footer_borders">显示页眉/页脚边框</string>
     <string name="settings_show_header_footer_borders_summary">启用后，在页眉下方和/或页脚上方绘制边框。</string>
+    <string name="settings_show_time_and_battery">显示时间和电量</string>
+    <string name="settings_show_time_and_battery_summary">在阅读进度栏显示设备时间和电量。</string>
+    <string name="settings_show_chapter_title">显示当前章节</string>
+    <string name="settings_show_chapter_title_summary">在阅读进度栏显示当前章节名称。</string>
+    <string name="settings_page_turn_animation">翻页动画</string>
+    <string name="settings_page_turn_animation_summary">为点击和音量键翻页播放动画；拖动翻页仍可自由控制。</string>
     <string name="settings_show_page_progress">显示阅读进度</string>
     <string name="settings_show_page_progress_summary">阅读时以及显示阅读控件时显示页码。</string>
     <string name="settings_tap_zone_tutorial_epub">更改后显示 EPUB 点击区域引导</string>
@@ -214,8 +236,7 @@
     <string name="settings_comic_spread_cover_alone_summary">第一页单独显示，之后的页面像印刷书一样两两成对</string>
     <string name="settings_comic_spread_shift">页面配对错开一页</string>
     <string name="settings_comic_spread_shift_summary">跨页图被拆在两组之间时，将配对整体移动一页</string>
-
-    <!-- 选项标签：应用偏好 -->
+    <!-- Choice labels: app preferences -->
     <string name="settings_theme_system">跟随系统</string>
     <string name="settings_theme_light">浅色</string>
     <string name="settings_theme_charcoal">炭黑</string>
@@ -231,10 +252,10 @@
     <string name="settings_background_wifi">仅 Wi-Fi</string>
     <string name="settings_background_disabled">已禁用</string>
     <string name="settings_card_small">小</string>
+    <string name="settings_card_auto">自动</string>
     <string name="settings_card_medium">中</string>
     <string name="settings_card_large">大</string>
-
-    <!-- 关于界面 -->
+    <!-- About screen -->
     <string name="settings_about_eyebrow">关于</string>
     <string name="settings_about_title">Lagrange Reader</string>
     <string name="settings_about_intro">一款独立的 Android 应用，用于阅读和收听托管在 BookOrbit 上的图书。</string>

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import java.io.File
+import kotlin.io.path.createTempDirectory
 
 class ServerProfileTest {
     @Test
@@ -29,7 +30,7 @@ class ServerProfileTest {
 
     @Test
     fun downloadStoresSeparateSameUrlProfiles() = kotlinx.coroutines.test.runTest {
-        val filesDir = createTempDir(prefix = "profile-scope")
+        val filesDir = createTempDirectory(prefix = "profile-scope").toFile()
         try {
             val first = DownloadStore(filesDir, "profile-one")
             val second = DownloadStore(filesDir, "profile-two")
@@ -61,6 +62,20 @@ class ServerProfileTest {
                 id = "https://demo.kavitareader.com",
                 serverUrl = "https://demo.kavitareader.com",
                 providerId = PROVIDER_KAVITA
+            ).providerId
+        )
+    }
+
+    @Test
+    fun GrimmoryProviderHasAnExplicitProfileIdentityAndDisplayName() {
+        assertEquals("grimmory", PROVIDER_GRIMMORY)
+        assertEquals("Grimmory", serverProviderDisplayName(PROVIDER_GRIMMORY))
+        assertEquals(
+            PROVIDER_GRIMMORY,
+            ServerProfile(
+                id = "profile-grimmory",
+                serverUrl = "https://books.example",
+                providerId = PROVIDER_GRIMMORY
             ).providerId
         )
     }

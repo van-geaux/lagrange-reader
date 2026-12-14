@@ -34,6 +34,30 @@ class ReaderLifecycleStateTest {
     }
 
     @Test
+    fun `reader reports its page once the publication has loaded`() {
+        assertTrue(reportsReaderPage(publicationLoaded = true, isPreview = false))
+    }
+
+    @Test
+    fun `reader closed before the publication loads reports no page`() {
+        assertFalse(reportsReaderPage(publicationLoaded = false, isPreview = false))
+    }
+
+    @Test
+    fun `preview never reports a page`() {
+        assertFalse(reportsReaderPage(publicationLoaded = true, isPreview = true))
+        assertFalse(reportsReaderPage(publicationLoaded = false, isPreview = true))
+    }
+
+    @Test
+    fun `adjacent volume handoff is not a user close`() {
+        val reason = readerCompletionReason("ADJACENT_VOLUME")
+
+        assertEquals("ADJACENT_VOLUME", reason.name)
+        assertFalse(shouldCloseReader(reason))
+    }
+
+    @Test
     fun `saved reader instance reopens instead of finishing`() {
         assertEquals(ReaderRestoreAction.OPEN, readerRestoreAction(hasSavedInstanceState = false))
         assertEquals(ReaderRestoreAction.REOPEN, readerRestoreAction(hasSavedInstanceState = true))

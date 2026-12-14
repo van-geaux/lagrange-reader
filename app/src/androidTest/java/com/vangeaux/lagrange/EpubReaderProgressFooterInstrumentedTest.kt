@@ -20,7 +20,8 @@ class EpubReaderProgressFooterInstrumentedTest {
             pageCount = 12,
             completionPercent = 22.689f,
             overallPositionNumber = 28,
-            overallPositionCount = 120
+            overallPositionCount = 120,
+            chapterTitle = "Chapter Three"
         )
 
         composeRule.setContent {
@@ -33,13 +34,15 @@ class EpubReaderProgressFooterInstrumentedTest {
         }
 
         composeRule
-            .onNodeWithText("23% · Chapter 3/10 · Page 4/12 · Overall 28/120")
+            .onNodeWithText("23% · Page 28/120 · Chapter 3/10")
             .assertIsDisplayed()
         composeRule
             .onNodeWithContentDescription(
-                "Book completion 23 percent; chapter 3 of 10; chapter page 4 of 12; " +
-                    "overall page 28 of 120"
+                "Book completion 23 percent; page 28 of 120; chapter 3 of 10"
             )
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Chapter Three")
             .assertIsDisplayed()
     }
 }

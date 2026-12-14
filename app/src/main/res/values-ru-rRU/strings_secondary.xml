@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Secondary screens: shared actions -->
+    <string name="secondary_try_again">Повторить</string>
+    <string name="secondary_cancel">Отмена</string>
+    <string name="secondary_save">Сохранить</string>
+    <string name="secondary_previous">Назад</string>
+    <string name="secondary_next">Далее</string>
+    <!-- Statistics -->
+    <string name="secondary_statistics_loading">Загрузка статистики…</string>
+    <string name="secondary_statistics_unavailable">В этой версии сервера статистика недоступна.</string>
+    <string name="secondary_statistics_error">Не удалось загрузить статистику.</string>
+    <string name="secondary_statistics_title">Ваша статистика</string>
+    <string name="secondary_statistics_subtitle">Данные о чтении из BookOrbit.</string>
+    <string name="secondary_statistics_no_summary">Данных для сводки пока нет.</string>
+    <string name="secondary_statistics_library_progress">Прогресс по библиотеке</string>
+    <string name="secondary_statistics_tracked_books">Книги с историей чтения</string>
+    <string name="secondary_statistics_started">Начато</string>
+    <string name="secondary_statistics_in_progress">В процессе</string>
+    <string name="secondary_statistics_completed">Завершено</string>
+    <string name="secondary_statistics_mean_progress">Средний прогресс · %1$s</string>
+    <string name="secondary_statistics_daily_reading">Чтение по дням</string>
+    <string name="secondary_statistics_no_daily_reading">Данных о чтении по дням пока нет.</string>
+    <string name="secondary_statistics_reading_events">Событий чтения: %1$d</string>
+    <string name="secondary_statistics_duration_hours">%1$d ч %2$d мин</string>
+    <string name="secondary_statistics_duration_minutes">%1$d мин</string>
+    <!-- Achievements -->
+    <string name="secondary_achievements_loading">Загрузка достижений…</string>
+    <string name="secondary_achievements_unavailable">В этой версии сервера достижения недоступны.</string>
+    <string name="secondary_achievements_error">Не удалось загрузить достижения.</string>
+    <string name="secondary_achievements_title">Ваши достижения</string>
+    <string name="secondary_achievements_summary">Получено: %1$d из %2$d</string>
+    <string name="secondary_achievements_unlocked">Получено</string>
+    <string name="secondary_achievements_no_unlocked">Пока нет полученных достижений.</string>
+    <string name="secondary_achievements_locked">Не получено</string>
+    <string name="secondary_achievements_all_unlocked">Все достижения получены.</string>
+    <string name="secondary_achievements_symbol">Значок достижения «%1$s»</string>
+    <string name="secondary_achievements_unlocked_on">Дата получения: %1$s</string>
+    <!-- Annotations -->
+    <string name="secondary_annotations_search_placeholder">Поиск по выделениям и заметкам</string>
+    <string name="secondary_annotations_filter_active">Активные</string>
+    <string name="secondary_annotations_filter_trashed">В корзине</string>
+    <string name="secondary_annotations_filter_with_notes">С заметками</string>
+    <string name="secondary_annotations_filter_all_notes">Все заметки</string>
+    <string name="secondary_annotations_sort_newest">Сначала новые</string>
+    <string name="secondary_annotations_sort_oldest">Сначала старые</string>
+    <string name="secondary_annotations_error">Не удалось загрузить аннотации.</string>
+    <string name="secondary_annotations_retry">Повторить</string>
+    <string name="secondary_annotations_empty">Аннотации не найдены.</string>
+    <string name="secondary_annotations_unknown_book">Неизвестная книга</string>
+    <string name="secondary_annotations_more_options">Другие действия с аннотацией в книге «%1$s»</string>
+    <string name="secondary_annotations_copied">Скопировано</string>
+    <string name="secondary_annotations_clip_label">Текст аннотации</string>
+    <string name="secondary_annotations_note_line">Заметка: %1$s</string>
+    <string name="secondary_annotations_page">Страница %1$d</string>
+    <string name="secondary_annotations_restore_failed">Не удалось восстановить аннотацию.</string>
+    <string name="secondary_annotations_edit_note">Изменить заметку</string>
+    <string name="secondary_annotations_add_note">Добавить заметку</string>
+    <string name="secondary_annotations_update_note_failed">Не удалось обновить заметку.</string>
+    <string name="secondary_annotations_highlight_style">Стиль выделения</string>
+    <string name="secondary_annotations_update_style_failed">Не удалось изменить стиль выделения.</string>
+    <string name="secondary_annotations_trash_title">Переместить в корзину?</string>
+    <string name="secondary_annotations_trash_message">Аннотация будет перемещена в корзину. Её можно будет восстановить позже.</string>
+    <string name="secondary_annotations_trash_failed">Не удалось переместить аннотацию в корзину.</string>
+    <string name="secondary_annotations_trash_confirm">В корзину</string>
+    <string name="secondary_annotations_purge_title">Удалить безвозвратно?</string>
+    <string name="secondary_annotations_purge_message">Аннотация будет удалена безвозвратно. Отменить это действие нельзя.</string>
+    <string name="secondary_annotations_purge_failed">Не удалось удалить аннотацию безвозвратно.</string>
+    <string name="secondary_annotations_open_book_details">Открыть сведения о книге</string>
+    <string name="secondary_annotations_go_to_annotation">Перейти к аннотации</string>
+    <string name="secondary_annotations_change_style">Изменить цвет или стиль</string>
+    <string name="secondary_annotations_copy_text">Копировать текст</string>
+    <string name="secondary_annotations_move_to_trash">Переместить в корзину</string>
+    <string name="secondary_annotations_restore">Восстановить</string>
+    <string name="secondary_annotations_delete_permanently">Удалить безвозвратно</string>
+</resources>

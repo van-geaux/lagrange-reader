@@ -16,13 +16,15 @@ internal class LibraryDirectionalNavigationAdapter(
     private val onMenu: () -> Unit = {},
     /** Called before a tap-zone page turn and when a swipe starts: deliberate moves by the reader. */
     private val onPageTurn: () -> Unit = {},
-    /** Called when a tap-zone turn is rejected at a publication boundary. */
+    /** Called when Readium rejects a tap-zone turn at a publication boundary. */
     private val onPageTurnCancelled: () -> Unit = {},
+    /** Called when a tap-zone turn is rejected, with its logical reading direction. */
+    private val onBoundaryTurnCancelled: (ComicPageTurnDirection) -> Unit = {},
     /** Called once Readium has distinguished a swipe from an ordinary touch. */
     private val onSwipeStarted: () -> Unit = {},
     /** Called when Readium reports the end of an observed swipe gesture. */
     private val onSwipeFinished: (horizontalOffset: Float) -> Unit = {},
-    private val animatedTransition: Boolean = true
+    private val animatedTransition: () -> Boolean = { true }
 ) : InputListener {
     private var swipeInProgress = false
 
@@ -42,14 +44,20 @@ internal class LibraryDirectionalNavigationAdapter(
         ) {
             ReaderTapZoneAction.PREVIOUS -> {
                 onPageTurn()
-                navigator.goBackward(animatedTransition).also { moved ->
-                    if (!moved) onPageTurnCancelled()
+                navigator.goBackward(animatedTransition()).also { moved ->
+                    if (!moved) {
+                        onPageTurnCancelled()
+                        onBoundaryTurnCancelled(ComicPageTurnDirection.PREVIOUS)
+                    }
                 }
             }
             ReaderTapZoneAction.NEXT -> {
                 onPageTurn()
-                navigator.goForward(animatedTransition).also { moved ->
-                    if (!moved) onPageTurnCancelled()
+                navigator.goForward(animatedTransition()).also { moved ->
+                    if (!moved) {
+                        onPageTurnCancelled()
+                        onBoundaryTurnCancelled(ComicPageTurnDirection.NEXT)
+                    }
                 }
             }
             ReaderTapZoneAction.MENU -> {

@@ -81,6 +81,8 @@ class ComicSpreadReaderInstrumentedTest {
                             bitmapFor(page)
                         },
                         onSpreadChanged = { recorder.spreads += it },
+                        onBoundarySwipe = {},
+                        pagingTouchSlop = 8,
                         onTap = { recorder.taps += it },
                         onLongPress = { page, _ -> recorder.longPressedPage = page },
                         onNavigatorAvailable = { recorder.navigator = it }

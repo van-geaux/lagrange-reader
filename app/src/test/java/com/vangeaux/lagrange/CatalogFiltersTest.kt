@@ -6,6 +6,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CatalogFiltersTest {
+    @Test
+    fun `empty series cover projection does not read book catalog`() {
+        val books = object : AbstractList<BookSummary>() {
+            override val size = 1
+            override fun get(index: Int): BookSummary =
+                throw AssertionError("No book should be read for an empty series list")
+        }
+        assertTrue(enrichSeriesCoverAspects(emptyList(), books).isEmpty())
+    }
+
+    @Test
+    fun `series format enrichment reads catalog input only once`() {
+        val catalog = List(500) { i ->
+            BookSummary("lib", "book-$i", null, "Book $i", seriesId = "series-${i % 50}", format = "epub")
+        }
+        var reads = 0
+        val counted = object : AbstractList<BookSummary>() {
+            override val size = catalog.size
+            override fun get(index: Int): BookSummary {
+                reads++
+                return catalog[index]
+            }
+        }
+        val series = List(50) { i -> SeriesSummary(id = "series-$i", name = "Series $i") }
+
+        val enriched = enrichSeriesAvailableFormats(series, counted)
+
+        assertEquals(series.size, enriched.size)
+        assertTrue(enriched.all { it.availableFormats == listOf("EPUB") })
+        assertEquals("book catalog reads", catalog.size, reads)
+    }
+
+    @Test
+    fun `series formats preserve ID or name matches without trimming names`() {
+        val books = listOf(
+            BookSummary("lib", "both", "f1", "Both", seriesId = "same", seriesName = "arCs", format = "epub", localPath = "/a"),
+            BookSummary("lib", "name", "f2", "Name", seriesId = "other", seriesName = "ARCS", format = "pdf", localPath = "/b"),
+            BookSummary("lib", "id", "f3", "ID", seriesId = "same", seriesName = "Other", format = "cbz"),
+            BookSummary("lib", "spaces", null, "Spaced", seriesName = " Arcs ", format = "mobi")
+        )
+        val series = SeriesSummary(id = "same", name = "Arcs")
+        val result = enrichSeriesAvailableFormats(listOf(series), books).single()
+        assertEquals(setOf("EPUB", "PDF", "CBZ"), result.availableFormats.toSet())
+        assertEquals(setOf("EPUB", "PDF"), result.downloadedFormats.toSet())
+    }
 
     @Test
     fun `unread marker only applies to books without progress or read status`() {

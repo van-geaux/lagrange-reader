@@ -57,6 +57,11 @@ internal class KomgaModuleSet(private val repository: KomgaRepository) {
         override suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption>) =
             repository.loadReaderProgress(book, availableFiles)
         override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean) = repository.buildReaderState(book, localOnly)
+        override suspend fun buildComicReaderState(
+            book: BookSummary,
+            localOnly: Boolean,
+            sourcePreference: ComicReaderSourcePreference
+        ) = repository.buildComicReaderState(book, localOnly, sourcePreference)
         override suspend fun prepareEpubImageLibrarySource(book: BookSummary, allowRemoteCache: Boolean) =
             repository.prepareEpubImageLibrarySource(book, allowRemoteCache)
         override suspend fun restoreActiveReaderState(session: ActiveReaderSession, localOnly: Boolean) =

@@ -129,12 +129,17 @@ data class LibraryReaderPreferences(
     val epubLayoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
     val showHeader: Boolean = false,
     val showPageProgress: Boolean = true,
+    val showTimeAndBattery: Boolean = true,
+    val showChapterTitle: Boolean = true,
+    val pageTurnAnimationEnabled: Boolean = true,
     val showHeaderFooterBorders: Boolean = false,
     val pdfLayoutMode: ReaderLayoutMode = ReaderLayoutMode.CONTINUOUS,
     val pdfPageGapDp: Float = DEFAULT_READER_PAGE_GAP_DP,
     val joinPdfFacingPages: Boolean = false,
     val invertPdfColors: Boolean = false,
     val comicLayoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
+    /** Controls automatic transitions in continuous EPUB and comic readers. */
+    val continuousAutoNavigation: Boolean = true,
     val comicPageGapDp: Float = DEFAULT_READER_PAGE_GAP_DP,
     val twoPageSpread: ReaderSpreadMode = ReaderSpreadMode.AUTO,
     val comicSpreadCoverAlone: Boolean = true,
@@ -178,6 +183,8 @@ internal fun epubLayoutChangeRequiresRelayout(
         (previous.epubLayoutMode == ReaderLayoutMode.PAGINATED &&
             next.epubLayoutMode == ReaderLayoutMode.PAGINATED &&
             previous.padding != next.padding) ||
+        (previous.epubLayoutMode == ReaderLayoutMode.CONTINUOUS &&
+            previous.continuousAutoNavigation != next.continuousAutoNavigation) ||
         previous.epubLayoutMode != next.epubLayoutMode
 
 internal data class ReaderSystemBarsPolicy(
@@ -606,12 +613,16 @@ private fun libraryReaderPreferenceStorageValue(value: LibraryReaderPreferences)
             put("epubLayout", readerLayoutModeStorageValue(normalized.epubLayoutMode))
             put("showHeader", normalized.showHeader)
             put("showPageProgress", normalized.showPageProgress)
+            put("showTimeAndBattery", normalized.showTimeAndBattery)
+            put("showChapterTitle", normalized.showChapterTitle)
+            put("pageTurnAnimationEnabled", normalized.pageTurnAnimationEnabled)
             put("showHeaderFooterBorders", normalized.showHeaderFooterBorders)
             put("pdfLayout", readerLayoutModeStorageValue(normalized.pdfLayoutMode))
             put("pdfPageGapDp", normalized.pdfPageGapDp.toDouble())
             put("joinPdfFacingPages", normalized.joinPdfFacingPages)
             put("invertPdfColors", normalized.invertPdfColors)
             put("comicLayout", readerLayoutModeStorageValue(normalized.comicLayoutMode))
+            put("continuousAutoNavigation", normalized.continuousAutoNavigation)
             put("comicPageGapDp", normalized.comicPageGapDp.toDouble())
             put("twoPageSpread", readerSpreadModeStorageValue(normalized.twoPageSpread))
             put("comicSpreadCoverAlone", normalized.comicSpreadCoverAlone)
@@ -698,6 +709,9 @@ internal fun readerPreferencesStorageFromStorage(value: String?): ReaderPreferen
                         ),
                         showHeader = item.optBoolean("showHeader", false),
                         showPageProgress = item.optBoolean("showPageProgress", true),
+                        showTimeAndBattery = item.optBoolean("showTimeAndBattery", true),
+                        showChapterTitle = item.optBoolean("showChapterTitle", true),
+                        pageTurnAnimationEnabled = item.optBoolean("pageTurnAnimationEnabled", true),
                         showHeaderFooterBorders = item.optBoolean("showHeaderFooterBorders", false),
                         pdfLayoutMode = readerLayoutModeFromStorage(
                             item.optString("pdfLayout"),
@@ -713,6 +727,7 @@ internal fun readerPreferencesStorageFromStorage(value: String?): ReaderPreferen
                             item.optString("comicLayout"),
                             ReaderLayoutMode.PAGINATED
                         ),
+                        continuousAutoNavigation = item.optBoolean("continuousAutoNavigation", true),
                         comicPageGapDp = item.optDouble(
                             "comicPageGapDp",
                             DEFAULT_READER_PAGE_GAP_DP.toDouble()

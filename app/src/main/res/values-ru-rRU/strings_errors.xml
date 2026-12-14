@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Coordinator: user-facing session and browser messages -->
+    <string name="error_unable_update_rating">Не удалось обновить оценку: %1$s.</string>
+    <string name="error_session_saved_expired">Срок действия сохранённого сеанса истёк. Войдите снова, чтобы продолжить.</string>
+    <string name="error_cached_snapshot_server_unavailable">Сервер недоступен. Показана последняя сохранённая копия каталога.</string>
+    <string name="error_server_unavailable_retry_login">Сервер недоступен. Оставьте страницу входа открытой или повторите попытку, когда связь восстановится.</string>
+    <string name="error_connect_complete_sign_in">Подключитесь к серверу и завершите вход.</string>
+    <string name="error_switching_server">Смена сервера…</string>
+    <string name="error_server_changed_sign_in">Сервер изменён. Войдите, чтобы открыть библиотеки.</string>
+    <string name="error_cached_snapshot_waiting_session">До подтверждения входа показана последняя сохранённая копия каталога.</string>
+    <string name="error_waiting_authenticated_session">Ожидание подтверждения входа.</string>
+    <string name="error_waiting_connection_recover">Ожидание восстановления связи с сервером.</string>
+    <string name="error_unable_sign_in">Не удалось войти.</string>
+    <string name="error_unable_load_sso_providers">Не удалось загрузить список поставщиков SSO.</string>
+    <string name="error_unable_start_sso">Не удалось начать вход через SSO.</string>
+    <string name="error_unable_complete_sso">Не удалось завершить вход через SSO.</string>
+    <string name="error_sign_in_again_refresh">Войдите снова, чтобы обновить библиотеки или открыть материалы из сети.</string>
+    <string name="error_sign_in_refresh_libraries">Войдите, чтобы обновить список библиотек и материалы из сети.</string>
+    <string name="error_signed_out">Вы вышли из аккаунта. Войдите, чтобы открыть библиотеки.</string>
+    <string name="error_loading_libraries">Загрузка библиотек…</string>
+    <string name="error_syncing_reading_progress">Синхронизация прогресса чтения…</string>
+    <string name="error_loading_your_library">Загрузка библиотеки…</string>
+    <string name="error_home_cached_results">На главной показаны сохранённые данные для %1$s.</string>
+    <string name="error_session_expired_browsing">Сеанс истёк. Войдите снова, чтобы продолжить просмотр.</string>
+    <string name="error_unable_finish_refresh_catalog">Не удалось завершить обновление каталога библиотек.</string>
+    <string name="error_cached_snapshot_refresh_failed">Показана последняя сохранённая копия каталога. %1$s</string>
+    <string name="error_refresh_failed">Не удалось обновить данные.</string>
+    <string name="error_unable_refresh_libraries">Не удалось обновить библиотеки.</string>
+    <string name="error_unable_load_libraries">Не удалось загрузить библиотеки.</string>
+    <string name="error_session_expired_library">Сеанс истёк. Войдите снова, чтобы продолжить работу с этой библиотекой.</string>
+    <string name="error_unable_finish_refresh_library">Не удалось завершить обновление выбранной библиотеки.</string>
+    <string name="error_cached_books_library">Показаны сохранённые данные о книгах этой библиотеки. %1$s</string>
+    <string name="error_unable_load_selected_library">Не удалось загрузить выбранную библиотеку.</string>
+    <!-- Coordinator: reader and download messages -->
+    <string name="error_session_expired_reopen_book">Сеанс истёк. Чтобы снова открыть книгу «%1$s», войдите в аккаунт.</string>
+    <string name="error_unable_open_book">Не удалось открыть «%1$s».</string>
+    <string name="error_download_no_file">Эту книгу нельзя скачать: сервер не предоставил файл.</string>
+    <string name="error_unable_inspect_audiobook_files">Не удалось проверить файлы аудиокниги.</string>
+    <string name="error_download_canceled">Загрузка отменена.</string>
+    <string name="error_download_permission_denied">У вас нет разрешения на скачивание «%1$s».</string>
+    <string name="error_download_permission_denied_this_title">У вас нет разрешения на скачивание этой книги.</string>
+    <string name="error_session_expired_downloading">Сеанс истёк. Войдите снова, чтобы продолжить загрузку.</string>
+    <string name="error_session_expired_downloading_book">Сеанс истёк. Войдите снова, чтобы продолжить загрузку «%1$s».</string>
+    <string name="error_download_failed">Не удалось скачать «%1$s».</string>
+    <string name="error_download_failed_this_title">Не удалось скачать эту книгу.</string>
+    <string name="error_unable_remove_local_copies">Не удалось удалить выбранные локальные копии.</string>
+    <string name="error_removed_some_local_copies">Удалено локальных копий: %1$d из %2$d. Не удалось удалить: %3$d.</string>
+    <string name="error_unable_remove_local_copy">Не удалось удалить локальную копию.</string>
+    <string name="error_unable_remove_local_file">Не удалось удалить локальный файл.</string>
+    <string name="error_unable_open_with_readium">Не удалось открыть «%1$s» через Readium. %2$s</string>
+    <string name="error_unable_prepare_epub">Не удалось подготовить выбранный EPUB к чтению.</string>
+    <string name="error_audiobook_unavailable">Воспроизведение аудиокниг недоступно.</string>
+    <!-- Coordinator: reading status messages -->
+    <string name="error_removed_from_currently_reading">Книга «%1$s» удалена с полки «Сейчас читаю», прогресс сброшен.</string>
+    <string name="error_unable_remove_from_currently_reading">Не удалось убрать «%1$s» с полки «Сейчас читаю».</string>
+    <string name="error_marked_as_status">Для книги «%1$s» задан статус «%2$s».</string>
+    <string name="error_unable_update_reading_status">Не удалось обновить статус чтения книги «%1$s».</string>
+    <string name="error_marked_as_read">Книга «%1$s» отмечена как прочитанная.</string>
+    <string name="error_unable_mark_as_read">Не удалось отметить «%1$s» как прочитанную книгу.</string>
+    <string name="error_marked_as_unread">Книга «%1$s» отмечена как непрочитанная, прогресс сброшен.</string>
+    <string name="error_unable_mark_as_unread">Не удалось отметить «%1$s» как непрочитанную книгу.</string>
+    <string name="error_session_expired_continue">Сеанс истёк. Войдите снова, чтобы продолжить.</string>
+    <!-- Coordinator: error classification (userMessage) -->
+    <string name="error_session_expired">Сеанс истёк. Войдите снова.</string>
+    <string name="error_invalid_credentials">Неверное имя пользователя или пароль.</string>
+    <string name="error_login_rate_limited">Сервер ограничил частоту попыток входа. Повторите чуть позже.</string>
+    <string name="error_login_not_confirmed">Сервер не подтвердил вход. Проверьте сервер и повторите попытку.</string>
+    <string name="error_not_found">Сервер не нашёл запрошенные материалы.</string>
+    <string name="error_rate_limited">Сервер ограничил частоту запросов. Повторите чуть позже.</string>
+    <string name="error_server_failed_action">Не удалось выполнить действие из-за ошибки сервера: %1$s.</string>
+    <string name="error_server_could_not_action">Сервер не смог выполнить действие: %1$s.</string>
+    <string name="error_host_unresolved">Не удалось найти узел по адресу сервера.</string>
+    <string name="error_timeout">Сервер отвечает слишком долго.</string>
+    <string name="error_tls_invalid">Не удалось проверить настройки TLS сервера.</string>
+    <string name="error_network_interrupted">Запрос прерван из-за ошибки сети.</string>
+    <string name="error_sso_unavailable">Этот поставщик не поддерживает SSO.</string>
+    <string name="error_sso_missing_authorization_endpoint">Сервер SSO не указал адрес авторизации.</string>
+    <!-- Automatic downloads: persisted status messages (English fallback kept in code) -->
+    <string name="error_auto_download_settings_changed">Настройки автозагрузки изменились во время проверки.</string>
+    <string name="error_auto_download_scan_completed">Проверка автозагрузок завершена.</string>
+    <string name="error_auto_download_baseline_recorded">Текущий каталог %1$s сохранён как точка отсчёта для поиска новых книг.</string>
+    <plurals name="error_auto_download_queued">
+        <item quantity="one">В очередь добавлен %1$d файл из %2$s.</item>
+        <item quantity="few">В очередь добавлено %1$d файла из %2$s.</item>
+        <item quantity="many">В очередь добавлено %1$d файлов из %2$s.</item>
+        <item quantity="other">В очередь добавлено %1$d файла из %2$s.</item>
+    </plurals>
+    <string name="error_auto_download_none_eligible">В подборке %1$s нет файлов, подходящих для загрузки.</string>
+    <string name="error_auto_download_paused_sign_in">Автозагрузка приостановлена до повторного входа.</string>
+    <string name="error_auto_download_session_check_failed">Сервер не смог подтвердить сеанс автозагрузки. Приложение повторит попытку.</string>
+    <string name="error_auto_download_planning_failed">Не удалось запланировать автозагрузку.</string>
+    <string name="error_auto_download_no_storage">Недостаточно места для этой загрузки.</string>
+    <string name="error_auto_download_policy_changed_removal">Правила автозагрузки изменились до завершения удаления.</string>
+    <string name="error_auto_download_paused_profile_active">Автозагрузка приостановлена, пока профиль этого сервера не активен.</string>
+    <string name="error_auto_download_scanning">Проверяем выбранные библиотеки.</string>
+    <string name="error_auto_download_select_library">Выберите хотя бы одну библиотеку.</string>
+    <string name="error_auto_download_waiting_conditions">Ожидание подключения к выбранной сети и выполнения условий зарядки.</string>
+    <string name="error_auto_download_cancelled">Планирование автозагрузки отменено. Скачанные файлы сохранены.</string>
+    <string name="error_auto_download_paused_profile_inactive">Автозагрузка приостановлена, пока профиль этого сервера неактивен.</string>
+    <string name="error_auto_download_transfer_failed">Не удалось автоматически скачать файл. Загрузка остальных книг продолжится.</string>
+    <!-- Automatic downloads: storage admission messages -->
+    <string name="error_storage_reserve_and_limit">Загрузка нарушит и минимальный запас свободного места, и лимит хранилища для локальных книг.</string>
+    <string name="error_storage_reserve">После загрузки останется меньше свободного места, чем предусмотрено в настройках.</string>
+    <string name="error_storage_limit">Загрузка превысит лимит хранилища для локальных книг.</string>
+    <string name="error_storage_limit_generic">Загрузка превысит лимит хранилища.</string>
+    <!-- Automatic downloads: settings review lines -->
+    <string name="error_auto_review_libraries_all">Библиотеки: все текущие и будущие</string>
+    <string name="error_auto_review_libraries_selected">Библиотеки: %1$s</string>
+    <string name="error_auto_review_books">Книги: %1$s</string>
+    <string name="error_auto_review_books_existing_future">Имеющиеся и будущие книги</string>
+    <string name="error_auto_review_books_new_only">Только новые книги</string>
+    <string name="error_auto_review_copies">Копии каждой книги: %1$s</string>
+    <string name="error_auto_review_copies_every">Все копии, которые можно открыть</string>
+    <string name="error_auto_review_copies_preferred">Предпочтительная копия из доступных для чтения</string>
+    <string name="error_auto_review_network">Сеть: %1$s</string>
+    <string name="error_auto_review_network_unmetered">Только сеть без тарификации</string>
+    <string name="error_auto_review_network_any">Любая доступная сеть (с учётом правил мобильной загрузки)</string>
+    <string name="error_auto_review_power">Питание: %1$s</string>
+    <string name="error_auto_review_power_charging_only">Только при зарядке</string>
+    <string name="error_auto_review_power_not_required">Зарядка не требуется</string>
+    <string name="error_auto_review_max_storage">Лимит хранилища для локальных книг: %1$s</string>
+    <string name="error_auto_review_reserved_space">Минимальный запас свободного места: %1$s</string>
+    <string name="error_auto_review_cleanup">Автоматическая очистка: %1$s</string>
+    <string name="error_auto_review_cleanup_enabled">Включено</string>
+    <string name="error_auto_review_cleanup_disabled">Отключено</string>
+    <string name="error_auto_review_limit_no_limit">Без ограничений</string>
+    <string name="error_auto_review_limit_gb">%1$s ГБ</string>
+    <!-- Offline cache status messages -->
+    <string name="error_offline_cache_select_content">Выберите «Сведения о книгах», «Миниатюры обложек» или оба пункта.</string>
+    <string name="error_offline_cache_server_changed">Сервер изменился во время обновления кэша.</string>
+    <string name="error_offline_cache_sign_in">Войдите снова, чтобы обновить офлайн-кэш.</string>
+    <string name="error_offline_cache_cancelled">Обновление офлайн-кэша отменено.</string>
+    <string name="error_offline_cache_partial">Обновлено частично: возникли ошибки.</string>
+    <string name="error_offline_cache_up_to_date">Офлайн-кэш уже актуален.</string>
+    <!-- Download worker error messages -->
+    <string name="error_download_cellular_policy">Для загрузки в текущей сети требуется подтверждение согласно настройкам мобильной загрузки.</string>
+    <string name="error_download_file_too_large">Размер файла превышает лимит хранилища для локальных книг.</string>
+    <string name="error_download_completed_too_large">Скачанный файл не поместился в пределах лимита хранилища.</string>
+    <string name="error_download_failed_generic">Не удалось скачать файл.</string>
+</resources>

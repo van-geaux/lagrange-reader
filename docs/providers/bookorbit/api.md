@@ -286,7 +286,7 @@ Endpoint:
 GET /api/v1/series?q=&page=0&size=100&sort=name&order=asc
 ```
 
-- The Series filter sheet uses BookOrbit's `completionStatus`, `author`, `libraryId`, `genre`, `sort`, and `order` query parameters. A Series-detail genre chip opens a fully paginated catalog with `genre=<value>`. Completion values are `not_started`, `in_progress`, and `complete`; catalog sort values are `name`, `bookCount`, `lastAddedAt`, and `readProgress`. Home's `Recently added series` preview and `See all` request the complete catalog for server-backed series records, then apply client-side earliest-book `addedAtMillis` ordering; the preview applies its eight-card cap while `See all` retains the complete result set.
+- The Series filter sheet uses BookOrbit's `completionStatus`, `author`, `libraryId`, `genre`, `sort`, and `order` query parameters. A Series-detail genre chip opens a fully paginated catalog with `genre=<value>`. Completion values are `not_started`, `in_progress`, and `complete`; catalog sort values are `name`, `bookCount`, `lastAddedAt`, and `readProgress`. Home no longer requests the complete Series catalog for a `Recently added series` preview.
 
 ### Book cover
 
@@ -405,7 +405,7 @@ Authoritative reader-hydration endpoint:
 GET /api/v1/books/{bookId}/progress
 ```
 
-The response is a per-file progress collection. During a normal online book open, the client selects the entry whose `fileId` matches the selected file and reads its `percentage` and `pageNumber`. For EPUB, the legacy chapter/page fallback treats BookOrbit's `pageNumber` as one-based and stores the corresponding reader page index as zero-based. For non-EPUB media, the client preserves BookOrbit's upstream zero-based `pageNumber` semantics. BookOrbit may also return an exact EPUB `cfi`; Phase 1 does not consume or upload that field, so exact CFI interoperability remains deferred. An empty response or an entry with omitted fields leaves the existing local fields intact. Reader hydration is kept separate from the metadata detail cache.
+The response is a per-file progress collection. During a normal online book open, the client selects the entry whose `fileId` matches the selected file and reads its `percentage` and `pageNumber`. BookOrbit's `pageNumber` is one-based for every paged format, so the client stores `pageNumber - 1` as the zero-based reader page index: for EPUB as the legacy chapter/page fallback, and for PDF and comics as the page to open. BookOrbit's own PDF and CBZ web readers read and write it one-based too, and the client uploads page index + 1. BookOrbit may also return an exact EPUB `cfi`; Phase 1 does not consume or upload that field, so exact CFI interoperability remains deferred. An empty response or an entry with omitted fields leaves the existing local fields intact. Reader hydration is kept separate from the metadata detail cache.
 
 DTO shape:
 
@@ -425,7 +425,7 @@ Minimum field currently required by the client:
 
 Optional fields currently relevant to the client:
 
-- `pageNumber`
+- `pageNumber`: sent on every write for PDFs and comics, page 1 included, because BookOrbit stores `null` when a write leaves it out and so clears the page held for the file. Other non-audio formats send it from the second page on.
 - `positionSeconds`
 
 For EPUB specifically, `percentage` is the strongest signal BookOrbit exposes: it is format-independent and does not depend on any client-side pagination assumptions. Server `pageNumber` is only a one-based chapter/page fallback derived from BookOrbit's own reading-position bookkeeping, not an exact in-book location. The exact Readium `Locator`/CFI and the client's rendered-page state (margins, font scale, theme, continuous vs. paginated layout) are never uploaded to BookOrbit, so the server cannot reconstruct the precise on-screen position a device last showed. Practically, this means same-device local Readium `Locator` resume (see [Reader implementations](../../architecture.md)) is usually more precise than a fresh-install or cross-device hydration from server `percentage`/`pageNumber`, which can only approximate the original position. Progress uploads are also queued and throttled rather than sent immediately, and the best-effort flush on reader close is not guaranteed to reach the server before the app is fully closed offline; see [Background sync](../../architecture.md#background-sync) for the queueing/throttle/close-flush behavior.
@@ -479,7 +479,7 @@ Position sampling and network delivery are decoupled: the player samples the cur
 
 On a clean reader close, the app immediately publishes the final known position and attempts one flush of the pending queue in addition to durably persisting it locally, but that flush is best-effort: while offline or on request failure, delivery at close time is not guaranteed and instead relies on the existing connectivity-gated retry queue to deliver it once the device is back online.
 
-When a book is reopened, the client compares its own queued-or-last-synced local progress against the server-hydrated progress and keeps whichever position is further ahead (by page/chapter index, then position, then percentage), rather than unconditionally preferring one source.
+When a book is reopened, the client compares its own queued-or-last-synced local progress against the server-hydrated progress and keeps whichever position is further ahead (by page/chapter index, then position, then percentage), rather than unconditionally preferring one source. PDFs and comics differ in one case: when nothing is queued on this device and the server's progress was read for this open with a `pageNumber`, the server's progress wins even when it's behind, because the server already has this device's last sync, so any difference was made on another device. An entry with a percentage but no `pageNumber`, written by an older client on page 1 or by one that sends only a percentage, keeps the further-ahead rule, because the page the client holds then is an older cached one. Only a normal online open that fetched the server's progress itself counts: offline opens, opens after a failed sync, the local fallback after a failed open and adjacent-volume opens keep the further-ahead rule, because a page cached on the book there may be older than the device's own. When the server's progress wins, it also becomes this device's last-synced record, so reading back to the older page and closing there is still uploaded. On such an open the PDF and comic readers open at the client's page instead of the locator saved on the device whenever that page differs from the device's own latest progress, or the device has none, and drop that saved locator as they start, so a reader closed before the book has loaded still opens at the recorded page next time; otherwise the saved locator wins as before.
 
 ## Sessions and reading attempts (verified — 2026-07-31)
 

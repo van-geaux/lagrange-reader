@@ -40,6 +40,9 @@
     <string name="setup_server_url_label">Server URL</string>
     <string name="setup_server_url_placeholder" translatable="false">https://books.example.com</string>
     <string name="setup_server_url_description">%1$s server URL</string>
+    <string name="setup_opds_feed_url_hint">Paste the exact OPDS 1 feed URL. If it requires HTTP Basic authentication, Lagrange will prompt for the OPDS account credentials.</string>
+    <string name="login_opds_account_hint">Use the OPDS account username and password, not your BookOrbit login.</string>
+    <string name="opds_login_required">This feed requires authentication. Sign in with your OPDS account credentials.</string>
     <string name="setup_server_type_title">Server type</string>
     <string name="setup_select_server_type">Select server type</string>
     <string name="setup_select_server_type_error">Select a server type.</string>
@@ -93,24 +96,26 @@
     <string name="signin_no_sso_provider">No SSO provider is enabled on this server.</string>
     <string name="signin_sso_page_load_failed">The SSO sign-in page could not be loaded. Check your connection and try again.</string>
 
+    <!-- My: account -->
+    <string name="account_delete_saved_passwords">Delete saved passwords</string>
+    <string name="account_delete_saved_passwords_confirm_title">Delete saved passwords?</string>
+    <string name="account_delete_saved_passwords_confirm_message">This removes all saved server passwords from this device. It does not sign you out of the current server.</string>
+    <string name="account_delete_saved_passwords_confirm_action">Delete</string>
+    <string name="account_delete_saved_passwords_deleted">Saved server passwords deleted.</string>
+
     <!-- Settings: app language -->
     <string name="settings_language">Language</string>
-    <string name="settings_forget_saved_passwords">Forget saved server passwords</string>
-    <string name="settings_forget_saved_passwords_summary">Remove remembered usernames and passwords from this device. You will need to sign in again after switching servers.</string>
-    <string name="settings_forget_saved_passwords_confirm_title">Forget saved passwords?</string>
-    <string name="settings_forget_saved_passwords_confirm_message">This removes all saved server passwords from this device. It does not sign you out of the current server.</string>
-    <string name="settings_forget_saved_passwords_confirm">Forget</string>
-    <string name="settings_forget_saved_passwords_done">Saved server passwords cleared.</string>
     <string name="settings_language_summary">App display language</string>
     <string name="language_system">System default</string>
     <string name="language_english">English</string>
     <string name="language_chinese">简体中文</string>
+    <string name="language_russian" translatable="false">Русский</string>
 
     <!-- Content descriptions -->
     <string name="cd_lagrange_logo">Lagrange logo</string>
     <string name="cd_open_library_selector">Open library selector</string>
     <string name="settings_category_playback">Playback</string>
-    <string name="settings_category_playback_summary">Speed tracking, progress scaling, and Android Auto options</string>
+    <string name="settings_category_playback_summary">Listening, seek confirmation, and Android Auto</string>
     <string name="settings_category_appearance">Appearance</string>
     <string name="settings_category_appearance_summary">Theme, motion, and browsing presentation</string>
     <string name="settings_category_general">General</string>
@@ -120,5 +125,6 @@
     <string name="settings_category_downloads">Downloads &amp; Offline</string>
     <string name="settings_category_downloads_summary">Downloads, storage, and offline library data</string>
     <string name="settings_category_network">Network &amp; Sync</string>
-    <string name="settings_category_network_summary">Background network and playback behavior</string>
+    <string name="settings_category_network_summary">Background refresh and synchronization</string>
+    <string name="browse_local_books_empty_help">To read offline, download a book from its details. Saved books will appear here.</string>
 </resources>

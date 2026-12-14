@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -31,16 +32,18 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -49,15 +52,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -67,11 +75,17 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -92,19 +106,25 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalLibrary
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -122,9 +142,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -135,18 +157,21 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -157,10 +182,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -169,7 +195,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -180,24 +206,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
@@ -212,7 +234,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.atan2
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -223,10 +247,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -236,6 +264,7 @@ import java.math.RoundingMode
 
 internal enum class BrowserDestination {
     HOME,
+    DISCOVER, // Legacy saved-state value; restored into Home.
     LIBRARY,
     COLLECTIONS,
     SERIES,
@@ -252,6 +281,7 @@ internal enum class BrowserDestination {
     RECENTLY_READ,
     STATISTICS,
     ACHIEVEMENTS,
+    MY,
     OPTIONS,
     ABOUT
 }
@@ -283,9 +313,96 @@ internal fun HomeSection.recentBooksFilter(): BookBrowseFilter = when (this) {
     )
     else -> BookBrowseFilter()
 }
-private enum class LibraryTab { RECOMMENDED, BROWSE }
+internal enum class LibraryTab(@StringRes val labelRes: Int) {
+    RECOMMENDED(R.string.browse_recommended),
+    BROWSE(R.string.browse_browse)
+}
+
+internal fun libraryTabForAvailability(
+    tab: LibraryTab,
+    recommendationsAvailable: Boolean
+): LibraryTab = if (recommendationsAvailable) tab else LibraryTab.BROWSE
+
+internal fun usesLocalBooksScreen(destination: BrowserDestination): Boolean =
+    destination == BrowserDestination.LOCAL_BOOKS
+
+internal data class DownloadActivitySummary(
+    val activeCount: Int,
+    val waitingCount: Int,
+    val attentionCount: Int
+) {
+    val hasAttention: Boolean get() = attentionCount > 0
+    val hasActivity: Boolean get() = activeCount > 0 || waitingCount > 0 || hasAttention
+}
+
+internal fun downloadActivitySummary(state: BrowserState): DownloadActivitySummary =
+    DownloadActivitySummary(
+        activeCount = state.downloadingFileIds.size,
+        waitingCount = state.queuedDownloadFileIds.size,
+        attentionCount = (
+            state.failedDownloadFileIds +
+                state.permissionDeniedDownloadFileIds
+            ).size
+    )
 
 private const val HOME_PREVIEW_LIMIT = 8
+private const val HOME_BOOK_SHELF = "home-book-shelf"
+private const val HOME_FEATURED_BOOK_SHELF = "home-featured-book-shelf"
+private const val HOME_SERIES_SHELF = "home-series-shelf"
+internal const val HOME_ROW_HEADER = "home-header"
+internal const val HOME_ROW_CURRENTLY_READING = "home-currently-reading"
+internal const val HOME_ROW_ON_DECK = "shelf-on-deck"
+internal const val HOME_ROW_WANT_TO_READ = "shelf-want-to-read"
+internal const val HOME_ROW_RECENTLY_ADDED = "shelf-added-books"
+internal const val HOME_ROW_RECENTLY_RELEASED = "shelf-released-books"
+internal const val HOME_ROW_UPDATED_SERIES = "shelf-updated-series"
+internal const val HOME_ROW_RECENTLY_READ = "shelf-recently-read"
+internal const val HOME_ROW_LOCAL_BOOKS = "shelf-local-books"
+
+/** The key of the first feed row shown, in the feed's order; null when no shelf is shown. */
+internal fun homeTopRowKey(
+    showHeader: Boolean,
+    showCurrentlyReading: Boolean,
+    showOnDeck: Boolean,
+    showWantToRead: Boolean,
+    showRecentlyAdded: Boolean,
+    showRecentlyReleased: Boolean,
+    showUpdatedSeries: Boolean,
+    showRecentlyRead: Boolean,
+    showLocalBooks: Boolean
+): String? = when {
+    showHeader -> HOME_ROW_HEADER
+    showCurrentlyReading -> HOME_ROW_CURRENTLY_READING
+    showOnDeck -> HOME_ROW_ON_DECK
+    showWantToRead -> HOME_ROW_WANT_TO_READ
+    showRecentlyAdded -> HOME_ROW_RECENTLY_ADDED
+    showRecentlyReleased -> HOME_ROW_RECENTLY_RELEASED
+    showUpdatedSeries -> HOME_ROW_UPDATED_SERIES
+    showRecentlyRead -> HOME_ROW_RECENTLY_READ
+    showLocalBooks -> HOME_ROW_LOCAL_BOOKS
+    else -> null
+}
+
+/**
+ * A keyed list holds its first visible row in place when a row is inserted above it. For a feed
+ * resting at the top that would leave a newly shown first shelf, such as Continue reading after
+ * a refresh, scrolled out of sight above the screen. When the first row changes while the list is
+ * at the very top, keep it at the top. Runs during composition, before the list measures the new
+ * rows, and reads the scroll position without subscribing to it.
+ */
+@Composable
+private fun KeepHomeFeedAtTop(listState: LazyListState, topRowKey: String?) {
+    // Seeded with the first top row: on the first composition nothing has changed, and the list
+    // has not measured yet, so a scroll position restored after recreation must be left alone.
+    val shownTopRow = remember { arrayOf(topRowKey) }
+    if (topRowKey != shownTopRow[0]) {
+        // canScrollBackward is false exactly when the first row sits at the top, unscrolled.
+        val atTop = Snapshot.withoutReadObservation { !listState.canScrollBackward }
+        if (atTop) listState.requestScrollToItem(0)
+    }
+    SideEffect { shownTopRow[0] = topRowKey }
+}
+
 private const val COLLECTION_CATALOG_CACHE_TTL_MILLIS = 5 * 60 * 1000L
 
 private fun HomeSection.toBrowserDestination(): BrowserDestination = when (this) {
@@ -329,8 +446,10 @@ internal fun browserRootBackDestination(destination: BrowserDestination): Browse
     BrowserDestination.LOCAL_BOOKS,
     BrowserDestination.STATISTICS,
     BrowserDestination.ACHIEVEMENTS,
+    BrowserDestination.MY,
     BrowserDestination.OPTIONS,
-    BrowserDestination.ABOUT -> BrowserDestination.HOME
+    BrowserDestination.ABOUT,
+    BrowserDestination.DISCOVER -> BrowserDestination.HOME
 }
 
 private fun <T> browserRouteProperty(
@@ -347,6 +466,7 @@ private fun <T> browserRouteProperty(
 private enum class OptionsDialog {
     THEME,
     OPENING_SCREEN,
+    TABLET_MODE,
     LIBRARY_CARD_SIZE,
     CELLULAR_DOWNLOADS,
     BACKGROUND_REFRESH,
@@ -354,7 +474,7 @@ private enum class OptionsDialog {
     CLEAR_CACHE
 }
 
-private enum class OptionsCategory(
+internal enum class OptionsCategory(
     @StringRes val titleRes: Int,
     @StringRes val summaryRes: Int
 ) {
@@ -403,14 +523,28 @@ internal fun ReaderConfigurationFormat.tapZoneTutorialPreferenceTitleRes(): Int 
 
 private val CATALOG_GRID_PADDING = 16.dp
 private val CATALOG_JUMP_RAIL_END_PADDING = 32.dp
+private const val AUTO_LARGE_LIBRARY_CARD_MIN_WIDTH_DP = 600
 
 internal fun libraryCardGridMinSize(size: LibraryCardSize): androidx.compose.ui.unit.Dp = when (size) {
+        LibraryCardSize.AUTO -> error("Auto card size must be resolved for the current window")
         LibraryCardSize.SMALL -> 88.dp
         LibraryCardSize.MEDIUM -> 110.dp
         LibraryCardSize.LARGE -> 132.dp
     }
 
+internal fun libraryBookCardWidth(size: LibraryCardSize): androidx.compose.ui.unit.Dp =
+    libraryCardGridMinSize(size)
+
+internal fun libraryGridColumnCount(
+    availableWidth: androidx.compose.ui.unit.Dp,
+    cardWidth: androidx.compose.ui.unit.Dp,
+    spacing: androidx.compose.ui.unit.Dp
+): Int = ((availableWidth + spacing) / (cardWidth + spacing))
+    .let { floor(it.toDouble()).toInt() }
+    .coerceAtLeast(1)
+
 internal fun libraryShelfCardWidth(size: LibraryCardSize): androidx.compose.ui.unit.Dp = when (size) {
+        LibraryCardSize.AUTO -> error("Auto card size must be resolved for the current window")
         LibraryCardSize.SMALL -> 84.dp
         LibraryCardSize.MEDIUM -> 105.dp
         LibraryCardSize.LARGE -> 126.dp
@@ -427,6 +561,72 @@ internal fun catalogGridEndPadding(hasJumpRail: Boolean) =
 
 internal val LocalReduceMotion = staticCompositionLocalOf { false }
 internal val LocalLibraryCardSize = staticCompositionLocalOf { LibraryCardSize.SMALL }
+internal val LocalShowBookCardDetails = staticCompositionLocalOf { true }
+internal val LocalLibrarySearchAvailable = staticCompositionLocalOf { true }
+
+internal fun shouldShowBrowserSearchAction(showSearchAction: Boolean, librarySearchAvailable: Boolean): Boolean =
+    showSearchAction && librarySearchAvailable
+
+/** Download progress by file id, which the activity sends apart from the browser state. */
+internal val LocalDownloadProgress = staticCompositionLocalOf<State<Map<String, Float>>?> { null }
+
+/**
+ * Download progress for [state]. With the activity's separate progress, a tick recomposes only the
+ * caller. Without it, as when a test renders a browser state directly, it is the state's own map.
+ */
+@Composable
+@ReadOnlyComposable
+internal fun currentDownloadProgress(state: BrowserState): Map<String, Float> =
+    LocalDownloadProgress.current?.value ?: state.downloadProgressByFileId
+
+/**
+ * What a book card shows about its download. Cards take this instead of the whole browser state,
+ * which is a new object on every update, so a download tick or a refresh no longer recomposes
+ * every unchanged card on screen.
+ */
+internal data class CardDownloadState(
+    val isDownloading: Boolean = false,
+    val failed: Boolean = false,
+    val offline: Boolean = false,
+    val downloadFilename: String? = null
+)
+
+internal fun BrowserState?.cardDownloadState(book: BookSummary): CardDownloadState {
+    if (this == null) return CardDownloadState()
+    val fileId = book.fileId
+    return CardDownloadState(
+        isDownloading = fileId != null && fileId in downloadingFileIds,
+        failed = fileId != null && fileId in failedDownloadFileIds,
+        offline = isOfflineSnapshot
+    )
+}
+
+internal fun resolveLibraryCardSize(
+    preference: LibraryCardSize,
+    windowWidthDp: Int
+): LibraryCardSize = when (preference) {
+    LibraryCardSize.AUTO -> if (windowWidthDp >= AUTO_LARGE_LIBRARY_CARD_MIN_WIDTH_DP) {
+        LibraryCardSize.LARGE
+    } else {
+        LibraryCardSize.SMALL
+    }
+    else -> preference
+}
+
+/** The library list card's view, which also counts a download started from another file of the book. */
+internal fun BrowserState.libraryCardDownloadState(book: BookSummary): CardDownloadState {
+    val fileId = book.fileId
+    return CardDownloadState(
+        isDownloading = localBookHasActiveDownload(book, this),
+        failed = fileId != null && fileId in failedDownloadFileIds,
+        offline = isOfflineSnapshot,
+        downloadFilename = localBookDownloadFilename(book, this)
+    )
+}
+
+internal fun initialBrowserDestination(
+    defaultOpeningScreen: DefaultOpeningScreen
+): BrowserDestination = defaultOpeningScreen.toBrowserDestination()
 
 internal fun moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx: Int): Int =
     hostNavigationBarInsetPx.coerceAtLeast(0)
@@ -855,6 +1055,28 @@ private fun SeriesFileSelectionDialog(
     }
 }
 
+/**
+ * Shows the combined progress of [fileIds] while any of them downloads. It reads the download
+ * progress itself, so a progress tick recomposes only this indicator and not the screen around it.
+ */
+@Composable
+private fun CollectionDownloadProgressFor(
+    state: BrowserState,
+    fileIds: List<String>,
+    completedFileIds: Set<String>,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    collectionDownloadProgress(
+        fileIds = fileIds,
+        downloadingFileIds = state.downloadingFileIds,
+        progressByFileId = currentDownloadProgress(state),
+        completedFileIds = completedFileIds
+    )?.let { progress ->
+        CollectionDownloadProgressIndicator(state = progress, modifier = modifier, testTag = testTag)
+    }
+}
+
 @Composable
 private fun CollectionDownloadProgressIndicator(
     state: CollectionDownloadProgress,
@@ -931,15 +1153,23 @@ internal fun homeLocalBooksPreview(
     limit: Int = 12
 ): List<BookSummary> {
     val scopedCatalog = catalogHomeBooks.filter { libraryId == null || it.libraryId == libraryId }
-    val sourceBooks = if (downloadedBooks == null || libraryId == null) {
-        downloadedBooks ?: scopedCatalog
-    } else {
-        downloadedBooks.mapNotNull { localBook ->
-            val catalogBook = scopedCatalog.firstOrNull { catalog ->
-                catalog.id == localBook.id ||
-                    (catalog.fileId != null && catalog.fileId == localBook.fileId)
-            }
+    fun catalogBookFor(localBook: BookSummary): BookSummary? =
+        scopedCatalog.firstOrNull { catalog ->
+            catalog.fileId != null && catalog.fileId == localBook.fileId
+        } ?: scopedCatalog.firstOrNull { catalog -> catalog.id == localBook.id }
+
+    val sourceBooks = when {
+        downloadedBooks == null -> scopedCatalog
+        libraryId == null -> downloadedBooks.map { localBook ->
+            val catalogBook = catalogBookFor(localBook)
             catalogBook?.copy(
+                localPath = localBook.localPath,
+                updatedAtMillis = localBook.updatedAtMillis ?: catalogBook.updatedAtMillis
+            ) ?: localBook
+        }
+        else -> downloadedBooks.mapNotNull { localBook ->
+            val catalogBook = catalogBookFor(localBook) ?: return@mapNotNull null
+            catalogBook.copy(
                 localPath = localBook.localPath,
                 updatedAtMillis = localBook.updatedAtMillis ?: catalogBook.updatedAtMillis
             )
@@ -976,6 +1206,32 @@ internal fun homeSectionSourceBooks(
         return shelves.booksBySection[section].orEmpty()
     }
     return if (serverWide) state.homeBooks else state.books
+}
+
+internal fun aggregateHomeReadingShelf(
+    state: BrowserState,
+    section: HomeSection,
+    localOnDeckEnabled: Boolean,
+    series: Boolean = false
+): List<BookSummary> {
+    val shelves = state.homeShelves
+    if (section in shelves.hiddenSections) return emptyList()
+    val books = when (section) {
+        HomeSection.ON_DECK -> {
+            val enabled = state.homeShelfPreferences.effectiveOnDeckEnabled(localOnDeckEnabled, shelves.isServerProvided)
+            when {
+                !enabled -> emptyList()
+                series -> visibleProviderOnDeckBooks(shelves.seriesBySection[section].orEmpty(), state.homeBooks)
+                shelves.providesBooks(section) -> visibleProviderOnDeckBooks(shelves.booksBySection[section].orEmpty(), state.homeBooks)
+                else -> generatedOnDeckBooks(state.homeBooks, enabled = true, limit = null)
+            }
+        }
+        HomeSection.WANT_TO_READ -> if (shelves.providesBooks(section)) {
+            shelves.booksBySection[section].orEmpty()
+        } else wantToReadBooks(state.homeBooks, limit = null)
+        else -> emptyList()
+    }
+    return books.distinctBy { it.libraryId to (if (series) it.seriesId ?: it.id else it.id) }
 }
 
 internal fun homeSectionCurrentStatusBooks(
@@ -1127,6 +1383,9 @@ internal fun seriesBookNeighbors(
     )
 }
 
+private const val DEFAULT_COVER_DECODE_WIDTH = 256
+private const val DEFAULT_COVER_DECODE_HEIGHT = 384
+
 private val coverBitmapCache = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
 }
@@ -1152,6 +1411,8 @@ internal fun NativeLibraryBrowserScreen(
     state: BrowserState,
     onRefresh: () -> Unit,
     onLoadMoreLibraryBooks: () -> Unit = {},
+    onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit = {},
+    onNavigateCatalogBack: () -> Unit = {},
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onNewServer: () -> Unit = {},
@@ -1163,8 +1424,12 @@ internal fun NativeLibraryBrowserScreen(
     localBooksLoader: suspend () -> List<BookSummary>,
     libraryBooksPageLoader: suspend (String, Int, BookBrowseFilter) -> LibraryBooksPage,
     recentBooksPageLoader: suspend (String, HomeSection, Int) -> LibraryBooksPage = { _, _, _ -> LibraryBooksPage() },
+    cachedHomeCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
+    homeArtworkBooksLoader: suspend (String, Boolean) -> List<BookSummary> = { _, _ -> emptyList() },
+    homeArtworkCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
     coverLoader: suspend (BookSummary) -> ByteArray?,
     bookDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
+    cachedBookDetailLoader: suspend (BookSummary) -> BookDetailInfo? = { null },
     epubImageLibrarySourceLoader: suspend (BookSummary, Boolean) -> EpubImageLibrarySourceResult =
         { _, _ -> EpubImageLibrarySourceResult.Unavailable("") },
     onDownloadForEpubImageLibrary: (BookSummary, (BookSummary) -> Unit) -> Unit = { _, _ -> },
@@ -1182,6 +1447,9 @@ internal fun NativeLibraryBrowserScreen(
     seriesDetailLoader: suspend (String) -> SeriesDetailInfo?,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     libraryBookCatalogAvailable: Boolean = true,
+    libraryRecommendationsAvailable: Boolean = true,
+    libraryCatalogNavigationAvailable: Boolean = false,
+    homeUsesLocalBooksAsHome: Boolean = false,
     seriesCatalogAvailable: Boolean = true,
     smartScopesLoader: suspend () -> List<SmartScope> = { emptyList() },
     smartScopesAvailable: Boolean = true,
@@ -1210,6 +1478,7 @@ internal fun NativeLibraryBrowserScreen(
     statisticsAvailable: Boolean = true,
     catalogImageLoader: suspend (String) -> ByteArray?,
     onBookOpen: (BookSummary) -> Unit,
+    onContinueBook: (BookSummary) -> Unit = {},
     onPreview: (BookSummary) -> Unit,
     onDownload: (BookSummary) -> Unit,
     onDownloadSingleFile: (BookSummary) -> Unit = onDownload,
@@ -1242,14 +1511,17 @@ internal fun NativeLibraryBrowserScreen(
     bottomOverlay: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val hostView = LocalView.current
-    val hostNavigationBarInsetPx = remember(hostView) {
-        ViewCompat.getRootWindowInsets(hostView)
-            ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())
-            ?.bottom ?: 0
-    }
     var destination by rememberSaveable {
         mutableStateOf(appPreferences.defaultOpeningScreen.toBrowserDestination())
+    }
+    var browserRootReturnDestination by rememberSaveable {
+        mutableStateOf(BrowserDestination.HOME)
+    }
+    var optionsCategory by rememberSaveable {
+        mutableStateOf<OptionsCategory?>(null)
+    }
+    var optionsSubDestination by rememberSaveable {
+        mutableStateOf<String?>(null)
     }
     LaunchedEffect(seriesCatalogAvailable, destination) {
         if (!seriesCatalogAvailable && destination == BrowserDestination.SERIES) {
@@ -1280,11 +1552,12 @@ internal fun NativeLibraryBrowserScreen(
         }
     }
     val filteredBooks = remoteSearchResults.orEmpty()
+    val homeListState = rememberLazyListState()
+    val homeBannerCache = remember(state.serverUrl, state.profileId) { HomeBannerCache() }
+    var showHomeLibraryPicker by rememberSaveable { mutableStateOf(false) }
     var showLibraryPicker by rememberSaveable { mutableStateOf(false) }
-    var showMoreMenu by rememberSaveable { mutableStateOf(false) }
-    var showProfileMenu by rememberSaveable { mutableStateOf(false) }
     var isSearchOpen by rememberSaveable { mutableStateOf(false) }
-    var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.RECOMMENDED) }
+    var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.BROWSE) }
     var selectedCollection by remember(state.serverUrl, state.profileId) {
         mutableStateOf<BookCollection?>(null)
     }
@@ -1298,6 +1571,12 @@ internal fun NativeLibraryBrowserScreen(
         mutableStateOf(BrowserRouteSnapshot())
     }
     var homeSectionReturnDestination by rememberSaveable { mutableStateOf(BrowserDestination.HOME) }
+    LaunchedEffect(Unit) {
+        if (destination == BrowserDestination.DISCOVER) destination = BrowserDestination.HOME
+        if (homeSectionReturnDestination == BrowserDestination.DISCOVER) {
+            homeSectionReturnDestination = BrowserDestination.HOME
+        }
+    }
     var openSessionHistoryRequest by rememberSaveable { mutableStateOf(false) }
     val selectedBookProperty = object : ReadWriteProperty<Any?, BookSummary?> {
         override fun getValue(thisRef: Any?, property: KProperty<*>): BookSummary? =
@@ -1448,11 +1727,16 @@ internal fun NativeLibraryBrowserScreen(
     } else {
         stringResource(R.string.browse_log_out)
     }
-    val openOptions = {
-        showProfileMenu = false
-        showMoreMenu = false
-        destination = BrowserDestination.OPTIONS
+    val openBrowserRoot: (BrowserDestination) -> Unit = { nextDestination ->
+        browserRootReturnDestination = when {
+            nextDestination == BrowserDestination.MY -> BrowserDestination.HOME
+            destination == BrowserDestination.MY -> BrowserDestination.MY
+            else -> BrowserDestination.HOME
+        }
+        isSearchOpen = false
+        destination = nextDestination
         query = ""
+        selectedCollection = null
         selectedAuthor = null
         selectedSeriesKey = null
         activeBookGenre = null
@@ -1460,48 +1744,23 @@ internal fun NativeLibraryBrowserScreen(
         genreSourceBook = null
         genreSourceSeriesKey = null
         selectedBook = null
+        optionsCategory = null
+        optionsSubDestination = null
     }
-    val openStatistics = {
-        showProfileMenu = false
-        showMoreMenu = false
-        destination = BrowserDestination.STATISTICS
-        query = ""
-        selectedAuthor = null
-        selectedSeriesKey = null
-        activeBookGenre = null
-        activeSeriesGenre = null
-        genreSourceBook = null
-        genreSourceSeriesKey = null
-        selectedBook = null
+    val openCollections = { openBrowserRoot(BrowserDestination.COLLECTIONS) }
+    val openSeries = { openBrowserRoot(BrowserDestination.SERIES) }
+    val openAuthors = { openBrowserRoot(BrowserDestination.AUTHORS) }
+    val openAnnotations = { openBrowserRoot(BrowserDestination.ANNOTATIONS) }
+    val openLocalBooks = {
+        localBooksLibraryId = null
+        openBrowserRoot(BrowserDestination.LOCAL_BOOKS)
     }
-    val openAchievements = {
-        showProfileMenu = false
-        showMoreMenu = false
-        destination = BrowserDestination.ACHIEVEMENTS
-        query = ""
-        selectedAuthor = null
-        selectedSeriesKey = null
-        activeBookGenre = null
-        activeSeriesGenre = null
-        genreSourceBook = null
-        genreSourceSeriesKey = null
-        selectedBook = null
-    }
-    val openAbout = {
-        showProfileMenu = false
-        showMoreMenu = false
-        destination = BrowserDestination.ABOUT
-        query = ""
-        selectedAuthor = null
-        selectedSeriesKey = null
-        activeBookGenre = null
-        activeSeriesGenre = null
-        genreSourceBook = null
-        genreSourceSeriesKey = null
-        selectedBook = null
-    }
+    val openStatistics = { openBrowserRoot(BrowserDestination.STATISTICS) }
+    val openAchievements = { openBrowserRoot(BrowserDestination.ACHIEVEMENTS) }
+    val openMy = { openBrowserRoot(BrowserDestination.MY) }
+    val openOptions = { openBrowserRoot(BrowserDestination.OPTIONS) }
+    val openAbout = { openBrowserRoot(BrowserDestination.ABOUT) }
     val openFaq = {
-        showProfileMenu = false
         context.startActivity(
             Intent(
                 Intent.ACTION_VIEW,
@@ -1510,8 +1769,95 @@ internal fun NativeLibraryBrowserScreen(
         )
     }
     val openChangeServerEditor = {
-        showProfileMenu = false
         showChangeServerEditor = true
+    }
+    val performSessionAction = {
+        if (state.isOfflineSnapshot) onSignIn() else onSignOut()
+    }
+    // Server loss-friendly mode keeps the account while offline; this is the deliberate sign-out.
+    val offlineSignOut: (() -> Unit)? = if (state.offersSignOutWhileOffline()) onSignOut else null
+    val browserBackAction: (() -> Unit)? = when {
+        isSearchOpen -> {
+            {
+                isSearchOpen = false
+                query = ""
+            }
+        }
+        activeBookGenre != null -> {
+            {
+                activeBookGenre = null
+                selectedBook = genreSourceBook
+                genreSourceBook = null
+            }
+        }
+        activeSeriesGenre != null -> {
+            {
+                activeSeriesGenre = null
+                selectedSeriesKey = genreSourceSeriesKey
+                genreSourceSeriesKey = null
+            }
+        }
+        selectedBook == null && destination.toHomeSection() != null -> {
+            { destination = homeSectionReturnDestination }
+        }
+        selectedBook != null -> {
+            { selectedBook = null }
+        }
+        selectedSeriesKey != null -> {
+            { selectedSeriesKey = null }
+        }
+        selectedAuthor != null -> {
+            {
+                selectedAuthor = null
+                destination = BrowserDestination.AUTHORS
+            }
+        }
+        destination == BrowserDestination.COLLECTIONS && selectedCollection != null -> {
+            { selectedCollection = null }
+        }
+        destination == BrowserDestination.OPTIONS && optionsSubDestination != null -> {
+            { optionsSubDestination = null }
+        }
+        destination == BrowserDestination.OPTIONS && optionsCategory != null -> {
+            { optionsCategory = null }
+        }
+        destination.isMyNavigationDestination() && destination != BrowserDestination.MY -> {
+            { destination = browserRootReturnDestination }
+        }
+        else -> null
+    }
+    val optionsCategoryTitle = optionsCategory?.let { stringResource(it.titleRes) }
+    val optionsSubDestinationTitle = if (optionsSubDestination == "android_auto") {
+        "Android Auto"
+    } else {
+        null
+    }
+    val selectedLibraryName = state.libraries
+        .firstOrNull { it.id == state.selectedLibraryId }
+        ?.name
+        ?: stringResource(R.string.browse_library)
+    val browserBreadcrumbParent = when {
+        isSearchOpen -> browserDestinationBreadcrumbTitle(destination)
+        activeBookGenre != null -> stringResource(R.string.browse_book_details)
+        activeSeriesGenre != null -> stringResource(R.string.browse_series)
+        selectedBook == null && destination.toHomeSection() != null ->
+            browserDestinationBreadcrumbTitle(homeSectionReturnDestination)
+        selectedBook != null -> browserDestinationBreadcrumbTitle(detailReturnDestination)
+        selectedSeriesKey != null -> browserDestinationBreadcrumbTitle(detailReturnDestination)
+        selectedAuthor != null -> stringResource(R.string.browse_authors)
+        destination == BrowserDestination.COLLECTIONS && selectedCollection != null ->
+            stringResource(R.string.browse_collections)
+        destination == BrowserDestination.OPTIONS && optionsSubDestination != null ->
+            listOfNotNull(
+                stringResource(R.string.browse_my),
+                stringResource(R.string.browse_options),
+                optionsCategoryTitle
+            ).joinToString(" › ")
+        destination == BrowserDestination.OPTIONS && optionsCategory != null ->
+            "${stringResource(R.string.browse_my)} › ${stringResource(R.string.browse_options)}"
+        destination.isMyNavigationDestination() && destination != BrowserDestination.MY ->
+            stringResource(R.string.browse_my)
+        else -> null
     }
     val collectionDetailBackEnabled = destination == BrowserDestination.COLLECTIONS &&
         selectedCollection != null &&
@@ -1522,16 +1868,20 @@ internal fun NativeLibraryBrowserScreen(
         activeSeriesGenre == null &&
         !isSearchOpen
 
-    BackHandler(enabled = showLibraryPicker || collectionDetailBackEnabled ||
+    BackHandler(enabled = (showHomeLibraryPicker && destination == BrowserDestination.HOME) || showLibraryPicker || collectionDetailBackEnabled ||
         browserRootBackDestination(destination) != null ||
         destination.toHomeSection() != null || destination in setOf(
             BrowserDestination.CURRENTLY_READING,
             BrowserDestination.ON_DECK,
             BrowserDestination.WANT_TO_READ
         ) || isSearchOpen || activeBookGenre != null || activeSeriesGenre != null || selectedBook != null || selectedSeriesKey != null || selectedAuthor != null) {
-        if (isSearchOpen) {
+        if (isSearchOpen && selectedBook != null) {
+            selectedBook = null
+        } else if (isSearchOpen) {
             isSearchOpen = false
             query = ""
+        } else if (showHomeLibraryPicker && destination == BrowserDestination.HOME) {
+            showHomeLibraryPicker = false
         } else if (showLibraryPicker) {
             showLibraryPicker = false
         } else if (collectionDetailBackEnabled) {
@@ -1544,86 +1894,22 @@ internal fun NativeLibraryBrowserScreen(
             activeSeriesGenre = null
             selectedSeriesKey = genreSourceSeriesKey
             genreSourceSeriesKey = null
+        } else if (selectedBook != null) {
+            selectedBook = null
         } else if (destination.toHomeSection() != null || destination in setOf(
                 BrowserDestination.CURRENTLY_READING,
                 BrowserDestination.ON_DECK,
                 BrowserDestination.WANT_TO_READ
             )) {
             destination = homeSectionReturnDestination
-        } else if (selectedBook != null) {
-            selectedBook = null
         } else if (selectedAuthor != null) {
             selectedAuthor = null
             destination = BrowserDestination.AUTHORS
         } else if (browserRootBackDestination(destination) != null) {
-            destination = BrowserDestination.HOME
+            destination = browserRootReturnDestination
         } else {
             selectedSeriesKey = null
             destination = detailReturnDestination
-        }
-    }
-
-    if (showMoreMenu) {
-        val moreSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showMoreMenu = false },
-            sheetState = moreSheetState,
-            modifier = Modifier
-                .padding(bottom = with(LocalDensity.current) {
-                    moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx).toDp()
-                })
-                .testTag("more-menu-sheet"),
-            windowInsets = WindowInsets(0, 0, 0, 0)
-        ) {
-            MoreMenu(
-                seriesAvailable = seriesCatalogAvailable,
-                authorsAvailable = authorsAvailable,
-                onCollections = {
-                    showMoreMenu = false
-                    destination = BrowserDestination.COLLECTIONS
-                    showLibraryPicker = false
-                    selectedCollection = null
-                    query = ""
-                    selectedBook = null
-                    selectedSeriesKey = null
-                    selectedAuthor = null
-                    activeBookGenre = null
-                    activeSeriesGenre = null
-                },
-                onSeries = {
-                    showMoreMenu = false
-                    selectedBook = null
-                    destination = BrowserDestination.SERIES
-                    query = ""
-                    selectedAuthor = null
-                    selectedSeriesKey = null
-                },
-                onAuthors = {
-                    showMoreMenu = false
-                    selectedBook = null
-                    destination = BrowserDestination.AUTHORS
-                    query = ""
-                    selectedAuthor = null
-                    selectedSeriesKey = null
-                },
-                onAnnotations = {
-                    showMoreMenu = false
-                    selectedBook = null
-                    destination = BrowserDestination.ANNOTATIONS
-                    query = ""
-                    selectedAuthor = null
-                    selectedSeriesKey = null
-                },
-                onLocalBooks = {
-                    showMoreMenu = false
-                    selectedBook = null
-                    localBooksLibraryId = null
-                    destination = BrowserDestination.LOCAL_BOOKS
-                    query = ""
-                    selectedAuthor = null
-                    selectedSeriesKey = null
-                }
-            )
         }
     }
 
@@ -1803,233 +2089,187 @@ internal fun NativeLibraryBrowserScreen(
     }
 
     val showBrowserBottomNavigation =
-        !isSearchOpen &&
-            activeBookGenre == null &&
+        activeBookGenre == null &&
             activeSeriesGenre == null &&
             selectedAuthor == null
-
-    Scaffold(
-        topBar = {
+    val downloadActivity = remember(
+        state.downloadingFileIds,
+        state.queuedDownloadFileIds,
+        state.failedDownloadFileIds,
+        state.permissionDeniedDownloadFileIds
+    ) {
+        downloadActivitySummary(state)
+    }
+    val tabletLayoutEnabled = TabletLayout.state.enabled
+    val openHome = {
+        browserRootReturnDestination = BrowserDestination.HOME
+        isSearchOpen = false
+        destination = BrowserDestination.HOME
+        query = ""
+        selectedCollection = null
+        selectedBook = null
+        selectedAuthor = null
+        selectedSeriesKey = null
+    }
+    val openLibraries = {
+        browserRootReturnDestination = BrowserDestination.HOME
+        isSearchOpen = false
+        destination = BrowserDestination.LIBRARY
+        showLibraryPicker = state.selectedLibraryId == null
+        libraryTab = LibraryTab.BROWSE
+        selectedCollection = null
+        query = ""
+        selectedBook = null
+        selectedAuthor = null
+        selectedSeriesKey = null
+    }
+    val openSearch = {
+        isSearchOpen = true
+        query = ""
+        selectedCollection = null
+        selectedBook = null
+        selectedAuthor = null
+        selectedSeriesKey = null
+        activeBookGenre = null
+        activeSeriesGenre = null
+        genreSourceBook = null
+        genreSourceSeriesKey = null
+    }
+    Row(modifier = Modifier.fillMaxSize()) {
+        if (tabletLayoutEnabled) {
+            Surface(
+                modifier = Modifier
+                    .requiredWidth(104.dp)
+                    .fillMaxHeight(),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                TabletBrowserNavigationRail(
+                    destination = destination,
+                    searchOpen = isSearchOpen,
+                    downloadActivity = downloadActivity,
+                    onHome = openHome,
+                    onLibraries = openLibraries,
+                    onSearch = openSearch,
+                    onMy = openMy
+                )
+            }
+        }
+        Scaffold(
+            modifier = Modifier.weight(1f),
+            topBar = {
+            Column {
             when {
-                isSearchOpen -> BrowserTopBar(
+                isSearchOpen && selectedBook == null -> BrowserTopBar(
                     title = stringResource(R.string.browse_search),
-                    navigationIcon = {
-                        TextButton(onClick = {
-                            isSearchOpen = false
-                            query = ""
-                        }) { Text(stringResource(R.string.browse_back)) }
-                    },
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
                     onSearch = {},
-                    onProfile = { showProfileMenu = true },
-                    showSearchAction = false,
-                    profileExpanded = showProfileMenu,
-                    onDismissProfile = { showProfileMenu = false },
-                    onSessionAction = {
-                        showProfileMenu = false
-                        if (state.isOfflineSnapshot) onSignIn() else onSignOut()
-                    },
-                    sessionActionLabel = sessionActionLabel,
-                    onOptions = openOptions,
-                    onStatistics = if (statisticsAvailable) openStatistics else ({}),
-                    showStatistics = statisticsAvailable,
-                    onAchievements = if (achievementsAvailable) openAchievements else ({}),
-                    showAchievements = achievementsAvailable,
-                    onFaq = openFaq,
-                    onAbout = openAbout,
-                    onChangeServer = openChangeServerEditor
+                    showSearchAction = false
                 )
                 activeBookGenre != null -> BrowserTopBar(
                     title = stringResource(
                         R.string.browse_books_genre_title,
                         activeBookGenre!!
                     ),
-                    navigationIcon = {
-                        TextButton(onClick = {
-                            activeBookGenre = null
-                            selectedBook = genreSourceBook
-                            genreSourceBook = null
-                        }) { Text(stringResource(R.string.browse_back)) }
-                    },
-                    onSearch = { isSearchOpen = true },
-                    onProfile = { showProfileMenu = true },
-                    profileExpanded = showProfileMenu,
-                    onDismissProfile = { showProfileMenu = false },
-                    onSessionAction = { showProfileMenu = false; if (state.isOfflineSnapshot) onSignIn() else onSignOut() },
-                    sessionActionLabel = sessionActionLabel,
-                    onOptions = openOptions,
-                    onStatistics = if (statisticsAvailable) openStatistics else ({}),
-                    showStatistics = statisticsAvailable,
-                    onAchievements = if (achievementsAvailable) openAchievements else ({}),
-                    showAchievements = achievementsAvailable,
-                    onFaq = openFaq,
-                    onAbout = openAbout,
-                    onChangeServer = openChangeServerEditor
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 activeSeriesGenre != null -> BrowserTopBar(
                     title = stringResource(
                         R.string.browse_series_genre_title,
                         activeSeriesGenre!!
                     ),
-                    navigationIcon = {
-                        TextButton(onClick = {
-                            activeSeriesGenre = null
-                            selectedSeriesKey = genreSourceSeriesKey
-                            genreSourceSeriesKey = null
-                        }) { Text(stringResource(R.string.browse_back)) }
-                    },
-                    onSearch = { isSearchOpen = true },
-                    onProfile = { showProfileMenu = true },
-                    profileExpanded = showProfileMenu,
-                    onDismissProfile = { showProfileMenu = false },
-                    onSessionAction = { showProfileMenu = false; if (state.isOfflineSnapshot) onSignIn() else onSignOut() },
-                    sessionActionLabel = sessionActionLabel,
-                    onOptions = openOptions,
-                    onStatistics = if (statisticsAvailable) openStatistics else ({}),
-                    showStatistics = statisticsAvailable,
-                    onAchievements = if (achievementsAvailable) openAchievements else ({}),
-                    showAchievements = achievementsAvailable,
-                    onFaq = openFaq,
-                    onAbout = openAbout,
-                    onChangeServer = openChangeServerEditor
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 selectedBook == null && destination.toHomeSection() != null -> BrowserTopBar(
                     title = stringResource(destination.toHomeSection()!!.titleRes),
-                    navigationIcon = {
-                        TextButton(onClick = { destination = homeSectionReturnDestination }) { Text(stringResource(R.string.browse_back)) }
-                    },
-                    onSearch = { isSearchOpen = true },
-                    onProfile = { showProfileMenu = true },
-                    profileExpanded = showProfileMenu,
-                    onDismissProfile = { showProfileMenu = false },
-                    onSessionAction = {
-                        showProfileMenu = false
-                        if (state.isOfflineSnapshot) onSignIn() else onSignOut()
-                    },
-                    sessionActionLabel = sessionActionLabel,
-                    onOptions = openOptions,
-                    onStatistics = if (statisticsAvailable) openStatistics else ({}),
-                    showStatistics = statisticsAvailable,
-                    onAchievements = if (achievementsAvailable) openAchievements else ({}),
-                    showAchievements = achievementsAvailable,
-                    onFaq = openFaq,
-                    onAbout = openAbout,
-                    onChangeServer = openChangeServerEditor
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 selectedBook != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_book_details),
-                    navigationIcon = { TextButton(onClick = { selectedBook = null }) { Text(stringResource(R.string.browse_back)) } },
-                    onSearch = { isSearchOpen = true },
-                    onProfile = { showProfileMenu = true },
-                    profileExpanded = showProfileMenu,
-                    onDismissProfile = { showProfileMenu = false },
-                    onSessionAction = {
-                        showProfileMenu = false
-                        if (state.isOfflineSnapshot) onSignIn() else onSignOut()
-                    },
-                    sessionActionLabel = sessionActionLabel,
-                    onOptions = openOptions,
-                    onStatistics = if (statisticsAvailable) openStatistics else ({}),
-                    showStatistics = statisticsAvailable,
-                    onAchievements = if (achievementsAvailable) openAchievements else ({}),
-                    showAchievements = achievementsAvailable,
-                    onFaq = openFaq,
-                    onAbout = openAbout,
-                    onChangeServer = openChangeServerEditor
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 selectedSeriesKey != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_series),
-                    navigationIcon = { TextButton(onClick = { selectedSeriesKey = null }) { Text(stringResource(R.string.browse_back)) } },
-                    onSearch = { isSearchOpen = true },
-                    onProfile = { showProfileMenu = true },
-                    profileExpanded = showProfileMenu,
-                    onDismissProfile = { showProfileMenu = false },
-                    onSessionAction = {
-                        showProfileMenu = false
-                        if (state.isOfflineSnapshot) onSignIn() else onSignOut()
-                    },
-                    sessionActionLabel = sessionActionLabel,
-                    onOptions = openOptions,
-                    onStatistics = if (statisticsAvailable) openStatistics else ({}),
-                    showStatistics = statisticsAvailable,
-                    onAchievements = if (achievementsAvailable) openAchievements else ({}),
-                    showAchievements = achievementsAvailable,
-                    onFaq = openFaq,
-                    onAbout = openAbout,
-                    onChangeServer = openChangeServerEditor
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 selectedAuthor != null -> BrowserTopBar(
                     title = stringResource(R.string.browse_author),
-                    navigationIcon = { TextButton(onClick = { selectedAuthor = null; destination = BrowserDestination.AUTHORS }) { Text(stringResource(R.string.browse_back)) } },
-                    onSearch = { isSearchOpen = true },
-                    onProfile = { showProfileMenu = true },
-                    profileExpanded = showProfileMenu,
-                    onDismissProfile = { showProfileMenu = false },
-                    onSessionAction = {
-                        showProfileMenu = false
-                        if (state.isOfflineSnapshot) onSignIn() else onSignOut()
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent,
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
+                )
+                destination == BrowserDestination.LIBRARY -> BrowserTopBar(
+                    title = stringResource(R.string.browse_library),
+                    compactTitle = true,
+                    titleContent = {
+                        LibraryTitlePicker(
+                            expanded = showLibraryPicker,
+                            libraries = state.libraries,
+                            selectedLibraryName = selectedLibraryName,
+                            selectedLibraryId = state.selectedLibraryId,
+                            loading = state.isLoadingLibraries,
+                            onExpandedChange = { showLibraryPicker = it },
+                            onLibrarySelected = { libraryId ->
+                                showLibraryPicker = false
+                                onLibrarySelected(libraryId)
+                            }
+                        )
                     },
-                    sessionActionLabel = sessionActionLabel,
-                    onOptions = openOptions,
-                    onStatistics = if (statisticsAvailable) openStatistics else ({}),
-                    showStatistics = statisticsAvailable,
-                    onAchievements = if (achievementsAvailable) openAchievements else ({}),
-                    showAchievements = achievementsAvailable,
-                    onFaq = openFaq,
-                    onAbout = openAbout,
-                    onChangeServer = openChangeServerEditor
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation
                 )
                 else -> BrowserTopBar(
                     title = when {
-                        destination == BrowserDestination.LIBRARY && !showLibraryPicker ->
-                            state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.name
-                                ?: stringResource(R.string.browse_library)
-                        destination == BrowserDestination.LIBRARY -> stringResource(R.string.browse_libraries)
                         destination == BrowserDestination.COLLECTIONS ->
                             selectedCollection?.name ?: stringResource(R.string.browse_collections)
                         destination == BrowserDestination.SERIES -> stringResource(R.string.browse_series)
                         destination == BrowserDestination.AUTHORS -> stringResource(R.string.browse_authors)
                         destination == BrowserDestination.ANNOTATIONS -> stringResource(R.string.browse_annotations)
-                        destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_local_books)
+                        destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_downloads)
                         destination == BrowserDestination.ACHIEVEMENTS -> stringResource(R.string.browse_achievements)
-                        destination == BrowserDestination.OPTIONS -> stringResource(R.string.browse_options)
+                        destination == BrowserDestination.MY -> stringResource(R.string.browse_my)
+                        destination == BrowserDestination.OPTIONS ->
+                            optionsSubDestinationTitle ?: optionsCategoryTitle
+                            ?: stringResource(R.string.browse_options)
                         destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
                         else -> stringResource(R.string.browse_home)
                     },
-                    onSearch = { isSearchOpen = true },
-                    onProfile = { showProfileMenu = true },
-                    profileExpanded = showProfileMenu,
-                    onDismissProfile = { showProfileMenu = false },
-                    showBrand = destination == BrowserDestination.HOME,
-                    navigationIcon = if (destination == BrowserDestination.COLLECTIONS && selectedCollection != null) {
-                        {
-                            TextButton(onClick = {
-                                selectedCollection = null
-                            }) { Text(stringResource(R.string.browse_back)) }
-                        }
-                    } else {
-                        {}
-                    },
-                    onTitleClick = if (destination == BrowserDestination.LIBRARY) {
-                        if (showLibraryPicker) {
-                            { showLibraryPicker = false }
-                        } else {
-                            { showLibraryPicker = true }
-                        }
-                    } else null,
-                    onSessionAction = {
-                        showProfileMenu = false
-                        if (state.isOfflineSnapshot) onSignIn() else onSignOut()
-                    },
-                    sessionActionLabel = sessionActionLabel,
-                    onOptions = openOptions,
-                    onStatistics = if (statisticsAvailable) openStatistics else ({}),
-                    showStatistics = statisticsAvailable,
-                    onAchievements = if (achievementsAvailable) openAchievements else ({}),
-                    showAchievements = achievementsAvailable,
-                    onFaq = openFaq,
-                    onAbout = openAbout,
-                    onChangeServer = openChangeServerEditor
+                    compactTitle = destination == BrowserDestination.HOME,
+                    onSearch = openSearch,
+                    showSearchAction = !showBrowserBottomNavigation &&
+                        destination != BrowserDestination.MY,
+                    backAction = browserBackAction,
+                    breadcrumbParent = browserBreadcrumbParent
                 )
+            }
+            state.offlineSessionNotice?.takeIf { state.isOfflineSnapshot }?.let { notice ->
+                // The top bar slot spans the whole window since edge-to-edge, so keep the banner
+                // clear of a side navigation bar the way the top app bar above it is.
+                OfflineSessionBanner(
+                    notice = notice,
+                    onSignIn = onSignIn,
+                    onRetry = onRefresh,
+                    modifier = Modifier.windowInsetsPadding(
+                        WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
+                    )
+                )
+            }
             }
         },
         bottomBar = {
@@ -2041,28 +2281,15 @@ internal fun NativeLibraryBrowserScreen(
                 }
             ) {
                 bottomOverlay?.invoke()
-                if (showBrowserBottomNavigation) {
+                if (!tabletLayoutEnabled && showBrowserBottomNavigation) {
                     BrowserBottomNavigation(
                         destination = destination,
-                        onHome = {
-                            destination = BrowserDestination.HOME
-                            query = ""
-                            selectedCollection = null
-                            selectedBook = null
-                            selectedAuthor = null
-                            selectedSeriesKey = null
-                        },
-                        onLibraries = {
-                            destination = BrowserDestination.LIBRARY
-                            showLibraryPicker = state.selectedLibraryId == null
-                            libraryTab = LibraryTab.RECOMMENDED
-                            selectedCollection = null
-                            query = ""
-                            selectedBook = null
-                            selectedAuthor = null
-                            selectedSeriesKey = null
-                        },
-                        onMore = { showMoreMenu = true }
+                        searchOpen = isSearchOpen,
+                        downloadActivity = downloadActivity,
+                        onHome = openHome,
+                        onLibraries = openLibraries,
+                        onSearch = openSearch,
+                        onMy = openMy
                     )
                 }
             }
@@ -2071,7 +2298,7 @@ internal fun NativeLibraryBrowserScreen(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
             when {
-                isSearchOpen -> SearchLayerContent(
+                isSearchOpen && selectedBook == null -> SearchLayerContent(
                     query = query,
                     onQueryChange = { query = it },
                     books = filteredBooks,
@@ -2080,8 +2307,6 @@ internal fun NativeLibraryBrowserScreen(
                     modifier = Modifier.padding(padding),
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
-                        isSearchOpen = false
-                        query = ""
                         detailReturnDestination = destination
                         selectedBook = book
                     },
@@ -2092,7 +2317,7 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
-                activeBookGenre != null -> GenreBooksScreen(
+                activeBookGenre != null && !isSearchOpen -> GenreBooksScreen(
                     genre = activeBookGenre!!,
                     state = state,
                     modifier = Modifier.padding(padding),
@@ -2107,7 +2332,8 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
-                activeSeriesGenre != null -> SeriesCatalogScreen(
+                activeSeriesGenre != null && !isSearchOpen -> SeriesCatalogScreen(
+                    catalogScope = state.serverUrl to state.profileId,
                     query = "",
                     initialFilter = SeriesCatalogFilter(genre = activeSeriesGenre),
                     persistenceKey = "series-genre:all:$activeSeriesGenre",
@@ -2133,6 +2359,7 @@ internal fun NativeLibraryBrowserScreen(
                     modifier = Modifier.padding(padding),
                     coverLoader = coverLoader,
                     detailLoader = bookDetailLoader,
+                    cachedDetailLoader = cachedBookDetailLoader,
                     epubImageLibrarySourceLoader = epubImageLibrarySourceLoader,
                     onDownloadForEpubImageLibrary = onDownloadForEpubImageLibrary,
                     appPreferences = appPreferences,
@@ -2228,6 +2455,7 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsStatus = onMarkAsStatus
                 )
                 destination == BrowserDestination.SERIES -> SeriesCatalogScreen(
+                    catalogScope = state.serverUrl to state.profileId,
                     query = "",
                     initialFilter = SeriesCatalogFilter(),
                     persistenceKey = "series:all",
@@ -2269,6 +2497,11 @@ internal fun NativeLibraryBrowserScreen(
                     state = state,
                     modifier = Modifier.padding(padding),
                     loader = localBooksLoader,
+                    onBrowse = {
+                        libraryTab = LibraryTab.BROWSE
+                        showLibraryPicker = state.selectedLibraryId == null
+                        destination = BrowserDestination.LIBRARY
+                    },
                     libraryId = localBooksLibraryId,
                     coverLoader = coverLoader,
                     onBookSelected = { book ->
@@ -2286,6 +2519,29 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     appPreferences = appPreferences,
                     onAppPreferencesChange = onAppPreferencesChange
+                )
+                destination == BrowserDestination.MY -> MyPageScreen(
+                    modifier = Modifier.padding(padding),
+                    downloadActivity = downloadActivity,
+                    seriesAvailable = seriesCatalogAvailable,
+                    authorsAvailable = authorsAvailable,
+                    statisticsAvailable = statisticsAvailable,
+                    achievementsAvailable = achievementsAvailable,
+                    sessionActionLabel = sessionActionLabel,
+                    onCollections = openCollections,
+                    onSeries = openSeries,
+                    onAuthors = openAuthors,
+                    onAnnotations = openAnnotations,
+                    onLocalBooks = openLocalBooks,
+                    onStatistics = openStatistics,
+                    onAchievements = openAchievements,
+                    onOptions = openOptions,
+                    onFaq = openFaq,
+                    onAbout = openAbout,
+                    onChangeServer = openChangeServerEditor,
+                    onForgetSavedLoginCredentials = onForgetSavedLoginCredentials,
+                    onSessionAction = performSessionAction,
+                    onOfflineSignOut = offlineSignOut
                 )
                 destination == BrowserDestination.STATISTICS -> StatisticsScreen(
                     loader = statisticsLoader,
@@ -2309,7 +2565,10 @@ internal fun NativeLibraryBrowserScreen(
                     onStartOfflineCacheUpdate = onStartOfflineCacheUpdate,
                     onCancelOfflineCacheUpdate = onCancelOfflineCacheUpdate,
                     onClearOfflineCache = onClearOfflineCache,
-                    onForgetSavedLoginCredentials = onForgetSavedLoginCredentials,
+                    controlledSelectedCategory = optionsCategory,
+                    controlledSubDestination = optionsSubDestination,
+                    onSelectedCategoryChange = { optionsCategory = it },
+                    onSubDestinationChange = { optionsSubDestination = it },
                     modifier = Modifier.padding(padding)
                 )
                 destination == BrowserDestination.ABOUT -> AboutScreen(
@@ -2342,6 +2601,7 @@ internal fun NativeLibraryBrowserScreen(
                     HomeSection.RECENTLY_UPDATED_SERIES
                 ) -> if (state.homeShelves.isServerProvided) {
                     SeriesCatalogScreen(
+                        catalogScope = state.serverUrl to state.profileId,
                         query = "",
                         initialFilter = SeriesCatalogFilter(
                             libraryId = state.selectedLibraryId.takeUnless {
@@ -2387,6 +2647,25 @@ internal fun NativeLibraryBrowserScreen(
                         detailReturnDestination = destination
                     }
                 )
+                destination == BrowserDestination.ON_DECK && homeSectionReturnDestination == BrowserDestination.HOME &&
+                    aggregateHomeReadingShelf(state, HomeSection.ON_DECK, appPreferences.showOnDeckWhenShelfSyncDisabled, series = true).isNotEmpty() -> {
+                    val series = aggregateHomeReadingShelf(state, HomeSection.ON_DECK, appPreferences.showOnDeckWhenShelfSyncDisabled, series = true)
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(LocalLibraryCardSize.current.gridMinSize),
+                        modifier = Modifier.padding(padding).fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        gridItems(series, key = { "${it.libraryId}:${it.seriesId ?: it.id}" }) { entry ->
+                            val name = entry.seriesName ?: entry.title
+                            BookPosterCard(entry, coverLoader, displayTitle = name, onClick = {
+                                detailReturnDestination = destination
+                                selectedSeriesKey = entry.seriesId ?: name
+                            })
+                        }
+                    }
+                }
                 destination.toHomeSection() != null -> HomeSectionScreen(
                     section = destination.toHomeSection()!!,
                     books = homeSectionSourceBooks(
@@ -2412,47 +2691,90 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
-                destination == BrowserDestination.HOME -> RefreshableHomeFeed(
-                    state = state,
-                    localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
-                    modifier = Modifier.padding(padding),
-                    isRefreshing = state.isRefreshing,
-                    onRefresh = onRefresh,
-                    localBooksLoader = localBooksLoader,
-                    seriesCatalogLoader = seriesCatalogLoader,
-                    coverLoader = coverLoader,
-                    onBookSelected = { book ->
-                        detailReturnDestination = BrowserDestination.HOME
-                        selectedBook = book
-                    },
-                    onSeriesSelected = { seriesKey ->
-                        detailReturnDestination = BrowserDestination.HOME
-                        selectedSeriesKey = seriesKey
-                    },
-                    onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
-                    onDownload = requestDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus,
-                    onLocalBooksSelected = {
-                        localBooksLibraryId = null
-                        destination = BrowserDestination.LOCAL_BOOKS
-                    },
-                    onHomeSectionSelected = { section ->
-                        openHomeSection(section, BrowserDestination.HOME)
-                    }
-                )
-                destination == BrowserDestination.LIBRARY && showLibraryPicker -> LibraryPickerScreen(
+                destination == BrowserDestination.HOME && showHomeLibraryPicker -> LibraryPickerScreen(
                     state = state,
                     modifier = Modifier.padding(padding),
-                    onLibrarySelected = { libraryId ->
+                    onLibrarySelected = { id ->
+                        showHomeLibraryPicker = false
                         showLibraryPicker = false
-                        onLibrarySelected(libraryId)
+                        libraryTab = LibraryTab.BROWSE
+                        destination = BrowserDestination.LIBRARY
+                        if (id != state.selectedLibraryId) onLibrarySelected(id)
                     }
                 )
+                destination in setOf(BrowserDestination.HOME, BrowserDestination.DISCOVER) ->
+                    if (
+                        destination == BrowserDestination.HOME &&
+                        appPreferences.paginatedHomeFeeds &&
+                        !homeUsesLocalBooksAsHome
+                    ) {
+                        PagedHomeFeed(
+                            state = state,
+                            modifier = Modifier.padding(padding),
+                            appPreferences = appPreferences,
+                            recentBooksPageLoader = recentBooksPageLoader,
+                            seriesCatalogLoader = seriesCatalogLoader,
+                            catalogImageLoader = catalogImageLoader,
+                            coverLoader = coverLoader,
+                            onBookSelected = { book ->
+                                detailReturnDestination = BrowserDestination.HOME
+                                selectedBook = book
+                            },
+                            onSeriesSelected = { seriesKey ->
+                                detailReturnDestination = BrowserDestination.HOME
+                                selectedSeriesKey = seriesKey
+                            },
+                            onDownload = requestDownload,
+                            onCancelDownload = onCancelDownload,
+                            onClearFailedDownload = onClearFailedDownload,
+                            onDeleteLocalCopy = requestLocalDelete,
+                            onMarkAsRead = onMarkAsRead,
+                            onMarkAsUnread = onMarkAsUnread,
+                            onMarkAsStatus = onMarkAsStatus
+                        )
+                    } else {
+                        ReadingHomeScreen(
+                            state = state,
+                            listState = homeListState,
+                            modifier = Modifier.padding(padding),
+                            onRefresh = onRefresh,
+                            cachedCoverLoader = cachedHomeCoverLoader,
+                            artworkBooksLoader = homeArtworkBooksLoader,
+                            artworkCoverLoader = homeArtworkCoverLoader,
+                            bannerCache = homeBannerCache,
+                            onSeeAllLibraries = { showHomeLibraryPicker = true },
+                            coverLoader = coverLoader,
+                            onOpenLibrary = {
+                                destination = BrowserDestination.LIBRARY
+                                showLibraryPicker = state.selectedLibraryId == null
+                            },
+                            onLibraryTileSelected = { libraryId ->
+                                libraryTab = LibraryTab.BROWSE
+                                showLibraryPicker = false
+                                destination = BrowserDestination.LIBRARY
+                                if (libraryId != state.selectedLibraryId) onLibrarySelected(libraryId)
+                            },
+                            onBookSelected = { book ->
+                                detailReturnDestination = BrowserDestination.HOME
+                                selectedBook = book
+                            },
+                            onContinueBook = onContinueBook,
+                            localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
+                            onHomeSectionSelected = { openHomeSection(it, BrowserDestination.HOME) },
+                            onSeriesSelected = { seriesKey ->
+                                detailReturnDestination = BrowserDestination.HOME
+                                selectedSeriesKey = seriesKey
+                            },
+                            onDownload = requestDownload,
+                            onCancelDownload = onCancelDownload,
+                            onClearFailedDownload = onClearFailedDownload,
+                            onDeleteLocalCopy = requestLocalDelete,
+                            onMarkAsRead = onMarkAsRead,
+                            onMarkAsUnread = onMarkAsUnread,
+                            onMarkAsStatus = onMarkAsStatus,
+                            onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading
+                        )
+                    }
                 destination == BrowserDestination.COLLECTIONS && selectedCollection == null ->
                     CollectionsCatalogScreen(
                         serverUrl = state.serverUrl,
@@ -2502,13 +2824,17 @@ internal fun NativeLibraryBrowserScreen(
                     )
                 destination == BrowserDestination.LIBRARY -> LibraryContentScreen(
                     state = state,
-                    tab = libraryTab,
+                    tab = libraryTabForAvailability(libraryTab, libraryRecommendationsAvailable),
                     onTabChange = { libraryTab = it },
+                    libraryRecommendationsAvailable = libraryRecommendationsAvailable,
                     modifier = Modifier.padding(padding),
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
                     onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
+                    onNavigateCatalogFeed = onNavigateCatalogFeed,
+                    onNavigateCatalogBack = onNavigateCatalogBack,
                     libraryBookCatalogAvailable = libraryBookCatalogAvailable,
+                    libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
                     seriesCatalogLoader = seriesCatalogLoader,
                     catalogImageLoader = catalogImageLoader,
                     localBooksLoader = localBooksLoader,
@@ -2574,6 +2900,7 @@ internal fun NativeLibraryBrowserScreen(
             }
         }
     }
+    }
 }
 
 internal fun serverUrlsMatch(current: String, candidate: String): Boolean {
@@ -2583,109 +2910,48 @@ internal fun serverUrlsMatch(current: String, candidate: String): Boolean {
 }
 
 @Composable
+private fun browserDestinationBreadcrumbTitle(destination: BrowserDestination): String = when {
+    destination == BrowserDestination.LIBRARY -> stringResource(R.string.browse_library)
+    destination == BrowserDestination.COLLECTIONS -> stringResource(R.string.browse_collections)
+    destination == BrowserDestination.SERIES ||
+        destination == BrowserDestination.RECENTLY_ADDED_SERIES ||
+        destination == BrowserDestination.RECENTLY_UPDATED_SERIES -> stringResource(R.string.browse_series)
+    destination == BrowserDestination.AUTHORS -> stringResource(R.string.browse_authors)
+    destination == BrowserDestination.ANNOTATIONS -> stringResource(R.string.browse_annotations)
+    destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_downloads)
+    destination == BrowserDestination.STATISTICS -> stringResource(R.string.browse_statistics)
+    destination == BrowserDestination.ACHIEVEMENTS -> stringResource(R.string.browse_achievements)
+    destination == BrowserDestination.MY -> stringResource(R.string.browse_my)
+    destination == BrowserDestination.OPTIONS -> stringResource(R.string.browse_options)
+    destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
+    else -> stringResource(R.string.browse_home)
+}
+
+@Composable
 private fun BrowserTopBar(
     title: String,
-    navigationIcon: @Composable () -> Unit = {},
+    backAction: (() -> Unit)? = null,
+    breadcrumbParent: String? = null,
+    titleContent: (@Composable () -> Unit)? = null,
     onSearch: () -> Unit,
-    onProfile: () -> Unit,
-    profileExpanded: Boolean,
-    onDismissProfile: () -> Unit,
-    onSessionAction: () -> Unit,
-    sessionActionLabel: String,
-    onOptions: () -> Unit = {},
-    onStatistics: () -> Unit = {},
-    showStatistics: Boolean = true,
-    onAchievements: () -> Unit = {},
-    showAchievements: Boolean = true,
-    onFaq: () -> Unit = {},
-    onAbout: () -> Unit = {},
-    onChangeServer: () -> Unit = {},
     showSearchAction: Boolean = true,
-    showBrand: Boolean = false,
-    onTitleClick: (() -> Unit)? = null,
-    titleContent: (@Composable () -> Unit)? = null
+    compactTitle: Boolean = false
 ) {
     BookOrbitTopBar(
         title = title,
-        showBrand = showBrand,
-        onTitleClick = onTitleClick,
+        backAction = backAction,
+        breadcrumb = breadcrumbParent?.let { parent -> "$parent › $title" },
         titleContent = titleContent,
-        navigationIcon = navigationIcon,
+        compactTitle = compactTitle,
+        modifier = if (TabletLayout.state.enabled) {
+            Modifier.padding(top = 12.dp)
+        } else {
+            Modifier
+        },
         actions = {
-            if (showSearchAction) {
+            if (shouldShowBrowserSearchAction(showSearchAction, LocalLibrarySearchAvailable.current)) {
                 IconButton(onClick = onSearch) {
                     Icon(Icons.Default.Search, contentDescription = stringResource(R.string.browse_search))
-                }
-            }
-            Box {
-                IconButton(onClick = onProfile) {
-                    Icon(Icons.Default.Person, contentDescription = stringResource(R.string.browse_user_profile))
-                }
-                DropdownMenu(
-                    expanded = profileExpanded,
-                    onDismissRequest = onDismissProfile
-                ) {
-                    if (showStatistics) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_statistics)) },
-                            leadingIcon = { Icon(Icons.Default.Insights, contentDescription = null) },
-                            onClick = {
-                                onDismissProfile()
-                                onStatistics()
-                            }
-                        )
-                    }
-                    if (showAchievements) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_achievements)) },
-                            leadingIcon = { Icon(Icons.Default.EmojiEvents, contentDescription = null) },
-                            onClick = {
-                                onDismissProfile()
-                                onAchievements()
-                            }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.browse_faq)) },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null) },
-                        onClick = {
-                            onDismissProfile()
-                            onFaq()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.browse_options)) },
-                        leadingIcon = {
-                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.browse_cd_options))
-                        },
-                        onClick = {
-                            onDismissProfile()
-                            onOptions()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.browse_about)) },
-                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
-                        onClick = {
-                            onDismissProfile()
-                            onAbout()
-                        }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .testTag("profile-session-divider")
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.common_change_server)) },
-                        leadingIcon = { Icon(Icons.Default.SwapHoriz, contentDescription = null) },
-                        onClick = onChangeServer
-                    )
-                    DropdownMenuItem(
-                        text = { Text(sessionActionLabel) },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null) },
-                        onClick = onSessionAction
-                    )
                 }
             }
         }
@@ -2693,116 +2959,639 @@ private fun BrowserTopBar(
 }
 
 @Composable
-private fun BrowserBottomNavigation(
+private fun LibraryTitlePicker(
+    expanded: Boolean,
+    libraries: List<LibrarySummary>,
+    selectedLibraryName: String,
+    selectedLibraryId: String?,
+    loading: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onLibrarySelected: (String) -> Unit
+) {
+    val openLibrarySelectorDescription = stringResource(R.string.cd_open_library_selector)
+    Box {
+        Row(
+            modifier = Modifier
+                .testTag("library-title-picker")
+                .clip(MaterialTheme.shapes.small)
+                .clickable { onExpandedChange(true) }
+                .semantics {
+                    contentDescription = openLibrarySelectorDescription
+                    role = Role.Button
+                }
+                .padding(end = 4.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                stringResource(R.string.browse_library),
+                modifier = Modifier.testTag("book_orbit_top_bar_title"),
+                style = bookOrbitPageTitleTextStyle(),
+                maxLines = 1
+            )
+            Text(
+                selectedLibraryName,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(start = 6.dp, bottom = 1.dp)
+                    .testTag("library-title-selected-name")
+            )
+            Icon(
+                Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(20.dp)
+                    .testTag("library-title-chevron"),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) }
+        ) {
+            when {
+                loading -> DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browse_loading_libraries)) },
+                    onClick = {},
+                    enabled = false
+                )
+                libraries.isEmpty() -> DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browse_no_libraries_found)) },
+                    onClick = {},
+                    enabled = false
+                )
+                else -> libraries.forEach { library ->
+                    DropdownMenuItem(
+                        text = { Text(library.name) },
+                        onClick = { onLibrarySelected(library.id) },
+                        leadingIcon = {
+                            RadioButton(
+                                selected = library.id == selectedLibraryId,
+                                onClick = null
+                            )
+                        },
+                        modifier = Modifier.testTag("library-picker-item-${library.id}")
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val MainNavigationSelectedColor = Color(0xFF3B4954)
+
+@Composable
+private fun TabletBrowserNavigationRail(
     destination: BrowserDestination,
+    searchOpen: Boolean,
+    downloadActivity: DownloadActivitySummary,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
-    onMore: () -> Unit
+    onSearch: () -> Unit,
+    onMy: () -> Unit
 ) {
     val colorEink = LocalColorEinkTheme.current
+    val downloadStatus = downloadActivityStatusText(downloadActivity)
     val itemColors = if (colorEink) {
-        NavigationBarItemDefaults.colors(
-            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+        NavigationRailItemDefaults.colors(
+            selectedIconColor = Color.White,
             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-            indicatorColor = MaterialTheme.colorScheme.primary,
+            indicatorColor = MainNavigationSelectedColor,
             unselectedIconColor = MaterialTheme.colorScheme.onSurface,
             unselectedTextColor = MaterialTheme.colorScheme.onSurface,
             disabledIconColor = MaterialTheme.colorScheme.outline,
             disabledTextColor = MaterialTheme.colorScheme.outline
         )
     } else {
-        NavigationBarItemDefaults.colors()
+        NavigationRailItemDefaults.colors(
+            selectedIconColor = Color.White,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            indicatorColor = MainNavigationSelectedColor
+        )
+    }
+
+    NavigationRail(
+        modifier = Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .testTag("browser_tablet_navigation"),
+        containerColor = Color.Transparent
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            NavigationRailItem(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .testTag("tablet_navigation_search"),
+                selected = searchOpen,
+                onClick = onSearch,
+                icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                label = { Text(stringResource(R.string.browse_search)) },
+                colors = itemColors
+            )
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                NavigationRailItem(
+                    modifier = Modifier.testTag("tablet_navigation_home"),
+                    selected = !searchOpen && destination == BrowserDestination.HOME,
+                    onClick = onHome,
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    label = { Text(stringResource(R.string.browse_home)) },
+                    colors = itemColors
+                )
+                NavigationRailItem(
+                    modifier = Modifier.testTag("tablet_navigation_libraries"),
+                    selected = !searchOpen && destination == BrowserDestination.LIBRARY,
+                    onClick = onLibraries,
+                    icon = {
+                        Icon(
+                            Icons.Default.LocalLibrary,
+                            contentDescription = stringResource(R.string.browse_cd_libraries)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.browse_libraries)) },
+                    colors = itemColors
+                )
+                NavigationRailItem(
+                    modifier = Modifier
+                        .testTag("tablet_navigation_my")
+                        .semantics {
+                            downloadStatus?.let { stateDescription = it }
+                        },
+                    selected = !searchOpen && destination.isMyNavigationDestination(),
+                    onClick = onMy,
+                    icon = {
+                        DownloadActivityBadgeIcon(
+                            icon = Icons.Default.Person,
+                            contentDescription = stringResource(R.string.browse_my),
+                            summary = downloadActivity,
+                            colorEink = colorEink
+                        )
+                    },
+                    label = { Text(stringResource(R.string.browse_my)) },
+                    colors = itemColors
+                )
+            }
+        }
+    }
+}
+
+private fun BrowserDestination.isMyNavigationDestination(): Boolean = when (this) {
+    BrowserDestination.MY,
+    BrowserDestination.COLLECTIONS,
+    BrowserDestination.SERIES,
+    BrowserDestination.AUTHORS,
+    BrowserDestination.LOCAL_BOOKS,
+    BrowserDestination.ANNOTATIONS,
+    BrowserDestination.STATISTICS,
+    BrowserDestination.ACHIEVEMENTS,
+    BrowserDestination.OPTIONS,
+    BrowserDestination.ABOUT -> true
+    else -> false
+}
+
+@Composable
+private fun BrowserBottomNavigation(
+    destination: BrowserDestination,
+    searchOpen: Boolean,
+    downloadActivity: DownloadActivitySummary,
+    onHome: () -> Unit,
+    onLibraries: () -> Unit,
+    onSearch: () -> Unit,
+    onMy: () -> Unit
+) {
+    val colorEink = LocalColorEinkTheme.current
+    val downloadStatus = downloadActivityStatusText(downloadActivity)
+    val itemColors = if (colorEink) {
+        NavigationBarItemDefaults.colors(
+            selectedIconColor = Color.White,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            indicatorColor = MainNavigationSelectedColor,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurface,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurface,
+            disabledIconColor = MaterialTheme.colorScheme.outline,
+            disabledTextColor = MaterialTheme.colorScheme.outline
+        )
+    } else {
+        NavigationBarItemDefaults.colors(
+            selectedIconColor = Color.White,
+            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+            indicatorColor = MainNavigationSelectedColor
+        )
     }
     NavigationBar(
         modifier = Modifier.testTag("browser_bottom_navigation"),
         containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = if (colorEink) 0.dp else NavigationBarDefaults.Elevation
+        tonalElevation = 0.dp
     ) {
         NavigationBarItem(
-            selected = destination == BrowserDestination.HOME,
+            modifier = Modifier.testTag("browser_navigation_home"),
+            selected = !searchOpen && destination == BrowserDestination.HOME,
             onClick = onHome,
             icon = { Icon(Icons.Default.Home, contentDescription = null) },
-            label = { Text(stringResource(R.string.browse_home)) },
+            label = { Text(stringResource(R.string.browse_home), maxLines = 1) },
             colors = itemColors
         )
         NavigationBarItem(
-            selected = destination == BrowserDestination.LIBRARY,
+            modifier = Modifier.testTag("browser_navigation_libraries"),
+            selected = !searchOpen && destination == BrowserDestination.LIBRARY,
             onClick = onLibraries,
-            icon = { Icon(Icons.Default.LocalLibrary, contentDescription = stringResource(R.string.browse_cd_libraries)) },
-            label = { Text(stringResource(R.string.browse_libraries)) },
+            icon = { Icon(Icons.Default.LocalLibrary, contentDescription = null) },
+            label = { Text(stringResource(R.string.browse_library), maxLines = 1) },
             colors = itemColors
         )
         NavigationBarItem(
-            selected = destination == BrowserDestination.COLLECTIONS ||
-                destination == BrowserDestination.SERIES ||
-                destination == BrowserDestination.AUTHORS ||
-                destination == BrowserDestination.LOCAL_BOOKS ||
-                destination == BrowserDestination.ANNOTATIONS ||
-                destination == BrowserDestination.STATISTICS ||
-                destination == BrowserDestination.ACHIEVEMENTS ||
-                destination == BrowserDestination.OPTIONS ||
-                destination == BrowserDestination.ABOUT,
-            onClick = onMore,
-            icon = { Icon(Icons.Default.MoreVert, contentDescription = null) },
-            label = { Text(stringResource(R.string.browse_more)) },
+            modifier = Modifier.testTag("browser_navigation_search"),
+            selected = searchOpen,
+            onClick = onSearch,
+            icon = { Icon(Icons.Default.Search, contentDescription = null) },
+            label = { Text(stringResource(R.string.browse_search), maxLines = 1) },
+            colors = itemColors
+        )
+        NavigationBarItem(
+            modifier = Modifier
+                .testTag("browser_navigation_my")
+                .semantics {
+                    downloadStatus?.let { stateDescription = it }
+                },
+            selected = !searchOpen && destination.isMyNavigationDestination(),
+            onClick = onMy,
+            icon = {
+                DownloadActivityBadgeIcon(
+                    icon = Icons.Default.Person,
+                    contentDescription = null,
+                    summary = downloadActivity,
+                    colorEink = colorEink
+                )
+            },
+            label = { Text(stringResource(R.string.browse_my)) },
             colors = itemColors
         )
     }
 }
 
 @Composable
-private fun MoreMenu(
-    seriesAvailable: Boolean = true,
-    authorsAvailable: Boolean = true,
+private fun DownloadActivityBadgeIcon(
+    icon: ImageVector,
+    contentDescription: String?,
+    summary: DownloadActivitySummary,
+    colorEink: Boolean
+) {
+    BadgedBox(
+        badge = {
+            if (summary.hasActivity) {
+                val badgeColor = when {
+                    summary.hasAttention -> MaterialTheme.colorScheme.error
+                    colorEink -> MaterialTheme.colorScheme.onSurface
+                    else -> MaterialTheme.colorScheme.primary
+                }
+                Badge(containerColor = badgeColor)
+            }
+        }
+    ) {
+        Icon(icon, contentDescription = contentDescription)
+    }
+}
+
+@Composable
+private fun downloadActivityStatusText(summary: DownloadActivitySummary): String? {
+    val downloading = if (summary.activeCount > 0) {
+        stringResource(R.string.browse_downloading_count, summary.activeCount)
+    } else {
+        null
+    }
+    val waiting = if (summary.waitingCount > 0) {
+        stringResource(R.string.browse_waiting_count, summary.waitingCount)
+    } else {
+        null
+    }
+    val attention = if (summary.attentionCount > 0) {
+        stringResource(R.string.browse_failed_count, summary.attentionCount)
+    } else {
+        null
+    }
+    return listOfNotNull(downloading, waiting, attention)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" · ")
+}
+
+private data class MyPageEntry(
+    val label: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+    val testTag: String,
+    val supportingText: String? = null,
+    val supportingTextIsError: Boolean = false
+)
+
+private data class MyPageSection(
+    val title: String,
+    val entries: List<MyPageEntry>,
+    val testTag: String
+)
+
+@Composable
+private fun MyPageScreen(
+    modifier: Modifier,
+    downloadActivity: DownloadActivitySummary,
+    seriesAvailable: Boolean,
+    authorsAvailable: Boolean,
+    statisticsAvailable: Boolean,
+    achievementsAvailable: Boolean,
+    sessionActionLabel: String,
     onCollections: () -> Unit,
     onSeries: () -> Unit,
     onAuthors: () -> Unit,
     onAnnotations: () -> Unit,
-    onLocalBooks: () -> Unit
+    onLocalBooks: () -> Unit,
+    onStatistics: () -> Unit,
+    onAchievements: () -> Unit,
+    onOptions: () -> Unit,
+    onFaq: () -> Unit,
+    onAbout: () -> Unit,
+    onChangeServer: () -> Unit,
+    onForgetSavedLoginCredentials: () -> Unit,
+    onSessionAction: () -> Unit,
+    onOfflineSignOut: (() -> Unit)? = null
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp, bottom = 72.dp)
-    ) {
-        Text(
-            stringResource(R.string.browse_more),
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.headlineSmall
+    val context = LocalContext.current
+    var showDeleteSavedPasswords by rememberSaveable { mutableStateOf(false) }
+    val tabletLayoutEnabled = TabletLayout.state.enabled
+    val downloadStatus = downloadActivityStatusText(downloadActivity)
+    val contentEntries = buildList {
+        add(
+            MyPageEntry(
+                label = stringResource(R.string.browse_downloads),
+                icon = Icons.Default.DownloadForOffline,
+                onClick = onLocalBooks,
+                testTag = "my-page-downloads",
+                supportingText = downloadStatus,
+                supportingTextIsError = downloadActivity.hasAttention
+            )
         )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.browse_collections)) },
-            leadingContent = { Icon(Icons.Default.CollectionsBookmark, contentDescription = null) },
-            modifier = Modifier
-                .testTag("more-menu-collections")
-                .clickable(onClick = onCollections)
+        add(
+            MyPageEntry(
+                label = stringResource(R.string.browse_collections),
+                icon = Icons.Default.CollectionsBookmark,
+                onClick = onCollections,
+                testTag = "my-page-collections"
+            )
         )
         if (seriesAvailable) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.browse_series)) },
-                leadingContent = { Icon(Icons.Default.CollectionsBookmark, contentDescription = stringResource(R.string.browse_cd_series)) },
-                modifier = Modifier.clickable(onClick = onSeries)
+            add(
+                MyPageEntry(
+                    label = stringResource(R.string.browse_series),
+                    icon = Icons.Default.CollectionsBookmark,
+                    onClick = onSeries,
+                    testTag = "my-page-series"
+                )
             )
         }
         if (authorsAvailable) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.browse_authors)) },
-                leadingContent = { Icon(Icons.Default.Groups, contentDescription = stringResource(R.string.browse_cd_authors)) },
-                modifier = Modifier.clickable(onClick = onAuthors)
+            add(
+                MyPageEntry(
+                    label = stringResource(R.string.browse_authors),
+                    icon = Icons.Default.Groups,
+                    onClick = onAuthors,
+                    testTag = "my-page-authors"
+                )
             )
         }
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.browse_annotations)) },
-            leadingContent = { Icon(Icons.Default.Highlight, contentDescription = stringResource(R.string.browse_cd_annotations)) },
-            modifier = Modifier.clickable(onClick = onAnnotations)
+        add(
+            MyPageEntry(
+                label = stringResource(R.string.browse_annotations),
+                icon = Icons.Default.Highlight,
+                onClick = onAnnotations,
+                testTag = "my-page-annotations"
+            )
         )
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.browse_local_books)) },
-            leadingContent = { Icon(Icons.Default.DownloadForOffline, contentDescription = stringResource(R.string.browse_cd_local_books)) },
-            modifier = Modifier
-                .testTag("more-menu-last-item")
-                .clickable(onClick = onLocalBooks)
+    }
+    val activityEntries = buildList {
+        if (statisticsAvailable) {
+            add(
+                MyPageEntry(
+                    label = stringResource(R.string.browse_statistics),
+                    icon = Icons.Default.Insights,
+                    onClick = onStatistics,
+                    testTag = "my-page-statistics"
+                )
+            )
+        }
+        if (achievementsAvailable) {
+            add(
+                MyPageEntry(
+                    label = stringResource(R.string.browse_achievements),
+                    icon = Icons.Default.EmojiEvents,
+                    onClick = onAchievements,
+                    testTag = "my-page-achievements"
+                )
+            )
+        }
+    }
+    val appEntries = listOf(
+        MyPageEntry(
+            label = stringResource(R.string.browse_options),
+            icon = Icons.Default.Settings,
+            onClick = onOptions,
+            testTag = "my-page-options"
+        ),
+        MyPageEntry(
+            label = stringResource(R.string.browse_faq),
+            icon = Icons.AutoMirrored.Filled.HelpOutline,
+            onClick = onFaq,
+            testTag = "my-page-faq"
+        ),
+        MyPageEntry(
+            label = stringResource(R.string.browse_about),
+            icon = Icons.Default.Info,
+            onClick = onAbout,
+            testTag = "my-page-about"
         )
+    )
+    val accountEntries = listOfNotNull(
+        MyPageEntry(
+            label = stringResource(R.string.common_change_server),
+            icon = Icons.Default.SwapHoriz,
+            onClick = onChangeServer,
+            testTag = "my-page-change-server"
+        ),
+        MyPageEntry(
+            label = stringResource(R.string.account_delete_saved_passwords),
+            icon = Icons.Default.Lock,
+            onClick = { showDeleteSavedPasswords = true },
+            testTag = "my-page-delete-saved-passwords"
+        ),
+        MyPageEntry(
+            label = sessionActionLabel,
+            icon = Icons.AutoMirrored.Filled.ExitToApp,
+            onClick = onSessionAction,
+            testTag = "my-page-session-action"
+        ),
+        onOfflineSignOut?.let { signOut ->
+            MyPageEntry(
+                label = stringResource(R.string.browse_log_out),
+                icon = Icons.AutoMirrored.Filled.ExitToApp,
+                onClick = signOut,
+                testTag = "my-page-offline-sign-out"
+            )
+        }
+    )
+    val sections = buildList {
+        add(
+            MyPageSection(
+                stringResource(R.string.browse_my_content_section),
+                contentEntries,
+                "content"
+            )
+        )
+        if (activityEntries.isNotEmpty()) {
+            add(
+                MyPageSection(
+                    stringResource(R.string.browse_my_activity_section),
+                    activityEntries,
+                    "activity"
+                )
+            )
+        }
+        add(MyPageSection(stringResource(R.string.browse_my_app_section), appEntries, "app"))
+        add(MyPageSection(stringResource(R.string.browse_my_account_section), accountEntries, "account"))
+    }
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = if (tabletLayoutEnabled) Alignment.TopStart else Alignment.TopCenter
+    ) {
+        LazyColumn(
+            modifier = (
+                if (tabletLayoutEnabled) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = 840.dp)
+                        .fillMaxWidth()
+                }
+                ).testTag("my-page"),
+            contentPadding = PaddingValues(
+                horizontal = 16.dp,
+                vertical = 20.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            item {
+                Text(
+                    stringResource(R.string.browse_my_summary),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+            items(sections, key = { it.title }) { section ->
+                MyPageSectionCard(section)
+            }
+        }
+    }
+
+    if (showDeleteSavedPasswords) {
+        AlertDialog(
+            onDismissRequest = { showDeleteSavedPasswords = false },
+            title = { Text(stringResource(R.string.account_delete_saved_passwords_confirm_title)) },
+            text = { Text(stringResource(R.string.account_delete_saved_passwords_confirm_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteSavedPasswords = false
+                        onForgetSavedLoginCredentials()
+                        Toast.makeText(
+                            context,
+                            R.string.account_delete_saved_passwords_deleted,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                ) {
+                    Text(stringResource(R.string.account_delete_saved_passwords_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteSavedPasswords = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MyPageSectionCard(section: MyPageSection) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("my-page-section-${section.testTag}"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            section.title,
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            section.entries.forEach { entry ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(entry.testTag)
+                        .clickable(onClick = entry.onClick),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                entry.label,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        },
+                        supportingContent = entry.supportingText?.let { text ->
+                            {
+                                Text(
+                                    text = text,
+                                    color = if (entry.supportingTextIsError) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        },
+                        leadingContent = {
+                            Icon(
+                                entry.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -2828,9 +3617,17 @@ private fun SearchLayerContent(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag("catalog-search-field"),
             placeholder = { Text(stringResource(R.string.browse_search_placeholder)) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.browse_clear_search))
+                    }
+                }
+            } else null,
             singleLine = true,
             shape = MaterialTheme.shapes.extraLarge
         )
@@ -2882,7 +3679,12 @@ private fun LibraryPickerScreen(
             item { LoadingFeedRow(stringResource(R.string.browse_loading_libraries)) }
         }
         if (!state.isLoadingLibraries && state.libraries.isEmpty()) {
-            item { Text(stringResource(R.string.browse_no_libraries_found), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item {
+                Text(
+                    stringResource(R.string.browse_no_libraries_found),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         items(state.libraries, key = { "library-picker-${it.id}" }) { library ->
             Card(
@@ -2891,7 +3693,10 @@ private fun LibraryPickerScreen(
                     .clickable(enabled = !state.isLoadingBooks) { onLibrarySelected(library.id) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(library.name, style = MaterialTheme.typography.titleMedium)
                     library.description?.takeIf { it.isNotBlank() }?.let {
                         Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2904,6 +3709,7 @@ private fun LibraryPickerScreen(
 
 @Composable
 private fun SeriesCatalogScreen(
+    catalogScope: Pair<String, String?>,
     query: String,
     initialFilter: SeriesCatalogFilter,
     persistenceKey: String,
@@ -2918,7 +3724,7 @@ private fun SeriesCatalogScreen(
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
     onSeriesSelected: (SeriesSummary) -> Unit
-) {
+): Unit = key(catalogScope, persistenceKey) {
     val lockedFilter = appPreferences.lockedSeriesFilters[persistenceKey]
         ?.let(::seriesCatalogFilterFromStorage)
     var items by remember(query, initialFilter) { mutableStateOf<List<SeriesSummary>>(emptyList()) }
@@ -3091,8 +3897,12 @@ private fun SeriesCatalogScreen(
             if (reduceMotion) gridState.scrollToItem(index) else gridState.animateScrollToItem(index)
         }
     }
-    val displayItems = remember(items, books) {
-        enrichSeriesCoverAspects(enrichSeriesAvailableFormats(items, books), books)
+    val sourceItems = items
+    val hasLocalBooks = books.isNotEmpty()
+    var projection by remember(query, initialFilter, filter) { mutableStateOf<SeriesCatalogProjection?>(null) }
+    LaunchedEffect(query, initialFilter, filter, sourceItems, books) {
+        projection = if (sourceItems.isEmpty() || !hasLocalBooks) null
+        else projectSeriesCatalog(sourceItems, books)
     }
     val jumpTargets = remember(jumpIndexItems, filter.sort, filter.direction, isLoading) {
         if (!isLoading && filter.sort == SeriesSortOption.NAME) {
@@ -3102,7 +3912,7 @@ private fun SeriesCatalogScreen(
         }
     }
 
-    val hasJumpRail = showJumpRail && !isLoading && (jumpTargets.isNotEmpty() || (!loadAllPages && displayItems.isNotEmpty()))
+    val hasJumpRail = showJumpRail && !isLoading && (jumpTargets.isNotEmpty() || (!loadAllPages && sourceItems.isNotEmpty()))
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -3172,7 +3982,9 @@ private fun SeriesCatalogScreen(
                 )
             }
         }
-        gridItems(displayItems, key = { "catalog-series-${it.id}" }) { series ->
+        items(sourceItems.size, key = { "catalog-series-${sourceItems[it].id}" }) { index ->
+            val source = sourceItems[index]
+            val series = if (hasLocalBooks) projection?.displayItem(index, source) ?: source else source
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3255,13 +4067,24 @@ private fun SeriesCatalogScreen(
     }
 }
 
+private enum class BookFilterSheetMode { FILTER, SORT }
+
+internal fun bookFilterCriteriaActive(filter: BookBrowseFilter): Boolean =
+    filter.title?.isNotBlank() == true ||
+        filter.author?.isNotBlank() == true ||
+        filter.series?.isNotBlank() == true ||
+        filter.genre?.isNotBlank() == true ||
+        filter.readStatus != BookReadFilter.ALL ||
+        filter.format != BookFormatFilter.ALL
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 private fun BookFilterSheet(
     initial: BookBrowseFilter,
     initialLocked: Boolean,
     onDismiss: () -> Unit,
-    onApply: (BookBrowseFilter, Boolean) -> Unit
+    onApply: (BookBrowseFilter, Boolean) -> Unit,
+    mode: BookFilterSheetMode = BookFilterSheetMode.FILTER
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
     var locked by remember(initialLocked) { mutableStateOf(initialLocked) }
@@ -3289,8 +4112,27 @@ private fun BookFilterSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(stringResource(R.string.browse_filter_books), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.browse_filter_books_summary), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(
+                    if (mode == BookFilterSheetMode.SORT) {
+                        R.string.browse_sort_books
+                    } else {
+                        R.string.browse_filter_books
+                    }
+                ),
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                stringResource(
+                    if (mode == BookFilterSheetMode.SORT) {
+                        R.string.browse_sort_books_summary
+                    } else {
+                        R.string.browse_filter_books_summary
+                    }
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (mode == BookFilterSheetMode.FILTER) {
             OutlinedTextField(
                 value = draft.title.orEmpty(),
                 onValueChange = { draft = draft.copy(title = it) },
@@ -3326,22 +4168,25 @@ private fun BookFilterSheet(
                 label = { formatLabels.getValue(it) },
                 onSelected = { draft = draft.copy(format = it) }
             )
-            Text(stringResource(R.string.browse_sort), style = MaterialTheme.typography.titleMedium)
-            FilterChoiceRow(
-                options = BookSortOption.entries,
-                selected = draft.sort,
-                label = { sortLabels.getValue(it) },
-                onSelected = { draft = draft.copy(sort = it) }
-            )
-            if (draft.sort != BookSortOption.SERVER_DEFAULT) {
-                FilterChoiceRow(
-                    options = SortDirection.entries,
-                    selected = draft.direction,
-                    label = { directionLabels.getValue(it) },
-                    onSelected = { draft = draft.copy(direction = it) }
-                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (mode == BookFilterSheetMode.SORT) {
+                Text(stringResource(R.string.browse_sort), style = MaterialTheme.typography.titleMedium)
+                FilterChoiceRow(
+                    options = BookSortOption.entries,
+                    selected = draft.sort,
+                    label = { sortLabels.getValue(it) },
+                    onSelected = { draft = draft.copy(sort = it) }
+                )
+                if (draft.sort != BookSortOption.SERVER_DEFAULT) {
+                    FilterChoiceRow(
+                        options = SortDirection.entries,
+                        selected = draft.direction,
+                        label = { directionLabels.getValue(it) },
+                        onSelected = { draft = draft.copy(direction = it) }
+                    )
+                }
+            }
+            if (mode == BookFilterSheetMode.FILTER) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.browse_lock_filter), style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -3352,7 +4197,20 @@ private fun BookFilterSheet(
                 Switch(checked = locked, onCheckedChange = { locked = it })
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { draft = BookBrowseFilter() }) { Text(stringResource(R.string.browse_reset)) }
+                OutlinedButton(onClick = {
+                    draft = if (mode == BookFilterSheetMode.SORT) {
+                        draft.copy(sort = BookSortOption.SERVER_DEFAULT, direction = SortDirection.ASCENDING)
+                    } else {
+                        draft.copy(
+                            title = null,
+                            author = null,
+                            series = null,
+                            genre = null,
+                            readStatus = BookReadFilter.ALL,
+                            format = BookFormatFilter.ALL
+                        )
+                    }
+                }) { Text(stringResource(R.string.browse_reset)) }
                 Button(onClick = { onApply(draft, locked) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.browse_apply)) }
             }
         }
@@ -3682,7 +4540,7 @@ private fun AuthorDetails(
                 book = book,
                 coverLoader = coverLoader,
                 onClick = { onBookSelected(book) },
-                downloadState = downloadState,
+                downloadState = downloadState.cardDownloadState(book),
                 onDownload = onDownload?.let { download -> { download(book) } },
                 onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
                 onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
@@ -3701,10 +4559,33 @@ private fun BookAvailableFormatsLabel(
     book: BookSummary,
     modifier: Modifier = Modifier
 ) {
-    val formats = bookAvailableFormatsForDisplay(book)
-    val downloaded = downloadedFormatLabels(book).toSet()
+    val formats = remember(book.availableFormats, book.format, book.mediaKind) {
+        bookAvailableFormatsForDisplay(book)
+    }
+    val downloaded = remember(
+        book.downloadedFormats,
+        book.localPath,
+        book.format,
+        book.mediaKind
+    ) {
+        downloadedFormatLabels(book).toSet()
+    }
     AvailableFormatsLabel(formats, "book-format-label-${book.id}", downloaded, modifier)
 }
+
+/**
+ * An endless marquee redraws every visible card's label each frame, and on an e-ink panel each
+ * frame is a refresh. Reduce Motion and the Colour e-ink theme turn it off; otherwise it scrolls
+ * as before, so the clipped formats stay readable.
+ */
+internal fun formatLabelMarqueeIterations(reduceMotion: Boolean, colorEinkTheme: Boolean): Int? =
+    if (reduceMotion || colorEinkTheme) null else Int.MAX_VALUE
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.formatLabelMarquee(reduceMotion: Boolean, colorEinkTheme: Boolean): Modifier =
+    formatLabelMarqueeIterations(reduceMotion, colorEinkTheme)
+        ?.let { iterations -> basicMarquee(iterations = iterations) }
+        ?: this
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -3715,33 +4596,22 @@ private fun AvailableFormatsLabel(
     modifier: Modifier = Modifier
 ) {
     if (formats.isEmpty()) return
-    val downloadedAltText = stringResource(R.string.browse_downloaded)
-    val label = buildAnnotatedString {
-        formats.forEachIndexed { index, format ->
-            if (index > 0) append(" · ")
-            if (format in downloadedFormats) {
-                appendInlineContent("download-$format", downloadedAltText)
-                append(" ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val label = remember(formats, downloadedFormats, primaryColor) {
+        buildAnnotatedString {
+            formats.forEachIndexed { index, format ->
+                if (index > 0) append(" · ")
+                if (format in downloadedFormats) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
+                        append("✓ ")
+                        append(format)
+                    }
+                } else {
                     append(format)
                 }
-            } else {
-                append(format)
             }
         }
     }
-    val inlineContent = downloadedFormats.associateWith { format ->
-        "download-$format" to InlineTextContent(
-            placeholder = Placeholder(14.sp, 14.sp, PlaceholderVerticalAlign.TextCenter)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-    }.values.associate { (id, content) -> id to content }
     val availableFormatsDescription = stringResource(
         R.string.browse_available_formats_cd,
         formats.joinToString(", ")
@@ -3756,10 +4626,8 @@ private fun AvailableFormatsLabel(
     }
     Text(
         text = label,
-        inlineContent = inlineContent,
         modifier = modifier
             .fillMaxWidth()
-            .then(if (LocalReduceMotion.current) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE))
             .semantics {
                 contentDescription = buildString {
                     append(availableFormatsDescription)
@@ -3774,9 +4642,104 @@ private fun AvailableFormatsLabel(
     )
 }
 
+@Composable
+private fun CombinedBookPosterText(
+    book: BookSummary,
+    displayTitle: String,
+    seriesMetadata: String,
+    statusText: String?
+) {
+    val formats = remember(book.availableFormats, book.format, book.mediaKind) {
+        bookAvailableFormatsForDisplay(book)
+    }
+    val downloaded = remember(
+        book.downloadedFormats,
+        book.localPath,
+        book.format,
+        book.mediaKind
+    ) {
+        downloadedFormatLabels(book).toSet()
+    }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val formatText = remember(
+        formats,
+        downloaded,
+        primaryColor,
+        labelStyle
+    ) {
+        buildAnnotatedString {
+            formats.forEachIndexed { index, format ->
+                if (index > 0) append(" · ")
+                withStyle(
+                    SpanStyle(
+                        color = primaryColor,
+                        fontSize = labelStyle.fontSize,
+                        fontWeight = if (format in downloaded) FontWeight.Bold else labelStyle.fontWeight
+                    )
+                ) {
+                    if (format in downloaded) append("✓ ")
+                    append(format)
+                }
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        if (formats.isNotEmpty()) {
+            Text(
+                text = formatText,
+                modifier = Modifier
+                    .testTag("book-format-label-${book.id}"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Text(
+            text = displayTitle,
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium
+        )
+        if (seriesMetadata.isNotBlank()) {
+            Text(
+                text = seriesMetadata,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        statusText?.let { value ->
+            Text(
+                text = value,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = primaryColor,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+    }
+}
+
+internal fun bookCardSeriesMetadata(
+    book: BookSummary,
+    showSeriesIndex: Boolean
+): String = buildList {
+    // Put the index first so ellipsizing a long series name keeps the index visible.
+    if (showSeriesIndex || !book.seriesName.isNullOrBlank()) {
+        book.seriesIndex?.let { index -> add("#${formatSeriesIndex(index)}") }
+    }
+    book.seriesName?.takeIf(String::isNotBlank)?.let(::add)
+}.joinToString(" · ")
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookPosterCard(
+internal fun BookPosterCard(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onClick: () -> Unit,
@@ -3784,7 +4747,7 @@ private fun BookPosterCard(
     enabled: Boolean = true,
     displayTitle: String = book.title,
     supportingText: String? = null,
-    downloadState: BrowserState? = null,
+    downloadState: CardDownloadState = CardDownloadState(),
     onDownload: (() -> Unit)? = null,
     onCancelDownload: (() -> Unit)? = null,
     onClearFailedDownload: (() -> Unit)? = null,
@@ -3792,14 +4755,25 @@ private fun BookPosterCard(
     onMarkAsUnread: (() -> Unit)? = null,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onDeleteLocalCopy: (() -> Unit)? = null,
+    cardWidth: androidx.compose.ui.unit.Dp? = null,
     isSelected: Boolean = false,
-    selectionMode: Boolean = false,
     onToggleSelection: (() -> Unit)? = null
 ) {
+    if (!LocalShowBookCardDetails.current) {
+        MinimalBookPosterCard(
+            book = book,
+            coverLoader = coverLoader,
+            displayTitle = displayTitle,
+            onClick = onClick,
+            enabled = enabled,
+            cardWidth = cardWidth
+        )
+        return
+    }
     val isBookCard = supportingText == null && displayTitle == book.title
     val fileId = book.fileId
-    val isDownloading = fileId != null && fileId in (downloadState?.downloadingFileIds.orEmpty())
-    val downloadFailed = fileId != null && fileId in (downloadState?.failedDownloadFileIds.orEmpty())
+    val isDownloading = downloadState.isDownloading
+    val downloadFailed = downloadState.failed
     val hasDownloadAction = fileId != null && onDownload != null && !book.isServerMissing
     val hasActions = enabled && (onMarkAsStatus != null || onMarkAsRead != null || onMarkAsUnread != null || (book.isDownloaded && onDeleteLocalCopy != null) || hasDownloadAction || isDownloading || downloadFailed)
     var showActions by remember(book.id) { mutableStateOf(false) }
@@ -3812,7 +4786,8 @@ private fun BookPosterCard(
     val status = when {
         book.isLocalOnly -> stringResource(R.string.browse_local_only)
         book.isServerMissing -> stringResource(R.string.browse_missing_on_server)
-        !enabled -> stringResource(R.string.browse_unavailable_offline)
+        downloadState.offline && !book.isDownloaded ->
+            stringResource(R.string.browse_unavailable_offline)
         book.isRead && book.isDownloaded -> stringResource(R.string.browse_read_offline)
         book.isRead -> stringResource(R.string.browse_read)
         book.isDownloaded -> stringResource(R.string.browse_offline)
@@ -3820,80 +4795,71 @@ private fun BookPosterCard(
             stringResource(R.string.browse_in_progress)
         else -> null
     }
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                enabled = enabled,
-                onClick = if (selectionMode && onToggleSelection != null) onToggleSelection else onClick,
-                onLongClick = if (onToggleSelection != null) onToggleSelection else if (hasActions) ({ showActions = true }) else null
-            )
-            .semantics {
-                contentDescription = buildString {
-                    append(displayTitle)
-                    supportingText?.let { append(", $it") }
-                    status?.let { append(", $it") }
+    val statusText = status?.let {
+        if (book.offlineSizeBytes != null && book.isDownloaded) {
+            stringResource(R.string.browse_offline_with_size, formatByteSize(book.offlineSizeBytes))
+        } else {
+            it
+        }
+    }
+    val secondaryMetadata = when {
+        isBookCard -> bookCardSeriesMetadata(book, showSeriesIndex)
+        else -> buildList {
+            supportingText?.takeIf(String::isNotBlank)?.let(::add)
+            book.author?.takeIf(String::isNotBlank)?.let(::add)
+        }.joinToString(" · ")
+    }
+    val actions: @Composable () -> Unit = {
+        if (hasActions) {
+            Box {
+                IconButton(
+                    onClick = { showActions = true },
+                    modifier = Modifier.size(BOOK_CARD_OVERFLOW_SIZE)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.browse_more_options_for, book.title)
+                    )
                 }
-                if (!enabled) disabled()
-                selectedStateDescription?.let { stateDescription = it }
-            },
-        colors = CardDefaults.cardColors(containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface),
-        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            BookCardCoverSlot(book, coverLoader) {
-                if (hasActions) {
-                    Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                        IconButton(
-                            onClick = { showActions = true },
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.browse_more_options_for, book.title)
+                if (showActions) {
+                    DropdownMenu(
+                        expanded = true,
+                        onDismissRequest = { showActions = false }
+                    ) {
+                        onMarkAsStatus?.let { _ ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_mark_as)) },
+                                onClick = {
+                                    showActions = false
+                                    showStatusMenu = true
+                                }
                             )
                         }
-                        DropdownMenu(
-                            expanded = showActions,
-                            onDismissRequest = { showActions = false }
-                        ) {
-                            onMarkAsStatus?.let { markAsStatus ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.browse_mark_as)) },
-                                    onClick = {
-                                        showActions = false
-                                        showStatusMenu = true
-                                    }
-                                )
-                            }
-                            if (onMarkAsStatus == null) onMarkAsRead?.let { markAsRead ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.browse_mark_as_read)) },
-                                    onClick = {
-                                        showActions = false
-                                        markAsRead()
-                                    }
-                                )
-                            }
-                            if (onMarkAsStatus == null) onMarkAsUnread?.let { markAsUnread ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.browse_mark_as_unread)) },
-                                    onClick = {
-                                        showActions = false
-                                        markAsUnread()
-                                    }
-                                )
-                            }
-                            if (isDownloading) {
-                                onCancelDownload?.let { cancel ->
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.common_cancel)) }, onClick = { showActions = false; cancel() })
+                        if (onMarkAsStatus == null) onMarkAsRead?.let { markAsRead ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_mark_as_read)) },
+                                onClick = {
+                                    showActions = false
+                                    markAsRead()
                                 }
-                            } else if (downloadFailed) {
-                                if (!book.isServerMissing) onDownload?.let { retry ->
-                                    DropdownMenuItem(
+                            )
+                        }
+                        if (onMarkAsStatus == null) onMarkAsUnread?.let { markAsUnread ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_mark_as_unread)) },
+                                onClick = {
+                                    showActions = false
+                                    markAsUnread()
+                                }
+                            )
+                        }
+                        if (isDownloading) {
+                            onCancelDownload?.let { cancel ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.common_cancel)) }, onClick = { showActions = false; cancel() })
+                            }
+                        } else if (downloadFailed) {
+                            if (!book.isServerMissing) onDownload?.let { retry ->
+                                DropdownMenuItem(
                                     text = {
                                         Text(
                                             if (book.isDownloaded) {
@@ -3905,87 +4871,99 @@ private fun BookPosterCard(
                                     },
                                     onClick = { showActions = false; retry() }
                                 )
-                                }
-                                onClearFailedDownload?.let { clear ->
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() })
-                                }
-                            } else if (!book.isDownloaded && !book.isServerMissing && downloadState?.isOfflineSnapshot != true) {
-                                onDownload?.let { download ->
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() })
-                                }
                             }
-                            if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
+                            onClearFailedDownload?.let { clear ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() })
+                            }
+                        } else if (!book.isDownloaded && !book.isServerMissing && !downloadState.offline) {
+                            onDownload?.let { download ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() })
+                            }
                         }
-                        onMarkAsStatus?.let { markAsStatus ->
-                            BookDetailReadingStatusMenu(
-                                expanded = showStatusMenu,
-                                currentStatus = book.readStatus,
-                                onDismissRequest = { showStatusMenu = false },
-                                onStatusSelected = { status ->
-                                    showStatusMenu = false
-                                    markAsStatus(book, status)
-                                }
-                            )
-                        }
+                        if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
                     }
                 }
-            }
-            BookAvailableFormatsLabel(book)
-            Text(
-                displayTitle,
-                maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium
-            )
-            if (isBookCard) {
-                book.seriesName?.takeIf { it.isNotBlank() }?.let { seriesName ->
-                    Text(
-                        seriesName,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
+                if (showStatusMenu) onMarkAsStatus?.let { markAsStatus ->
+                    BookDetailReadingStatusMenu(
+                        expanded = true,
+                        currentStatus = book.readStatus,
+                        onDismissRequest = { showStatusMenu = false },
+                        onStatusSelected = { status ->
+                            showStatusMenu = false
+                            markAsStatus(book, status)
+                        }
                     )
                 }
-                if (showSeriesIndex || !book.seriesName.isNullOrBlank()) {
-                    book.seriesIndex?.let { index ->
-                        Text(
-                            "#${formatSeriesIndex(index)}",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-            } else {
-                supportingText?.let { text ->
-                    Text(
-                        text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (!book.author.isNullOrBlank()) {
-                    Text(
-                        book.author,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-            status?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelMedium
-                )
             }
         }
+    }
+    // Keep the shaped selection treatment without clipping the cover overlay.
+    Box(
+        modifier = Modifier
+            .then(cardWidth?.let { Modifier.width(it) } ?: Modifier.fillMaxWidth())
+            .then(if (isSelected) Modifier
+                .background(MaterialTheme.colorScheme.primaryContainer, CardDefaults.shape)
+                .border(2.dp, MaterialTheme.colorScheme.primary, CardDefaults.shape)
+            else Modifier)
+            .testTag("book_card_${book.id}")
+            .combinedClickable(
+                enabled = enabled,
+                onClick = onClick,
+                onLongClick = if (onToggleSelection != null) onToggleSelection else if (hasActions) ({ showActions = true }) else null
+            )
+            .semantics {
+                contentDescription = buildString {
+                    append(displayTitle)
+                    supportingText?.let { append(", $it") }
+                    status?.let { append(", $it") }
+                }
+                if (!enabled) disabled()
+                selectedStateDescription?.let { stateDescription = it }
+            }
+    ) {
+        Column(
+            modifier = Modifier.padding(if (isSelected) 4.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Box {
+                BookCardCoverSlot(book, coverLoader, targetWidth = cardWidth)
+                Box(Modifier.align(Alignment.BottomEnd)) { actions() }
+            }
+            CombinedBookPosterText(
+                book = book,
+                displayTitle = displayTitle,
+                seriesMetadata = secondaryMetadata,
+                statusText = statusText
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinimalBookPosterCard(
+    book: BookSummary,
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    displayTitle: String,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    cardWidth: androidx.compose.ui.unit.Dp?
+) {
+    Column(
+        modifier = Modifier
+            .then(cardWidth?.let { Modifier.width(it) } ?: Modifier.fillMaxWidth())
+            .testTag("book_card_${book.id}")
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = displayTitle },
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        BookCardCoverSlot(book, coverLoader, targetWidth = cardWidth)
+        Text(
+            displayTitle,
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium
+        )
     }
 }
 
@@ -4016,14 +4994,41 @@ internal fun OptionsScreen(
     onStartOfflineCacheUpdate: suspend () -> Boolean = { false },
     onCancelOfflineCacheUpdate: suspend () -> Unit = {},
     onClearOfflineCache: suspend () -> Unit = {},
-    onForgetSavedLoginCredentials: () -> Unit = {},
+    controlledSelectedCategory: OptionsCategory? = null,
+    controlledSubDestination: String? = null,
+    onSelectedCategoryChange: ((OptionsCategory?) -> Unit)? = null,
+    onSubDestinationChange: ((String?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var openDialog by rememberSaveable { mutableStateOf<OptionsDialog?>(null) }
-    var selectedCategory by rememberSaveable { mutableStateOf<OptionsCategory?>(null) }
-    BackHandler(enabled = selectedCategory != null) { selectedCategory = null }
-    var subDestination by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = subDestination != null) { subDestination = null }
+    var localSelectedCategory by rememberSaveable { mutableStateOf<OptionsCategory?>(null) }
+    var localSubDestination by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedCategory = if (onSelectedCategoryChange == null) {
+        localSelectedCategory
+    } else {
+        controlledSelectedCategory
+    }
+    val subDestination = if (onSubDestinationChange == null) {
+        localSubDestination
+    } else {
+        controlledSubDestination
+    }
+    val updateSelectedCategory: (OptionsCategory?) -> Unit = { next ->
+        if (onSelectedCategoryChange == null) {
+            localSelectedCategory = next
+        } else {
+            onSelectedCategoryChange(next)
+        }
+    }
+    val updateSubDestination: (String?) -> Unit = { next ->
+        if (onSubDestinationChange == null) {
+            localSubDestination = next
+        } else {
+            onSubDestinationChange(next)
+        }
+    }
+    BackHandler(enabled = selectedCategory != null) { updateSelectedCategory(null) }
+    BackHandler(enabled = subDestination != null) { updateSubDestination(null) }
     var readingLibraryId by rememberSaveable {
         mutableStateOf(libraries.firstOrNull()?.id)
     }
@@ -4038,7 +5043,6 @@ internal fun OptionsScreen(
     var offlineCacheRefreshKey by rememberSaveable { mutableIntStateOf(0) }
     var automaticDownloadRefreshKey by rememberSaveable { mutableIntStateOf(0) }
     var showClearDownloadedBooks by remember { mutableStateOf(false) }
-    var showForgetSavedPasswords by remember { mutableStateOf(false) }
     var isClearingDownloadedBooks by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -4064,6 +5068,11 @@ internal fun OptionsScreen(
         DefaultOpeningScreen.values().toList(),
         DefaultOpeningScreen::displayNameRes
     )
+    val tabletModeLabels = preferenceChoiceLabels(
+        TabletLayoutMode.values().toList(),
+        TabletLayoutMode::displayNameRes
+    )
+    val tabletLayoutState = TabletLayout.state
     val libraryCardSizeLabels = preferenceChoiceLabels(
         LibraryCardSize.values().toList(),
         LibraryCardSize::displayNameRes
@@ -4191,74 +5200,50 @@ internal fun OptionsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().testTag("options-list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        item(key = "options-intro") {
-            Column(
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (selectedCategory != null || subDestination != null) {
-                    IconButton(
-                        onClick = { 
-                            if (subDestination != null) {
-                                subDestination = null 
-                            } else {
-                                selectedCategory = null 
-                            }
-                        },
-                        modifier = Modifier.testTag("options-back")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            stringResource(R.string.settings_back_to_settings)
-                        )
-                    }
-                }
-                OrbitEyebrow(stringResource(R.string.settings_options_eyebrow))
-                val categoryForHeader = selectedCategory
-                val headerTitle = when {
-                    subDestination == "android_auto" -> "Android Auto"
-                    categoryForHeader == OptionsCategory.APPEARANCE ->
-                        stringResource(R.string.settings_interface_title)
-                    categoryForHeader == null -> stringResource(R.string.settings_title)
-                    else -> stringResource(categoryForHeader.titleRes)
-                }
-                val headerSummary = when {
-                    subDestination == "android_auto" ->
-                        "Configure playback speed buttons, skip increments, and vehicle controls"
-                    categoryForHeader != null -> stringResource(categoryForHeader.summaryRes)
-                    else -> stringResource(R.string.settings_choose_category_summary)
-                }
-                Text(
-                    headerTitle,
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Text(
-                    headerSummary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
         if (selectedCategory == null) {
             OptionsCategory.values().forEach { category ->
                 item(key = "category-${category.name}") {
                     ListItem(
                         headlineContent = { Text(stringResource(category.titleRes)) },
                         supportingContent = { Text(stringResource(category.summaryRes)) },
+                        leadingContent = {
+                            Box(
+                                Modifier.size(40.dp).background(
+                                    MaterialTheme.colorScheme.secondaryContainer,
+                                    MaterialTheme.shapes.medium
+                                ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val icon = when (category) {
+                                    OptionsCategory.APPEARANCE -> Icons.Default.Star
+                                    OptionsCategory.GENERAL -> Icons.Default.Settings
+                                    OptionsCategory.PLAYBACK -> Icons.Default.PlayArrow
+                                    OptionsCategory.LIBRARY -> Icons.Default.LocalLibrary
+                                    OptionsCategory.DOWNLOADS_OFFLINE -> Icons.Default.Download
+                                    OptionsCategory.NETWORK_SYNC -> Icons.Default.SwapHoriz
+                                    OptionsCategory.PERMISSIONS -> Icons.Default.CheckCircle
+                                }
+                                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            }
+                        },
                         trailingContent = {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowForward,
-                                stringResource(category.titleRes)
+                                contentDescription = null
                             )
                         },
+                        colors = androidx.compose.material3.ListItemDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedCategory = category }
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable { updateSelectedCategory(category) }
                             .testTag("options-category-${category.name.lowercase()}")
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }
@@ -4271,6 +5256,23 @@ internal fun OptionsScreen(
                 onCheckedChange = {
                     onPreferencesChange(preferences.copy(lockOrientation = it))
                 }
+            )
+        }
+        if (selectedCategory == OptionsCategory.GENERAL) item(key = "tablet-mode") {
+            val effectiveSummary = stringResource(
+                if (tabletLayoutState.enabled) {
+                    R.string.settings_tablet_mode_active
+                } else {
+                    R.string.settings_tablet_mode_inactive
+                }
+            )
+            AppPreferenceSelectionRow(
+                title = stringResource(R.string.settings_tablet_mode),
+                value = tabletModeLabels.getValue(preferences.tabletLayoutMode),
+                summary = stringResource(R.string.settings_tablet_mode_summary) +
+                    " " + effectiveSummary,
+                testTag = "options-tablet-mode",
+                onClick = { openDialog = OptionsDialog.TABLET_MODE }
             )
         }
         if (selectedCategory == OptionsCategory.GENERAL) item(key = "immersive-reading-navigation") {
@@ -4295,6 +5297,28 @@ internal fun OptionsScreen(
                 }
             )
         }
+        if (selectedCategory == OptionsCategory.GENERAL) item(key = "allow-publisher-scripts") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_allow_publisher_scripts),
+                summary = stringResource(R.string.settings_allow_publisher_scripts_summary),
+                checked = preferences.allowPublisherScripts,
+                testTag = "options-allow-publisher-scripts",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(allowPublisherScripts = it))
+                }
+            )
+        }
+        if (selectedCategory == OptionsCategory.GENERAL) item(key = "show-publisher-script-notice") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_show_publisher_script_notice),
+                summary = stringResource(R.string.settings_show_publisher_script_notice_summary),
+                checked = preferences.showPublisherScriptBlockedNotice,
+                testTag = "options-show-publisher-script-notice",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(showPublisherScriptBlockedNotice = it))
+                }
+            )
+        }
         if (selectedCategory == OptionsCategory.GENERAL) item(key = "language") {
             AppPreferenceSelectionRow(
                 title = stringResource(R.string.settings_language),
@@ -4303,31 +5327,6 @@ internal fun OptionsScreen(
                 testTag = "options-language",
                 onClick = { openDialog = OptionsDialog.LANGUAGE }
             )
-        }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "forget-saved-passwords") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 8.dp)
-            ) {
-                TextButton(
-                    onClick = { showForgetSavedPasswords = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("options-forget-saved-passwords")
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_forget_saved_passwords),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.settings_forget_saved_passwords_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-            }
         }
         if (selectedCategory == OptionsCategory.APPEARANCE) item(key = "theme") {
             AppPreferenceSelectionRow(
@@ -4373,7 +5372,7 @@ internal fun OptionsScreen(
                 }
             )
         }
-if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "scale-progress-speed") {
+        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "scale-progress-speed") {
             AppPreferenceSwitchRow(
                 title = stringResource(R.string.auto_settings_scale_progress_title),
                 summary = stringResource(R.string.auto_settings_scale_progress_summary),
@@ -4397,11 +5396,33 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
                 }
             )
         }
+        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "confirm-audiobook-seek") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_confirm_audiobook_seek),
+                summary = stringResource(R.string.settings_confirm_audiobook_seek_summary),
+                checked = preferences.confirmAudiobookSeek,
+                testTag = "options-confirm-audiobook-seek",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(confirmAudiobookSeek = it))
+                }
+            )
+        }
+        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "pause-audiobook-interruptions") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_pause_audiobook),
+                summary = stringResource(R.string.settings_pause_audiobook_summary),
+                checked = preferences.pauseAudiobookForAudioInterruptions,
+                testTag = "options-pause-audiobook-interruptions",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(pauseAudiobookForAudioInterruptions = it))
+                }
+            )
+        }
         if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "android-auto-menu-item") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { subDestination = "android_auto" }
+                    .clickable { updateSubDestination("android_auto") }
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("options-playback-android-auto"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -4441,18 +5462,47 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
             AppPreferenceSwitchRow(
                 title = stringResource(R.string.auto_settings_vehicle_skip_title),
                 summary = stringResource(R.string.auto_settings_vehicle_skip_summary),
-                checked = false, // Map to your app preference key when ready
+                checked = preferences.vehicleSkipButtonsJumpChapters,
                 testTag = "options-aa-vehicle-skip-chapters",
-                onCheckedChange = { /* Save preference */ }
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(vehicleSkipButtonsJumpChapters = it))
+                }
             )
         }
         if (selectedCategory == OptionsCategory.LIBRARY) item(key = "library-card-size") {
+            val cardSizeSummary = when (preferences.libraryCardSize) {
+                LibraryCardSize.AUTO -> stringResource(R.string.settings_library_card_size_auto_summary)
+                LibraryCardSize.SMALL -> stringResource(R.string.settings_library_card_size_small_warning)
+                else -> stringResource(R.string.settings_library_card_size_summary)
+            }
             AppPreferenceSelectionRow(
                 title = stringResource(R.string.settings_library_card_size),
                 value = libraryCardSizeLabels.getValue(preferences.libraryCardSize),
-                summary = stringResource(R.string.settings_library_card_size_summary),
+                summary = cardSizeSummary,
                 testTag = "options-library-card-size",
                 onClick = { openDialog = OptionsDialog.LIBRARY_CARD_SIZE }
+            )
+        }
+        if (selectedCategory == OptionsCategory.LIBRARY) item(key = "detailed-book-cards") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_show_detailed_book_cards),
+                summary = stringResource(R.string.settings_show_detailed_book_cards_summary),
+                checked = preferences.showDetailedBookCards,
+                testTag = "options-show-detailed-book-cards",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(showDetailedBookCards = it))
+                }
+            )
+        }
+        if (selectedCategory == OptionsCategory.LIBRARY) item(key = "paginated-home-feeds") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_paginated_home_feeds),
+                summary = stringResource(R.string.settings_paginated_home_feeds_summary),
+                checked = preferences.paginatedHomeFeeds,
+                testTag = "options-paginated-home-feeds",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(paginatedHomeFeeds = it))
+                }
             )
         }
         if (selectedCategory == OptionsCategory.LIBRARY) item(key = "epub-image-minimum-size") {
@@ -4804,14 +5854,15 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
                 }
             )
         }
-        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "confirm-audiobook-seek") {
+
+        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "server-loss-friendly-mode") {
             AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_confirm_audiobook_seek),
-                summary = stringResource(R.string.settings_confirm_audiobook_seek_summary),
-                checked = preferences.confirmAudiobookSeek,
-                testTag = "options-confirm-audiobook-seek",
+                title = stringResource(R.string.settings_server_loss_friendly_mode),
+                summary = stringResource(R.string.settings_server_loss_friendly_mode_summary),
+                checked = preferences.serverLossFriendlyMode,
+                testTag = "options-server-loss-friendly-mode",
                 onCheckedChange = {
-                    onPreferencesChange(preferences.copy(confirmAudiobookSeek = it))
+                    onPreferencesChange(preferences.copy(serverLossFriendlyMode = it))
                 }
             )
         }
@@ -4826,17 +5877,7 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
                 onClick = { openDialog = OptionsDialog.BACKGROUND_REFRESH }
             )
         }
-        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "pause-audiobook-interruptions") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_pause_audiobook),
-                summary = stringResource(R.string.settings_pause_audiobook_summary),
-                checked = preferences.pauseAudiobookForAudioInterruptions,
-                testTag = "options-pause-audiobook-interruptions",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(pauseAudiobookForAudioInterruptions = it))
-                }
-            )
-        }
+
         if (selectedCategory == OptionsCategory.PERMISSIONS) item(key = "permissions-heading") {
             Column(
                 modifier = Modifier.padding(start = 4.dp, top = 18.dp, end = 4.dp, bottom = 8.dp),
@@ -4935,6 +5976,17 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
             },
             onDismiss = { openDialog = null }
         )
+        OptionsDialog.TABLET_MODE -> AppPreferenceChoiceDialog(
+            title = stringResource(R.string.settings_tablet_mode),
+            choices = TabletLayoutMode.values().toList(),
+            selected = preferences.tabletLayoutMode,
+            label = { tabletModeLabels.getValue(it) },
+            onSelect = {
+                onPreferencesChange(preferences.copy(tabletLayoutMode = it))
+                openDialog = null
+            },
+            onDismiss = { openDialog = null }
+        )
         OptionsDialog.LIBRARY_CARD_SIZE -> AppPreferenceChoiceDialog(
             title = stringResource(R.string.settings_library_card_size),
             choices = LibraryCardSize.values().toList(),
@@ -5026,34 +6078,6 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
         null -> Unit
     }
 
-    if (showForgetSavedPasswords) {
-        AlertDialog(
-            onDismissRequest = { showForgetSavedPasswords = false },
-            title = { Text(stringResource(R.string.settings_forget_saved_passwords_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_forget_saved_passwords_confirm_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showForgetSavedPasswords = false
-                        onForgetSavedLoginCredentials()
-                        Toast.makeText(
-                            context,
-                            R.string.settings_forget_saved_passwords_done,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                ) {
-                    Text(stringResource(R.string.settings_forget_saved_passwords_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForgetSavedPasswords = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
-        )
-    }
-
     if (showClearDownloadedBooks) {
         AlertDialog(
             onDismissRequest = { showClearDownloadedBooks = false },
@@ -5067,7 +6091,9 @@ if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item
                         showClearDownloadedBooks = false
                         isClearingDownloadedBooks = true
                         scope.launch {
-                            val result = clearLocalCopiesForServer(context, serverUrl)
+                            val result = forgettingLocalBooksShelf {
+                                clearLocalCopiesForServer(context, serverUrl)
+                            }
                             storageMessage = buildString {
                                 append(
                                     context.getString(
@@ -6862,6 +7888,22 @@ internal fun ReaderConfigurationControls(
             onLayoutModeChange = { onPreferencesChange(value.copy(comicLayoutMode = it)) }
         )
     }
+    val continuousLayoutMode = when (format) {
+        ReaderConfigurationFormat.EPUB -> value.epubLayoutMode
+        ReaderConfigurationFormat.PDF -> null
+        ReaderConfigurationFormat.COMIC -> value.comicLayoutMode
+    }
+    if (continuousLayoutMode == ReaderLayoutMode.CONTINUOUS) {
+        AppPreferenceSwitchRow(
+            title = stringResource(R.string.settings_continuous_auto_navigation),
+            summary = stringResource(R.string.settings_continuous_auto_navigation_summary),
+            checked = value.continuousAutoNavigation,
+            testTag = "$testTagPrefix-continuous-auto-navigation",
+            onCheckedChange = { enabled ->
+                onPreferencesChange(value.copy(continuousAutoNavigation = enabled))
+            }
+        )
+    }
     ReaderTapZoneSettings(
         value = value,
         onPreferencesChange = onPreferencesChange,
@@ -6896,6 +7938,35 @@ internal fun ReaderConfigurationControls(
             testTag = "$testTagPrefix-show-page-progress",
             onCheckedChange = { enabled ->
                 onPreferencesChange(value.copy(showPageProgress = enabled))
+            }
+        )
+    }
+    if (format == ReaderConfigurationFormat.EPUB) {
+        AppPreferenceSwitchRow(
+            title = stringResource(R.string.settings_show_time_and_battery),
+            summary = stringResource(R.string.settings_show_time_and_battery_summary),
+            checked = value.showTimeAndBattery,
+            testTag = "$testTagPrefix-show-time-and-battery",
+            onCheckedChange = { enabled ->
+                onPreferencesChange(value.copy(showTimeAndBattery = enabled))
+            }
+        )
+        AppPreferenceSwitchRow(
+            title = stringResource(R.string.settings_show_chapter_title),
+            summary = stringResource(R.string.settings_show_chapter_title_summary),
+            checked = value.showChapterTitle,
+            testTag = "$testTagPrefix-show-chapter-title",
+            onCheckedChange = { enabled ->
+                onPreferencesChange(value.copy(showChapterTitle = enabled))
+            }
+        )
+        AppPreferenceSwitchRow(
+            title = stringResource(R.string.settings_page_turn_animation),
+            summary = stringResource(R.string.settings_page_turn_animation_summary),
+            checked = value.pageTurnAnimationEnabled,
+            testTag = "$testTagPrefix-page-turn-animation",
+            onCheckedChange = { enabled ->
+                onPreferencesChange(value.copy(pageTurnAnimationEnabled = enabled))
             }
         )
     }
@@ -7682,7 +8753,9 @@ private fun AboutScreen(
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("about-screen"),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -7820,15 +8893,16 @@ private fun CatalogImage(
     val bitmap by produceState<Bitmap?>(initialValue = cacheKey?.let(coverBitmapCache::get), url) {
         value = url?.let { imageUrl -> loadCatalogBitmap(imageUrl, loader) }
     }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
+        if (imageBitmap != null) {
             Image(
-                bitmap = bitmap!!.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = label,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
@@ -7887,20 +8961,266 @@ private suspend fun loadCatalogBitmap(
     }
 }
 
+/**
+ * The downloaded books behind the library screen's local-books shelf and the Downloads screen,
+ * kept from the last load. Loading reads every download record, which checks each copy on a
+ * removable card, and the whole saved catalogue. It ran on every return to those screens, and the
+ * books appeared late. They now start from the last result and reload only when local copies
+ * changed, the result is older than [maxAgeMillis] or a manual refresh asks: downloads finished
+ * by the background worker do not tell the screens.
+ */
+internal class LocalBooksShelfCache(
+    private val maxAgeMillis: Long = 60_000L,
+    private val clock: () -> Long = { android.os.SystemClock.elapsedRealtime() }
+) {
+    private class Entry(val key: LocalBooksShelfKey, val books: List<BookSummary>, val loadedAtMillis: Long)
+
+    @Volatile
+    private var entry: Entry? = null
+
+    /**
+     * The last shelf loaded for this account, even from an older revision of its local copies.
+     * A screen shows it until the reload lands, so the shelf doesn't vanish when local copies
+     * changed while the screen was closed. It leaves out the books whose copy the app removed
+     * after the shelf loaded, going by [BrowserState.localCopyRemovedAtRevision], so a deleted
+     * book doesn't show again first.
+     */
+    fun cached(
+        key: LocalBooksShelfKey,
+        localCopyRemovedAtRevision: Map<String, Int> = emptyMap()
+    ): List<BookSummary>? {
+        val last = entry?.takeIf { it.key.account == key.account } ?: return null
+        val loadedAt = last.key.revision
+        fun removedSince(book: BookSummary): Boolean =
+            (book.fileId?.let(localCopyRemovedAtRevision::get) ?: return false) > loadedAt
+        return if (last.books.none(::removedSince)) last.books else last.books.filterNot(::removedSince)
+    }
+
+    /** The last shelf, only when it was loaded for this revision and isn't too old to trust. */
+    fun fresh(key: LocalBooksShelfKey): List<BookSummary>? =
+        entry?.takeIf { it.key == key && clock() - it.loadedAtMillis < maxAgeMillis }?.books
+
+    /** Forgets the last shelf, so tests that share an account key don't see each other's books. */
+    fun clear() {
+        entry = null
+    }
+
+    /**
+     * Keeps [books] for [key]. An empty shelf is not kept, and drops what was: the loader reports
+     * a failure, such as a removed card, as an empty shelf, and with no local copies a reload
+     * doesn't read the saved catalogue.
+     */
+    fun store(key: LocalBooksShelfKey, books: List<BookSummary>) {
+        entry = if (books.isEmpty()) null else Entry(key, books, clock())
+    }
+
+    /**
+     * The shelf a screen shows for [key]: the [fresh] one, unless [reload] asks to read local
+     * copies again, as a manual refresh does; otherwise what [loader] reads, kept for the next
+     * screen. Null when the loader fails, so the screen keeps what it shows.
+     */
+    suspend fun load(
+        key: LocalBooksShelfKey,
+        reload: Boolean = false,
+        loader: suspend () -> List<BookSummary>
+    ): List<BookSummary>? {
+        if (!reload) fresh(key)?.let { return it }
+        val books = try {
+            loader()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            return null
+        }
+        store(key, books)
+        return books
+    }
+}
+
+/**
+ * One screen's loads of the local-books shelf through [cache]. With [reloadOnEntry] the first
+ * load reads local copies again even when the cached shelf is fresh, and a new reload key, a
+ * manual refresh, always does. Other loads take a fresh cached shelf.
+ */
+internal class LocalBooksShelfLoads(
+    private val cache: LocalBooksShelfCache,
+    reloadOnEntry: Boolean,
+    reloadKey: Int
+) {
+    private var loadedReloadKey: Int? = reloadKey.takeUnless { reloadOnEntry }
+
+    suspend fun load(
+        key: LocalBooksShelfKey,
+        reloadKey: Int,
+        loader: suspend () -> List<BookSummary>
+    ): List<BookSummary>? {
+        val books = cache.load(key, reload = reloadKey != loadedReloadKey, loader)
+        loadedReloadKey = reloadKey
+        return books
+    }
+}
+
+internal val localBooksShelfCache = LocalBooksShelfCache()
+
+/**
+ * Runs [remove], a removal of local copies that doesn't go through the coordinator, so the
+ * local-books revision stays put. Forgets the last shelf before and after, even when leaving
+ * Settings cancels the removal part way, so neither screen shows removed books when it opens.
+ */
+internal suspend fun <T> forgettingLocalBooksShelf(
+    cache: LocalBooksShelfCache = localBooksShelfCache,
+    remove: suspend () -> T
+): T {
+    cache.clear()
+    try {
+        return remove()
+    } finally {
+        cache.clear()
+    }
+}
+
+/** Which account a local-books shelf belongs to, and which revision of its local copies. */
+internal data class LocalBooksShelfKey(val account: Any, val revision: Int)
+
+/**
+ * Downloads are stored per account, and a profile keeps its server URL and ID when another
+ * account signs in to it, so the session generation keeps one account's shelf from showing for
+ * the next.
+ */
+internal fun localBooksShelfKey(state: BrowserState): LocalBooksShelfKey =
+    LocalBooksShelfKey(
+        account = listOf(state.serverUrl, state.profileId, state.sessionGeneration),
+        revision = state.localBooksRevision
+    )
+
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun RefreshableHomeFeed(
+private fun rememberLocalBooksShelf(
     state: BrowserState,
-    localOnDeckEnabled: Boolean,
-    modifier: Modifier,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
-    localBooksLoader: suspend () -> List<BookSummary>,
-    seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
+    loader: suspend () -> List<BookSummary>,
+    reloadOnEntry: Boolean = false,
+    reloadKey: Int = 0,
+    onLoadFinished: (reloadKey: Int) -> Unit = {}
+): List<BookSummary>? {
+    val shelfKey = localBooksShelfKey(state)
+    val localCopyRemovedAtRevision = state.localCopyRemovedAtRevision
+    // The shelf key the screen wants now. It only changes through recomposition, which happens
+    // before the load it replaces is cancelled, so a load cancelled for a newer revision or
+    // account doesn't report finishing while the newer one runs. The current load always
+    // reports, even when it fails, with its reload key: the screen changes that key itself, so
+    // it compares the key with its own live state rather than a recomposition behind.
+    val currentShelfKey by rememberUpdatedState(shelfKey)
+    // A new revision keeps showing the last shelf until the reload lands, so it doesn't blink
+    // empty, both on an open screen (produceState keeps its value when its key changes) and on
+    // one opened afterwards (the cache hands back the account's last shelf, less the books
+    // deleted in the app since). A new account starts over from its own cache instead of the
+    // last account's shelf. See LocalBooksShelfLoads for reloadOnEntry and reloadKey. A reload
+    // that finds nothing changed returns an equal list, which produceState doesn't redraw.
+    return key(shelfKey.account) {
+        val loads = remember { LocalBooksShelfLoads(localBooksShelfCache, reloadOnEntry, reloadKey) }
+        val startingShelf = remember { localBooksShelfCache.cached(shelfKey, localCopyRemovedAtRevision) }
+        produceState(initialValue = startingShelf, shelfKey, reloadKey) {
+            try {
+                loads.load(shelfKey, reloadKey, loader)?.let { books -> value = books }
+            } finally {
+                if (currentShelfKey == shelfKey) onLoadFinished(reloadKey)
+            }
+        }.value
+    }
+}
+
+private const val NOW_READING_PREVIEW_LIMIT = 3 // Featured book plus two in-progress rows.
+
+private fun LazyListScope.nowReadingItems(
+    books: List<BookSummary>,
+    state: BrowserState,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
+    onContinueBook: (BookSummary) -> Unit,
+    onOpenLibrary: () -> Unit,
+    onSeeAll: () -> Unit,
+    onDownload: ((BookSummary) -> Unit)?,
+    onCancelDownload: ((BookSummary) -> Unit)?,
+    onClearFailedDownload: ((BookSummary) -> Unit)?,
+    onDeleteLocalCopy: (BookSummary) -> Unit,
+    onMarkAsRead: (BookSummary) -> Unit,
+    onMarkAsUnread: (BookSummary) -> Unit,
+    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)?,
+    onRemoveFromCurrentlyReading: (BookSummary) -> Unit
+) {
+    item(key = "now-reading-title") {
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.browse_reading_kicker),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.browse_now_reading),
+                style = MaterialTheme.typography.displayMedium.copy(fontFamily = FontFamily.Serif),
+                modifier = Modifier.semantics { heading() })
+        }
+    }
+    if (books.isEmpty()) {
+        item(key = "now-reading-empty") {
+            if (state.isLoadingBooks || state.isRefreshing) {
+                LoadingFeedRow(stringResource(R.string.browse_loading_books))
+            } else {
+                Surface(modifier = Modifier.padding(horizontal = 20.dp), shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.browse_now_reading_empty),
+                            style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.browse_now_reading_empty_help),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(onClick = onOpenLibrary) { Text(stringResource(R.string.browse_library)) }
+                    }
+                }
+            }
+        }
+    }
+    items(books.take(NOW_READING_PREVIEW_LIMIT), key = { "now-reading:${it.libraryId}:${it.id}" }) { book ->
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            val isLead = book == books.first()
+            if (!isLead && book == books.getOrNull(1)) {
+                Text(stringResource(R.string.browse_also_in_progress),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 8.dp).semantics { heading() })
+            }
+            ShelfBookCard(
+                book = book, coverLoader = coverLoader, onClick = { onBookSelected(book) },
+                downloadState = state.cardDownloadState(book), progressRow = true, leadProgress = isLead, readingHero = isLead,
+                onDownload = onDownload?.let { action -> { action(book) } }, onCancelDownload = onCancelDownload?.let { action -> { action(book) } },
+                onClearFailedDownload = onClearFailedDownload?.let { action -> { action(book) } }, onDeleteLocalCopy = { onDeleteLocalCopy(book) },
+                onMarkAsRead = if (state.isOfflineSnapshot) null else { { onMarkAsRead(book) } },
+                onMarkAsUnread = if (state.isOfflineSnapshot) null else { { onMarkAsUnread(book) } },
+                onMarkAsStatus = onMarkAsStatus.takeUnless { state.isOfflineSnapshot },
+                onRemoveFromCurrentlyReading = if (state.isOfflineSnapshot) null else { { onRemoveFromCurrentlyReading(book) } },
+                onContinue = if (isLead) { { onContinueBook(book) } } else null
+            )
+        }
+    }
+    if (books.size > NOW_READING_PREVIEW_LIMIT) item(key = "now-reading-see-all") {
+        TextButton(onClick = onSeeAll, modifier = Modifier.padding(horizontal = 12.dp)) { Text(stringResource(R.string.browse_see_all)) }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun ReadingHomeScreen(
+    state: BrowserState,
+    listState: LazyListState,
+    modifier: Modifier,
+    onRefresh: () -> Unit,
+    cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
+    artworkBooksLoader: suspend (String, Boolean) -> List<BookSummary>,
+    artworkCoverLoader: suspend (BookSummary) -> ByteArray?,
+    bannerCache: HomeBannerCache,
+    onSeeAllLibraries: () -> Unit,
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    onOpenLibrary: () -> Unit,
+    onLibraryTileSelected: (String) -> Unit,
+    onBookSelected: (BookSummary) -> Unit,
+    onContinueBook: (BookSummary) -> Unit,
+    localOnDeckEnabled: Boolean,
+    onHomeSectionSelected: (HomeSection) -> Unit,
     onSeriesSelected: (String) -> Unit,
-    onRemoveFromCurrentlyReading: (BookSummary) -> Unit,
     onDownload: (BookSummary) -> Unit,
     onCancelDownload: (BookSummary) -> Unit,
     onClearFailedDownload: (BookSummary) -> Unit,
@@ -7908,44 +9228,505 @@ private fun RefreshableHomeFeed(
     onMarkAsRead: (BookSummary) -> Unit,
     onMarkAsUnread: (BookSummary) -> Unit,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)?,
-    onLocalBooksSelected: () -> Unit,
-    onHomeSectionSelected: (HomeSection) -> Unit
+    onRemoveFromCurrentlyReading: (BookSummary) -> Unit
 ) {
-    val downloadedLocalBooks by produceState<List<BookSummary>?>(
-        initialValue = null,
-        state.serverUrl,
-        state.localBooksRevision
-    ) {
-        value = runCatching { localBooksLoader() }.getOrNull()
+    val readingBooks = remember(state.homeShelves, state.homeBooks) {
+        val books = if (state.homeShelves.isServerProvided) {
+            sortCurrentlyReadingBooks(state.homeShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty())
+        } else {
+            currentlyReadingBooks(state.homeBooks, limit = null)
+        }
+        books.distinctBy { it.libraryId to it.id }
+    }
+    var artworkRound by remember { mutableIntStateOf(0) }
+    val artworkSession = remember(state.serverUrl, state.profileId, artworkRound, state.isOfflineSnapshot) {
+        HomeLibraryArtworkSession()
     }
     PullToRefreshLayout(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("home_pull_to_refresh")
+        isRefreshing = state.isRefreshing,
+        onRefresh = {
+            artworkRound++
+            onRefresh()
+        },
+        modifier = modifier.fillMaxSize().testTag("home_pull_to_refresh")
     ) {
-        HomeFeed(
-            state = state,
-            localOnDeckEnabled = localOnDeckEnabled,
-            books = state.homeBooks,
-            downloadedLocalBooks = downloadedLocalBooks,
-            modifier = Modifier.fillMaxSize(),
-            coverLoader = coverLoader,
-            seriesCatalogLoader = seriesCatalogLoader,
-            onBookSelected = onBookSelected,
-            onSeriesSelected = onSeriesSelected,
-            onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
-            onDownload = onDownload,
-            onCancelDownload = onCancelDownload,
-            onClearFailedDownload = onClearFailedDownload,
-            onDeleteLocalCopy = onDeleteLocalCopy,
-            onMarkAsRead = onMarkAsRead,
-            onMarkAsUnread = onMarkAsUnread,
-            onMarkAsStatus = onMarkAsStatus,
-            onHomeSectionSelected = onHomeSectionSelected,
-            onLocalBooksSelected = onLocalBooksSelected
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().testTag("home-feed"),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            nowReadingItems(
+                books = readingBooks,
+                state = state,
+                coverLoader = coverLoader,
+                onBookSelected = onBookSelected,
+                onContinueBook = onContinueBook,
+                onOpenLibrary = onOpenLibrary,
+                onSeeAll = { onHomeSectionSelected(HomeSection.CURRENTLY_READING) },
+                onDownload = onDownload,
+                onCancelDownload = onCancelDownload,
+                onClearFailedDownload = onClearFailedDownload,
+                onDeleteLocalCopy = onDeleteLocalCopy,
+                onMarkAsRead = onMarkAsRead,
+                onMarkAsUnread = onMarkAsUnread,
+                onMarkAsStatus = onMarkAsStatus,
+                onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading
+            )
+            if (state.libraries.isNotEmpty()) {
+                item(key = "my-libraries") {
+                    HomeLibraryShelf(
+                        state = state,
+                        cachedCoverLoader = cachedCoverLoader,
+                        onSelect = onLibraryTileSelected,
+                        artworkBooksLoader = artworkBooksLoader,
+                        artworkCoverLoader = artworkCoverLoader,
+                        bannerCache = bannerCache,
+                        allowWarmNetwork = artworkRound > 0,
+                        isHomeScrolling = { listState.isScrollInProgress },
+                        onSeeAll = onSeeAllLibraries,
+                        artworkSession = artworkSession
+                    )
+                }
+            }
+            for (section in listOf(HomeSection.ON_DECK, HomeSection.WANT_TO_READ)) {
+                val series = if (section == HomeSection.ON_DECK) {
+                    aggregateHomeReadingShelf(state, section, localOnDeckEnabled, series = true)
+                } else emptyList()
+                val books = aggregateHomeReadingShelf(state, section, localOnDeckEnabled)
+                if (series.isNotEmpty() || books.isNotEmpty()) item(key = "aggregate-${section.name}") {
+                    val title = stringResource(section.titleRes)
+                    if (series.isNotEmpty()) {
+                        SeriesShelf(title, series.take(HOME_PREVIEW_LIMIT).map { (it.seriesName ?: it.title) to it },
+                            coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected(section) })
+                    } else {
+                        BookShelf(
+                            title = title,
+                            books = books.take(HOME_PREVIEW_LIMIT),
+                            coverLoader = coverLoader,
+                            onBookSelected = onBookSelected,
+                            state = state,
+                            onDownload = onDownload,
+                            onCancelDownload = onCancelDownload,
+                            onClearFailedDownload = onClearFailedDownload,
+                            onDeleteLocalCopy = onDeleteLocalCopy,
+                            onMarkAsRead = onMarkAsRead.takeUnless { state.isOfflineSnapshot },
+                            onMarkAsUnread = onMarkAsUnread.takeUnless { state.isOfflineSnapshot },
+                            onMarkAsStatus = onMarkAsStatus.takeUnless { state.isOfflineSnapshot },
+                            onSeeAll = { onHomeSectionSelected(section) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun homeLibraryArtworkCandidates(
+    libraryId: String,
+    homeBooks: List<BookSummary>,
+    catalog: List<BookSummary>,
+    limit: Int = 4
+): List<BookSummary> = (homeBooks.asSequence() + catalog.asSequence())
+    .filter { it.libraryId == libraryId && !it.isServerMissing }
+    .distinctBy { it.id }
+    .take(limit)
+    .toList()
+
+internal fun homeLibraryArtworkOrder(
+    books: List<BookSummary>,
+    previousId: String?,
+    random: kotlin.random.Random = kotlin.random.Random.Default
+): List<BookSummary> {
+    val (alternatives, previous) = books.shuffled(random).partition { it.id != previousId }
+    return alternatives + previous
+}
+
+private const val HOME_LIBRARY_PREVIEW_LIMIT = 4
+internal fun homeLibraryPreview(libraries: List<LibrarySummary>): List<LibrarySummary> =
+    libraries.take(HOME_LIBRARY_PREVIEW_LIMIT)
+
+internal class HomeBannerCache {
+    private val recent = LruCache<String, List<Pair<String, Bitmap>>>(HOME_LIBRARY_PREVIEW_LIMIT)
+    val networkPermit = Semaphore(1)
+
+    fun displayed(libraryId: String): Pair<String, Bitmap>? = recent.get(libraryId)?.firstOrNull()
+    fun alternative(libraryId: String, previousId: String?): Pair<String, Bitmap>? =
+        recent.get(libraryId)?.filter { it.first != previousId }?.randomOrNull()
+
+    fun remember(libraryId: String, artwork: Pair<String, Bitmap>) {
+        recent.put(libraryId, (listOf(artwork) + recent.get(libraryId).orEmpty()
+            .filterNot { it.first == artwork.first }).take(3))
+    }
+}
+
+internal class HomeLibraryArtworkSession {
+    val covers = mutableStateMapOf<String, Bitmap?>()
+}
+
+private suspend fun resolveHomeLibraryArtwork(
+    libraryId: String,
+    state: BrowserState,
+    cache: HomeBannerCache,
+    allowWarmNetwork: Boolean,
+    isScrolling: () -> Boolean,
+    cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
+    booksLoader: suspend (String, Boolean) -> List<BookSummary>,
+    coverLoader: suspend (BookSummary) -> ByteArray?
+): Pair<String, Bitmap>? {
+    val previous = cache.displayed(libraryId)
+    cache.alternative(libraryId, previous?.first)?.let { return it }
+    val known = homeLibraryArtworkCandidates(libraryId, state.homeBooks, state.books, limit = 24)
+    val checked = mutableSetOf<String>()
+    suspend fun decode(bytes: ByteArray?): Bitmap? = bytes?.let {
+        withContext(Dispatchers.Default) { decodeCoverBitmap(it, 480, 480) }
+    }
+    suspend fun cached(books: List<BookSummary>): Pair<String, Bitmap>? {
+        for (book in homeLibraryArtworkOrder(books, previous?.first)) {
+            if (book.id == previous?.first || book.id in checked || checked.size >= 4) continue
+            checked += book.id
+            decode(cachedCoverLoader(book))?.let { return book.id to it }
+        }
+        return null
+    }
+    cached(known)?.let { return it }
+    if (previous != null && !allowWarmNetwork) return previous
+    val local = if (known.size < 4) booksLoader(libraryId, false) else emptyList()
+    val candidates = homeLibraryArtworkCandidates(libraryId, known, local, limit = 24)
+    cached(candidates)?.let { return it }
+    if (state.isOfflineSnapshot) return previous
+    return cache.networkPermit.withPermit {
+        do {
+            snapshotFlow { isScrolling() }.first { !it }
+            delay(180)
+        } while (isScrolling())
+        withTimeoutOrNull(4_000) {
+            val pool = if (candidates.size < 4) {
+                homeLibraryArtworkCandidates(libraryId, candidates, booksLoader(libraryId, true), limit = 24)
+            } else candidates
+            cached(pool)?.let { return@withTimeoutOrNull it }
+            val book = homeLibraryArtworkOrder(pool, previous?.first)
+                .firstOrNull { it.id != previous?.first } ?: return@withTimeoutOrNull null
+            if (isScrolling()) return@withTimeoutOrNull null
+            decode(coverLoader(book))?.let { book.id to it }
+        } ?: previous
+    }
+}
+
+@Composable
+internal fun HomeLibraryShelf(
+    state: BrowserState,
+    cachedCoverLoader: suspend (BookSummary) -> ByteArray?,
+    onSelect: (String) -> Unit,
+    artworkBooksLoader: suspend (String, Boolean) -> List<BookSummary> = { _, _ -> emptyList() },
+    artworkCoverLoader: suspend (BookSummary) -> ByteArray? = { null },
+    bannerCache: HomeBannerCache = remember(state.serverUrl, state.profileId) { HomeBannerCache() },
+    allowWarmNetwork: Boolean = false,
+    isHomeScrolling: () -> Boolean = { false },
+    onSeeAll: (() -> Unit)? = null,
+    artworkSession: HomeLibraryArtworkSession = remember(state.serverUrl, state.profileId, state.isOfflineSnapshot) {
+        HomeLibraryArtworkSession()
+    }
+) {
+    val preview = homeLibraryPreview(state.libraries)
+    val rowState = rememberLazyListState()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(stringResource(R.string.browse_my_libraries), Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleLarge)
+            if (state.libraries.size > preview.size && onSeeAll != null) {
+                TextButton(onClick = onSeeAll, modifier = Modifier.testTag("home-libraries-see-all")) {
+                    Text(stringResource(R.string.browse_see_all))
+                }
+            }
+        }
+        LazyRow(
+            state = rowState,
+            modifier = Modifier.testTag("home-libraries-row"),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(preview, key = { it.id }) { library ->
+                val artwork = artworkSession.covers[library.id] ?: bannerCache.displayed(library.id)?.second
+                // Every artwork that lands recomposes each tile, and a new image wrapper redraws
+                // a tile whose artwork hasn't changed: a refresh on e-ink. Keep the same one.
+                val artworkImage = remember(artwork) { artwork?.asImageBitmap() }
+                LaunchedEffect(artworkSession, library.id) {
+                    if (!artworkSession.covers.containsKey(library.id)) {
+                        val result = resolveHomeLibraryArtwork(
+                            library.id, state, bannerCache, allowWarmNetwork,
+                            { isHomeScrolling() || rowState.isScrollInProgress },
+                            cachedCoverLoader, artworkBooksLoader, artworkCoverLoader
+                        )
+                        result?.let { bannerCache.remember(library.id, it) }
+                        artworkSession.covers[library.id] = result?.second
+                    }
+                }
+                val palette = MaterialTheme.colorScheme
+                val alternate = library.id.hashCode() % 2 != 0
+                val colors = if (alternate) {
+                    listOf(palette.tertiaryContainer, palette.onTertiaryContainer)
+                } else {
+                    listOf(palette.primaryContainer, palette.onPrimaryContainer)
+                }
+                Surface(
+                    onClick = { onSelect(library.id) },
+                    modifier = Modifier.width(196.dp).heightIn(min = 104.dp)
+                        .testTag("home-library-${library.id}"),
+                    color = colors[0],
+                    contentColor = colors[1],
+                    shape = MaterialTheme.shapes.large
+                ) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 104.dp)) {
+                        Box(Modifier.matchParentSize().testTag("home-library-art-${library.id}")) {
+                            if (artworkImage == null) {
+                                LibraryShelfBackdrop(Modifier.matchParentSize(), colors[0], colors[1])
+                            } else {
+                                Image(
+                                    bitmap = artworkImage,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.matchParentSize().testTag("home-library-cover-${library.id}")
+                                )
+                            }
+                        }
+                        Box(
+                            Modifier.matchParentSize().background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.08f),
+                                    0.52f to Color.Black.copy(alpha = 0.64f),
+                                    1f to Color.Black.copy(alpha = 0.94f)
+                                )
+                            )
+                        )
+                        Text(
+                            library.name,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 12.dp),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryShelfBackdrop(modifier: Modifier, base: Color, ink: Color) {
+    Canvas(modifier) {
+        val step = size.width / 8f
+        drawRect(Brush.linearGradient(listOf(base, androidx.compose.ui.graphics.lerp(base, ink, 0.38f))))
+        for (index in 0..8) {
+            val left = (index - 0.35f) * step
+            val top = size.height * ((index * 7 % 5) * 0.07f - 0.05f)
+            val width = step * (0.76f + (index % 3) * 0.08f)
+            val spine = androidx.compose.ui.graphics.lerp(base, ink, 0.14f + (index * 3 % 7) * 0.095f)
+            drawRoundRect(
+                color = spine,
+                topLeft = Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(width, size.height - top + 5.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+            )
+            for (band in listOf(0.14f, 0.23f, 0.76f)) {
+                val y = top + size.height * band
+                drawLine(ink.copy(alpha = 0.27f), Offset(left + width * 0.14f, y),
+                    Offset(left + width * 0.86f, y), strokeWidth = 1.dp.toPx())
+            }
+        }
+    }
+}
+
+private enum class PagedHomeFeedTab(
+    @StringRes val labelRes: Int,
+    val section: HomeSection
+) {
+    CURRENTLY_READING(R.string.browse_home_tab_currently_reading, HomeSection.CURRENTLY_READING),
+    RECENTLY_ADDED(R.string.browse_home_tab_recently_added, HomeSection.RECENTLY_ADDED_BOOKS),
+    RECENTLY_UPDATED(R.string.browse_home_tab_recently_updated, HomeSection.RECENTLY_UPDATED_SERIES),
+    RECENTLY_READ(R.string.browse_home_tab_recently_read, HomeSection.RECENTLY_READ)
+}
+
+@Composable
+private fun <T> OrbitTextTabs(
+    tabs: List<T>,
+    selected: T,
+    labelRes: (T) -> Int,
+    testTagPrefix: String,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    pagePosition: (() -> Float)? = null,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(49.dp)
+            .testTag("${testTagPrefix}_tabs"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LazyRow(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            itemsIndexed(tabs, key = { _, tab -> tab.toString() }) { index, tab ->
+                val currentPosition = pagePosition?.invoke() ?: selectedIndex(tabs, selected)
+                val proximity = (1f - abs(currentPosition - index)).coerceIn(0f, 1f)
+                val isSelected = selected == tab
+                Column(
+                    modifier = Modifier
+                        .testTag("${testTagPrefix}_tab_${tab.toString().lowercase()}")
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = { onSelected(tab) }
+                        )
+                        .padding(top = 12.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        stringResource(labelRes(tab)),
+                        color = lerp(
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            MaterialTheme.colorScheme.primary,
+                            proximity
+                        ),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width((32f * proximity).dp)
+                            .height(2.dp)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = proximity))
+                    )
+                }
+            }
+        }
+        trailingContent?.let { content ->
+            Box(
+                modifier = Modifier.padding(start = 8.dp, end = 16.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+private fun <T> selectedIndex(tabs: List<T>, selected: T): Float =
+    tabs.indexOf(selected).coerceAtLeast(0).toFloat()
+
+@Composable
+private fun PagedHomeFeed(
+    state: BrowserState,
+    modifier: Modifier,
+    appPreferences: AppPreferences,
+    recentBooksPageLoader: suspend (String, HomeSection, Int) -> LibraryBooksPage,
+    seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
+    catalogImageLoader: suspend (String) -> ByteArray?,
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    onBookSelected: (BookSummary) -> Unit,
+    onSeriesSelected: (String) -> Unit,
+    onDownload: (BookSummary) -> Unit,
+    onCancelDownload: (BookSummary) -> Unit,
+    onClearFailedDownload: (BookSummary) -> Unit,
+    onDeleteLocalCopy: (BookSummary) -> Unit,
+    onMarkAsRead: (BookSummary) -> Unit,
+    onMarkAsUnread: (BookSummary) -> Unit,
+    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)?
+) {
+    val tabs = PagedHomeFeedTab.values().toList()
+    val pagerState = rememberPagerState(pageCount = { tabs.size })
+    val pagerFlingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        pagerSnapDistance = PagerSnapDistance.atMost(1),
+        snapPositionalThreshold = 0.2f
+    )
+    val selectedTab = tabs[pagerState.currentPage]
+    val scope = rememberCoroutineScope()
+    val reduceMotion = LocalReduceMotion.current
+    Column(modifier = modifier.fillMaxSize()) {
+        OrbitTextTabs(
+            tabs = tabs,
+            selected = selectedTab,
+            labelRes = { it.labelRes },
+            testTagPrefix = "home_paged",
+            pagePosition = {
+                pagerState.currentPage + pagerState.currentPageOffsetFraction
+            },
+            onSelected = { target ->
+                scope.launch {
+                    val targetPage = target.ordinal
+                    if (reduceMotion) {
+                        pagerState.scrollToPage(targetPage)
+                    } else {
+                        pagerState.animateScrollToPage(targetPage)
+                    }
+                }
+            }
         )
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("home_paged_pager"),
+            key = { tabs[it].name },
+            flingBehavior = pagerFlingBehavior,
+            beyondViewportPageCount = 1
+        ) { page ->
+            val section = tabs[page].section
+            if (section == HomeSection.RECENTLY_UPDATED_SERIES) {
+                HomeSeriesSectionScreen(
+                    section = section,
+                    books = homeSectionSourceBooks(
+                        state = state,
+                        section = section,
+                        serverWide = true
+                    ),
+                    state = state,
+                    serverWide = true,
+                    recentBooksPageLoader = recentBooksPageLoader,
+                    seriesCatalogLoader = seriesCatalogLoader,
+                    modifier = Modifier.fillMaxSize(),
+                    imageLoader = catalogImageLoader,
+                    onSeriesSelected = { series -> onSeriesSelected(series.id) }
+                )
+            } else {
+                HomeSectionScreen(
+                    section = section,
+                    books = homeSectionSourceBooks(
+                        state = state,
+                        section = section,
+                        serverWide = true
+                    ),
+                    state = state,
+                    localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
+                    serverWide = true,
+                    recentBooksPageLoader = recentBooksPageLoader,
+                    modifier = Modifier.fillMaxSize(),
+                    coverLoader = coverLoader,
+                    onBookSelected = onBookSelected,
+                    onDownload = onDownload,
+                    onCancelDownload = onCancelDownload,
+                    onClearFailedDownload = onClearFailedDownload,
+                    onDeleteLocalCopy = onDeleteLocalCopy,
+                    onMarkAsRead = onMarkAsRead,
+                    onMarkAsUnread = onMarkAsUnread,
+                    onMarkAsStatus = onMarkAsStatus,
+                    showToolbar = false
+                )
+            }
+        }
     }
 }
 
@@ -7957,7 +9738,6 @@ private fun HomeFeed(
     downloadedLocalBooks: List<BookSummary>? = null,
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
-    seriesCatalogLoader: (suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage)? = null,
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: (String) -> Unit,
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit,
@@ -8024,42 +9804,15 @@ private fun HomeFeed(
         seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
     } else emptyList()
     val wantToRead = wantToReadAll.take(HOME_PREVIEW_LIMIT)
-    val recentlyAddedBooksAll = if (serverShelves.isServerProvided) {
-        serverShelves.booksBySection[HomeSection.RECENTLY_ADDED_BOOKS].orEmpty()
-    } else {
-        libraryScopedBooks.sortedWith(
-            compareByDescending<BookSummary> { it.addedAtMillis != null }
-                .thenByDescending { it.addedAtMillis ?: 0L }
-        )
-    }
-    val preferBookOrbitImportSequence = !serverShelves.isServerProvided
-    val fallbackRecentSeries = remember(libraryScopedBooks, preferBookOrbitImportSequence) {
-        homeSeriesSummaries(
-            books = libraryScopedBooks,
-            useUpdatedAt = false,
-            preferBookOrbitImportSequence = preferBookOrbitImportSequence
-        )
-    }
-    val authoritativeRecentSeries by produceState<List<SeriesSummary>?>(
-        initialValue = null,
-        libraryScopedBooks,
-        seriesCatalogLoader,
-        serverShelves.isServerProvided
-    ) {
-        value = if (serverShelves.isServerProvided) null else seriesCatalogLoader?.let { loader ->
-            runCatching {
-                loadCompleteSeriesCatalog { page ->
-                    loader(
-                        SeriesCatalogFilter(
-                            sort = SeriesSortOption.LAST_ADDED,
-                            direction = SortDirection.DESCENDING
-                        ),
-                        page
-                    )
-                }.items
-            }.getOrNull()
+    val localRecency = if (serverShelves.isServerProvided || libraryScopedBooks.isEmpty()) {
+        null
+    } else key(state.serverUrl, state.profileId, localBooksLibraryId) {
+        val preview by produceState<HomeRecencyPreview?>(null, libraryScopedBooks) {
+            value = projectHomeRecencyPreview(libraryScopedBooks, HOME_PREVIEW_LIMIT)
         }
+        preview
     }
+
     val recentlyReleasedBooksAll = if (serverShelves.isServerProvided) {
         serverShelves.booksBySection[HomeSection.RECENTLY_RELEASED_BOOKS].orEmpty()
     } else emptyList()
@@ -8067,26 +9820,17 @@ private fun HomeFeed(
         val seriesBooks = serverShelves.seriesBySection[section].orEmpty()
         return seriesBooks.map { book -> (book.seriesName ?: book.title) to book }
     }
-    val recentSeriesAll = if (serverShelves.isServerProvided) {
-        providerSeriesShelf(HomeSection.RECENTLY_ADDED_SERIES)
-    } else {
-        homeSeriesShelfItems(
-            series = authoritativeRecentSeries ?: fallbackRecentSeries,
-            books = libraryScopedBooks,
-            limit = Int.MAX_VALUE,
-            preferBookOrbitImportSequence = true
-        )
-    }
-    val updatedSeriesAll = if (serverShelves.isServerProvided) {
-        providerSeriesShelf(HomeSection.RECENTLY_UPDATED_SERIES)
-    } else recentSeries(libraryScopedBooks, useUpdatedAt = true, limit = null)
+
     val recentlyReadAll = if (serverShelves.isServerProvided) {
         serverShelves.booksBySection[HomeSection.RECENTLY_READ].orEmpty()
     } else recentlyReadBooks(libraryScopedBooks, limit = null)
-    val recentlyAddedBooks = recentlyAddedBooksAll.take(HOME_PREVIEW_LIMIT)
+    val recentlyAddedBooks = if (serverShelves.isServerProvided) {
+        serverShelves.booksBySection[HomeSection.RECENTLY_ADDED_BOOKS].orEmpty().take(HOME_PREVIEW_LIMIT)
+    } else localRecency?.addedBooks.orEmpty()
     val recentlyReleasedBooks = recentlyReleasedBooksAll.take(HOME_PREVIEW_LIMIT)
-    val recentSeries = recentSeriesAll.take(HOME_PREVIEW_LIMIT)
-    val updatedSeries = updatedSeriesAll.take(HOME_PREVIEW_LIMIT)
+    val updatedSeries = if (serverShelves.isServerProvided) {
+        providerSeriesShelf(HomeSection.RECENTLY_UPDATED_SERIES).take(HOME_PREVIEW_LIMIT)
+    } else localRecency?.updatedSeries.orEmpty()
     val recentlyRead = recentlyReadAll.take(HOME_PREVIEW_LIMIT)
     val localBooks = remember(libraryScopedBooks, downloadedLocalBooks, localBooksLibraryId) {
         homeLocalBooksPreview(
@@ -8099,14 +9843,40 @@ private fun HomeFeed(
     val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val availableMarkAsRead = onMarkAsRead.takeUnless { state.isOfflineSnapshot }
     val availableMarkAsUnread = onMarkAsUnread.takeUnless { state.isOfflineSnapshot }
+    val showOnDeckSeries = onDeckSeriesAll.isNotEmpty()
+    val showOnDeckBooks = !showOnDeckSeries && onDeck.isNotEmpty()
+    val showWantToRead = HomeSection.WANT_TO_READ !in hiddenSections && wantToRead.isNotEmpty()
+    val showRecentlyAdded = HomeSection.RECENTLY_ADDED_BOOKS !in hiddenSections && recentlyAddedBooks.isNotEmpty()
+    val showRecentlyReleased = HomeSection.RECENTLY_RELEASED_BOOKS !in hiddenSections && recentlyReleasedBooks.isNotEmpty()
+    val showUpdatedSeries = updatedSeries.isNotEmpty()
+    val showRecentlyRead = HomeSection.RECENTLY_READ !in hiddenSections && recentlyRead.isNotEmpty()
+    val listState = rememberLazyListState()
+    KeepHomeFeedAtTop(
+        listState = listState,
+        topRowKey = homeTopRowKey(
+            showHeader = showHeader,
+            showCurrentlyReading = currentlyReading.isNotEmpty(),
+            showOnDeck = showOnDeckSeries || showOnDeckBooks,
+            showWantToRead = showWantToRead,
+            showRecentlyAdded = showRecentlyAdded,
+            showRecentlyReleased = showRecentlyReleased,
+            showUpdatedSeries = showUpdatedSeries,
+            showRecentlyRead = showRecentlyRead,
+            showLocalBooks = localBooks.isNotEmpty()
+        )
+    )
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
+        // Stable keys keep each shelf's state and measured layout when another shelf appears or
+        // disappears above it (the local shelf loads late), instead of shifting every slot.
+        // KeepHomeFeedAtTop above re-pins a list resting at the top when a shelf appears there.
         if (showHeader) {
-            item {
+            item(key = HOME_ROW_HEADER, contentType = "home-header") {
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                     Text(stringResource(R.string.browse_home), style = MaterialTheme.typography.headlineSmall)
                     Text(
@@ -8119,7 +9889,7 @@ private fun HomeFeed(
             }
         }
         if (currentlyReading.isNotEmpty()) {
-            item {
+            item(key = HOME_ROW_CURRENTLY_READING, contentType = HOME_FEATURED_BOOK_SHELF) {
                 BookShelf(
                     title = if (serverShelves.isServerProvided) {
                         stringResource(R.string.browse_continue_reading)
@@ -8127,6 +9897,7 @@ private fun HomeFeed(
                         stringResource(R.string.browse_currently_reading)
                     },
                     books = currentlyReading,
+                    featuredBook = currentlyReading.first(),
                     coverLoader = coverLoader,
                     onBookSelected = onBookSelected,
                     state = state,
@@ -8144,26 +9915,25 @@ private fun HomeFeed(
                 )
             }
         }
-        if (onDeckSeriesAll.isNotEmpty()) item {
+        if (showOnDeckSeries) item(key = HOME_ROW_ON_DECK, contentType = HOME_SERIES_SHELF) {
             SeriesShelf(stringResource(R.string.browse_on_deck), onDeckSeriesAll.take(HOME_PREVIEW_LIMIT), coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.ON_DECK) })
-        } else if (onDeck.isNotEmpty()) item {
+        } else if (showOnDeckBooks) item(key = HOME_ROW_ON_DECK, contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_on_deck), onDeck, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.ON_DECK) })
         }
-        if (HomeSection.WANT_TO_READ !in hiddenSections && wantToRead.isNotEmpty()) item {
+        if (showWantToRead) item(key = HOME_ROW_WANT_TO_READ, contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_want_to_read), wantToRead, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.WANT_TO_READ) })
         }
-        if (HomeSection.RECENTLY_ADDED_BOOKS !in hiddenSections && recentlyAddedBooks.isNotEmpty()) item {
+        if (showRecentlyAdded) item(key = HOME_ROW_RECENTLY_ADDED, contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_recently_added_books), recentlyAddedBooks, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_ADDED_BOOKS) })
         }
-        if (HomeSection.RECENTLY_RELEASED_BOOKS !in hiddenSections && recentlyReleasedBooks.isNotEmpty()) item {
+        if (showRecentlyReleased) item(key = HOME_ROW_RECENTLY_RELEASED, contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_recently_released_books), recentlyReleasedBooks, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_RELEASED_BOOKS) })
         }
-        if (recentSeries.isNotEmpty()) item { SeriesShelf(stringResource(R.string.browse_recently_added_series), recentSeries, coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_ADDED_SERIES) }) }
-        if (updatedSeries.isNotEmpty()) item { SeriesShelf(stringResource(R.string.browse_recently_updated_series), updatedSeries, coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_UPDATED_SERIES) }) }
-        if (HomeSection.RECENTLY_READ !in hiddenSections && recentlyRead.isNotEmpty()) item {
+        if (showUpdatedSeries) item(key = HOME_ROW_UPDATED_SERIES, contentType = HOME_SERIES_SHELF) { SeriesShelf(stringResource(R.string.browse_recently_updated_series), updatedSeries, coverLoader, onSeriesSelected, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_UPDATED_SERIES) }) }
+        if (showRecentlyRead) item(key = HOME_ROW_RECENTLY_READ, contentType = HOME_BOOK_SHELF) {
             BookShelf(stringResource(R.string.browse_recently_read_books), recentlyRead, coverLoader, onBookSelected, state = state, onDownload = onDownload, onCancelDownload = onCancelDownload, onClearFailedDownload = onClearFailedDownload, onDeleteLocalCopy = onDeleteLocalCopy, onMarkAsRead = availableMarkAsRead, onMarkAsUnread = availableMarkAsUnread, onMarkAsStatus = onMarkAsStatus, onSeeAll = { onHomeSectionSelected?.invoke(HomeSection.RECENTLY_READ) })
         }
-        if (localBooks.isNotEmpty()) item {
+        if (localBooks.isNotEmpty()) item(key = HOME_ROW_LOCAL_BOOKS, contentType = HOME_BOOK_SHELF) {
             BookShelf(
                 title = stringResource(R.string.browse_local_books),
                 books = localBooks,
@@ -8179,11 +9949,11 @@ private fun HomeFeed(
                 onSeeAll = onLocalBooksSelected
             )
         }
-        if (state.isLoadingBooks) item { LoadingFeedRow(stringResource(R.string.browse_loading_books)) }
+        if (state.isLoadingBooks) item(key = "home-loading", contentType = "home-loading") { LoadingFeedRow(stringResource(R.string.browse_loading_books)) }
         val hasServerHomeContent = serverShelves.booksBySection.values.any { it.isNotEmpty() } ||
             serverShelves.seriesBySection.values.any { it.isNotEmpty() }
         if (!state.isLoadingBooks && state.books.isEmpty() && !hasServerHomeContent) {
-            item {
+            item(key = "home-empty", contentType = "home-empty") {
                 Text(
                     stringResource(R.string.browse_no_books_in_library),
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -8192,7 +9962,7 @@ private fun HomeFeed(
             }
         }
         if (isDebug) {
-            item {
+            item(key = "home-debug-sync-queue", contentType = "home-debug") {
                 Text(
                     "Pending sync queue: ${state.debugPendingProgressCount}",
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -8219,20 +9989,19 @@ private fun BookShelf(
     onMarkAsRead: ((BookSummary) -> Unit)? = null,
     onMarkAsUnread: ((BookSummary) -> Unit)? = null,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
-    onSeeAll: (() -> Unit)? = null
+    onSeeAll: (() -> Unit)? = null,
+    featuredBook: BookSummary? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ShelfTitle(title, onSeeAll)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(books, key = { "$title-${it.id}" }) { book ->
+        val card: @Composable (BookSummary) -> Unit = { book ->
                 ShelfBookCard(
                     book = book,
+                    progressRow = featuredBook != null,
+                    leadProgress = book.id == featuredBook?.id,
                     coverLoader = coverLoader,
                     onClick = { onBookSelected(book) },
-                    downloadState = state,
+                    downloadState = state.cardDownloadState(book),
                     onDownload = onDownload?.let { download -> { download(book) } },
                     onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
                     onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
@@ -8244,7 +10013,18 @@ private fun BookShelf(
                     onMarkAsUnread = onMarkAsUnread?.let { mark -> { mark(book) } },
                     onMarkAsStatus = onMarkAsStatus?.let { mark -> { statusBook, status -> mark(statusBook, status) } },
                 )
+        }
+        if (featuredBook != null) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                books.take(3).forEach { book -> androidx.compose.runtime.key(book.id) { card(book) } }
             }
+        } else {
+            LazyRow(
+                modifier = Modifier.testTag("book-shelf-$title"),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) { items(books, key = { "$title-${it.libraryId}:${it.id}" }) { card(it) } }
         }
     }
 }
@@ -8263,7 +10043,7 @@ private fun SeriesShelf(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(series, key = { "$title-${it.first}" }) { (name, book) ->
+            items(series, key = { "$title-${it.second.libraryId}:${it.second.seriesId ?: it.second.id}" }) { (name, book) ->
                 ShelfBookCard(
                     book = book,
                     displayTitle = name,
@@ -8278,11 +10058,18 @@ private fun SeriesShelf(
 @Composable
 private fun ShelfTitle(title: String, onSeeAll: (() -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.testTag("shelf_section_title")
+        )
         if (onSeeAll != null) {
             TextButton(
                 onClick = onSeeAll,
@@ -8299,7 +10086,7 @@ private fun ShelfBookCard(
     displayTitle: String = book.title,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onClick: () -> Unit,
-    downloadState: BrowserState? = null,
+    downloadState: CardDownloadState = CardDownloadState(),
     onDownload: (() -> Unit)? = null,
     onCancelDownload: (() -> Unit)? = null,
     onClearFailedDownload: (() -> Unit)? = null,
@@ -8308,33 +10095,29 @@ private fun ShelfBookCard(
     onMarkAsUnread: (() -> Unit)? = null,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onDeleteLocalCopy: (() -> Unit)? = null,
+    onContinue: (() -> Unit)? = null,
     supportingText: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    progressRow: Boolean = false,
+    leadProgress: Boolean = false,
+    readingHero: Boolean = false
 ) {
     val isBookCard = displayTitle == book.title
-    val fileId = book.fileId
-    val isDownloading = fileId != null && fileId in (downloadState?.downloadingFileIds.orEmpty())
-    val failed = fileId != null && fileId in (downloadState?.failedDownloadFileIds.orEmpty())
+    val isDownloading = downloadState.isDownloading
+    val failed = downloadState.failed
     var showActions by remember(book.id) { mutableStateOf(false) }
     var showStatusMenu by remember(book.id) { mutableStateOf(false) }
     val hasActions = onRemoveFromCurrentlyReading != null || onMarkAsStatus != null || onMarkAsRead != null || onMarkAsUnread != null || (book.isDownloaded && onDeleteLocalCopy != null) || (onDownload != null && !book.isServerMissing) || isDownloading || failed
-    Column(
-        modifier = Modifier
-            .width(LocalLibraryCardSize.current.shelfWidth)
-            .testTag("book_card_${book.id}")
-            .then(modifier)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = if (hasActions) ({ showActions = true }) else null
-            ),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        BookCardCoverSlot(book, coverLoader) {
+    val bookTap = Modifier.testTag("book_card_${book.id}").then(modifier).combinedClickable(
+        onClick = onClick,
+        onLongClick = if (hasActions) ({ showActions = true }) else null
+    )
+    val actions: @Composable () -> Unit = {
             if (hasActions) {
-                Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                Box(modifier = Modifier) {
                     IconButton(
                         onClick = { showActions = true },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(BOOK_CARD_OVERFLOW_SIZE)
                     ) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
@@ -8385,7 +10168,7 @@ private fun ShelfBookCard(
                         else if (failed) {
                             if (!book.isServerMissing) onDownload?.let { retry -> DropdownMenuItem(text = { Text(stringResource(R.string.common_retry)) }, onClick = { showActions = false; retry() }) }
                             onClearFailedDownload?.let { clear -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() }) }
-                        } else if (!book.isDownloaded && !book.isServerMissing && downloadState?.isOfflineSnapshot != true) onDownload?.let { download -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() }) }
+                        } else if (!book.isDownloaded && !book.isServerMissing && !downloadState.offline) onDownload?.let { download -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() }) }
                         if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
                     }
                     onMarkAsStatus?.let { markAsStatus ->
@@ -8401,14 +10184,81 @@ private fun ShelfBookCard(
                     }
                 }
             }
+    }
+    if (progressRow) {
+        val shape = MaterialTheme.shapes.large
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(shape)
+                .background(if (leadProgress) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .then(if (leadProgress) Modifier.testTag("home-featured-book-detail") else Modifier)
+                .then(bookTap).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.width(if (readingHero) 96.dp else if (leadProgress) 56.dp else 40.dp)) {
+                BookCover(book, coverLoader)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                val textColor = if (leadProgress) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                Text(displayTitle, style = if (readingHero) {
+                    MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Serif)
+                } else MaterialTheme.typography.titleMedium, color = textColor,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                book.author?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = textColor,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (readingHero) {
+                    book.progressPercent?.takeIf { it.isFinite() }?.let { percent ->
+                        LinearProgressIndicator(progress = { (percent / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            color = textColor)
+                    }
+                }
+                bookDetailReadingProgressLabel(book)?.let {
+                    Text(it, style = MaterialTheme.typography.labelMedium, color = textColor)
+                }
+                onContinue?.let { continueBook ->
+                    Button(
+                        onClick = continueBook,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("continue-now-reading"),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.browse_continue))
+                    }
+                }
+            }
+            actions()
+        }
+        return
+    }
+    Column(
+        modifier = Modifier.width(LocalLibraryCardSize.current.shelfWidth).then(bookTap),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box {
+            BookCardCoverSlot(
+                book,
+                coverLoader,
+                targetWidth = LocalLibraryCardSize.current.shelfWidth
+            )
+            Box(Modifier.align(Alignment.BottomEnd)) { actions() }
         }
         BookAvailableFormatsLabel(book)
-        Text(
-            displayTitle,
-            maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyMedium
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                displayTitle,
+                modifier = Modifier.weight(1f),
+                maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
         if (supportingText != null) {
             Text(
                 supportingText,
@@ -8448,6 +10298,8 @@ private fun ShelfBookCard(
     }
 }
 
+private val BOOK_CARD_OVERFLOW_SIZE = 40.dp
+
 internal val BOOK_CARD_COVER_SLOT_ASPECT_RATIO = CoverAspectRatio.PORTRAIT.widthToHeight
 internal val BOOK_CARD_COVER_ALIGNMENT: Alignment = Alignment.BottomCenter
 
@@ -8455,59 +10307,95 @@ internal val BOOK_CARD_COVER_ALIGNMENT: Alignment = Alignment.BottomCenter
 internal fun BookCardCoverSlot(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
-    overlay: @Composable BoxScope.() -> Unit = {}
+    targetWidth: androidx.compose.ui.unit.Dp? = null
 ) {
+    val density = LocalDensity.current
+    val targetSize = remember(targetWidth, book.coverAspectRatio, density) {
+        targetWidth?.let { width ->
+            val pixelWidth = with(density) { width.roundToPx() }.coerceAtLeast(1)
+            val pixelHeight = with(density) {
+                (width / book.coverAspectRatio.widthToHeight).roundToPx()
+            }.coerceAtLeast(1)
+            IntSize(pixelWidth, pixelHeight)
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(BOOK_CARD_COVER_SLOT_ASPECT_RATIO),
         contentAlignment = BOOK_CARD_COVER_ALIGNMENT
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(book.coverAspectRatio.widthToHeight),
-            content = {
-                BookCover(book, coverLoader)
-                overlay()
-                if (book.isUnread() && !book.isServerMissing) {
-                    val markerSize = minOf(28.dp, maxWidth * 0.18f).coerceAtLeast(20.dp)
-                    val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(markerSize)
-                            .testTag("unread-book-marker")
-                            .semantics { contentDescription = unreadMarkerDescription }
-                    ) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val fold = size.width * 0.56f
-                            val marker = Path().apply {
-                                moveTo(size.width, 0f)
-                                lineTo(size.width - fold, 0f)
-                                lineTo(size.width, fold)
-                                close()
-                            }
-                            drawPath(path = marker, color = Color(0xFFFFC107))
-                            drawLine(
-                                color = Color(0xFF8D6E00),
-                                start = Offset(size.width - fold, 0f),
-                                end = Offset(size.width, fold),
-                                strokeWidth = 1.dp.toPx()
-                            )
+                .aspectRatio(book.coverAspectRatio.widthToHeight)
+        ) {
+            BookCover(
+                book = book,
+                coverLoader = coverLoader,
+                targetSize = targetSize
+            )
+            if (book.isUnread() && !book.isServerMissing) {
+                val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
+                Box(
+                    modifier = Modifier
+                        .align(AbsoluteAlignment.TopRight)
+                        .size(20.dp)
+                        .testTag("unread-book-marker")
+                        .semantics { contentDescription = unreadMarkerDescription }
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val fold = size.width
+                        val marker = Path().apply {
+                            moveTo(size.width, 0f)
+                            lineTo(size.width - fold, 0f)
+                            lineTo(size.width, fold)
+                            close()
                         }
+                        drawPath(path = marker, color = Color(0xFFFFC107))
+                        drawLine(
+                            color = Color(0xFF8D6E00),
+                            start = Offset(size.width - fold, 0f),
+                            end = Offset(size.width, fold),
+                            strokeWidth = 1.dp.toPx()
+                        )
                     }
                 }
             }
-        )
+        }
     }
 }
 
 @Composable
-private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> ByteArray?) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, book.id, book.coverUrl, book.updatedAtMillis) {
-        value = loadScaledCover(book, coverLoader)
+private fun BookCover(
+    book: BookSummary,
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    targetSize: IntSize? = null
+) {
+    val targetWidth = targetSize?.width ?: DEFAULT_COVER_DECODE_WIDTH
+    val targetHeight = targetSize?.height ?: DEFAULT_COVER_DECODE_HEIGHT
+    // Start from the cached bitmap, like CatalogImage. Starting from null drew a placeholder frame
+    // and then a second one on every return to a screen, and each is a full refresh on e-ink.
+    val cachedBitmap = remember(
+        book.id,
+        book.coverUrl,
+        book.updatedAtMillis,
+        targetWidth,
+        targetHeight
+    ) {
+        coverBitmapCache.get(coverBitmapCacheKey(book, targetWidth, targetHeight))
     }
+    val bitmap by produceState<Bitmap?>(
+        initialValue = cachedBitmap,
+        book.id,
+        book.coverUrl,
+        book.updatedAtMillis,
+        targetWidth,
+        targetHeight
+    ) {
+        value = loadScaledCover(book, coverLoader, targetWidth, targetHeight)
+    }
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     val colors = listOf(
         MaterialTheme.colorScheme.primaryContainer,
         MaterialTheme.colorScheme.tertiaryContainer
@@ -8523,9 +10411,9 @@ private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> B
             .semantics { contentDescription = coverDescription },
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
+        if (imageBitmap != null) {
             Image(
-                bitmap = bitmap!!.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = coverDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
@@ -8571,9 +10459,11 @@ private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> B
 
 private suspend fun loadScaledCover(
     book: BookSummary,
-    coverLoader: suspend (BookSummary) -> ByteArray?
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    targetWidth: Int,
+    targetHeight: Int
 ): Bitmap? {
-    val key = coverBitmapCacheKey(book)
+    val key = coverBitmapCacheKey(book, targetWidth, targetHeight)
     coverBitmapCache.get(key)?.let { return it }
     val lock = coverLoadLocks[(key.hashCode() and Int.MAX_VALUE) % coverLoadLocks.size]
     return lock.withLock {
@@ -8589,7 +10479,7 @@ private suspend fun loadScaledCover(
             val bitmap = if (bytes != null && bytes.isNotEmpty()) {
                 try {
                     withContext(Dispatchers.Default) {
-                        decodeCoverBitmap(bytes, targetWidth = 256, targetHeight = 384)
+                        decodeCoverBitmap(bytes, targetWidth = targetWidth, targetHeight = targetHeight)
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -8609,9 +10499,15 @@ private suspend fun loadScaledCover(
     }
 }
 
-internal fun coverBitmapCacheKey(book: BookSummary): String = buildString {
+internal fun coverBitmapCacheKey(
+    book: BookSummary,
+    targetWidth: Int = DEFAULT_COVER_DECODE_WIDTH,
+    targetHeight: Int = DEFAULT_COVER_DECODE_HEIGHT
+): String = buildString {
     append(book.coverUrl ?: "book:${book.id}")
+    book.localPath?.let { append("#local=").append(it) }
     book.updatedAtMillis?.let { append("#updated=").append(it) }
+    append("#target=").append(targetWidth).append('x').append(targetHeight)
 }
 
 internal fun decodeCoverBitmap(bytes: ByteArray, targetWidth: Int, targetHeight: Int): Bitmap? {
@@ -8683,11 +10579,15 @@ private fun LibraryContentScreen(
     state: BrowserState,
     tab: LibraryTab,
     onTabChange: (LibraryTab) -> Unit,
+    libraryRecommendationsAvailable: Boolean = true,
     modifier: Modifier,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onLoadMoreLibraryBooks: () -> Unit,
+    onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit,
+    onNavigateCatalogBack: () -> Unit,
     libraryBookCatalogAvailable: Boolean,
+    libraryCatalogNavigationAvailable: Boolean,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     catalogImageLoader: suspend (String) -> ByteArray?,
     localBooksLoader: suspend () -> List<BookSummary>,
@@ -8710,13 +10610,7 @@ private fun LibraryContentScreen(
     onLocalBooksSelected: () -> Unit,
     onHomeSectionSelected: (HomeSection) -> Unit
 ) {
-    val downloadedLocalBooks by produceState<List<BookSummary>?>(
-        initialValue = null,
-        state.localBooksRevision,
-        state.selectedLibraryId
-    ) {
-        value = runCatching { localBooksLoader() }.getOrNull()
-    }
+    val downloadedLocalBooks = rememberLocalBooksShelf(state, localBooksLoader)
     LaunchedEffect(tab, state.selectedLibraryId) {
         if (tab == LibraryTab.BROWSE && state.books.isEmpty() && !state.isCatalogComplete && !state.isCatalogSyncing) {
             onLoadMoreLibraryBooks()
@@ -8726,7 +10620,10 @@ private fun LibraryContentScreen(
         booksDownloadableForLibrary(state.books, state.selectedLibraryId)
     }
     var showLibraryFileSelection by remember(state.selectedLibraryId) { mutableStateOf(false) }
-    val browseOptionsExpanded = appPreferences.libraryBrowseOptionsExpanded[state.selectedLibraryId] ?: false
+    val selectedLibraryName = state.libraries
+        .firstOrNull { it.id == state.selectedLibraryId }
+        ?.name
+        ?: stringResource(R.string.browse_library)
     val libraryDownloadScopeLabel = stringResource(R.string.browse_the_selected_library)
     var librarySelectedFileIds by remember(state.selectedLibraryId) { mutableStateOf(emptySet<String>()) }
     var libraryFrozenSelection by remember(state.selectedLibraryId) { mutableStateOf<List<BookSummary>>(emptyList()) }
@@ -8747,12 +10644,8 @@ private fun LibraryContentScreen(
     } else {
         libraryActiveFileIds.toList()
     }
-    val libraryDownloadProgress = collectionDownloadProgress(
-        fileIds = libraryProgressFileIds,
-        downloadingFileIds = state.downloadingFileIds,
-        progressByFileId = state.downloadProgressByFileId,
-        completedFileIds = libraryLocalCopies.mapNotNullTo(mutableSetOf()) { it.fileId }
-    )
+    // Only whether a download runs is read here; the indicator reads the progress itself.
+    val libraryDownloadActive = libraryProgressFileIds.any { it in state.downloadingFileIds }
     if (showLibraryFileSelection) {
         SeriesFileSelectionDialog(
             title = stringResource(R.string.browse_select_library_downloads),
@@ -8843,48 +10736,28 @@ private fun LibraryContentScreen(
             }
         )
     }
+    val libraryTabBookCount = state.booksTotal ?: state.books.size
+    val loadedSeriesCount = state.books
+        .mapNotNull { it.seriesId ?: it.seriesName }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .size
+    val libraryTabSeriesCount = librarySeriesCount(
+        totalBooks = state.booksTotal,
+        loadedBookCount = state.books.size,
+        serverSeriesTotal = state.booksSeriesTotal,
+        loadedSeriesCount = loadedSeriesCount
+    )
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            TabRow(selectedTabIndex = tab.ordinal) {
-                Tab(
-                    selected = tab == LibraryTab.RECOMMENDED,
-                    onClick = { onTabChange(LibraryTab.RECOMMENDED) },
-                    text = { Text(stringResource(R.string.browse_recommended)) }
-                )
-                Tab(
-                    selected = tab == LibraryTab.BROWSE,
-                    onClick = { onTabChange(LibraryTab.BROWSE) },
-                    text = { Text(stringResource(R.string.browse_browse)) }
-                )
-            }
-            when (tab) {
-                LibraryTab.RECOMMENDED -> HomeFeed(
-                    state = state,
-                    localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
-                    downloadedLocalBooks = downloadedLocalBooks,
-                    modifier = Modifier.weight(1f),
-                    coverLoader = coverLoader,
-                    onBookSelected = onBookSelected,
-                    onSeriesSelected = onSeriesSelected,
-                    onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
-                    onDownload = onDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = onDeleteLocalCopy,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus,
-                    onHomeSectionSelected = onHomeSectionSelected,
-                    onLocalBooksSelected = onLocalBooksSelected,
-                    localBooksLibraryId = state.selectedLibraryId,
-                    showHeader = false
-                )
-                LibraryTab.BROWSE -> if (!libraryBookCatalogAvailable) {
+            val browseContent: @Composable () -> Unit = {
+                if (!libraryBookCatalogAvailable) {
                     SeriesCatalogScreen(
+                        catalogScope = state.serverUrl to state.profileId,
                         query = "",
                         initialFilter = SeriesCatalogFilter(libraryId = state.selectedLibraryId),
                         persistenceKey = "library-series-${state.selectedLibraryId}",
@@ -8893,7 +10766,7 @@ private fun LibraryContentScreen(
                         libraryOptions = state.libraries,
                         books = state.books,
                         loadAllPages = false,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
                         onSeriesSelected = { series ->
@@ -8901,82 +10774,147 @@ private fun LibraryContentScreen(
                             onSeriesSelected(series.id)
                         }
                     )
-                } else LibraryBrowseScreen(
-                    state = state,
-                    modifier = Modifier.weight(1f),
-                    onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
-                    coverLoader = coverLoader,
-                    onBookSelected = onBookSelected,
-                    onSeriesSelected = onSeriesSelected,
-                    onDownload = onDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = onDeleteLocalCopy,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    appPreferences = appPreferences,
-                    onAppPreferencesChange = onAppPreferencesChange,
-                    browseOptionsExpanded = browseOptionsExpanded,
-                    onBrowseOptionsExpandedChange = { expanded ->
-                        state.selectedLibraryId?.let { libraryId ->
-                            onAppPreferencesChange(
-                                appPreferences.copy(
-                                    libraryBrowseOptionsExpanded = appPreferences.libraryBrowseOptionsExpanded +
-                                        (libraryId to expanded)
-                                )
-                            )
-                        }
-                    },
-                    headerContent = {
-                        val showDownload = onBulkDownload != null &&
-                            state.isCatalogComplete &&
+                } else {
+                    LibraryBrowseScreen(
+                        state = state,
+                        modifier = Modifier.fillMaxSize(),
+                        onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
+                        onNavigateCatalogFeed = onNavigateCatalogFeed,
+                        onNavigateCatalogBack = onNavigateCatalogBack,
+                        libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
+                        coverLoader = coverLoader,
+                        onBookSelected = onBookSelected,
+                        onSeriesSelected = onSeriesSelected,
+                        onDownload = onDownload,
+                        onCancelDownload = onCancelDownload,
+                        onClearFailedDownload = onClearFailedDownload,
+                        onDeleteLocalCopy = onDeleteLocalCopy,
+                        onMarkAsRead = onMarkAsRead,
+                        onMarkAsUnread = onMarkAsUnread,
+                        appPreferences = appPreferences,
+                        onAppPreferencesChange = onAppPreferencesChange,
+                        browseLibraryName = selectedLibraryName,
+                        onDownloadLibrary = onBulkDownload?.let {
+                            {
+                                librarySelectedFileIds =
+                                    defaultSeriesFileSelection(libraryDownloadCandidates)
+                                showLibraryFileSelection = true
+                            }
+                        },
+                        downloadLibraryEnabled = state.isCatalogComplete &&
                             !state.isCatalogSyncing &&
-                            hasSelectableBulkDownloads(libraryDownloadCandidates)
-                        if ((browseOptionsExpanded &&
-                                (showDownload || libraryLocalCopies.isNotEmpty())) ||
-                            libraryDownloadProgress != null
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (browseOptionsExpanded) {
-                                    FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                            hasSelectableBulkDownloads(libraryDownloadCandidates) &&
+                            libraryActiveFileIds.isEmpty(),
+                        onDeleteLibraryLocalCopies = if (libraryLocalCopies.isNotEmpty()) {
+                            { pendingLibraryLocalDeletes = libraryLocalCopies }
+                        } else {
+                            null
+                        },
+                        deleteLibraryLocalCopiesEnabled = libraryActiveFileIds.isEmpty(),
+                        headerContent = {
+                            if (libraryDownloadActive) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
                                 ) {
-                                    if (showDownload) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                librarySelectedFileIds =
-                                                    defaultSeriesFileSelection(libraryDownloadCandidates)
-                                                showLibraryFileSelection = true
-                                            },
-                                            enabled = libraryActiveFileIds.isEmpty(),
-                                            modifier = Modifier.testTag("download-library")
-                                        ) { Text(stringResource(R.string.browse_download_library)) }
-                                    }
-                                    if (libraryLocalCopies.isNotEmpty()) {
-                                        OutlinedButton(
-                                            onClick = { pendingLibraryLocalDeletes = libraryLocalCopies },
-                                            enabled = libraryActiveFileIds.isEmpty(),
-                                            modifier = Modifier.testTag("delete-library-local-copies")
-                                        ) { Text(stringResource(R.string.browse_delete_local_books)) }
-                                    }
-                                    }
-                                }
-                                libraryDownloadProgress?.let { progress ->
-                                    CollectionDownloadProgressIndicator(
-                                        state = progress,
+                                    CollectionDownloadProgressFor(
+                                        state = state,
+                                        fileIds = libraryProgressFileIds,
+                                        completedFileIds = libraryLocalCopies.mapNotNullTo(mutableSetOf()) { it.fileId },
                                         testTag = "library-download-progress"
                                     )
                                 }
                             }
                         }
+                    )
+                }
+            }
+            val tabs = LibraryTab.values().toList()
+            if (libraryRecommendationsAvailable) {
+                val pagerState = rememberPagerState(
+                    initialPage = tab.ordinal,
+                    pageCount = { tabs.size }
+                )
+                val pagerFlingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    pagerSnapDistance = PagerSnapDistance.atMost(1),
+                    snapPositionalThreshold = 0.2f
+                )
+                val reduceMotion = LocalReduceMotion.current
+                LaunchedEffect(tab, reduceMotion) {
+                    val targetPage = tab.ordinal
+                    if (pagerState.currentPage != targetPage) {
+                        if (reduceMotion) {
+                            pagerState.scrollToPage(targetPage)
+                        } else {
+                            pagerState.animateScrollToPage(targetPage)
+                        }
+                    }
+                }
+                LaunchedEffect(pagerState.settledPage) {
+                    val settledTab = tabs[pagerState.settledPage]
+                    if (settledTab != tab) onTabChange(settledTab)
+                }
+                val visibleTab = tabs[pagerState.currentPage]
+                LibraryTabsAndCountRow(
+                    selected = visibleTab,
+                    bookCount = libraryTabBookCount,
+                    seriesCount = libraryTabSeriesCount,
+                    onSelected = onTabChange,
+                    pagePosition = {
+                        pagerState.currentPage + pagerState.currentPageOffsetFraction
                     }
                 )
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .testTag("library_tab_pager"),
+                    key = { tabs[it].name },
+                    flingBehavior = pagerFlingBehavior,
+                    beyondViewportPageCount = 1
+                ) { page ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("library_page_${tabs[page].name.lowercase()}")
+                    ) {
+                        when (tabs[page]) {
+                            LibraryTab.RECOMMENDED -> HomeFeed(
+                                state = state,
+                                localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
+                                downloadedLocalBooks = downloadedLocalBooks,
+                                modifier = Modifier.fillMaxSize(),
+                                coverLoader = coverLoader,
+                                onBookSelected = onBookSelected,
+                                onSeriesSelected = onSeriesSelected,
+                                onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
+                                onDownload = onDownload,
+                                onCancelDownload = onCancelDownload,
+                                onClearFailedDownload = onClearFailedDownload,
+                                onDeleteLocalCopy = onDeleteLocalCopy,
+                                onMarkAsRead = onMarkAsRead,
+                                onMarkAsUnread = onMarkAsUnread,
+                                onMarkAsStatus = onMarkAsStatus,
+                                onHomeSectionSelected = onHomeSectionSelected,
+                                onLocalBooksSelected = onLocalBooksSelected,
+                                localBooksLibraryId = state.selectedLibraryId,
+                                showHeader = false
+                            )
+                            LibraryTab.BROWSE -> browseContent()
+                        }
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    browseContent()
+                }
             }
         }
     }
@@ -9330,27 +11268,23 @@ internal fun PullToRefreshLayout(
     modifier: Modifier,
     content: @Composable () -> Unit
 ) {
-    val pullState = rememberPullToRefreshState(enabled = { !isRefreshing })
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing) {
-            pullState.startRefresh()
-        } else {
-            pullState.endRefresh()
-        }
-    }
-    LaunchedEffect(pullState.isRefreshing) {
-        if (pullState.isRefreshing && !isRefreshing) onRefresh()
-    }
-    Box(modifier = modifier.nestedScroll(pullState.nestedScrollConnection)) {
-        content()
-        if (isRefreshing || pullState.isRefreshing) {
-            PullToRefreshContainer(
+    val pullState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+        state = pullState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
                 state = pullState,
+                isRefreshing = isRefreshing,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .testTag("pull_to_refresh_indicator")
             )
         }
+    ) {
+        content()
     }
 }
 
@@ -9371,14 +11305,28 @@ private fun HomeSeriesSectionScreen(
         mutableStateOf<List<SeriesSummary>?>(null)
     }
     LaunchedEffect(books, section) {
-        if (serverWide && section == HomeSection.RECENTLY_ADDED_SERIES) {
+        if (
+            serverWide &&
+            section in setOf(
+                HomeSection.RECENTLY_ADDED_SERIES,
+                HomeSection.RECENTLY_UPDATED_SERIES
+            )
+        ) {
             authoritativeSeries = runCatching {
                 loadCompleteSeriesCatalog { page ->
                     seriesCatalogLoader(
-                        SeriesCatalogFilter(
-                            sort = SeriesSortOption.LAST_ADDED,
-                            direction = SortDirection.DESCENDING
-                        ),
+                        if (section == HomeSection.RECENTLY_UPDATED_SERIES) {
+                            SeriesCatalogFilter(
+                                sort = SeriesSortOption.LAST_ADDED,
+                                direction = SortDirection.DESCENDING,
+                                homeSection = section
+                            )
+                        } else {
+                            SeriesCatalogFilter(
+                                sort = SeriesSortOption.LAST_ADDED,
+                                direction = SortDirection.DESCENDING
+                            )
+                        },
                         page
                     )
                 }.items
@@ -9513,7 +11461,8 @@ internal fun HomeSectionScreen(
     onDeleteLocalCopy: (BookSummary) -> Unit,
     onMarkAsRead: (BookSummary) -> Unit,
     onMarkAsUnread: (BookSummary) -> Unit,
-    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)?
+    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)?,
+    showToolbar: Boolean = true
 ) {
     val scopedServerShelves = homeFeedShelves(
         state.homeShelves,
@@ -9529,8 +11478,14 @@ internal fun HomeSectionScreen(
         currentStatusBooks,
         section,
         onDeckEnabled,
-        scopedServerShelves
+        scopedServerShelves,
+        serverWide,
+        state,
+        localOnDeckEnabled
     ) {
+        if (serverWide && (section == HomeSection.ON_DECK || section == HomeSection.WANT_TO_READ)) {
+            return@remember aggregateHomeReadingShelf(state, section, localOnDeckEnabled)
+        }
         when (section) {
             HomeSection.CURRENTLY_READING -> currentlyReadingBooks(books, limit = null)
             HomeSection.ON_DECK -> when {
@@ -9629,7 +11584,8 @@ internal fun HomeSectionScreen(
                     nextPage += 1
                 }
             }
-        } else null
+        } else null,
+        showToolbar = showToolbar
     )
 }
 
@@ -9662,9 +11618,12 @@ internal suspend fun loadCompleteRecentBooks(
 }
 
 @Composable
-private fun LibraryBrowseScreen(
+internal fun LibraryBrowseScreen(
     state: BrowserState,
     modifier: Modifier,
+    onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit = {},
+    onNavigateCatalogBack: () -> Unit = {},
+    libraryCatalogNavigationAvailable: Boolean = false,
     onLoadMoreLibraryBooks: () -> Unit = {},
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
@@ -9677,8 +11636,11 @@ private fun LibraryBrowseScreen(
     onMarkAsUnread: (BookSummary) -> Unit,
     appPreferences: AppPreferences,
     onAppPreferencesChange: (AppPreferences) -> Unit,
-    browseOptionsExpanded: Boolean,
-    onBrowseOptionsExpandedChange: (Boolean) -> Unit,
+    browseLibraryName: String,
+    onDownloadLibrary: (() -> Unit)?,
+    downloadLibraryEnabled: Boolean,
+    onDeleteLibraryLocalCopies: (() -> Unit)?,
+    deleteLibraryLocalCopiesEnabled: Boolean,
     headerContent: (@Composable () -> Unit)? = null
 ) {
     val libraryId = state.selectedLibraryId
@@ -9686,18 +11648,35 @@ private fun LibraryBrowseScreen(
     val lockedFilter = appPreferences.lockedBookFilters[persistenceKey]?.let(::bookBrowseFilterFromStorage)
     var filter by remember(libraryId, lockedFilter) { mutableStateOf(lockedFilter ?: BookBrowseFilter()) }
     var showFilter by rememberSaveable(libraryId) { mutableStateOf(false) }
+    var showSort by rememberSaveable(libraryId) { mutableStateOf(false) }
     val books = remember(state.books, filter) { filterAndSortLocalBooks(state.books, filter) }
     val total = if (filter.isActive) books.size else state.booksTotal ?: books.size
     val seriesTotal = state.booksSeriesTotal.takeUnless { filter.isActive }
-
-    if (!state.isCatalogComplete && !state.isCatalogSyncing) {
-        Text(
-            text = stringResource(R.string.browse_incremental_catalog_available),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
-        )
+    val catalogRoot = if (libraryId != null) {
+        CatalogNavigationTarget(libraryId, stringResource(R.string.browse_catalog_root))
+    } else {
+        null
     }
+    val directoryRows = remember(
+        catalogRoot,
+        state.catalogNavigationEntries,
+        state.catalogNavigationEntriesByTargetId,
+        state.catalogNavigationStack
+    ) {
+        catalogRoot?.let { root ->
+            buildCatalogDirectoryRows(
+                root = root,
+                rootEntries = state.catalogNavigationEntries,
+                entriesByTargetId = state.catalogNavigationEntriesByTargetId,
+                activePath = state.catalogNavigationStack
+            )
+        }.orEmpty()
+    }
+    val directoryPresentation = catalogDirectoryPresentation(
+        hasBooks = state.books.isNotEmpty(),
+        hasFolders = directoryRows.isNotEmpty(),
+        available = catalogRoot != null && libraryCatalogNavigationAvailable
+    )
 
     LibraryBooks(
         state = state.copy(
@@ -9710,6 +11689,7 @@ private fun LibraryBrowseScreen(
         coverLoader = coverLoader,
         onBookSelected = onBookSelected,
         onSeriesSelected = onSeriesSelected,
+        titleOverride = state.catalogFeedTitle?.takeIf(String::isNotBlank),
         onDownload = onDownload,
         onCancelDownload = onCancelDownload,
         onClearFailedDownload = onClearFailedDownload,
@@ -9719,13 +11699,63 @@ private fun LibraryBrowseScreen(
         totalBooks = total,
         totalSeries = seriesTotal,
         filter = filter,
-        browseOptionsExpanded = browseOptionsExpanded,
-        onBrowseOptionsExpandedChange = onBrowseOptionsExpandedChange,
+        browseLibraryName = browseLibraryName,
+        onDownloadLibrary = onDownloadLibrary,
+        downloadLibraryEnabled = downloadLibraryEnabled,
+        onDeleteLibraryLocalCopies = onDeleteLibraryLocalCopies,
+        deleteLibraryLocalCopiesEnabled = deleteLibraryLocalCopiesEnabled,
         jumpRailEnabled = state.isCatalogComplete,
         onLoadMore = onLoadMoreLibraryBooks.takeIf { !state.isCatalogComplete },
         serverJumpBuckets = state.libraryJumpBuckets.takeIf { filter == BookBrowseFilter() }.orEmpty(),
-        onFilterClick = { showFilter = true },
-        headerContent = headerContent
+        onFilterClick = {
+            showSort = false
+            showFilter = true
+        },
+        onSortClick = {
+            showFilter = false
+            showSort = true
+        },
+        headerContent = {
+            if (!state.isCatalogComplete && !state.isCatalogSyncing) {
+                Text(
+                    text = stringResource(R.string.browse_incremental_catalog_available),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            if (catalogRoot != null && libraryCatalogNavigationAvailable) {
+                CatalogDirectoryBreadcrumb(
+                    root = catalogRoot,
+                    activePath = state.catalogNavigationStack,
+                    onNavigate = onNavigateCatalogFeed
+                )
+                if (directoryPresentation == CatalogDirectoryPresentation.COLLAPSIBLE_SECTION) {
+                    CatalogDirectorySection(
+                        root = catalogRoot,
+                        rows = directoryRows,
+                        activePath = state.catalogNavigationStack,
+                        onNavigate = onNavigateCatalogFeed,
+                        onNavigateBack = onNavigateCatalogBack
+                    )
+                }
+            }
+            headerContent?.invoke()
+        },
+        emptyContent = if (directoryPresentation == CatalogDirectoryPresentation.MAIN_CONTENT) {
+            {
+                CatalogDirectoryList(
+                    rows = directoryRows,
+                    activePath = state.catalogNavigationStack,
+                    onNavigate = onNavigateCatalogFeed,
+                    onNavigateBack = onNavigateCatalogBack,
+                    isCatalogSyncing = state.isCatalogSyncing,
+                    isCatalogComplete = state.isCatalogComplete
+                )
+            }
+        } else {
+            null
+        }
     )
     if (showFilter) {
         BookFilterSheet(
@@ -9739,6 +11769,22 @@ private fun LibraryBrowseScreen(
                 onAppPreferencesChange(appPreferences.copy(lockedBookFilters = nextFilters))
                 filter = nextFilter
                 showFilter = false
+            }
+        )
+    }
+    if (showSort) {
+        BookFilterSheet(
+            initial = filter,
+            initialLocked = appPreferences.lockedBookFilters.containsKey(persistenceKey),
+            mode = BookFilterSheetMode.SORT,
+            onDismiss = { showSort = false },
+            onApply = { nextFilter, locked ->
+                val nextFilters = appPreferences.lockedBookFilters.toMutableMap().apply {
+                    if (locked) put(persistenceKey, nextFilter.toStorageValue()) else remove(persistenceKey)
+                }
+                onAppPreferencesChange(appPreferences.copy(lockedBookFilters = nextFilters))
+                filter = nextFilter
+                showSort = false
             }
         )
     }
@@ -9824,11 +11870,15 @@ private fun LibraryBooks(
     totalBooks: Int? = null,
     totalSeries: Int? = null,
     filter: BookBrowseFilter? = null,
-    browseOptionsExpanded: Boolean = false,
-    onBrowseOptionsExpandedChange: ((Boolean) -> Unit)? = null,
+    browseLibraryName: String? = null,
+    onDownloadLibrary: (() -> Unit)? = null,
+    downloadLibraryEnabled: Boolean = true,
+    onDeleteLibraryLocalCopies: (() -> Unit)? = null,
+    deleteLibraryLocalCopiesEnabled: Boolean = true,
     jumpRailEnabled: Boolean = true,
     serverJumpBuckets: List<LibraryJumpBucket> = emptyList(),
     onFilterClick: (() -> Unit)? = null,
+    onSortClick: (() -> Unit)? = null,
     onMarkAsRead: ((BookSummary) -> Unit)? = null,
     onMarkAsUnread: ((BookSummary) -> Unit)? = null,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
@@ -9839,7 +11889,9 @@ private fun LibraryBooks(
     onLoadMore: (() -> Unit)? = null,
     confirmDeleteLocalCopy: Boolean = true,
     onDeleteLocalCopies: ((List<BookSummary>) -> Unit)? = null,
-    headerContent: (@Composable () -> Unit)? = null
+    headerContent: (@Composable () -> Unit)? = null,
+    emptyContent: (@Composable () -> Unit)? = null,
+    showToolbar: Boolean = true
 ) {
     val title = titleOverride
         ?: state.libraries.firstOrNull { it.id == state.selectedLibraryId }?.name
@@ -9917,56 +11969,73 @@ private fun LibraryBooks(
 
     val hasJumpRail = jumpTargets.isNotEmpty()
     Column(modifier = modifier.fillMaxSize()) {
-        LibraryBooksToolbar(
-            selectedBooks = selectedBooks,
-            onMarkAsRead = onMarkAsRead,
-            onMarkAsUnread = onMarkAsUnread,
-            onDeleteLocalCopies = onDeleteLocalCopies?.let { deleteCopies ->
-                { books ->
-                    if (confirmDeleteLocalCopy) {
-                        pendingLocalDeletes = books
-                    } else {
-                        deleteCopies(books)
-                        selectedBookIds = emptySet()
+        if (showToolbar) {
+            LibraryBooksToolbar(
+                selectedBooks = selectedBooks,
+                onMarkAsRead = onMarkAsRead,
+                onMarkAsUnread = onMarkAsUnread,
+                onDeleteLocalCopies = onDeleteLocalCopies?.let { deleteCopies ->
+                    { books ->
+                        if (confirmDeleteLocalCopy) {
+                            pendingLocalDeletes = books
+                        } else {
+                            deleteCopies(books)
+                            selectedBookIds = emptySet()
+                        }
                     }
-                }
-            },
-            onClearSelection = { selectedBookIds = emptySet() },
-            bookCount = totalBooks ?: state.books.size,
-            seriesCount = seriesCount,
-            filterActive = filter?.isActive == true,
-            onFilterClick = onFilterClick,
-            showSeriesCollapse = allowSeriesCollapse && seriesKeys.isNotEmpty(),
-            seriesCollapsed = seriesCollapsed,
-            browseOptionsExpanded = browseOptionsExpanded,
-            onBrowseOptionsExpandedChange = onBrowseOptionsExpandedChange,
-            onToggleSeriesCollapse = {
-                val anchor = displayedBooks.getOrNull(gridState.firstVisibleItemIndex)
-                pendingAnchor = anchor?.let { (book, seriesKey) ->
-                    LibraryGridAnchor(
-                        bookId = book.id,
-                        seriesKey = seriesKey ?: book.seriesId ?: book.seriesName
-                    )
-                }
-                seriesCollapsed = !seriesCollapsed
-            }
-        )
+                },
+                onClearSelection = { selectedBookIds = emptySet() },
+                bookCount = totalBooks ?: state.books.size,
+                seriesCount = seriesCount,
+                filter = filter,
+                onFilterClick = onFilterClick,
+                showSeriesCollapse = allowSeriesCollapse && seriesKeys.isNotEmpty(),
+                seriesCollapsed = seriesCollapsed,
+                browseLibraryName = browseLibraryName,
+                onDownloadLibrary = onDownloadLibrary,
+                downloadLibraryEnabled = downloadLibraryEnabled,
+                onDeleteLibraryLocalCopies = onDeleteLibraryLocalCopies,
+                deleteLibraryLocalCopiesEnabled = deleteLibraryLocalCopiesEnabled,
+                onToggleSeriesCollapse = {
+                    val anchor = displayedBooks.getOrNull(gridState.firstVisibleItemIndex)
+                    pendingAnchor = anchor?.let { (book, seriesKey) ->
+                        LibraryGridAnchor(
+                            bookId = book.id,
+                            seriesKey = seriesKey ?: book.seriesId ?: book.seriesName
+                        )
+                    }
+                    seriesCollapsed = !seriesCollapsed
+                },
+                onSortClick = onSortClick
+            )
+        }
         headerContent?.invoke()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
         ) {
+        if (emptyContent != null && !state.isLoadingBooks && state.books.isEmpty()) {
+            emptyContent()
+        } else {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val cardWidth = libraryBookCardWidth(LocalLibraryCardSize.current)
+        val gridEndPadding = catalogGridEndPadding(hasJumpRail)
+        val availableGridWidth = (maxWidth - CATALOG_GRID_PADDING - gridEndPadding)
+            .coerceAtLeast(0.dp)
+        val columnCount = libraryGridColumnCount(
+            availableWidth = availableGridWidth,
+            cardWidth = cardWidth,
+            spacing = 12.dp
+        )
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(minSize = LocalLibraryCardSize.current.gridMinSize),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("library_books_grid"),
+            columns = GridCells.Fixed(columnCount),
+            modifier = Modifier.fillMaxSize().testTag("library_books_grid"),
             contentPadding = PaddingValues(
                 start = CATALOG_GRID_PADDING,
-                top = CATALOG_GRID_PADDING,
-                end = catalogGridEndPadding(hasJumpRail),
+                top = if (browseLibraryName != null) 10.dp else CATALOG_GRID_PADDING,
+                end = gridEndPadding,
                 bottom = CATALOG_GRID_PADDING
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -9991,12 +12060,14 @@ private fun LibraryBooks(
                 Text(resolvedEmptyMessage, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        gridItems(displayedBooks, key = { (book, seriesKey) -> localBookItemKey(book, seriesKey) }) { (book, seriesKey) ->
-            val unavailableOffline = state.isOfflineSnapshot && !book.isDownloaded
+        gridItems(
+            displayedBooks,
+            key = { (book, seriesKey) -> localBookItemKey(book, seriesKey) },
+            contentType = { (_, seriesKey) -> if (seriesKey == null) "library-book" else "library-series" }
+        ) { (book, seriesKey) ->
             BookPosterCard(
                 book = book,
                 coverLoader = coverLoader,
-                enabled = !unavailableOffline,
                 displayTitle = if (seriesKey != null) {
                     book.seriesName ?: stringResource(R.string.browse_series)
                 } else {
@@ -10014,13 +12085,13 @@ private fun LibraryBooks(
                 onMarkAsStatus = if (seriesKey == null && !state.isOfflineSnapshot) {
                     onMarkAsStatus?.let { mark -> { statusBook, status -> mark(statusBook, status) } }
                 } else null,
-                downloadState = state,
+                downloadState = state.cardDownloadState(book),
                 onDownload = onDownload?.let { download -> { download(book) } },
                 onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
                 onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
                 onDeleteLocalCopy = onDeleteLocalCopy?.let { delete -> { delete(book) } },
+                cardWidth = cardWidth,
                 isSelected = book.id in selectedBookIds,
-                selectionMode = selectedBookIds.isNotEmpty(),
                 onToggleSelection = if (seriesKey == null && !state.isOfflineSnapshot) {
                     { selectedBookIds = if (book.id in selectedBookIds) selectedBookIds - book.id else selectedBookIds + book.id }
                 } else null,
@@ -10047,6 +12118,8 @@ private fun LibraryBooks(
                     }
                 }
             )
+        }
+        }
         }
         }
     }
@@ -10095,7 +12168,7 @@ private fun LibraryBooks(
 }
 
 @Composable
-private fun LibraryBooksToolbar(
+internal fun LibraryBooksToolbar(
     selectedBooks: List<BookSummary>,
     onMarkAsRead: ((BookSummary) -> Unit)?,
     onMarkAsUnread: ((BookSummary) -> Unit)?,
@@ -10103,12 +12176,16 @@ private fun LibraryBooksToolbar(
     onClearSelection: () -> Unit,
     bookCount: Int,
     seriesCount: Int?,
-    filterActive: Boolean,
+    filter: BookBrowseFilter?,
     onFilterClick: (() -> Unit)?,
+    onSortClick: (() -> Unit)?,
     showSeriesCollapse: Boolean,
     seriesCollapsed: Boolean,
-    browseOptionsExpanded: Boolean,
-    onBrowseOptionsExpandedChange: ((Boolean) -> Unit)?,
+    browseLibraryName: String?,
+    onDownloadLibrary: (() -> Unit)?,
+    downloadLibraryEnabled: Boolean,
+    onDeleteLibraryLocalCopies: (() -> Unit)?,
+    deleteLibraryLocalCopiesEnabled: Boolean,
     onToggleSeriesCollapse: () -> Unit
 ) {
     Column(
@@ -10117,7 +12194,7 @@ private fun LibraryBooksToolbar(
             .testTag("library_books_toolbar")
             .padding(
                 start = CATALOG_GRID_PADDING,
-                top = CATALOG_GRID_PADDING,
+                top = if (browseLibraryName != null && selectedBooks.isEmpty()) 8.dp else CATALOG_GRID_PADDING,
                 end = CATALOG_GRID_PADDING
             ),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -10152,7 +12229,21 @@ private fun LibraryBooksToolbar(
                     TextButton(onClick = onClearSelection) { Text(stringResource(R.string.browse_clear_selection)) }
                 }
             }
-        } else if (onBrowseOptionsExpandedChange == null) {
+        } else if (browseLibraryName != null) {
+            LibraryBrowseHeadingRow(
+                libraryName = browseLibraryName,
+                filterActive = filter?.let(::bookFilterCriteriaActive) == true,
+                onFilterClick = onFilterClick,
+                onSortClick = onSortClick,
+                onDownloadLibrary = onDownloadLibrary,
+                downloadLibraryEnabled = downloadLibraryEnabled,
+                showSeriesCollapse = showSeriesCollapse,
+                seriesCollapsed = seriesCollapsed,
+                onToggleSeriesCollapse = onToggleSeriesCollapse,
+                onDeleteLibraryLocalCopies = onDeleteLibraryLocalCopies,
+                deleteLibraryLocalCopiesEnabled = deleteLibraryLocalCopiesEnabled
+            )
+        } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -10164,73 +12255,235 @@ private fun LibraryBooksToolbar(
                     modifier = Modifier.weight(1f)
                 )
                 LibraryBooksFilterAndCollapse(
-                    filterActive = filterActive,
+                    filterActive = filter?.let(::bookFilterCriteriaActive) == true,
                     onFilterClick = onFilterClick,
+                    sortActive = filter?.let { it.sort != BookSortOption.SERVER_DEFAULT || it.direction != SortDirection.ASCENDING } == true,
+                    onSortClick = onSortClick,
                     showSeriesCollapse = showSeriesCollapse,
                     seriesCollapsed = seriesCollapsed,
                     onToggleSeriesCollapse = onToggleSeriesCollapse
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun LibraryBrowseHeadingRow(
+    libraryName: String,
+    filterActive: Boolean,
+    onFilterClick: (() -> Unit)?,
+    onSortClick: (() -> Unit)?,
+    onDownloadLibrary: (() -> Unit)?,
+    downloadLibraryEnabled: Boolean,
+    showSeriesCollapse: Boolean,
+    seriesCollapsed: Boolean,
+    onToggleSeriesCollapse: () -> Unit,
+    onDeleteLibraryLocalCopies: (() -> Unit)?,
+    deleteLibraryLocalCopiesEnabled: Boolean
+) {
+    val template = stringResource(R.string.browse_all_books_in_library, libraryName)
+    val libraryNameColor = MaterialTheme.colorScheme.onSurface
+    val heading = buildAnnotatedString {
+        append(template)
+        val start = template.indexOf(libraryName)
+        if (start >= 0) {
+            addStyle(
+                SpanStyle(
+                    color = libraryNameColor,
+                    fontWeight = FontWeight.Bold
+                ),
+                start,
+                start + libraryName.length
+            )
+        }
+    }
+    var overflowExpanded by remember { mutableStateOf(false) }
+    val filterDescription = stringResource(if (filterActive) R.string.browse_filter_active else R.string.browse_filter)
+    val sortDescription = stringResource(R.string.browse_sort)
+    val moreActionsDescription = stringResource(R.string.browse_more_actions)
+    val filterLabel = stringResource(R.string.browse_filter)
+    val sortLabel = stringResource(R.string.browse_sort)
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("library_browse_heading_row")
+    ) {
+        val headingWidth = textMeasurer.measure(heading, style = MaterialTheme.typography.titleLarge).size.width
+        val textButtonHorizontalPadding = with(density) { 24.dp.toPx() }
+        val textButtonMinWidth = with(density) { 64.dp.toPx() }
+        val filterButtonWidth = if (onFilterClick != null) {
+            maxOf(
+                textButtonMinWidth,
+                textMeasurer.measure(filterLabel, style = MaterialTheme.typography.labelLarge).size.width + textButtonHorizontalPadding
+            )
         } else {
+            0f
+        }
+        val sortButtonWidth = if (onSortClick != null) {
+            maxOf(
+                textButtonMinWidth,
+                textMeasurer.measure(sortLabel, style = MaterialTheme.typography.labelLarge).size.width + textButtonHorizontalPadding
+            )
+        } else {
+            0f
+        }
+        val actionCount = 1 + (if (onFilterClick != null) 1 else 0) + (if (onSortClick != null) 1 else 0)
+        val requiredWidth = headingWidth + filterButtonWidth + sortButtonWidth +
+            with(density) { 48.dp.toPx() + 4.dp.toPx() * actionCount }
+        val showFilterSortLabels = with(density) { maxWidth.toPx() } >= requiredWidth
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = heading,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("library_browse_heading"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (onFilterClick != null) {
+                    val modifier = Modifier.testTag("library-filter")
+                        .semantics { contentDescription = filterDescription }
+                    if (showFilterSortLabels) {
+                        TextButton(onClick = onFilterClick, modifier = modifier) {
+                            Text(stringResource(R.string.browse_filter))
+                        }
+                    } else {
+                        IconButton(onClick = onFilterClick, modifier = modifier) {
+                            Icon(
+                                Icons.Default.FilterList,
+                                contentDescription = null,
+                                modifier = Modifier.testTag("library-filter-icon"),
+                                tint = if (filterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                if (onSortClick != null) {
+                    val modifier = Modifier.testTag("library-sort")
+                        .semantics { contentDescription = sortDescription }
+                    if (showFilterSortLabels) {
+                        TextButton(onClick = onSortClick, modifier = modifier) {
+                            Text(stringResource(R.string.browse_sort))
+                        }
+                    } else {
+                        IconButton(onClick = onSortClick, modifier = modifier) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Sort,
+                                contentDescription = null,
+                                modifier = Modifier.testTag("library-sort-icon")
+                            )
+                        }
+                    }
+                }
+                Box {
+                    IconButton(
+                        onClick = { overflowExpanded = true },
+                        modifier = Modifier.testTag("library-browse-overflow")
+                            .semantics { contentDescription = moreActionsDescription }
+                    ) {
+                        Icon(Icons.Default.MoreVert, contentDescription = null)
+                    }
+                    DropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false },
+                        modifier = Modifier.testTag("library-browse-overflow-menu")
+                    ) {
+                        if (onDownloadLibrary != null) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_download_library)) },
+                            enabled = downloadLibraryEnabled,
+                            onClick = { overflowExpanded = false; onDownloadLibrary() },
+                            modifier = Modifier.testTag("download-library")
+                        )
+                        if (showSeriesCollapse) {
+                            val label = stringResource(if (seriesCollapsed) R.string.browse_expand_series else R.string.browse_collapse_series)
+                            DropdownMenuItem(text = { Text(label) }, onClick = { overflowExpanded = false; onToggleSeriesCollapse() }, modifier = Modifier.testTag("library-collapse-series"))
+                        }
+                        if (onDeleteLibraryLocalCopies != null) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_delete_local_books)) },
+                            enabled = deleteLibraryLocalCopiesEnabled,
+                            onClick = { overflowExpanded = false; onDeleteLibraryLocalCopies() },
+                            modifier = Modifier.testTag("delete-library-local-copies")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LibraryTabsAndCountRow(
+    selected: LibraryTab,
+    bookCount: Int,
+    seriesCount: Int?,
+    onSelected: (LibraryTab) -> Unit,
+    pagePosition: (() -> Float)? = null,
+    modifier: Modifier = Modifier
+) {
+    val tabs = LibraryTab.values().toList()
+    val countModifier = Modifier.testTag("library_tab_count")
+    val countLabel = libraryBooksCountLabel(bookCount, seriesCount)
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val tabLabels = tabs.map { tab -> stringResource(tab.labelRes) }
+    val tabsWidth = tabLabels.sumOf { label ->
+        textMeasurer.measure(label, style = MaterialTheme.typography.titleMedium).size.width.toDouble()
+    }.toFloat() + with(density) {
+        32.dp.toPx() + 24.dp.toPx() * (tabs.size - 1)
+    }
+    val countWidth = textMeasurer.measure(
+        countLabel,
+        style = MaterialTheme.typography.bodyLarge
+    ).size.width + with(density) { 24.dp.toPx() }
+    val requiredInlineWidth = tabsWidth + countWidth + with(density) { 8.dp.toPx() }
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (with(density) { maxWidth.toPx() } >= requiredInlineWidth) {
+            OrbitTextTabs(
+                tabs = tabs,
+                selected = selected,
+                labelRes = { it.labelRes },
+                testTagPrefix = "library",
+                onSelected = onSelected,
+                pagePosition = pagePosition,
+                trailingContent = {
+                    LibraryBooksCount(
+                        bookCount = bookCount,
+                        seriesCount = seriesCount,
+                        modifier = countModifier
+                    )
+                }
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OrbitTextTabs(
+                    tabs = tabs,
+                    selected = selected,
+                    labelRes = { it.labelRes },
+                    testTagPrefix = "library",
+                    onSelected = onSelected,
+                    pagePosition = pagePosition
+                )
                 LibraryBooksCount(
                     bookCount = bookCount,
                     seriesCount = seriesCount,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = CATALOG_GRID_PADDING)
+                        .testTag("library_tab_count")
                 )
-                val browseOptionsContentDescription = stringResource(
-                    if (browseOptionsExpanded) {
-                        R.string.browse_collapse_browse_options
-                    } else {
-                        R.string.browse_expand_browse_options
-                    }
-                )
-                val browseOptionsStateDescription = stringResource(
-                    if (browseOptionsExpanded) {
-                        R.string.browse_expanded
-                    } else {
-                        R.string.browse_collapsed
-                    }
-                )
-                Row(
-                    modifier = Modifier
-                        .clickable { onBrowseOptionsExpandedChange(!browseOptionsExpanded) }
-                        .testTag("library_browse_options_toggle")
-                        .semantics {
-                            contentDescription = browseOptionsContentDescription
-                            stateDescription = browseOptionsStateDescription
-                        }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(stringResource(R.string.browse_browse_options), style = MaterialTheme.typography.labelLarge)
-                    Icon(
-                        imageVector = Icons.Default.ArrowDropDown,
-                        contentDescription = null,
-                        modifier = Modifier.rotate(if (browseOptionsExpanded) 180f else 0f)
-                    )
-                }
-            }
-            if (browseOptionsExpanded) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    LibraryBooksFilterAndCollapse(
-                        filterActive = filterActive,
-                        onFilterClick = onFilterClick,
-                        showSeriesCollapse = showSeriesCollapse,
-                        seriesCollapsed = seriesCollapsed,
-                        onToggleSeriesCollapse = onToggleSeriesCollapse
-                    )
-                }
             }
         }
     }
@@ -10247,16 +12500,9 @@ private fun LibraryBooksCount(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            when {
-                seriesCount != null && seriesCount > 0 -> stringResource(
-                    R.string.browse_books_and_series_count,
-                    bookCount,
-                    seriesCount
-                )
-                bookCount == 1 -> stringResource(R.string.browse_book_count_one, bookCount)
-                else -> stringResource(R.string.browse_books_count, bookCount)
-            },
+            text = libraryBooksCountLabel(bookCount, seriesCount),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -10264,21 +12510,63 @@ private fun LibraryBooksCount(
 }
 
 @Composable
+private fun libraryBooksCountLabel(bookCount: Int, seriesCount: Int?): String = when {
+    seriesCount != null && seriesCount > 0 -> stringResource(
+        R.string.browse_books_and_series_count,
+        bookCount,
+        seriesCount
+    )
+    bookCount == 1 -> stringResource(R.string.browse_book_count_one, bookCount)
+    else -> stringResource(R.string.browse_books_count, bookCount)
+}
+
+@Composable
 private fun LibraryBooksFilterAndCollapse(
     filterActive: Boolean,
     onFilterClick: (() -> Unit)?,
+    sortActive: Boolean,
+    onSortClick: (() -> Unit)?,
     showSeriesCollapse: Boolean,
     seriesCollapsed: Boolean,
     onToggleSeriesCollapse: () -> Unit
 ) {
     if (onFilterClick != null) {
-        OutlinedButton(onClick = onFilterClick) {
-            Text(
-                if (filterActive) {
-                    stringResource(R.string.browse_filter_active)
-                } else {
-                    stringResource(R.string.browse_filter)
+        val filterDescription = stringResource(
+            if (filterActive) R.string.browse_filter_active else R.string.browse_filter
+        )
+        IconButton(
+            onClick = onFilterClick,
+            modifier = Modifier
+                .testTag("library_filter_button")
+                .semantics { contentDescription = filterDescription }
+        ) {
+            Icon(
+                imageVector = Icons.Default.FilterList,
+                contentDescription = null,
+                tint = if (filterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+    if (onSortClick != null) {
+        val sortDescription = stringResource(R.string.browse_sort)
+        val sortStateDescription = if (sortActive) {
+            stringResource(R.string.browse_filter_active)
+        } else {
+            null
+        }
+        IconButton(
+            onClick = onSortClick,
+            modifier = Modifier
+                .testTag("library_sort_button")
+                .semantics {
+                    contentDescription = sortDescription
+                    sortStateDescription?.let { stateDescription = it }
                 }
+        ) {
+            Icon(
+                imageVector = Icons.Default.Sort,
+                contentDescription = null,
+                tint = if (sortActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -10375,7 +12663,10 @@ internal data class DownloadTransferRow(
 internal fun downloadTransferItemKey(row: DownloadTransferRow): String =
     "download-transfer-${row.fileId}"
 
-internal fun downloadTransferRows(state: BrowserState): List<DownloadTransferRow> {
+internal fun downloadTransferRows(
+    state: BrowserState,
+    progressByFileId: Map<String, Float> = state.downloadProgressByFileId
+): List<DownloadTransferRow> {
     val booksByFileId = (state.books + state.homeBooks)
         .filter { it.fileId != null }
         .associateBy { it.fileId!! }
@@ -10410,7 +12701,7 @@ internal fun downloadTransferRows(state: BrowserState): List<DownloadTransferRow
             isActive = fileId in state.downloadingFileIds,
             isQueued = fileId in state.queuedDownloadFileIds,
             isFailed = fileId in state.failedDownloadFileIds,
-            progress = state.downloadProgressByFileId[fileId]
+            progress = progressByFileId[fileId]
         )
     }
 }
@@ -10470,11 +12761,8 @@ private fun DownloadTransfersSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(stringResource(R.string.browse_downloads), style = MaterialTheme.typography.titleLarge)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.browse_transfers), style = MaterialTheme.typography.titleLarge)
                     if (activeCount > 0 || waitingCount > 0) {
                         val transferCountLabel = listOfNotNull(
                             if (activeCount > 0) {
@@ -10519,7 +12807,8 @@ private fun DownloadTransfersSection(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = sectionMaxHeight / 2),
+                        .heightIn(max = sectionMaxHeight / 2)
+                        .testTag("local-downloads-list"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(
@@ -10642,6 +12931,7 @@ private fun LocalBooksScreen(
     state: BrowserState,
     modifier: Modifier,
     loader: suspend () -> List<BookSummary>,
+    onBrowse: () -> Unit,
     libraryId: String?,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
@@ -10659,13 +12949,18 @@ private fun LocalBooksScreen(
 ) {
     var isRefreshing by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
-    val books by produceState<List<BookSummary>?>(initialValue = null, state.localBooksRevision, reloadKey) {
-        try {
-            value = loader()
-        } finally {
-            isRefreshing = false
-        }
-    }
+    // Starts from the account's last list, like the library's local-books shelf, so a return
+    // visit doesn't show the loading state first. Unlike the shelf it reads local copies again
+    // on every visit, since downloads finished or removed by the background worker don't move
+    // the revision, and a refresh reads them again too.
+    val books = rememberLocalBooksShelf(
+        state,
+        loader,
+        reloadOnEntry = true,
+        reloadKey = reloadKey,
+        // Reads reloadKey's live value: a refresh started since this load does the clearing.
+        onLoadFinished = { finishedReloadKey -> if (finishedReloadKey == reloadKey) isRefreshing = false }
+    )
     val onRefresh: () -> Unit = {
         if (!isRefreshing) {
             isRefreshing = true
@@ -10676,22 +12971,24 @@ private fun LocalBooksScreen(
     val lockedFilter = appPreferences.lockedBookFilters[persistenceKey]?.let(::bookBrowseFilterFromStorage)
     var filter by remember(libraryId, lockedFilter) { mutableStateOf(lockedFilter ?: BookBrowseFilter()) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
+    var showSort by rememberSaveable { mutableStateOf(false) }
     val scopedBooks = remember(books, libraryId) {
         books.orEmpty().filter { libraryId == null || it.libraryId == libraryId }
     }
     val filteredBooks = remember(scopedBooks, filter) {
         filterAndSortLocalBooks(scopedBooks, filter)
     }
+    val downloadProgress = currentDownloadProgress(state)
     val transferRows = remember(
         state.downloadingFileIds,
         state.failedDownloadFileIds,
-        state.downloadProgressByFileId,
+        downloadProgress,
         state.downloadBooksByFileId,
         state.downloadMetadataByFileId,
         state.books,
         state.homeBooks
     ) {
-        downloadTransferRows(state)
+        downloadTransferRows(state, downloadProgress)
     }
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
@@ -10710,6 +13007,15 @@ private fun LocalBooksScreen(
                 onClearAllFailedDownloads = onClearAllFailedDownloads
             )
         }
+        Text(
+            stringResource(
+                R.string.browse_available_offline_with_size,
+                formatByteSize(books.orEmpty().mapNotNull { it.offlineSizeBytes }.sum())
+            ),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("downloads-offline-section")
+        )
         Box(modifier = Modifier.weight(1f)) {
             val localLibraryName = state.libraries.firstOrNull { it.id == libraryId }?.name
             val localBooksTitle = if (localLibraryName != null) {
@@ -10717,7 +13023,18 @@ private fun LocalBooksScreen(
             } else {
                 stringResource(R.string.browse_local_books)
             }
-            LibraryBooks(
+            if (books != null && scopedBooks.isEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.browse_no_local_books), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.browse_local_books_empty_help),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = onBrowse) { Text(stringResource(R.string.browse_browse)) }
+                }
+            } else LibraryBooks(
                 state = state.copy(
                     books = filteredBooks,
                     isLoadingBooks = books == null,
@@ -10730,7 +13047,7 @@ private fun LocalBooksScreen(
                 onCancelDownload = onCancelDownload,
                 onClearFailedDownload = onClearFailedDownload,
                 titleOverride = localBooksTitle,
-                emptyMessage = stringResource(R.string.browse_no_local_books),
+                emptyMessage = stringResource(R.string.browse_no_books_match_filters),
                 allowSeriesCollapse = false,
                 totalBooks = filteredBooks.size,
                 filter = filter,
@@ -10739,7 +13056,14 @@ private fun LocalBooksScreen(
                 onDeleteLocalCopy = onDeleteLocalCopy,
                 confirmDeleteLocalCopy = confirmDeleteLocalCopy,
                 onDeleteLocalCopies = onDeleteLocalCopies,
-                onFilterClick = { showFilter = true }
+                onFilterClick = {
+                    showSort = false
+                    showFilter = true
+                },
+                onSortClick = {
+                    showFilter = false
+                    showSort = true
+                }
             )
         }
     }
@@ -10756,6 +13080,22 @@ private fun LocalBooksScreen(
                 onAppPreferencesChange(appPreferences.copy(lockedBookFilters = nextFilters))
                 filter = nextFilter
                 showFilter = false
+            }
+        )
+    }
+    if (showSort) {
+        BookFilterSheet(
+            initial = filter,
+            initialLocked = appPreferences.lockedBookFilters.containsKey(persistenceKey),
+            mode = BookFilterSheetMode.SORT,
+            onDismiss = { showSort = false },
+            onApply = { nextFilter, locked ->
+                val nextFilters = appPreferences.lockedBookFilters.toMutableMap().apply {
+                    if (locked) put(persistenceKey, nextFilter.toStorageValue()) else remove(persistenceKey)
+                }
+                onAppPreferencesChange(appPreferences.copy(lockedBookFilters = nextFilters))
+                filter = nextFilter
+                showSort = false
             }
         )
     }
@@ -10781,17 +13121,23 @@ private fun LibraryBookList(
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        item { Text(title, style = MaterialTheme.typography.headlineSmall) }
+        item {
+            Text(
+                if (isLoading) title else pluralStringResource(R.plurals.browse_result_count, books.size, books.size),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.testTag("catalog-search-result-count")
+            )
+        }
         if (isLoading) item { LoadingFeedRow(stringResource(R.string.browse_loading_books)) }
         if (!isLoading && books.isEmpty()) {
-            item { Text(stringResource(R.string.browse_no_books), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item { Text(stringResource(R.string.browse_search_no_matches), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         items(books, key = { localBookItemKey(it, null) }) { book ->
             LibraryBookCard(
                 book = book,
-                state = state,
+                downloadState = state.libraryCardDownloadState(book),
                 coverLoader = coverLoader,
                 onBookSelected = onBookSelected,
                 onDownload = onDownload,
@@ -10810,7 +13156,7 @@ private fun LibraryBookList(
 @Composable
 private fun LibraryBookCard(
     book: BookSummary,
-    state: BrowserState,
+    downloadState: CardDownloadState,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
     onDownload: (BookSummary) -> Unit,
@@ -10822,12 +13168,12 @@ private fun LibraryBookCard(
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null
 ) {
     val fileId = book.fileId
-    val isDownloading = localBookHasActiveDownload(book, state)
-    val downloadFilename = localBookDownloadFilename(book, state)
-    val failed = fileId != null && fileId in state.failedDownloadFileIds
-    val unavailableOffline = state.isOfflineSnapshot && !book.isDownloaded
-    val hasActions = !state.isOfflineSnapshot
-    val canOpenDetails = !isDownloading && !unavailableOffline
+    val isDownloading = downloadState.isDownloading
+    val downloadFilename = downloadState.downloadFilename
+    val failed = downloadState.failed
+    val offline = downloadState.offline
+    val canMark = !offline
+    val hasActions = canMark || book.isDownloaded || isDownloading
     var showActions by remember(book.id) { mutableStateOf(false) }
     var showStatusMenu by remember(book.id) { mutableStateOf(false) }
     Card(
@@ -10835,21 +13181,20 @@ private fun LibraryBookCard(
             .fillMaxWidth()
             .testTag("search_result_book_${book.id}")
             .combinedClickable(
-                enabled = canOpenDetails || hasActions,
-                onClick = { if (canOpenDetails) onBookSelected(book) },
+                onClick = { onBookSelected(book) },
                 onLongClick = if (hasActions) ({ showActions = true }) else null
             ),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(modifier = Modifier.width(56.dp)) { BookCover(book, coverLoader) }
+            Box(modifier = Modifier.width(48.dp)) { BookCover(book, coverLoader) }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 downloadFilename?.takeIf { it.isNotBlank() }?.let { filename ->
@@ -10866,40 +13211,7 @@ private fun LibraryBookCard(
                 }
                 book.author?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 BookAvailableFormatsLabel(book)
-                Text(nativeBookStatus(book, state.isOfflineSnapshot), style = MaterialTheme.typography.bodySmall)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { onBookSelected(book) },
-                        enabled = !isDownloading && !unavailableOffline
-                    ) {
-                        Text(
-                            if (unavailableOffline) {
-                                stringResource(R.string.browse_unavailable_offline)
-                            } else {
-                                stringResource(R.string.browse_details)
-                            }
-                        )
-                    }
-                    when {
-                        book.isDownloaded -> OutlinedButton(
-                            onClick = { onDeleteLocalCopy(book) },
-                            enabled = !isDownloading
-                        ) { Text(stringResource(R.string.browse_delete_local)) }
-                        isDownloading -> OutlinedButton(onClick = { onCancelDownload(book) }) { Text(stringResource(R.string.common_cancel)) }
-                        fileId != null && !book.isServerMissing && !state.isOfflineSnapshot -> OutlinedButton(onClick = { onDownload(book) }) {
-                            Text(
-                                if (failed) {
-                                    stringResource(R.string.common_retry)
-                                } else {
-                                    stringResource(R.string.browse_download)
-                                }
-                            )
-                        }
-                    }
-                }
+                Text(nativeBookStatus(book, offline), style = MaterialTheme.typography.bodySmall)
             }
             if (hasActions) {
                 Box {
@@ -10913,7 +13225,7 @@ private fun LibraryBookCard(
                         expanded = showActions,
                         onDismissRequest = { showActions = false }
                     ) {
-                        onMarkAsStatus?.let { markAsStatus ->
+                        onMarkAsStatus?.takeIf { canMark }?.let { markAsStatus ->
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.browse_mark_as)) },
                                 onClick = {
@@ -10922,14 +13234,14 @@ private fun LibraryBookCard(
                                 }
                             )
                         }
-                        if (onMarkAsStatus == null) DropdownMenuItem(
+                        if (canMark && onMarkAsStatus == null) DropdownMenuItem(
                             text = { Text(stringResource(R.string.browse_mark_as_read)) },
                             onClick = {
                                 showActions = false
                                 onMarkAsRead(book)
                             }
                         )
-                        if (onMarkAsStatus == null) DropdownMenuItem(
+                        if (canMark && onMarkAsStatus == null) DropdownMenuItem(
                             text = { Text(stringResource(R.string.browse_mark_as_unread)) },
                             onClick = {
                                 showActions = false
@@ -10938,7 +13250,7 @@ private fun LibraryBookCard(
                         )
                         when {
                             isDownloading -> DropdownMenuItem(text = { Text(stringResource(R.string.common_cancel)) }, onClick = { showActions = false; onCancelDownload(book) })
-                            failed -> {
+                            failed && canMark -> {
                                 DropdownMenuItem(
                                     text = {
                                         Text(
@@ -10954,10 +13266,10 @@ private fun LibraryBookCard(
                                 DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; onClearFailedDownload(book) })
                             }
                             book.isDownloaded -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; onDeleteLocalCopy(book) })
-                            fileId != null && !book.isServerMissing && !state.isOfflineSnapshot -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; onDownload(book) })
+                            fileId != null && !book.isServerMissing && !offline -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; onDownload(book) })
                         }
                     }
-                    onMarkAsStatus?.let { markAsStatus ->
+                    onMarkAsStatus?.takeIf { canMark }?.let { markAsStatus ->
                         BookDetailReadingStatusMenu(
                             expanded = showStatusMenu,
                             currentStatus = book.readStatus,
@@ -10974,15 +13286,38 @@ private fun LibraryBookCard(
     }
 }
 
+private enum class BookDetailFileLoadState {
+    LOADING,
+    RESOLVED,
+    FAILED
+}
+
+private fun BookDetailInfo.withCurrentBook(currentBook: BookSummary): BookDetailInfo =
+    copy(
+        book = book.copy(
+            localPath = currentBook.localPath,
+            progressLabel = currentBook.progressLabel ?: book.progressLabel,
+            progressPercent = currentBook.progressPercent ?: book.progressPercent,
+            progressPositionMs = currentBook.progressPositionMs ?: book.progressPositionMs,
+            progressPageIndex = currentBook.progressPageIndex ?: book.progressPageIndex,
+            lastReadAtMillis = currentBook.lastReadAtMillis ?: book.lastReadAtMillis,
+            readStatus = currentBook.readStatus ?: book.readStatus,
+            isRead = currentBook.isRead,
+            updatedAtMillis = currentBook.updatedAtMillis ?: book.updatedAtMillis,
+            downloadedSourceUpdatedAtMillis = currentBook.downloadedSourceUpdatedAtMillis
+        )
+    )
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun BookDetails(
+internal fun BookDetails(
     book: BookSummary,
     openSessionHistory: Boolean,
     state: BrowserState,
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     detailLoader: suspend (BookSummary) -> BookDetailInfo?,
+    cachedDetailLoader: suspend (BookSummary) -> BookDetailInfo? = { null },
     epubImageLibrarySourceLoader: suspend (BookSummary, Boolean) -> EpubImageLibrarySourceResult,
     onDownloadForEpubImageLibrary: (BookSummary, (BookSummary) -> Unit) -> Unit,
     appPreferences: AppPreferences,
@@ -11027,6 +13362,9 @@ private fun BookDetails(
     var isRefreshing by remember(currentBook.id, currentBook.fileId) { mutableStateOf(false) }
     var reloadKey by remember(currentBook.id, currentBook.fileId) { mutableIntStateOf(0) }
     var isInitialDetailLoadComplete by remember(currentBook.id, currentBook.fileId) { mutableStateOf(false) }
+    var fileLoadState by remember(currentBook.id, currentBook.fileId) {
+        mutableStateOf(BookDetailFileLoadState.LOADING)
+    }
     val detail by key(currentBook.id, currentBook.fileId) {
         produceState(
             initialValue = BookDetailInfo(currentBook),
@@ -11037,22 +13375,31 @@ private fun BookDetails(
             currentBookIsDownloading,
             reloadKey
         ) {
+            if (fileLoadState != BookDetailFileLoadState.RESOLVED) {
+                fileLoadState = BookDetailFileLoadState.LOADING
+            }
+            val cachedDetail = runCatching { cachedDetailLoader(currentBook) }.getOrNull()
+            if (cachedDetail != null) {
+                value = cachedDetail.withCurrentBook(currentBook)
+                if (cachedDetail.availableFiles.isNotEmpty()) {
+                    fileLoadState = BookDetailFileLoadState.RESOLVED
+                    isInitialDetailLoadComplete = true
+                }
+            }
             try {
-                value = value.copy(
-                    book = value.book.copy(
-                        localPath = currentBook.localPath,
-                        progressLabel = currentBook.progressLabel ?: value.book.progressLabel,
-                        progressPercent = currentBook.progressPercent ?: value.book.progressPercent,
-                        progressPositionMs = currentBook.progressPositionMs ?: value.book.progressPositionMs,
-                        progressPageIndex = currentBook.progressPageIndex ?: value.book.progressPageIndex,
-                        lastReadAtMillis = currentBook.lastReadAtMillis ?: value.book.lastReadAtMillis,
-                        readStatus = currentBook.readStatus ?: value.book.readStatus,
-                        isRead = currentBook.isRead,
-                        updatedAtMillis = currentBook.updatedAtMillis ?: value.book.updatedAtMillis,
-                        downloadedSourceUpdatedAtMillis = currentBook.downloadedSourceUpdatedAtMillis
-                    )
-                )
-                value = detailLoader(currentBook) ?: value
+                val authoritativeDetail = detailLoader(currentBook)
+                if (authoritativeDetail != null) {
+                    value = authoritativeDetail.withCurrentBook(currentBook)
+                    fileLoadState = BookDetailFileLoadState.RESOLVED
+                } else if (fileLoadState != BookDetailFileLoadState.RESOLVED) {
+                    fileLoadState = BookDetailFileLoadState.FAILED
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                if (fileLoadState != BookDetailFileLoadState.RESOLVED) {
+                    fileLoadState = BookDetailFileLoadState.FAILED
+                }
             } finally {
                 isRefreshing = false
                 isInitialDetailLoadComplete = true
@@ -11259,7 +13606,7 @@ private fun BookDetails(
         }
     }
     val fileId = displayBook.fileId
-    val downloadProgress = fileId?.let(state.downloadProgressByFileId::get)
+    val downloadProgress = fileId?.let { currentDownloadProgress(state)[it] }
     val downloadFailed = fileId != null && fileId in state.failedDownloadFileIds
     val permissionDenied = fileId != null && fileId in state.permissionDeniedDownloadFileIds
     val unavailableOffline = state.isOfflineSnapshot && !displayBook.isDownloaded
@@ -11358,9 +13705,14 @@ private fun BookDetails(
                 R.string.browse_open_fullscreen_cover,
                 displayBook.title
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large)
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Column(
-                    modifier = Modifier.width(116.dp),
+                    modifier = Modifier.width(92.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
@@ -11482,14 +13834,26 @@ private fun BookDetails(
                 }
             }
         }
-        if (seriesNeighbors.total > 1) {
+        if (availableFilesForPresentation.isNotEmpty()) {
             item {
-                SeriesNeighborNavigation(
-                    seriesName = displayBook.seriesName
-                        ?: stringResource(R.string.browse_series),
-                    neighbors = seriesNeighbors,
-                    onBookSelected = onBookSelected
+                BookDetailAvailableFileSummary(
+                    options = availableFilesForPresentation,
+                    selectedFileId = selectedFileId,
+                    onOpenSheet = { showAvailableFileSheet = true },
+                    onOpenEpubImageLibrary = if (shouldShowEpubImageLibrary(displayBook)) {
+                        { openEpubImageLibrary(allowRemoteCache = false) }
+                    } else {
+                        null
+                    }
                 )
+            }
+        } else if (fileLoadState == BookDetailFileLoadState.LOADING) {
+            item {
+                BookDetailAvailableFilePlaceholder(loading = true)
+            }
+        } else if (fileLoadState == BookDetailFileLoadState.FAILED) {
+            item {
+                BookDetailAvailableFilePlaceholder(loading = false)
             }
         }
         item {
@@ -11504,221 +13868,93 @@ private fun BookDetails(
                 isOfflineSnapshot = state.isOfflineSnapshot,
                 isServerMissing = displayBook.isServerMissing
             )
-            val statusActionLabel = stringResource(R.string.browse_mark_as)
             var showActionMenu by rememberSaveable(displayBook.id) { mutableStateOf(false) }
             var showStatusMenu by rememberSaveable(displayBook.id) { mutableStateOf(false) }
-            val textMeasurer = rememberTextMeasurer()
-            val density = LocalDensity.current
-            val labelStyle = MaterialTheme.typography.labelLarge
-            fun actionWidth(label: String, minimumDp: Float): Float = with(density) {
-                val textWidth = textMeasurer.measure(label, style = labelStyle, maxLines = 1).size.width.toDp()
-                maxOf(minimumDp.dp, 8.dp + 24.dp + 2.dp + textWidth).value
-            }
-            val primaryActionLabel = stringResource(bookDetailPrimaryActionLabelRes(displayBook))
-            val readWidth = actionWidth(primaryActionLabel, 72f)
-            val previewWidth = actionWidth(stringResource(R.string.browse_preview), 84f)
-            val markWidth = actionWidth(statusActionLabel, 100f)
+            val canOpen = !isDownloading && !unavailableOffline && !displayBook.isServerMissing
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().testTag("book-detail-actions"),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .testTag("book-detail-actions")
+                val primaryLabel = stringResource(bookDetailPrimaryActionLabelRes(displayBook))
+                Button(
+                    onClick = { onRead(displayBook) }, enabled = canOpen,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .testTag("book-detail-primary-action")
                 ) {
-                    val layout = bookDetailActionRowLayout(
-                        availableWidth = maxWidth.value,
-                        readWidth = readWidth,
-                        previewWidth = previewWidth,
-                        markWidth = markWidth,
-                        hasInlineTransfer = actionState.inlineTransfer != null,
-                        hasFixedOverflow = actionState.hasFixedOverflow,
-                        hasSessionHistory = showSessionHistoryButton,
-                        sessionHistoryWidth = 32f
-                    )
-                    val transferOverflowRes = actionState.overflowTransferRes
-                        ?: actionState.inlineTransfer?.descriptionRes
-                    val transferOverflowLabel = transferOverflowRes
-                        ?.takeIf {
-                            actionState.overflowTransferRes != null || !layout.showInlineTransferAction
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(primaryLabel)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { onPreview(displayBook) }, enabled = canOpen,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.browse_preview))
                         }
-                        ?.let { stringResource(it) }
-                    val transferOverflowCancels = actionState.overflowTransferIsCancel ||
-                        (
-                            actionState.overflowTransferRes == null &&
-                                actionState.inlineTransfer ==
-                                BookDetailInlineTransfer.CANCEL_DOWNLOAD
-                            )
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        actionState.inlineTransfer?.let { transfer ->
+                            val cancel = transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD
+                            TextButton(
+                                onClick = { if (cancel) cancelSelectedGroupDownloads() else onDownload(displayBook) },
+                                enabled = cancel || (fileId != null && !state.isOfflineSnapshot),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) { Text(stringResource(transfer.descriptionRes), textAlign = TextAlign.Center) }
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { showActionMenu = true }, modifier = Modifier.testTag("book-detail-more")) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.browse_more_book_actions))
+                        }
+                        DropdownMenu(expanded = showActionMenu, onDismissRequest = { showActionMenu = false }) {
+                            actionState.overflowTransferRes?.let { label ->
+                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                                    showActionMenu = false
+                                    if (actionState.overflowTransferIsCancel) cancelSelectedGroupDownloads() else onDownload(displayBook)
+                                })
+                            }
+                            if (actionState.showDeleteLocal) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = {
+                                    showActionMenu = false
+                                    onDeleteLocalCopy(displayBook)
+                                })
+                            }
                             if (showSessionHistoryButton) {
-                                DetailActionTile(
-                                    label = stringResource(R.string.browse_cd_audiobook_history),
-                                    icon = Icons.Default.History,
-                                    modifier = Modifier
-                                        .width(32.dp)
-                                        .height(40.dp)
-                                        .testTag("book-detail-session-history"),
-                                    applyDefaultSize = false,
-                                    onClick = { showSessionHistory = true }
+                                DropdownMenuItem(
+                                    modifier = Modifier.testTag("book-detail-session-history"),
+                                    text = { Text(stringResource(R.string.browse_cd_audiobook_history)) },
+                                    onClick = { showActionMenu = false; showSessionHistory = true }
                                 )
                             }
-                            val readModifier = Modifier.width(readWidth.dp).height(46.dp)
-                            val previewModifier = Modifier.width(previewWidth.dp).height(46.dp)
-                            DetailActionTile(
-                            label = primaryActionLabel,
-                            icon = Icons.Default.PlayArrow,
-                            showLabel = true,
-                            emphasized = true,
-                            enabled = !isDownloading && !unavailableOffline && !displayBook.isServerMissing,
-                            modifier = readModifier,
-                            applyDefaultSize = false,
-                            onClick = { onRead(displayBook) }
+                            if (readingStatusOptions.isNotEmpty()) DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_mark_as)) },
+                                enabled = !state.isOfflineSnapshot,
+                                onClick = { showActionMenu = false; showStatusMenu = true }
                             )
-                            DetailActionTile(
-                            label = stringResource(R.string.browse_preview),
-                            icon = Icons.Default.Visibility,
-                            showLabel = true,
-                            enabled = !isDownloading && !unavailableOffline && !displayBook.isServerMissing,
-                            modifier = previewModifier,
-                            applyDefaultSize = false,
-                            onClick = { onPreview(displayBook) }
-                            )
-                            actionState.inlineTransfer
-                                ?.takeIf { layout.showInlineTransferAction }
-                                ?.let { transfer ->
-                                DetailActionTile(
-                                label = stringResource(transfer.descriptionRes),
-                                icon = if (transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD) {
-                                    Icons.Default.Close
-                                } else {
-                                    Icons.Default.Download
-                                },
-                                enabled = transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD ||
-                                    (fileId != null && !state.isOfflineSnapshot),
-                                modifier = Modifier.size(46.dp),
-                                applyDefaultSize = false,
-                                onClick = {
-                                    if (transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD) {
-                                        cancelSelectedGroupDownloads()
-                                    } else {
-                                        onDownload(displayBook)
-                                    }
-                                }
-                                )
-                            }
-                            if (layout.showInlineStatusAction) {
-                                Box {
-                                    DetailActionTile(
-                                    label = statusActionLabel,
-                                    icon = Icons.Default.CheckCircle,
-                                    showLabel = true,
-                                    enabled = !state.isOfflineSnapshot,
-                                    modifier = Modifier
-                                        .width(markWidth.dp)
-                                        .height(46.dp)
-                                        .testTag("book-detail-status-inline"),
-                                    applyDefaultSize = false,
-                                    onClick = { showStatusMenu = true }
-                                    )
-                                    BookDetailReadingStatusMenu(
-                                    expanded = showStatusMenu,
-                                    currentStatus = displayBook.readStatus,
-                                    options = readingStatusOptions,
-                                    onDismissRequest = { showStatusMenu = false },
-                                    onStatusSelected = { status ->
-                                        showStatusMenu = false
-                                        onMarkAsStatus?.invoke(displayBook, status)
-                                    }
-                                    )
-                                }
-                            }
                         }
-                        if (layout.showMore) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Box {
-                                DetailActionTile(
-                                    label = stringResource(R.string.browse_more_book_actions),
-                                    icon = Icons.Default.MoreVert,
-                                    modifier = Modifier.size(40.dp).testTag("book-detail-more"),
-                                    applyDefaultSize = false,
-                                    onClick = { showActionMenu = true }
-                                )
-                                DropdownMenu(
-                                    expanded = showActionMenu,
-                                    onDismissRequest = { showActionMenu = false }
-                                ) {
-                                    transferOverflowLabel?.let { transferLabel ->
-                                        DropdownMenuItem(
-                                            text = { Text(transferLabel) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    if (transferOverflowCancels) Icons.Default.Close else Icons.Default.Download,
-                                                    contentDescription = null
-                                                )
-                                            },
-                                            onClick = {
-                                                showActionMenu = false
-                                                if (transferOverflowCancels) {
-                                                    cancelSelectedGroupDownloads()
-                                                } else {
-                                                    onDownload(displayBook)
-                                                }
-                                            }
-                                        )
-                                    }
-                                    if (actionState.showDeleteLocal) {
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.browse_delete_local)) },
-                                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                                            onClick = {
-                                                showActionMenu = false
-                                                onDeleteLocalCopy(displayBook)
-                                            }
-                                        )
-                                    }
-                                    if (!layout.showInlineStatusAction) {
-                                        DropdownMenuItem(
-                                            text = { Text(statusActionLabel) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.CheckCircle, contentDescription = null)
-                                            },
-                                            enabled = !state.isOfflineSnapshot,
-                                            onClick = {
-                                                showActionMenu = false
-                                                showStatusMenu = true
-                                            }
-                                        )
-                                    }
-                                }
-                                if (!layout.showInlineStatusAction) {
-                                    BookDetailReadingStatusMenu(
-                                        expanded = showStatusMenu,
-                                        currentStatus = displayBook.readStatus,
-                                        options = readingStatusOptions,
-                                        onDismissRequest = { showStatusMenu = false },
-                                        onStatusSelected = { status ->
-                                            showStatusMenu = false
-                                            onMarkAsStatus?.invoke(displayBook, status)
-                                        }
-                                    )
-                                }
+                        BookDetailReadingStatusMenu(
+                            expanded = showStatusMenu,
+                            currentStatus = displayBook.readStatus,
+                            options = readingStatusOptions,
+                            onDismissRequest = { showStatusMenu = false },
+                            onStatusSelected = { status ->
+                                showStatusMenu = false
+                                onMarkAsStatus?.invoke(displayBook, status)
                             }
-                        }
+                        )
                     }
                 }
             }
         }
 
+        if (seriesNeighbors.total > 1) {
+            item {
+                SeriesNeighborNavigation(
+                    seriesName = displayBook.seriesName
+                        ?: stringResource(R.string.browse_series),
+                    neighbors = seriesNeighbors,
+                    onBookSelected = onBookSelected
+                )
+            }
+        }
         if (isDownloading) {
             item {
                 Column(
@@ -11771,20 +14007,6 @@ private fun BookDetails(
                 )
             }
         }
-        if (availableFilesForPresentation.isNotEmpty()) {
-            item {
-                BookDetailAvailableFileSummary(
-                    options = availableFilesForPresentation,
-                    selectedFileId = selectedFileId,
-                    onOpenSheet = { showAvailableFileSheet = true },
-                    onOpenEpubImageLibrary = if (shouldShowEpubImageLibrary(displayBook)) {
-                        { openEpubImageLibrary(allowRemoteCache = false) }
-                    } else {
-                        null
-                    }
-                )
-            }
-        }
         detail.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
             item {
                 ExpandableDescription(
@@ -11820,7 +14042,9 @@ private fun BookDetails(
             item {
                 DetailLabelGroup(
                     title = stringResource(R.string.browse_tags),
-                    labels = detail.tags
+                    labels = detail.tags,
+                    collapsible = true,
+                    initiallyCollapsed = true
                 )
             }
         }
@@ -12499,6 +14723,7 @@ internal fun BookDetailAvailableFileSummary(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 56.dp)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -12557,6 +14782,58 @@ internal fun BookDetailAvailableFileSummary(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BookDetailAvailableFilePlaceholder(loading: Boolean) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(
+                if (loading) {
+                    "book-detail-available-file-loading"
+                } else {
+                    "book-detail-available-file-unavailable"
+                }
+            ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                        MaterialTheme.shapes.small
+                    )
+            )
+            Text(
+                text = stringResource(
+                    if (loading) {
+                        R.string.browse_loading_book_details
+                    } else {
+                        R.string.browse_file_details_unavailable
+                    }
+                ),
+                color = if (loading) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }
@@ -13139,54 +15416,6 @@ internal fun bookDetailActionRowLayout(
     )
 }
 
-@Composable
-private fun DetailActionTile(
-    label: String,
-    icon: ImageVector?,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    emphasized: Boolean = false,
-    showLabel: Boolean = false,
-    modifier: Modifier = Modifier,
-    applyDefaultSize: Boolean = true
-) {
-    Card(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.then(
-            if (applyDefaultSize) {
-                if (showLabel) Modifier.widthIn(min = 88.dp).height(46.dp) else Modifier.size(46.dp)
-            } else Modifier
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.Transparent,
-            contentColor = if (emphasized) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = if (showLabel) 4.dp else 0.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(
-                if (showLabel) 2.dp else 0.dp,
-                Alignment.CenterHorizontally
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            icon?.let { imageVector ->
-                Icon(imageVector, contentDescription = label, modifier = Modifier.size(24.dp))
-            }
-            if (showLabel) {
-                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BookDetailProviderLinks(providerIds: List<BookProviderId>) {
@@ -13239,39 +15468,64 @@ private fun BookDetailProviderLinks(providerIds: List<BookProviderId>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailLabelGroup(
+internal fun DetailLabelGroup(
     title: String,
     labels: List<String>,
-    onLabelClick: ((String) -> Unit)? = null
+    onLabelClick: ((String) -> Unit)? = null,
+    collapsible: Boolean = false,
+    initiallyCollapsed: Boolean = false
 ) {
     val distinctLabels = labels.filter { it.isNotBlank() }.distinct()
     if (distinctLabels.isEmpty()) return
+    var expanded by remember(title) { mutableStateOf(!initiallyCollapsed) }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            distinctLabels.forEach { label ->
-                val filterDescription = stringResource(R.string.browse_filter_by, title, label)
-                Card(
-                    modifier = if (onLabelClick != null) {
-                        Modifier
-                            .clickable { onLabelClick(label) }
-                            .semantics { contentDescription = filterDescription }
-                    } else {
-                        Modifier
-                    },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ),
-                    shape = MaterialTheme.shapes.extraSmall
-                ) {
-                    Text(
-                        text = label,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelMedium
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = if (collapsible) Modifier.weight(1f) else Modifier
+            )
+            if (collapsible) {
+                IconButton(onClick = { expanded = !expanded }) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = stringResource(
+                            if (expanded) R.string.browse_collapse_title else R.string.browse_expand_title_arg,
+                            title
+                        )
                     )
+                }
+            }
+        }
+        if (!collapsible || expanded) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                distinctLabels.forEach { label ->
+                    val filterDescription = stringResource(R.string.browse_filter_by, title, label)
+                    Card(
+                        modifier = if (onLabelClick != null) {
+                            Modifier
+                                .clickable { onLabelClick(label) }
+                                .semantics { contentDescription = filterDescription }
+                        } else {
+                            Modifier
+                        },
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        ),
+                        shape = MaterialTheme.shapes.extraSmall
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
         }
@@ -13644,10 +15898,93 @@ internal data class SeriesBookSection(
     val books: List<BookSummary>
 )
 
+@Composable
+internal fun SeriesBookSectionHeader(
+    sectionKey: String,
+    label: String,
+    collapsible: Boolean,
+    collapsed: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .testTag("series-section-$sectionKey"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+        HorizontalDivider(
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .weight(1f)
+                .testTag("series-section-divider-$sectionKey")
+        )
+        if (collapsible) {
+            IconButton(
+                onClick = onToggle,
+                modifier = Modifier.testTag("series-section-toggle-$sectionKey")
+            ) {
+                Icon(
+                    imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                    contentDescription = stringResource(
+                        if (collapsed) R.string.browse_expand_title_arg else R.string.browse_collapse_title,
+                        label
+                    )
+                )
+            }
+        }
+    }
+}
+
+internal data class SeriesReadAction(val label: Int, val book: BookSummary)
+
+internal fun seriesReadAction(books: List<BookSummary>): SeriesReadAction? {
+    val ordered = books.sortedWith(
+        compareBy<BookSummary> { it.seriesIndex ?: Double.MAX_VALUE }
+            .thenBy { it.title.lowercase() }
+            .thenBy { it.id }
+    )
+    val inProgress = ordered.filter { book ->
+        !book.isRead && book.progressPercent?.let { it >= 99.5f } != true &&
+            (book.readStatus == BookReadStatus.READING || book.readStatus == BookReadStatus.REREADING ||
+                (book.progressPercent ?: 0f) > 0f ||
+                (book.progressPositionMs ?: 0L) > 0L ||
+                (book.progressPageIndex ?: 0) > 0 ||
+                !book.progressLabel.isNullOrBlank() || book.lastReadAtMillis != null)
+    }.sortedWith(
+        compareByDescending<BookSummary> { it.lastReadAtMillis ?: 0L }
+            .thenBy { it.seriesIndex ?: Double.MAX_VALUE }
+            .thenBy { it.id }
+    ).firstOrNull()
+    if (inProgress != null) return SeriesReadAction(
+        if (inProgress.mediaKind == MediaKind.AUDIO) R.string.browse_resume_listening
+        else R.string.browse_resume_reading,
+        inProgress
+    )
+
+    val completed = ordered.filter {
+        it.isRead || it.readStatus == BookReadStatus.READ || it.readStatus == BookReadStatus.SKIMMED
+    }
+    if (completed.isNotEmpty()) {
+        val lastCompletedIndex = completed.maxOf { it.seriesIndex ?: Double.MIN_VALUE }
+        ordered.firstOrNull { (it.seriesIndex ?: Double.MAX_VALUE) > lastCompletedIndex }?.let {
+            return SeriesReadAction(R.string.browse_continue_reading, it)
+        }
+        return null
+    }
+    return ordered.firstOrNull()?.let { SeriesReadAction(R.string.browse_start_reading, it) }
+}
+
 internal fun toggledSeriesGroupingMode(
     current: SeriesGroupingMode,
     requested: SeriesGroupingMode
 ): SeriesGroupingMode = if (current == requested) SeriesGroupingMode.NONE else requested
+
+internal fun toggledSeriesSectionKeys(
+    collapsedKeys: Set<String>,
+    sectionKey: String
+): Set<String> = if (sectionKey in collapsedKeys) collapsedKeys - sectionKey else collapsedKeys + sectionKey
 
 internal fun seriesBookSections(
     books: List<BookSummary>,
@@ -13812,6 +16149,10 @@ private fun SeriesDetails(
         }
     }
     val bookSections = seriesBookSections(displayedDetail.books, libraries, groupingMode)
+    var collapsedBookSectionKeys by remember(seriesKey, groupingMode) {
+        mutableStateOf(emptySet<String>())
+    }
+    val readAction = seriesReadAction(displayedDetail.books)
     val completion = if (displayedDetail.bookCount > 0) displayedDetail.readCount.toFloat() / displayedDetail.bookCount else 0f
     val seriesDownloadCandidates = seriesSelectableFiles(
         booksWithLocalFilePathOverrides(
@@ -13839,12 +16180,6 @@ private fun SeriesDetails(
     } else {
         seriesActiveFileIds.toList()
     }
-    val seriesDownloadProgress = collectionDownloadProgress(
-        fileIds = seriesProgressFileIds,
-        downloadingFileIds = downloadState?.downloadingFileIds.orEmpty(),
-        progressByFileId = downloadState?.downloadProgressByFileId.orEmpty(),
-        completedFileIds = seriesLocalCopies.mapNotNullTo(mutableSetOf()) { it.fileId }
-    )
     LaunchedEffect(showSeriesFileSelection, seriesDownloadCandidates) {
         if (!showSeriesFileSelection) return@LaunchedEffect
         val candidates = seriesDownloadCandidates.filter { it.fileId != null }
@@ -13971,6 +16306,12 @@ private fun SeriesDetails(
                     progress = { completion.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
                 )
+                readAction?.let { action ->
+                    Button(
+                        onClick = { onBookSelected(action.book) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("series-read-action")
+                    ) { Text(stringResource(action.label)) }
+                }
                 val showSeriesDownload = onBulkDownload != null &&
                     hasSelectableBulkDownloads(seriesDownloadCandidates)
                 if (showSeriesDownload || seriesLocalCopies.isNotEmpty()) {
@@ -13998,9 +16339,11 @@ private fun SeriesDetails(
                         }
                     }
                 }
-                seriesDownloadProgress?.let { progress ->
-                    CollectionDownloadProgressIndicator(
-                        state = progress,
+                downloadState?.let { downloads ->
+                    CollectionDownloadProgressFor(
+                        state = downloads,
+                        fileIds = seriesProgressFileIds,
+                        completedFileIds = seriesLocalCopies.mapNotNullTo(mutableSetOf()) { it.fileId },
                         modifier = Modifier.padding(top = 6.dp),
                         testTag = "series-download-progress"
                     )
@@ -14049,7 +16392,12 @@ private fun SeriesDetails(
         detail.firstBook?.let { first ->
             if (first.tags.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    DetailLabelGroup(stringResource(R.string.browse_tags), first.tags)
+                    DetailLabelGroup(
+                        stringResource(R.string.browse_tags),
+                        first.tags,
+                        collapsible = true,
+                        initiallyCollapsed = true
+                    )
                 }
             }
         }
@@ -14067,37 +16415,38 @@ private fun SeriesDetails(
                     } else {
                         title
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                            .testTag("series-section-${section.key}"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(sectionLabel, style = MaterialTheme.typography.titleMedium)
-                        HorizontalDivider(
-                            modifier = Modifier
-                                .padding(start = 12.dp)
-                                .weight(1f)
-                                .testTag("series-section-divider-${section.key}")
-                        )
-                    }
+                    val canCollapse = bookSections.size > 1
+                    val isCollapsed = section.key in collapsedBookSectionKeys
+                    SeriesBookSectionHeader(
+                        sectionKey = section.key,
+                        label = sectionLabel,
+                        collapsible = canCollapse,
+                        collapsed = isCollapsed,
+                        onToggle = {
+                            collapsedBookSectionKeys = toggledSeriesSectionKeys(
+                                collapsedBookSectionKeys,
+                                section.key
+                            )
+                        }
+                    )
                 }
             }
-            gridItems(section.books, key = { "series-detail-${it.id}" }) { book ->
-                BookPosterCard(
-                    book = book,
-                    coverLoader = coverLoader,
-                    onClick = { onBookSelected(book) },
-                    downloadState = downloadState,
-                    onDownload = onDownload?.let { download -> { download(book) } },
-                    onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
-                    onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
-                    onDeleteLocalCopy = { onDeleteLocalCopy(book) },
-                    showSeriesIndex = true,
-                    onMarkAsRead = { onMarkAsRead(book) },
-                    onMarkAsUnread = { onMarkAsUnread(book) }
-                )
+            if (section.key !in collapsedBookSectionKeys) {
+                gridItems(section.books, key = { "series-detail-${it.id}" }) { book ->
+                    BookPosterCard(
+                        book = book,
+                        coverLoader = coverLoader,
+                        onClick = { onBookSelected(book) },
+                        downloadState = downloadState.cardDownloadState(book),
+                        onDownload = onDownload?.let { download -> { download(book) } },
+                        onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
+                        onClearFailedDownload = onClearFailedDownload?.let { clear -> { clear(book) } },
+                        onDeleteLocalCopy = { onDeleteLocalCopy(book) },
+                        showSeriesIndex = true,
+                        onMarkAsRead = { onMarkAsRead(book) },
+                        onMarkAsUnread = { onMarkAsUnread(book) }
+                    )
+                }
             }
         }
     }
@@ -14199,7 +16548,7 @@ private fun formatDetailDuration(seconds: Long): String {
 }
 
 @Composable
-private fun LoadingFeedRow(text: String) {
+internal fun LoadingFeedRow(text: String) {
     Row(
         modifier = Modifier.padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -14298,6 +16647,45 @@ internal fun currentlyReadingBooks(
         }
         .let(::sortCurrentlyReadingBooks)
         .let { result -> limit?.let(result::take) ?: result }
+}
+
+internal fun homeCurrentlyReadingBooks(
+    books: List<BookSummary>,
+    providerShelves: HomeShelfData,
+    downloadedLocalBooks: List<BookSummary>,
+    usesLocalBooksAsHome: Boolean
+): List<BookSummary> = when {
+    usesLocalBooksAsHome -> currentlyReadingBooks(downloadedLocalBooks, limit = null)
+    providerShelves.isServerProvided ->
+        sortCurrentlyReadingBooks(providerShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty())
+    else -> currentlyReadingBooks(books, limit = null)
+}
+
+internal fun localBooksScreenCurrentlyReadingBooks(
+    books: List<BookSummary>,
+    showCurrentlyReading: Boolean
+): List<BookSummary> = if (showCurrentlyReading) {
+    currentlyReadingBooks(books, limit = null)
+} else {
+    emptyList()
+}
+
+internal fun homeCurrentlyReadingShelfBooks(
+    books: List<BookSummary>,
+    usesLocalBooksAsHome: Boolean
+): List<BookSummary> = if (usesLocalBooksAsHome) books else books.take(HOME_PREVIEW_LIMIT)
+
+internal fun homeLocalBooksGridPreview(
+    books: List<BookSummary>,
+    availableWidth: androidx.compose.ui.unit.Dp,
+    cardWidth: androidx.compose.ui.unit.Dp,
+    spacing: androidx.compose.ui.unit.Dp = 12.dp,
+    rows: Int = 2
+): List<BookSummary> {
+    val rowCount = rows.coerceAtLeast(0)
+    if (rowCount == 0) return emptyList()
+    val columns = ((availableWidth + spacing) / (cardWidth + spacing)).toInt().coerceAtLeast(1)
+    return books.take(columns * rowCount)
 }
 
 internal fun generatedOnDeckBooks(

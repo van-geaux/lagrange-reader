@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -68,6 +69,8 @@ class ReaderLightweightChromeInstrumentedTest {
         composeRule.onNodeWithTag("reader-lightweight-top-bar").assertIsDisplayed()
         composeRule.onNodeWithTag("reader-lightweight-position-control").assertIsDisplayed()
         composeRule.onNodeWithTag("reader-lightweight-bottom-bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("reader-lightweight-position-list").assertIsDisplayed()
+        composeRule.onNodeWithTag("reader-lightweight-settings").assertIsDisplayed()
         composeRule.onNodeWithText("Test Book").assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription("Bookmarks").assertCountEquals(0)
         composeRule.onAllNodesWithText("Back").assertCountEquals(0)
@@ -150,6 +153,29 @@ class ReaderLightweightChromeInstrumentedTest {
         composeRule.onNodeWithContentDescription("Next page").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Page jump bar").assertIsDisplayed()
         composeRule.onAllNodesWithTag("reader-lightweight-listen").assertCountEquals(0)
+    }
+
+    @Test
+    fun comicChromeTitleTracksActiveVolumeChanges() {
+        val activeTitle = mutableStateOf("Volume 2")
+        composeRule.setContent {
+            ReaderLightweightChrome(
+                title = activeTitle.value,
+                theme = EpubReaderTheme.Dark,
+                positionKind = "Page",
+                positionTitles = listOf("Page 1", "Page 2"),
+                currentPosition = 0,
+                onBackToReading = {},
+                onCloseBook = {},
+                onOpenSettings = {},
+                onPositionSelected = {}
+            )
+        }
+
+        composeRule.onNodeWithText("Volume 2").assertIsDisplayed()
+        composeRule.runOnIdle { activeTitle.value = "Volume 3" }
+        composeRule.onNodeWithText("Volume 3").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Volume 2").assertCountEquals(0)
     }
 
     @Test

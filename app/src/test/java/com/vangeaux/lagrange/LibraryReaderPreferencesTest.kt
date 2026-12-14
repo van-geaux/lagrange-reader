@@ -31,6 +31,9 @@ class LibraryReaderPreferencesTest {
     @Test
     fun `page progress is enabled by default and legacy profiles keep it enabled`() {
         assertTrue(LibraryReaderPreferences().showPageProgress)
+        assertTrue(LibraryReaderPreferences().showTimeAndBattery)
+        assertTrue(LibraryReaderPreferences().showChapterTitle)
+        assertTrue(LibraryReaderPreferences().pageTurnAnimationEnabled)
         assertEquals(
             DEFAULT_READER_MARGIN_TAP_ZONE_EXCLUSION_PERCENT,
             LibraryReaderPreferences().marginTapZoneExclusionPercent
@@ -43,6 +46,9 @@ class LibraryReaderPreferencesTest {
         ).getValue("library")
 
         assertTrue(legacy.showPageProgress)
+        assertTrue(legacy.showTimeAndBattery)
+        assertTrue(legacy.showChapterTitle)
+        assertTrue(legacy.pageTurnAnimationEnabled)
         assertEquals(
             DEFAULT_READER_MARGIN_TAP_ZONE_EXCLUSION_PERCENT,
             legacy.marginTapZoneExclusionPercent
@@ -73,6 +79,9 @@ class LibraryReaderPreferencesTest {
             padding = EpubPaddingPercentages(10f, 20f, 30f, 40f),
             epubLayoutMode = ReaderLayoutMode.CONTINUOUS,
             showHeader = true,
+            showTimeAndBattery = false,
+            showChapterTitle = false,
+            pageTurnAnimationEnabled = false,
             pdfLayoutMode = ReaderLayoutMode.PAGINATED,
             pdfPageGapDp = 8f,
             invertPdfColors = true,
@@ -85,6 +94,38 @@ class LibraryReaderPreferencesTest {
         assertTrue(storage.has("version"))
         assertTrue(storage.has("profiles"))
         assertEquals(profile, libraryReaderPreferencesFromStorage(storage.toString())["library"])
+    }
+
+    @Test
+    fun `continuous navigation defaults on and remains independently persisted per library`() {
+        val legacy = libraryReaderPreferencesFromStorage(
+            """{"version":5,"profiles":{"legacy":{"theme":"dark"}}}"""
+        )
+        val legacyRoundTrip = JSONObject(
+            libraryReaderPreferencesStorageValue(legacy)
+        ).getJSONObject("profiles").getJSONObject("legacy")
+        assertTrue(legacyRoundTrip.optBoolean("continuousAutoNavigation", false))
+
+        val profiles = JSONObject(
+            libraryReaderPreferencesStorageValue(
+                mapOf(
+                    "automatic" to LibraryReaderPreferences(),
+                    "manual" to LibraryReaderPreferences()
+                )
+            )
+        ).getJSONObject("profiles")
+        profiles.getJSONObject("manual").put("continuousAutoNavigation", false)
+
+        val roundTrip = JSONObject(
+            libraryReaderPreferencesStorageValue(
+                libraryReaderPreferencesFromStorage(
+                    JSONObject().put("version", 5).put("profiles", profiles).toString()
+                )
+            )
+        ).getJSONObject("profiles")
+
+        assertTrue(roundTrip.getJSONObject("automatic").getBoolean("continuousAutoNavigation"))
+        assertFalse(roundTrip.getJSONObject("manual").getBoolean("continuousAutoNavigation"))
     }
 
     @Test
@@ -457,24 +498,6 @@ class LibraryReaderPreferencesTest {
     }
 
     @Test
-    fun `browse options expansion persists independently by library`() {
-        val storage = libraryBrowseOptionsExpandedStorageValue(
-            mapOf("library-b" to true, "library-a" to false, "" to true)
-        )
-
-        assertEquals(
-            mapOf("library-a" to false, "library-b" to true),
-            libraryBrowseOptionsExpandedFromStorage(storage)
-        )
-    }
-
-    @Test
-    fun `malformed browse options expansion falls back to collapsed`() {
-        assertEquals(emptyMap<String, Boolean>(), libraryBrowseOptionsExpandedFromStorage("not-json"))
-        assertEquals(false, libraryBrowseOptionsExpandedFromStorage("{\"library\":\"yes\"}")["library"])
-    }
-
-    @Test
     fun `layout-affecting reader changes require a fresh pagination pass`() {
         val base = LibraryReaderPreferences()
 
@@ -484,10 +507,21 @@ class LibraryReaderPreferencesTest {
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(padding = base.padding.copy(left = 30f))))
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(showHeader = true)))
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(showPageProgress = false)))
+        assertFalse(epubLayoutChangeRequiresRelayout(base, base.copy(showTimeAndBattery = false)))
+        assertFalse(epubLayoutChangeRequiresRelayout(base, base.copy(showChapterTitle = false)))
+        assertFalse(epubLayoutChangeRequiresRelayout(base, base.copy(pageTurnAnimationEnabled = false)))
         assertTrue(epubLayoutChangeRequiresRelayout(base, base.copy(epubLayoutMode = ReaderLayoutMode.CONTINUOUS)))
+        assertFalse(epubLayoutChangeRequiresRelayout(base, base.copy(continuousAutoNavigation = false)))
+        val continuous = base.copy(epubLayoutMode = ReaderLayoutMode.CONTINUOUS)
+        assertTrue(
+            epubLayoutChangeRequiresRelayout(
+                continuous,
+                continuous.copy(continuousAutoNavigation = false)
+            )
+        )
         assertFalse(
             epubLayoutChangeRequiresRelayout(
-                base.copy(epubLayoutMode = ReaderLayoutMode.CONTINUOUS),
+                continuous,
                 base.copy(
                     epubLayoutMode = ReaderLayoutMode.CONTINUOUS,
                     padding = base.padding.copy(left = 30f)

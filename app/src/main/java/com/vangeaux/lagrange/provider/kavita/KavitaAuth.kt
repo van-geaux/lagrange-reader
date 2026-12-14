@@ -243,10 +243,16 @@ internal class KavitaAuthModuleImpl(context: Context) : KavitaAuthModule {
     override fun serverUrl(): String? = currentServerUrl()
 
     override suspend fun clearSession() {
-        activeProfileId()?.let { profileId ->
-            accountScopeStore.deactivate(profileId)
-            credentialStore.clearCookie(profileId)
-        }
+        activeProfileId()?.let(accountScopeStore::deactivate)
+        clearCredentials()
+    }
+
+    /**
+     * Drops the saved token and cookies but keeps the account binding, so a new sign-in cannot
+     * reuse the previous account's credentials while its offline library stays available.
+     */
+    internal suspend fun clearCredentials() {
+        activeProfileId()?.let(credentialStore::clearCookie)
         serverUrl = null
         token = null
         loadedProfileId = activeProfileId()

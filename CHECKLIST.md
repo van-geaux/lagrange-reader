@@ -4,14 +4,17 @@ This is the active completion and validation checklist. Historical work orders a
 
 ## Current release
 
-- [x] Lagrange 2.1.3 is published as [`v2.1.3`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.1.3), with combined and ABI-specific APK assets.
-- [x] `app/build.gradle.kts` records `versionName 2.1.3` and `versionCode 31`.
-- [x] Release workflow [run 43405471491](https://github.com/van-geaux/lagrange-reader/actions/runs/43405471491) succeeded and published the signed combined and ABI-specific APK assets.
+- [x] Lagrange 2.2.0 is published as [`v2.2.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.2.0), with combined and ABI-specific APK assets.
+- [x] `app/build.gradle.kts` records `versionName 2.2.0` and `versionCode 32`.
+- [x] Release workflow [run 45755847866](https://github.com/van-geaux/lagrange-reader/actions/runs/45755847866) succeeded and published the signed combined and ABI-specific APK assets.
 
 ## Current implementation status
 
 - [x] BookOrbit browsing, cache-first offline fallback, downloads, progress/status synchronization, EPUB/PDF/comic reading, audiobook playback, server reading sessions, statistics, achievements, and EPUB image/TTS tools are implemented.
-- [x] Provider module separation is implemented for BookOrbit, Komga, and Kavita; provider-specific behavior remains behind provider-owned modules and focused contracts. Kavita manual validation remains incomplete.
+- [x] Provider module separation is implemented for BookOrbit, Komga, Kavita, and Grimmory; provider-specific behavior remains behind provider-owned modules and focused contracts. Kavita and Grimmory manual validation remains incomplete.
+- [x] Grimmory is included in the 2.2.0 release as a distinct native `/api/v1` provider with profile/repository routing, authentication, stable account identity, catalog, and download modules; device behavior and successful refresh remain pending.
+- [x] Grimmory's initial-library, remaining-library, and selected-library catalog refreshes route through the resolved `BookCatalogModule`; coordinator regressions verify the compatibility repository refresh is not invoked when that module is present.
+- [ ] Finish auditing incomplete/alternate resolver composition and local compatibility-cache projections; authenticated device validation and successful live token refresh remain pending.
 - [x] Komga catalog filtering, format sorting, scoped Recommended results, local-reader fallback, download lifecycle projection, and supported format coverage are documented in [`docs/provider-checklists/komga.md`](docs/provider-checklists/komga.md).
 - [x] EPUB 3 read-along narration, BookOrbit OIDC WebView sign-in, navigation-bar controls, audiobook speed/progress controls, and grouped physical-file handling are included in 1.5.4.
 - [x] CBR/CB7 offline opening uses client-side RAR4/RAR5/7z extraction into a cached CBZ; MOBI, AZW, AZW3, and FB2 remain unsupported.
@@ -26,10 +29,13 @@ This is the active completion and validation checklist. Historical work orders a
 - [ ] Validate native AppAuth/Custom Tabs only after deployed BookOrbit mobile-redirect support and provider registration are available. Do not describe the existing WebView flow as native AppAuth.
 - [ ] Validate issue [#118](https://github.com/van-geaux/lagrange-reader/issues/118) PDF internal navigation, HTTP/HTTPS and `mailto:` external-handler opening, and unsupported-scheme fallback on a connected device or emulator. Automated verification is complete; device execution remains unverified.
 - [ ] Re-run the applicable provider checklist when a provider-specific implementation or server contract changes. Keep automated evidence separate from user/device confirmation.
+- [x] Issue [#465](https://github.com/van-geaux/lagrange-reader/issues/465) tap-zone/swipe paginated comic boundary navigation was user-confirmed on Samsung SM-S931B (Android 17/API 37) with `Lagrange-debug-202612052337.apk` (SHA-256 `e1713b3419b5a951c7aec832fbeaa890da19c3b1b5abf0e410326191161ebd15`).
+- [x] The enabled hardware volume-button boundary follow-up for issue #465 was user-confirmed working after PR [#475](https://github.com/van-geaux/lagrange-reader/pull/475). Device/build identifiers were not supplied; automated JVM/emulator evidence is recorded in the PR.
 
 ## Active product follow-up
 
-- [ ] Carry issue [#378](https://github.com/van-geaux/lagrange-reader/issues/378), BookOrbit PDF progress from the web reader not always appearing on reopen, into the next release; deferred from 2.1.3 by the project owner.
+- [ ] Continue investigating issue [#378](https://github.com/van-geaux/lagrange-reader/issues/378), BookOrbit PDF progress from the web reader not always appearing on reopen; it remains unresolved in 2.2.0.
+- [ ] Investigate issue [#211](https://github.com/van-geaux/lagrange-reader/issues/211), an intermittent crash reported when starting a single-file BookOrbit download; collect a reproducible case or logcat before fixing.
 - [ ] Select the next user-directed roadmap or issue item before implementation; no new implementation scope is approved by this checklist.
 - [ ] Keep MOBI, AZW, AZW3, and FB2 unsupported unless a conversion/support plan is explicitly approved.
 - [ ] Treat broader offline RAR/7z coverage, additional device matrices, and Android e-ink validation for [#25](https://github.com/van-geaux/lagrange-reader/issues/25) as separately scoped follow-up.

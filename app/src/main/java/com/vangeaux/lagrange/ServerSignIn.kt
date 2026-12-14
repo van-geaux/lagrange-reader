@@ -106,7 +106,6 @@ internal fun ServerSignInDialog(
             topBar = {
                 BookOrbitTopBar(
                     title = stringResource(R.string.signin_server_title),
-                    showBrand = false,
                     actions = { TextButton(onClick = onClose) { Text(stringResource(R.string.common_close)) } }
                 )
             }
@@ -310,7 +309,6 @@ internal fun OidcSignInDialog(
             topBar = {
                 BookOrbitTopBar(
                     title = stringResource(R.string.signin_sso_title),
-                    showBrand = false,
                     actions = { TextButton(onClick = onClose) { Text(stringResource(R.string.common_close)) } }
                 )
             }

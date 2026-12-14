@@ -214,6 +214,16 @@ class EpubOledThemeTest {
     }
 
     @Test
+    fun `image layout script preserves footnote marker sizing`() {
+        val script = readiumEpubImageLayoutScript()
+
+        assertTrue(script.contains("bookorbit-readium-epub-footnote-markers"))
+        assertTrue(script.contains("height: 1.2em !important"))
+        assertTrue(script.contains("max-height: 1.2em !important"))
+        assertTrue(script.contains("media.closest('sup, .zhangyue-footnote, .duokan-footnote, img[zy-footnote]')"))
+    }
+
+    @Test
     fun `image color preservation script stays free of theme styling`() {
         val script = readiumEpubImageColorOverrideScript()
 

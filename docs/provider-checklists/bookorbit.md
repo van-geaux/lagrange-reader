@@ -74,7 +74,7 @@ Validate each visible Home section. Confirm the section label, loading state, em
 - [x] On deck
 - [x] Want to read
 - [x] Recently added books
-- [x] Recently added series
+- Not shown: Recently added series was removed from Home.
 - [x] Recently updated series
 - [x] Recently read books
 - [x] Local books
@@ -323,7 +323,6 @@ These checks were derived from repository issues and should be applied when the 
 
 - [x] Each Home section uses the documented item limit and does not grow without bound.
 - [x] Each Home section's More/See all action opens the correct complete destination.
-- [x] Recently Added Series is based on Series metadata, not only recently added books.
 - [x] The Home Local Books shelf includes downloaded books that are not currently being read.
 - [x] Home section ordering, empty states, and provider-specific sections are correct.
 - [x] Library, Series, and Authors controls remain fixed while their catalog content scrolls.

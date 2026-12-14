@@ -9,6 +9,23 @@ class BookOrbitAcceptLanguageTest {
     fun `explicit languages follow the app language tag`() {
         assertEquals("zh-CN", bookOrbitAcceptLanguage("zh-CN", Locale.US))
         assertEquals("en", bookOrbitAcceptLanguage("en", Locale.CHINA))
+        assertEquals("ru", bookOrbitAcceptLanguage(AppLocale.RUSSIAN, Locale.US))
+        assertEquals("en", bookOrbitAcceptLanguage(AppLocale.ENGLISH, Locale("ru", "RU")))
+    }
+
+    @Test
+    fun `Russian is registered as a selectable app language`() {
+        val language = AppLocale.languageFor("ru")
+        assertEquals("ru", language.tag)
+        assertEquals("ru", language.localeOverride)
+        assertEquals(R.string.language_russian, language.labelRes)
+        assertEquals(1, AppLocale.choices.count { it == "ru" })
+    }
+
+    @Test
+    fun `system Russian matches the supported Russian app locale`() {
+        assertEquals("ru", bookOrbitAcceptLanguage(AppLocale.SYSTEM, Locale("ru")))
+        assertEquals("ru", bookOrbitAcceptLanguage(AppLocale.SYSTEM, Locale("ru", "RU")))
     }
 
     @Test

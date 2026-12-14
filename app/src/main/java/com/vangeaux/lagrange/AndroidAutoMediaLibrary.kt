@@ -1141,7 +1141,25 @@ private fun AndroidAutoContentStyle.toMediaConstantsValue(): Int? = when (this) 
         MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM
 }
 
+internal suspend fun resolveReadingActivityCatalogBooks(
+    cachedProfileId: String?,
+    activeProfileId: String?,
+    cachedServerUrl: String?,
+    activeServerUrl: String,
+    cachedCatalogBooks: List<BookSummary>?,
+    loadCatalogBooks: suspend () -> List<BookSummary>
+): List<BookSummary> =
+    if (cachedProfileId == activeProfileId &&
+        cachedServerUrl == activeServerUrl &&
+        cachedCatalogBooks != null
+    ) {
+        cachedCatalogBooks
+    } else {
+        loadCatalogBooks()
+    }
+
 internal data class AndroidAutoCatalogSnapshot(
+    val profileId: String?,
     val serverUrl: String,
     val activeBook: BookSummary?,
     val libraries: List<LibrarySummary>,
@@ -1169,6 +1187,7 @@ internal class AndroidAutoCatalogBridge private constructor(
     private val coverCacheStore = CoverCacheStore(application)
     private val lastQueuedSnapshots = ConcurrentHashMap<String, ProgressSnapshot>()
     private val knownBooksById = ConcurrentHashMap<String, BookSummary>()
+    private val readingActivityCatalogMutex = Mutex()
     @Volatile
     private var cachedSnapshot: AndroidAutoCatalogSnapshot? = null
     @Volatile
@@ -1186,8 +1205,9 @@ internal class AndroidAutoCatalogBridge private constructor(
         }
     }
 
-    private fun currentRepository(): BookOrbitDataSource {
-        val activeProfile = ServerProfileStore(application).active()
+    private fun currentRepository(
+        activeProfile: ServerProfile? = ServerProfileStore(application).active()
+    ): BookOrbitDataSource {
         val serverUrl = activeProfile?.serverUrl
         return if (!serverUrl.isNullOrBlank()) {
             resolveProviderRepository(application, serverUrl)
@@ -1196,12 +1216,27 @@ internal class AndroidAutoCatalogBridge private constructor(
         }
     }
 
-    suspend fun loadSnapshot(allowCached: Boolean = false): AndroidAutoCatalogSnapshot = withContext(Dispatchers.IO) {
+    suspend fun loadSnapshot(allowCached: Boolean = false): AndroidAutoCatalogSnapshot =
+        withContext(Dispatchers.IO) {
+            loadSnapshot(
+                activeProfile = ServerProfileStore(application).active(),
+                allowCached = allowCached
+            )
+        }
+
+    private suspend fun loadSnapshot(
+        activeProfile: ServerProfile?,
+        allowCached: Boolean
+    ): AndroidAutoCatalogSnapshot = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         if (allowCached) {
-            cachedSnapshot?.takeIf { now - cachedSnapshotAtMs < 5_000L }?.let { return@withContext it }
+            cachedSnapshot?.takeIf {
+                it.profileId == activeProfile?.id &&
+                    it.serverUrl == activeProfile?.serverUrl &&
+                    now - cachedSnapshotAtMs < 5_000L
+            }?.let { return@withContext it }
         }
-        val repository = currentRepository()
+        val repository = currentRepository(activeProfile)
         runCatching {
             resolveProviderSessionModule(repository).restoreCurrentProfileSession()
         }
@@ -1240,16 +1275,28 @@ internal class AndroidAutoCatalogBridge private constructor(
             secondary = fromLibraryCaches
         )
 
-        activeSessionBook?.let { indexBooks(listOf(it)) }
-        indexBooks(localBooks)
-        indexBooks(catalogBooks)
+        val persistedActivity = if (serverUrl.isNotBlank()) {
+            runCatching { repository.loadProviderReadingActivity(application, serverUrl) }.getOrDefault(emptyMap())
+        } else {
+            emptyMap()
+        }
+        val orderedActiveBook = activeSessionBook?.let {
+            applyPersistedReadingActivity(listOf(it), persistedActivity).single()
+        }
+        val orderedCatalogBooks = applyPersistedReadingActivity(catalogBooks, persistedActivity)
+        val orderedLocalBooks = applyPersistedReadingActivity(localBooks, persistedActivity)
+
+        orderedActiveBook?.let { indexBooks(listOf(it)) }
+        indexBooks(orderedLocalBooks)
+        indexBooks(orderedCatalogBooks)
 
         AndroidAutoCatalogSnapshot(
+            profileId = activeProfile?.id,
             serverUrl = serverUrl,
-            activeBook = activeSessionBook,
+            activeBook = orderedActiveBook,
             libraries = libraries,
-            catalogBooks = catalogBooks,
-            localBooks = localBooks
+            catalogBooks = orderedCatalogBooks,
+            localBooks = orderedLocalBooks
         ).also {
             cachedSnapshot = it
             cachedSnapshotAtMs = System.currentTimeMillis()
@@ -1639,7 +1686,8 @@ internal class AndroidAutoCatalogBridge private constructor(
         launchMode: ReaderLaunchMode
     ) {
         if (launchMode == ReaderLaunchMode.PREVIEW) return
-        val repository = currentRepository()
+        val activeProfile = ServerProfileStore(application).active()
+        val repository = currentRepository(activeProfile)
         val now = System.currentTimeMillis()
         val key = "${book.id}:${book.fileId.orEmpty()}"
         val currentSnapshot = ProgressSnapshot(
@@ -1667,18 +1715,30 @@ internal class AndroidAutoCatalogBridge private constructor(
                         launchMode = launchMode
                     )
                 }
-                if (repository.supportsLocalReadingActivity) {
-                    try {
-                        repository.recordBackgroundReadingActivity(
-                            serverUrl,
-                            ReadingActivityKey(book.libraryId, book.id),
-                            now
-                        )
-                    } catch (error: kotlinx.coroutines.CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        android.util.Log.w("ReadingActivity", "Unable to save Android Auto reading activity", error)
+                try {
+                    val activityBooks = readingActivityCatalogMutex.withLock {
+                        val snapshot = cachedSnapshot
+                        resolveReadingActivityCatalogBooks(
+                            cachedProfileId = snapshot?.profileId,
+                            activeProfileId = activeProfile?.id,
+                            cachedServerUrl = snapshot?.serverUrl,
+                            activeServerUrl = serverUrl,
+                            cachedCatalogBooks = snapshot?.catalogBooks
+                        ) {
+                            loadSnapshot(activeProfile = activeProfile, allowCached = false).catalogBooks
+                        }
                     }
+                    repository.recordProviderReadingActivity(
+                        application,
+                        serverUrl,
+                        ReadingActivityKey(book.libraryId, book.id),
+                        now,
+                        activityBooks
+                    )
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    android.util.Log.w("ReadingActivity", "Unable to save Android Auto reading activity", error)
                 }
             }
             runCatching {
@@ -1917,10 +1977,38 @@ internal fun androidAutoSessionExtras(): Bundle = Bundle().apply {
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
+internal fun dispatchAndroidAutoVehicleSkipKeyCode(
+    player: Player,
+    keyCode: Int,
+    jumpChapters: Boolean = (player as? LagrangeLibrarySessionPlayer)?.isVehicleSkipChaptersEnabled() == true
+): Boolean = when (keyCode) {
+    android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+    android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> {
+        if (player is LagrangeLibrarySessionPlayer) {
+            if (jumpChapters) player.skipToPreviousChapterOrTrack() else player.seekBackAuto()
+        } else {
+            player.seekBack()
+        }
+        true
+    }
+    android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
+    android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+        if (player is LagrangeLibrarySessionPlayer) {
+            if (jumpChapters) player.skipToNextChapterOrTrack() else player.seekForward()
+        } else {
+            player.seekForward()
+        }
+        true
+    }
+    else -> false
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
 internal fun handleAndroidAutoMediaButtonEvent(
     session: MediaSession,
     controllerInfo: MediaSession.ControllerInfo,
-    intent: android.content.Intent
+    intent: android.content.Intent,
+    jumpChaptersOverride: Boolean? = null
 ): Boolean {
     val isAuto = session.isAutoCompanionController(controllerInfo) ||
         session.isAutomotiveController(controllerInfo) ||
@@ -1938,20 +2026,10 @@ internal fun handleAndroidAutoMediaButtonEvent(
         intent.getParcelableExtra(android.content.Intent.EXTRA_KEY_EVENT)
     } ?: return false
     if (keyEvent.action != android.view.KeyEvent.ACTION_DOWN) return false
-    return when (keyEvent.keyCode) {
-        android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS,
-        android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> {
-            val player = session.player
-            if (player is LagrangeLibrarySessionPlayer) player.seekBackAuto() else player.seekBack()
-            true
-        }
-        android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
-        android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-            session.player.seekForward()
-            true
-        }
-        else -> false
-    }
+    val player = session.player
+    val jumpChapters = jumpChaptersOverride
+        ?: ((player as? LagrangeLibrarySessionPlayer)?.isVehicleSkipChaptersEnabled() == true)
+    return dispatchAndroidAutoVehicleSkipKeyCode(player, keyEvent.keyCode, jumpChapters)
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -1962,11 +2040,16 @@ internal class LagrangeLibrarySessionPlayer(
     private val scaleBySpeedProvider: (() -> Boolean)? = null,
     private val isAutoConnectedProvider: (() -> Boolean)? = null,
     private val contextProvider: (() -> Context?)? = null,
-    private val timelineByChapterProvider: (() -> Boolean)? = null
+    private val timelineByChapterProvider: (() -> Boolean)? = null,
+    private val vehicleSkipChaptersProvider: (() -> Boolean)? = null
 ) : ForwardingPlayer(delegate) {
     internal fun isTimelineByChapterEnabled(): Boolean {
         return timelineByChapterProvider?.invoke() == true
     }
+
+    internal fun isVehicleSkipChaptersEnabled(): Boolean =
+        vehicleSkipChaptersProvider?.invoke() == true
+
     @Volatile
     private var suppressNextSetMediaItems = false
     @Volatile
@@ -2836,19 +2919,35 @@ internal class LagrangeLibrarySessionPlayer(
     override fun hasNextMediaItem(): Boolean = true
 
     override fun seekToPreviousMediaItem() {
-        if (isAutoConnected()) seekBackAuto() else seekBack()
+        if (isAutoConnected()) {
+            if (isVehicleSkipChaptersEnabled()) skipToPreviousChapterOrTrack() else seekBackAuto()
+        } else {
+            seekBack()
+        }
     }
 
     override fun seekToNextMediaItem() {
-        seekForward()
+        if (isAutoConnected() && isVehicleSkipChaptersEnabled()) {
+            skipToNextChapterOrTrack()
+        } else {
+            seekForward()
+        }
     }
 
     override fun seekToPrevious() {
-        if (isAutoConnected()) seekBackAuto() else seekBack()
+        if (isAutoConnected()) {
+            if (isVehicleSkipChaptersEnabled()) skipToPreviousChapterOrTrack() else seekBackAuto()
+        } else {
+            seekBack()
+        }
     }
 
     override fun seekToNext() {
-        seekForward()
+        if (isAutoConnected() && isVehicleSkipChaptersEnabled()) {
+            skipToNextChapterOrTrack()
+        } else {
+            seekForward()
+        }
     }
 
     fun skipToPreviousChapterOrTrack() {
@@ -2868,19 +2967,19 @@ internal class LagrangeLibrarySessionPlayer(
                 notifyMetadataAndPositionChanged()
                 return
             }
-            if (active.audioFiles.size > 1 || super.getMediaItemCount() > 1) {
-                val filePos = super.getCurrentPosition().coerceAtLeast(0L)
-                val currentItemIdx = super.getCurrentMediaItemIndex()
-                if (filePos > 5_000L) {
-                    super.seekTo(currentItemIdx, 0L)
-                } else if (currentItemIdx > 0) {
-                    super.seekTo(currentItemIdx - 1, 0L)
-                } else {
-                    super.seekTo(0, 0L)
-                }
-                notifyMetadataAndPositionChanged()
-                return
+        }
+        if ((active != null && active.audioFiles.size > 1) || super.getMediaItemCount() > 1) {
+            val filePos = super.getCurrentPosition().coerceAtLeast(0L)
+            val currentItemIdx = super.getCurrentMediaItemIndex()
+            if (filePos > 5_000L) {
+                super.seekTo(currentItemIdx, 0L)
+            } else if (currentItemIdx > 0) {
+                super.seekTo(currentItemIdx - 1, 0L)
+            } else {
+                super.seekTo(0, 0L)
             }
+            notifyMetadataAndPositionChanged()
+            return
         }
         super.seekToPrevious()
     }
@@ -2898,14 +2997,14 @@ internal class LagrangeLibrarySessionPlayer(
                 }
                 return
             }
-            if (active.audioFiles.size > 1 || super.getMediaItemCount() > 1) {
-                val nextItemIdx = super.getCurrentMediaItemIndex() + 1
-                if (nextItemIdx < super.getMediaItemCount()) {
-                    super.seekTo(nextItemIdx, 0L)
-                    notifyMetadataAndPositionChanged()
-                }
-                return
+        }
+        if ((active != null && active.audioFiles.size > 1) || super.getMediaItemCount() > 1) {
+            val nextItemIdx = super.getCurrentMediaItemIndex() + 1
+            if (nextItemIdx < super.getMediaItemCount()) {
+                super.seekTo(nextItemIdx, 0L)
+                notifyMetadataAndPositionChanged()
             }
+            return
         }
         super.seekToNext()
     }

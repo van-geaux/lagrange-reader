@@ -129,6 +129,7 @@ internal fun normalizedReaderTextColor(color: Int?): Int? =
 
 internal const val DEFAULT_READER_TEXT_ON_DARK_ARGB: Long = 0xFFFFFFFFL
 internal const val DEFAULT_READER_TEXT_ON_LIGHT_ARGB: Long = 0xFF000000L
+internal const val READER_OVERLAY_MINIMUM_TEXT_CONTRAST = 4.5
 
 /**
  * Default text colour when the user has not selected a custom text colour.
@@ -176,3 +177,15 @@ internal fun contrastRatio(first: Int, second: Int): Double {
     return (max(firstLuminance, secondLuminance) + 0.05) /
         (min(firstLuminance, secondLuminance) + 0.05)
 }
+
+/**
+ * Keeps reader-overlay text readable without losing the current theme. A user-selected or preset
+ * foreground is retained when it meets normal-text contrast; otherwise the higher-contrast
+ * light/dark reader text colour is used.
+ */
+internal fun readableReaderOverlayTextColor(preferred: Int, background: Int): Int =
+    if (contrastRatio(preferred, background) >= READER_OVERLAY_MINIMUM_TEXT_CONTRAST) {
+        preferred
+    } else {
+        customReaderBackgroundTextColor(background)
+    }

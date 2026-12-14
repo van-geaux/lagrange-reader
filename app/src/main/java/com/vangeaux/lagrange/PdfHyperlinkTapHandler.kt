@@ -80,8 +80,9 @@ internal class PdfHyperlinkTapHandler(
         val pageIndex = pdfView.currentPage
         val links = runCatching { pdfiumCore.getPageLinks(pdfDocument, pageIndex) }
             .getOrNull() ?: return null
-        val displayWidth = pdfView.optimalPageWidth * pdfView.zoom
-        val displayHeight = pdfView.optimalPageHeight * pdfView.zoom
+        val pageSize = pdfView.getPageSize(pageIndex)
+        val displayWidth = pageSize.width * pdfView.zoom
+        val displayHeight = pageSize.height * pdfView.zoom
         if (displayWidth <= 0f || displayHeight <= 0f) return null
         val pageOffset = pdfView.invokePrivateFloat("calculatePageOffset", pageIndex) ?: return null
         val isVertical = pdfView.privateField<Boolean>("swipeVertical") != false

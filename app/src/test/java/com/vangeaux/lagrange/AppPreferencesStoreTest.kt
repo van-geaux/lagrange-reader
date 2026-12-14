@@ -8,6 +8,29 @@ import org.junit.Test
 
 class AppPreferencesStoreTest {
     @Test
+    fun `server loss-friendly mode defaults to enabled`() {
+        assertEquals(true, AppPreferences().serverLossFriendlyMode)
+    }
+
+    @Test
+    fun `tablet layout mode defaults to automatic`() {
+        assertEquals(TabletLayoutMode.AUTO, AppPreferences().tabletLayoutMode)
+    }
+
+    @Test
+    fun `paginated home feeds are disabled by default`() {
+        assertEquals(false, AppPreferences().paginatedHomeFeeds)
+    }
+
+    @Test
+    fun `publisher scripts are blocked and the first notice is shown by default`() {
+        val preferences = AppPreferences()
+
+        assertEquals(false, preferences.allowPublisherScripts)
+        assertEquals(true, preferences.showPublisherScriptBlockedNotice)
+    }
+
+    @Test
     fun `local On deck fallback defaults to visible`() {
         assertEquals(true, AppPreferences().showOnDeckWhenShelfSyncDisabled)
     }
@@ -186,6 +209,14 @@ class AppPreferencesStoreTest {
     }
 
     @Test
+    fun vehicleSkipButtonsJumpChaptersDefaultsToDisabledAndRoundTrips() {
+        assertEquals(false, AppPreferences().vehicleSkipButtonsJumpChapters)
+        assertEquals(false, vehicleSkipButtonsJumpChaptersFromStorage(false))
+        assertEquals(true, vehicleSkipButtonsJumpChaptersFromStorage(true))
+        assertEquals(false, vehicleSkipButtonsJumpChaptersFromStorage(null))
+    }
+
+    @Test
     fun `stored app theme values round trip and invalid values follow system`() {
         AppThemeMode.values().forEach { value ->
             assertEquals(value, appThemeModeFromStorage(appThemeModeStorageValue(value)))
@@ -313,13 +344,13 @@ class AppPreferencesStoreTest {
     }
 
     @Test
-    fun `stored library card sizes round trip and default to small`() {
+    fun `stored library card sizes round trip and default to auto`() {
         LibraryCardSize.values().forEach { value ->
             assertEquals(value, libraryCardSizeFromStorage(libraryCardSizeStorageValue(value)))
         }
         assertEquals(LibraryCardSize.MEDIUM, libraryCardSizeFromStorage(" MEDIUM "))
-        assertEquals(LibraryCardSize.SMALL, libraryCardSizeFromStorage("unknown"))
-        assertEquals(LibraryCardSize.SMALL, libraryCardSizeFromStorage(null))
+        assertEquals(LibraryCardSize.AUTO, libraryCardSizeFromStorage("unknown"))
+        assertEquals(LibraryCardSize.AUTO, libraryCardSizeFromStorage(null))
     }
 
     @Test

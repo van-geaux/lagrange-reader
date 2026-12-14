@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- EPUB 阅读器：打开与空状态 -->
+    <!-- EPUB reader: opening and empty states -->
     <string name="epub_open_error_file_unavailable">EPUB 文件不可用。</string>
     <string name="epub_open_error_read_failed">Readium 无法读取此 EPUB 文件。</string>
     <string name="epub_open_error_open_failed">Readium 无法打开此 EPUB 出版物。</string>
     <string name="epub_open_error_not_epub">Readium 无法将此文件识别为 EPUB 出版物。</string>
     <string name="epub_reader_file_unavailable">EPUB 阅读器文件不可用。</string>
     <string name="epub_no_readable_content">此 EPUB 没有可阅读的内容。</string>
+    <string name="epub_publisher_scripts_blocked_title">已拦截出版方脚本</string>
+    <string name="epub_publisher_scripts_blocked_message">为保证脚注显示，本章已禁用脚本。可在“设置 &gt; 通用”中允许出版方脚本。</string>
+    <string name="epub_publisher_scripts_blocked_dismiss">关闭</string>
+    <string name="epub_publisher_scripts_blocked_dont_show_again">不再提示</string>
     <string name="epub_preview_title">预览 · %1$s</string>
     <string name="epub_chapter_fallback">第 %1$d 章</string>
     <string name="epub_page_kind">页</string>
@@ -26,15 +30,13 @@
     <string name="epub_bookmarks_delete_confirm">删除此书签？</string>
     <string name="epub_bookmarks_location_unavailable">无法为此阅读位置添加书签。</string>
     <string name="epub_bookmarks_action_failed">无法完成书签操作。请检查网络连接后重试。</string>
-
-    <!-- EPUB 阅读器：朗读方式选择 -->
+    <!-- EPUB reader: listen / narration choices -->
     <string name="epub_listen_title">朗读</string>
     <string name="epub_listen_nothing_available">没有可朗读的文字或旁白。</string>
     <string name="epub_listen_publisher_narration">出版方旁白</string>
     <string name="epub_listen_from_here">从这里开始朗读</string>
     <string name="epub_listen_keep_listening">继续朗读</string>
-
-    <!-- EPUB 阅读器：语音朗读 -->
+    <!-- EPUB reader: text-to-speech -->
     <string name="tts_privacy_title">语音朗读隐私</string>
     <string name="tts_privacy_message">Lagrange 使用此设备上选择的 Android 文字转语音引擎。部分语音使用网络服务，可能会将其朗读的书籍文本发送给该服务提供商。</string>
     <string name="tts_unavailable_for_epub">此 EPUB 无法使用语音朗读。</string>
@@ -43,6 +45,8 @@
     <string name="tts_voice_data_missing_message">在朗读之前，Android 需要此书籍语言的语音数据。</string>
     <string name="tts_install_voice">安装语音</string>
     <string name="tts_voice_failed_title">语音朗读失败</string>
+    <string name="tts_voice_compatibility_title">语音兼容性提示</string>
+    <string name="tts_voice_compatibility_message">此 TTS 引擎报告了 Lagrange 无法识别的语音信息。是否继续使用此引擎和所选语音？其运行可能不符合预期。</string>
     <string name="tts_voice_failed_default_message">所选语音无法朗读此文本。已改用默认 Android 语音并暂停。</string>
     <string name="tts_voice_failed_network_alternative">所选语音无法连接其网络服务，请选择其他语音。</string>
     <string name="tts_voice_failed_alternative">所选语音无法朗读此文本，请选择其他语音。</string>
@@ -50,16 +54,14 @@
     <string name="tts_voice_failed_generic">无法读取书籍文本或 Android 语音引擎，语音朗读已停止。</string>
     <string name="tts_default_android_voice">默认 Android 语音</string>
     <string name="epub_ok">确定</string>
-
-    <!-- EPUB 阅读器：朗读旁白 -->
+    <!-- EPUB reader: narration (media overlay) -->
     <string name="epub_narration_sentence_unavailable">此句无法朗读。</string>
     <string name="epub_narration_location_failed">无法打开朗读位置。</string>
     <string name="epub_narration_none_available">此 EPUB 没有可用的朗读旁白。</string>
     <string name="epub_narration_prepare_failed">无法准备 EPUB 朗读。</string>
     <string name="epub_narration_controls_unavailable">EPUB 朗读控件不可用。</string>
     <string name="epub_narration_play_failed">无法播放此 EPUB 朗读。</string>
-
-    <!-- EPUB 阅读器：图片图库 -->
+    <!-- EPUB reader: image gallery -->
     <string name="epub_image_open_failed">无法打开此 EPUB 图片。</string>
     <string name="epub_image_link_confirmation_title">要打开链接页面吗？</string>
     <string name="epub_image_link_confirmation_message">此图片链接到书中的其他页面。</string>
@@ -68,8 +70,7 @@
     <string name="epub_image_loading">正在查找 EPUB 图片…</string>
     <string name="epub_image_gallery_item_cd">EPUB 图库中的第 %1$d 张图片</string>
     <string name="epub_image_export_title">%1$s - 图片 %2$d</string>
-
-    <!-- EPUB 阅读器：文本选区操作 -->
+    <!-- EPUB reader: text selection actions -->
     <string name="epub_selection_copy">复制</string>
     <string name="epub_selection_share">分享</string>
     <string name="epub_selection_play_narration">播放旁白</string>
@@ -84,8 +85,7 @@
     <string name="epub_clipboard_selected_text">所选文本</string>
     <string name="epub_share_selected_text">分享所选文本</string>
     <string name="epub_narration_selection_no_match">没有与该文本选区匹配的朗读句子。</string>
-
-    <!-- EPUB 阅读器：高亮与笔记 -->
+    <!-- EPUB reader: highlights and notes -->
     <string name="epub_highlight_style_title">高亮样式</string>
     <string name="epub_highlight_yellow">黄色高亮</string>
     <string name="epub_highlight_green">绿色高亮</string>
@@ -101,8 +101,7 @@
     <string name="epub_footnote_title">脚注</string>
     <string name="epub_note_unavailable">脚注内容不可用。</string>
     <string name="epub_note_save">保存</string>
-
-    <!-- EPUB 语音朗读控件 -->
+    <!-- EPUB text-to-speech controls -->
     <string name="tts_controls_title">语音朗读</string>
     <string name="tts_settings_cd">语音朗读设置</string>
     <string name="tts_previous_sentence_cd">上一句朗读</string>
@@ -147,8 +146,7 @@
     <string name="tts_voice_local">本地</string>
     <string name="tts_voice_variant">变体 %1$s</string>
     <string name="tts_voice_name">语音 %1$s</string>
-
-    <!-- EPUB 语音朗读通知与媒体会话 -->
+    <!-- EPUB text-to-speech notification and media session -->
     <string name="tts_state_text_to_speech">语音朗读</string>
     <string name="tts_state_attention">语音朗读需要关注</string>
     <string name="tts_state_preparing">正在准备语音朗读</string>

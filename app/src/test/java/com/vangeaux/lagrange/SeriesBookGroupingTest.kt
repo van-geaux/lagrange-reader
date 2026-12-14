@@ -77,6 +77,18 @@ class SeriesBookGroupingTest {
     }
 
     @Test
+    fun `collapsing sections independently preserves unrelated collapse state`() {
+        val collapsed = toggledSeriesSectionKeys(emptySet(), "library-main")
+        val collapsedBoth = toggledSeriesSectionKeys(collapsed, "library-comics")
+        val expandedFirst = toggledSeriesSectionKeys(collapsedBoth, "library-main")
+
+        assertEquals(setOf("library-main"), collapsed)
+        assertEquals(setOf("library-main", "library-comics"), collapsedBoth)
+        assertEquals(setOf("library-comics"), expandedFirst)
+        assertEquals(emptySet<String>(), toggledSeriesSectionKeys(expandedFirst, "library-comics"))
+    }
+
+    @Test
     fun `selecting active grouping turns it off and another grouping replaces it`() {
         assertEquals(
             SeriesGroupingMode.NONE,

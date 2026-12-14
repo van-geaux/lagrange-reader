@@ -27,6 +27,13 @@ enum class DefaultOpeningScreen(
     LOCAL_BOOKS("Local books", R.string.settings_opening_local_books)
 }
 
+enum class TabletLayoutMode(@StringRes val displayNameRes: Int) {
+    AUTO(R.string.settings_tablet_mode_auto),
+    ALWAYS(R.string.settings_tablet_mode_always),
+    LANDSCAPE_ONLY(R.string.settings_tablet_mode_landscape_only),
+    NEVER(R.string.settings_tablet_mode_never)
+}
+
 enum class CellularDownloadPolicy(
     val displayName: String,
     @StringRes val displayNameRes: Int
@@ -55,6 +62,7 @@ enum class LibraryCardSize(
     val displayName: String,
     @StringRes val displayNameRes: Int
 ) {
+    AUTO("Auto", R.string.settings_card_auto),
     SMALL("Small", R.string.settings_card_small),
     MEDIUM("Medium", R.string.settings_card_medium),
     LARGE("Large", R.string.settings_card_large)
@@ -72,6 +80,8 @@ data class AppPreferences(
     val lockedOrientation: LockedOrientation = LockedOrientation.PORTRAIT,
     val themeMode: AppThemeMode = AppThemeMode.FOLLOW_SYSTEM,
     val defaultOpeningScreen: DefaultOpeningScreen = DefaultOpeningScreen.HOME,
+    val tabletLayoutMode: TabletLayoutMode = TabletLayoutMode.AUTO,
+    val paginatedHomeFeeds: Boolean = false,
     val reduceMotion: Boolean = false,
     val hideNavigationBarWhileReading: Boolean = true,
     val hideStatusBarWhileReading: Boolean = false,
@@ -85,17 +95,25 @@ data class AppPreferences(
     val offlineCacheDetailsEnabled: Boolean = true,
     val offlineCacheCoversEnabled: Boolean = false,
     val offlineCacheAutoRefreshEnabled: Boolean = false,
+    val allowPublisherScripts: Boolean = false,
+    val showPublisherScriptBlockedNotice: Boolean = true,
     val showOnDeckWhenShelfSyncDisabled: Boolean = true,
     val confirmDeleteLocalCopy: Boolean = true,
+    /**
+     * Keep a synced account's offline library on Home when the server or its session is lost.
+     * On by default, including for installs that never saved the setting.
+     */
+    val serverLossFriendlyMode: Boolean = true,
     val confirmAudiobookSeek: Boolean = true,
     val pauseAudiobookForAudioInterruptions: Boolean = true,
     val scaleProgressByPlaybackSpeed: Boolean = false,
     val androidAutoTimelineByChapter: Boolean = false, // Added preference field
+    val vehicleSkipButtonsJumpChapters: Boolean = false, // Added preference field
     val epubImageMinimumDimensionPx: Int = DEFAULT_EPUB_IMAGE_MINIMUM_DIMENSION_PX,
     val seriesGroupingMode: SeriesGroupingMode = SeriesGroupingMode.LIBRARY,
-    val libraryCardSize: LibraryCardSize = LibraryCardSize.SMALL,
+    val libraryCardSize: LibraryCardSize = LibraryCardSize.AUTO,
+    val showDetailedBookCards: Boolean = true,
     val libraryReaderPreferences: Map<String, LibraryReaderPreferences> = emptyMap(),
-    val libraryBrowseOptionsExpanded: Map<String, Boolean> = emptyMap(),
     val lockedBookFilters: Map<String, String> = emptyMap(),
     val lockedSeriesFilters: Map<String, String> = emptyMap()
 )
@@ -116,6 +134,10 @@ internal class AppPreferencesStore(context: Context) {
         defaultOpeningScreen = defaultOpeningScreenFromStorage(
             preferences.getString(DEFAULT_OPENING_SCREEN_KEY, null)
         ),
+        tabletLayoutMode = tabletLayoutModeFromStorage(
+            preferences.getString(TABLET_LAYOUT_MODE_KEY, null)
+        ),
+        paginatedHomeFeeds = preferences.getBoolean(PAGINATED_HOME_FEEDS_KEY, false),
         reduceMotion = preferences.getBoolean(REDUCE_MOTION_KEY, false),
         hideNavigationBarWhileReading = preferences.getBoolean(HIDE_NAVIGATION_BAR_WHILE_READING_KEY, true),
         hideStatusBarWhileReading = preferences.getBoolean(HIDE_STATUS_BAR_WHILE_READING_KEY, false),
@@ -143,11 +165,17 @@ internal class AppPreferencesStore(context: Context) {
         offlineCacheDetailsEnabled = preferences.getBoolean(OFFLINE_CACHE_DETAILS_KEY, true),
         offlineCacheCoversEnabled = preferences.getBoolean(OFFLINE_CACHE_COVERS_KEY, false),
         offlineCacheAutoRefreshEnabled = preferences.getBoolean(OFFLINE_CACHE_AUTO_REFRESH_KEY, false),
+        allowPublisherScripts = preferences.getBoolean(ALLOW_PUBLISHER_SCRIPTS_KEY, false),
+        showPublisherScriptBlockedNotice = preferences.getBoolean(
+            SHOW_PUBLISHER_SCRIPT_BLOCKED_NOTICE_KEY,
+            true
+        ),
         showOnDeckWhenShelfSyncDisabled = preferences.getBoolean(
             SHOW_ON_DECK_WHEN_SHELF_SYNC_DISABLED_KEY,
             true
         ),
         confirmDeleteLocalCopy = preferences.getBoolean(CONFIRM_DELETE_LOCAL_COPY_KEY, true),
+        serverLossFriendlyMode = readServerLossFriendlyMode(),
         confirmAudiobookSeek = preferences.getBoolean(CONFIRM_AUDIOBOOK_SEEK_KEY, true),
         pauseAudiobookForAudioInterruptions = audiobookAudioInterruptionPauseFromStorage(
             preferences.getBoolean(PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY, true)
@@ -155,6 +183,11 @@ internal class AppPreferencesStore(context: Context) {
         scaleProgressByPlaybackSpeed = preferences.getBoolean(SCALE_PROGRESS_BY_PLAYBACK_SPEED_KEY, false),
         androidAutoTimelineByChapter = androidAutoTimelineByChapterFromStorage(
             preferences.getBoolean(ANDROID_AUTO_TIMELINE_BY_CHAPTER_KEY, false)
+        ),
+        vehicleSkipButtonsJumpChapters = vehicleSkipButtonsJumpChaptersFromStorage(
+            preferences.getBoolean(VEHICLE_SKIP_BUTTONS_JUMP_CHAPTERS_KEY, false)
+        ),
+
         ), // Read preference
         epubImageMinimumDimensionPx = normalizeEpubImageMinimumDimensionPx(
             preferences.getInt(
@@ -168,11 +201,9 @@ internal class AppPreferencesStore(context: Context) {
         libraryCardSize = libraryCardSizeFromStorage(
             preferences.getString(LIBRARY_CARD_SIZE_KEY, null)
         ),
+        showDetailedBookCards = preferences.getBoolean(SHOW_DETAILED_BOOK_CARDS_KEY, true),
         libraryReaderPreferences = libraryReaderPreferencesFromStorage(
             preferences.getString(LIBRARY_READER_PREFERENCES_KEY, null)
-        ),
-        libraryBrowseOptionsExpanded = libraryBrowseOptionsExpandedFromStorage(
-            preferences.getString(LIBRARY_BROWSE_OPTIONS_EXPANDED_KEY, null)
         ),
         lockedBookFilters = stringMapFromStorage(preferences.getString(LOCKED_BOOK_FILTERS_KEY, null)),
         lockedSeriesFilters = stringMapFromStorage(preferences.getString(LOCKED_SERIES_FILTERS_KEY, null))
@@ -218,6 +249,11 @@ internal class AppPreferencesStore(context: Context) {
                 DEFAULT_OPENING_SCREEN_KEY,
                 defaultOpeningScreenStorageValue(value.defaultOpeningScreen)
             )
+            .putString(
+                TABLET_LAYOUT_MODE_KEY,
+                tabletLayoutModeStorageValue(value.tabletLayoutMode)
+            )
+            .putBoolean(PAGINATED_HOME_FEEDS_KEY, value.paginatedHomeFeeds)
             .putBoolean(REDUCE_MOTION_KEY, value.reduceMotion)
             .putBoolean(HIDE_NAVIGATION_BAR_WHILE_READING_KEY, value.hideNavigationBarWhileReading)
             .putBoolean(HIDE_STATUS_BAR_WHILE_READING_KEY, value.hideStatusBarWhileReading)
@@ -248,11 +284,17 @@ internal class AppPreferencesStore(context: Context) {
             .putBoolean(OFFLINE_CACHE_DETAILS_KEY, value.offlineCacheDetailsEnabled)
             .putBoolean(OFFLINE_CACHE_COVERS_KEY, value.offlineCacheCoversEnabled)
             .putBoolean(OFFLINE_CACHE_AUTO_REFRESH_KEY, value.offlineCacheAutoRefreshEnabled)
+            .putBoolean(ALLOW_PUBLISHER_SCRIPTS_KEY, value.allowPublisherScripts)
+            .putBoolean(
+                SHOW_PUBLISHER_SCRIPT_BLOCKED_NOTICE_KEY,
+                value.showPublisherScriptBlockedNotice
+            )
             .putBoolean(
                 SHOW_ON_DECK_WHEN_SHELF_SYNC_DISABLED_KEY,
                 value.showOnDeckWhenShelfSyncDisabled
             )
             .putBoolean(CONFIRM_DELETE_LOCAL_COPY_KEY, value.confirmDeleteLocalCopy)
+            .putBoolean(SERVER_LOSS_FRIENDLY_MODE_KEY, value.serverLossFriendlyMode)
             .putBoolean(CONFIRM_AUDIOBOOK_SEEK_KEY, value.confirmAudiobookSeek)
             .putBoolean(
                 PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY,
@@ -262,7 +304,11 @@ internal class AppPreferencesStore(context: Context) {
             .putBoolean(
                 ANDROID_AUTO_TIMELINE_BY_CHAPTER_KEY,
                 value.androidAutoTimelineByChapter
-            ) // Save preference
+            )
+            .putBoolean(
+                VEHICLE_SKIP_BUTTONS_JUMP_CHAPTERS_KEY,
+                value.vehicleSkipButtonsJumpChapters
+            )
             .putInt(
                 EPUB_IMAGE_MINIMUM_DIMENSION_PX_KEY,
                 normalizeEpubImageMinimumDimensionPx(value.epubImageMinimumDimensionPx)
@@ -275,13 +321,10 @@ internal class AppPreferencesStore(context: Context) {
                 LIBRARY_CARD_SIZE_KEY,
                 libraryCardSizeStorageValue(value.libraryCardSize)
             )
+            .putBoolean(SHOW_DETAILED_BOOK_CARDS_KEY, value.showDetailedBookCards)
             .putString(
                 LIBRARY_READER_PREFERENCES_KEY,
                 libraryReaderPreferencesStorageValue(value.libraryReaderPreferences)
-            )
-            .putString(
-                LIBRARY_BROWSE_OPTIONS_EXPANDED_KEY,
-                libraryBrowseOptionsExpandedStorageValue(value.libraryBrowseOptionsExpanded)
             )
             .putString(LOCKED_BOOK_FILTERS_KEY, stringMapStorageValue(value.lockedBookFilters))
             .putString(LOCKED_SERIES_FILTERS_KEY, stringMapStorageValue(value.lockedSeriesFilters))
@@ -420,6 +463,13 @@ internal class AppPreferencesStore(context: Context) {
             .apply()
     }
 
+    /**
+     * Cheap direct read for session routing. [read] also migrates reader preferences, which is
+     * unnecessary work on every session-loss decision.
+     */
+    fun readServerLossFriendlyMode(): Boolean =
+        preferences.getBoolean(SERVER_LOSS_FRIENDLY_MODE_KEY, true)
+
     fun readIgnoredReleaseTag(): String? = preferences.getString(IGNORED_RELEASE_TAG_KEY, null)
 
     fun saveIgnoredReleaseTag(value: String) {
@@ -434,6 +484,8 @@ internal class AppPreferencesStore(context: Context) {
         const val LOCKED_ORIENTATION_KEY = "locked_orientation"
         const val THEME_MODE_KEY = "theme_mode"
         const val DEFAULT_OPENING_SCREEN_KEY = "default_opening_screen"
+        const val TABLET_LAYOUT_MODE_KEY = "tablet_layout_mode"
+        const val PAGINATED_HOME_FEEDS_KEY = "paginated_home_feeds"
         const val REDUCE_MOTION_KEY = "reduce_motion"
         const val HIDE_NAVIGATION_BAR_WHILE_READING_KEY = "hide_navigation_bar_while_reading"
         const val HIDE_STATUS_BAR_WHILE_READING_KEY = "hide_status_bar_while_reading"
@@ -449,21 +501,26 @@ internal class AppPreferencesStore(context: Context) {
         const val OFFLINE_CACHE_DETAILS_KEY = "offline_cache_details"
         const val OFFLINE_CACHE_COVERS_KEY = "offline_cache_covers"
         const val OFFLINE_CACHE_AUTO_REFRESH_KEY = "offline_cache_auto_refresh"
+        const val ALLOW_PUBLISHER_SCRIPTS_KEY = "allow_publisher_scripts"
+        const val SHOW_PUBLISHER_SCRIPT_BLOCKED_NOTICE_KEY =
+            "show_publisher_script_blocked_notice"
         const val SHOW_ON_DECK_WHEN_SHELF_SYNC_DISABLED_KEY =
             "show_on_deck_when_shelf_sync_disabled"
         const val CONFIRM_DELETE_LOCAL_COPY_KEY = "confirm_delete_local_copy"
+        const val SERVER_LOSS_FRIENDLY_MODE_KEY = "server_loss_friendly_mode"
         const val CONFIRM_AUDIOBOOK_SEEK_KEY = "confirm_audiobook_seek"
         const val PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY =
             "pause_audiobook_for_audio_interruptions"
         const val SCALE_PROGRESS_BY_PLAYBACK_SPEED_KEY = "scale_progress_by_playback_speed"
         const val ANDROID_AUTO_TIMELINE_BY_CHAPTER_KEY = "android_auto_timeline_by_chapter" // Added key constant
+        const val VEHICLE_SKIP_BUTTONS_JUMP_CHAPTERS_KEY = "vehicle_skip_buttons_jump_chapters" // Added key constant
         const val EPUB_IMAGE_MINIMUM_DIMENSION_PX_KEY = "epub_image_minimum_dimension_px"
         const val SERIES_GROUPING_MODE_KEY = "series_grouping_mode"
         const val LIBRARY_CARD_SIZE_KEY = "library_card_size"
+        const val SHOW_DETAILED_BOOK_CARDS_KEY = "show_detailed_book_cards"
         const val LIBRARY_READER_PREFERENCES_KEY = "library_reader_preferences"
         const val READER_PREFERENCES_BACKUP_FILE = "reader-preferences-v4-backup.json"
         const val LEGACY_READER_MIGRATION_BLOCKED_KEY = "legacy_reader_migration_blocked"
-        const val LIBRARY_BROWSE_OPTIONS_EXPANDED_KEY = "library_browse_options_expanded"
         const val LOCKED_BOOK_FILTERS_KEY = "locked_book_filters"
         const val LOCKED_SERIES_FILTERS_KEY = "locked_series_filters"
         const val AUDIO_PLAYBACK_SPEED_KEY = "audio_playback_speed"
@@ -492,6 +549,7 @@ internal class AppPreferencesStore(context: Context) {
 }
 
 internal fun androidAutoTimelineByChapterFromStorage(value: Boolean?): Boolean = value ?: false
+internal fun vehicleSkipButtonsJumpChaptersFromStorage(value: Boolean?): Boolean = value ?: false
 
 internal fun offlineCacheLibraryIdsStorageValue(values: Set<String>): String = values
     .map(String::trim)
@@ -506,25 +564,6 @@ internal fun offlineCacheLibraryIdsFromStorage(value: String?): Set<String> = va
     .map(String::trim)
     .filter(String::isNotBlank)
     .toSet()
-
-internal fun libraryBrowseOptionsExpandedStorageValue(values: Map<String, Boolean>): String =
-    JSONObject().apply {
-        values.toSortedMap().forEach { (libraryId, expanded) ->
-            if (libraryId.isNotBlank()) put(libraryId, expanded)
-        }
-    }.toString()
-
-internal fun libraryBrowseOptionsExpandedFromStorage(value: String?): Map<String, Boolean> {
-    if (value.isNullOrBlank()) return emptyMap()
-    return runCatching {
-        val storage = JSONObject(value)
-        buildMap {
-            storage.keys().forEach { libraryId ->
-                if (libraryId.isNotBlank()) put(libraryId, storage.optBoolean(libraryId, false))
-            }
-        }
-    }.getOrDefault(emptyMap())
-}
 
 internal fun stringMapStorageValue(values: Map<String, String>): String = JSONObject().apply {
     values.toSortedMap().forEach { (key, storedValue) ->
@@ -608,6 +647,16 @@ internal fun appThemeModeFromStorage(value: String?): AppThemeMode = when (value
     else -> AppThemeMode.FOLLOW_SYSTEM
 }
 
+internal fun tabletLayoutModeStorageValue(value: TabletLayoutMode): String = value.name.lowercase()
+
+internal fun tabletLayoutModeFromStorage(value: String?): TabletLayoutMode =
+    when (value?.trim()?.lowercase()) {
+        "always" -> TabletLayoutMode.ALWAYS
+        "landscape_only" -> TabletLayoutMode.LANDSCAPE_ONLY
+        "never" -> TabletLayoutMode.NEVER
+        else -> TabletLayoutMode.AUTO
+    }
+
 internal fun defaultOpeningScreenStorageValue(value: DefaultOpeningScreen): String = value.name.lowercase()
 
 internal fun defaultOpeningScreenFromStorage(value: String?): DefaultOpeningScreen = when (
@@ -657,7 +706,9 @@ internal fun libraryCardSizeStorageValue(value: LibraryCardSize): String = value
 internal fun libraryCardSizeFromStorage(value: String?): LibraryCardSize = when (
     value?.trim()?.lowercase()
 ) {
+    "small" -> LibraryCardSize.SMALL
     "medium" -> LibraryCardSize.MEDIUM
     "large" -> LibraryCardSize.LARGE
-    else -> LibraryCardSize.SMALL
+    "auto" -> LibraryCardSize.AUTO
+    else -> LibraryCardSize.AUTO
 }

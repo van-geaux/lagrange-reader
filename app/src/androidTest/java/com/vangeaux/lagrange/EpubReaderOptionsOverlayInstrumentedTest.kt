@@ -92,6 +92,45 @@ class EpubReaderOptionsOverlayInstrumentedTest {
     }
 
     @Test
+    fun continuousNavigationSettingAppearsOnlyForContinuousEpubAndComic() {
+        val preferences = mutableStateOf(
+            LibraryReaderPreferences(epubLayoutMode = ReaderLayoutMode.CONTINUOUS)
+        )
+        val format = mutableStateOf(ReaderConfigurationFormat.EPUB)
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                ReaderConfigurationControls(
+                    value = preferences.value,
+                    onPreferencesChange = { preferences.value = it },
+                    format = format.value
+                )
+            }
+        }
+
+        expandReaderSettingsSection("navigation")
+        val settingTag = "reader-options-reading-continuous-auto-navigation"
+        composeRule.onNodeWithTag(settingTag).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(settingTag).performClick()
+        composeRule.runOnIdle {
+            assertFalse(preferences.value.continuousAutoNavigation)
+            preferences.value = preferences.value.copy(epubLayoutMode = ReaderLayoutMode.PAGINATED)
+        }
+        composeRule.onAllNodesWithTag(settingTag).assertCountEquals(0)
+
+        composeRule.runOnIdle {
+            format.value = ReaderConfigurationFormat.COMIC
+            preferences.value = preferences.value.copy(comicLayoutMode = ReaderLayoutMode.CONTINUOUS)
+        }
+        composeRule.onNodeWithTag(settingTag).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(settingTag).performClick()
+        composeRule.runOnIdle {
+            assertTrue(preferences.value.continuousAutoNavigation)
+            format.value = ReaderConfigurationFormat.PDF
+        }
+        composeRule.onAllNodesWithTag(settingTag).assertCountEquals(0)
+    }
+
+    @Test
     fun readerThemeDropdownsFitWhenAvailableWidthIsNarrow() {
         composeRule.setContent {
             Box(modifier = Modifier.size(width = 180.dp, height = 1200.dp)) {

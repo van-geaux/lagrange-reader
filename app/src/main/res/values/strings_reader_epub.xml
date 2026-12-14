@@ -7,6 +7,10 @@
     <string name="epub_open_error_not_epub">Readium did not recognize this file as an EPUB publication.</string>
     <string name="epub_reader_file_unavailable">The EPUB reader file is unavailable.</string>
     <string name="epub_no_readable_content">This EPUB has no readable content.</string>
+    <string name="epub_publisher_scripts_blocked_title">Publisher scripts blocked</string>
+    <string name="epub_publisher_scripts_blocked_message">Scripts were disabled in this chapter to keep footnotes consistent. You can allow them in Settings &gt; General.</string>
+    <string name="epub_publisher_scripts_blocked_dismiss">Dismiss</string>
+    <string name="epub_publisher_scripts_blocked_dont_show_again">Don\'t show again</string>
     <string name="epub_preview_title">Preview · %1$s</string>
     <string name="epub_chapter_fallback">Chapter %1$d</string>
     <string name="epub_page_kind">Page</string>
@@ -43,6 +47,8 @@
     <string name="tts_voice_data_missing_message">Android needs voice data for this book\'s language before it can read aloud.</string>
     <string name="tts_install_voice">Install voice</string>
     <string name="tts_voice_failed_title">Text-to-speech voice failed</string>
+    <string name="tts_voice_compatibility_title">Voice compatibility warning</string>
+    <string name="tts_voice_compatibility_message">This TTS engine reports voice information Lagrange cannot interpret. Continue with this selected engine and voice? It may not work as expected.</string>
     <string name="tts_voice_failed_default_message">The selected voice could not read this text. Default Android voice is selected and paused.</string>
     <string name="tts_voice_failed_network_alternative">The selected voice could not reach its network service. Choose another voice.</string>
     <string name="tts_voice_failed_alternative">The selected voice could not read this text. Choose another voice.</string>

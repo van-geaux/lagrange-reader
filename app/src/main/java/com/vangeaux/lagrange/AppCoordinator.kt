@@ -6,10 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -22,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLException
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
 import com.vangeaux.lagrange.core.DownloadModule
@@ -97,6 +100,56 @@ internal fun BrowserState.withQueuedDownloads(downloads: List<ScheduledDownload>
     )
 }
 
+/**
+ * The local-books revision, removal stamps and session generation for the whole process. The
+ * local-books shelf cache lives as long as the process and is keyed on all three, but a
+ * coordinator is created again with its activity, for example after a language change, so a new
+ * coordinator carries on from here instead of starting them over and reusing old values.
+ */
+internal class LocalBooksRevisions {
+    @Volatile
+    var current = 0
+        private set
+
+    /** See [BrowserState.sessionGeneration]. */
+    @Volatile
+    var sessionGeneration = 0
+        private set
+
+    /**
+     * Moves the session generation on, for a sign-out, a sign-in after an expired session or
+     * another account signing in.
+     */
+    @Synchronized
+    fun nextSessionGeneration() {
+        sessionGeneration += 1
+    }
+
+    /** See [BrowserState.localCopyRemovedAtRevision]. */
+    @Volatile
+    var removedAt: Map<String, Int> = emptyMap()
+        private set
+
+    /** Moves the revision on, above [shown] too, and returns it. */
+    @Synchronized
+    fun next(shown: Int): Int {
+        current = maxOf(current, shown) + 1
+        return current
+    }
+
+    @Synchronized
+    fun removed(fileIds: Collection<String>, revision: Int) {
+        removedAt = removedAt + fileIds.associateWith { revision }
+    }
+
+    @Synchronized
+    fun downloaded(fileId: String) {
+        removedAt = removedAt - fileId
+    }
+}
+
+internal val processLocalBooksRevisions = LocalBooksRevisions()
+
 enum class ReleaseCheckStatus {
     IDLE,
     CHECKING,
@@ -143,7 +196,28 @@ class AppCoordinator internal constructor(
     , private val uiContext: Context? = null
     , private val savedLoginCredentialsStore: SavedLoginCredentialsRepository? = null
     , private val activeProfileIdProvider: (() -> String?)? = null
+    /**
+     * Server loss-friendly mode. The app reads the user setting (on by default); this test
+     * default keeps the historical sign-in routing.
+     */
+    , private val serverLossFriendlyModeProvider: () -> Boolean = { false }
+    /** True when the active profile still holds the account binding of an earlier sign-in. */
+    , private val syncedAccountProvider: () -> Boolean = { false }
+    /**
+     * The active profile's account binding, or null when none is active. Server loss-friendly
+     * mode compares it across a sign-in to tell when another account signed in.
+     */
+    , private val accountScopeProvider: () -> String? = { null }
+    /**
+     * Called after the server confirms the session (at startup, after a sign-in, and when a
+     * refresh in server loss-friendly mode finds the session working again), so work that paused
+     * for sign-in, such as automatic downloads, can resume. Receives the profile that was active
+     * when the session was confirmed. Must be cheap when idle.
+     */
+    , private val sessionConfirmedListener: (suspend (profileId: String?) -> Unit)? = null
+    , private val localBooksRevisions: LocalBooksRevisions = processLocalBooksRevisions
 ) {
+    private val lastOpenedFormatStore = uiContext?.let(::LastOpenedFormatStore)
     private fun uiText(id: Int, fallback: String, vararg args: Any): String =
         uiContext?.getString(id, *args) ?: fallback
     // WorkManager (or any other durable executor) is the execution authority for downloads.
@@ -157,6 +231,20 @@ class AppCoordinator internal constructor(
     private fun localBooksModule(): LocalBooksModule? = localBooksModuleResolver?.invoke(repository)
     private fun readingStatusModule(): ReadingStatusModule? = readingStatusModuleResolver?.invoke(repository)
     private fun readingProgressModule(): ReadingProgressModule? = readingProgressModuleResolver?.invoke(repository)
+
+    private fun syncPendingProgressInBackground() {
+        val progressModule = readingProgressModule()
+        val progressRepository = repository
+        scope.launch {
+            try {
+                progressModule?.syncPendingProgress() ?: progressRepository.syncPendingProgress()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Unit
+            }
+        }
+    }
     private fun readingSessionModule(): ReadingSessionModule? = readingSessionModuleResolver?.invoke(repository)
     private fun annotationModule(): AnnotationModule? = annotationModuleResolver?.invoke(repository)
     private fun achievementModule(): AchievementModule? = achievementModuleResolver?.invoke(repository)
@@ -178,6 +266,9 @@ class AppCoordinator internal constructor(
     private fun featureAvailability(): ProviderFeatureAvailability =
         featureAvailabilityResolver?.invoke(repository) ?: ProviderFeatureAvailability()
     fun libraryBookCatalogAvailable(): Boolean = featureAvailability().libraryBookCatalog
+    fun libraryRecommendationsAvailable(): Boolean = featureAvailability().libraryRecommendations
+    fun libraryCatalogNavigationAvailable(): Boolean = featureAvailability().libraryCatalogNavigation
+    fun homeUsesLocalBooksAsHome(): Boolean = homeShelfModule()?.usesLocalBooksAsHome == true
     fun seriesCatalogAvailable(): Boolean = featureAvailability().seriesCatalog
     private fun providerSessionModule(): ProviderSessionModule? = providerSessionModuleResolver?.invoke(repository)
     private fun bookOrbitOidcModule(): BookOrbitOidcModule? = bookOrbitOidcModuleResolver?.invoke(repository)
@@ -236,6 +327,41 @@ class AppCoordinator internal constructor(
         bookCatalogModule()?.searchBooks(query) ?: repository.searchBooks(query)
     }
 
+    internal suspend fun loadHomeLibraryArtworkBooks(libraryId: String, online: Boolean): List<BookSummary> {
+        val catalog = bookCatalogModule()
+        val cached = homeArtworkLookup {
+            (if (catalog != null) catalog.loadCachedLibraryCatalog(libraryId)
+            else repository.loadCachedLibraryCatalog(libraryId))?.items
+        }.orEmpty()
+        if (cached.size >= 4 || !online || !libraryBookCatalogAvailable()) return cached
+        val page = homeArtworkLookup {
+            (if (catalog != null) catalog.loadBooksPage(libraryId, 0)
+            else repository.loadBooksPage(libraryId, 0)).items
+        }.orEmpty()
+        return cached + page
+    }
+
+    internal suspend fun loadHomeLibraryArtworkCover(book: BookSummary): ByteArray? = homeArtworkLookup {
+        val covers = bookCoverModule()
+        if (covers != null) covers.loadHomeBannerCover(book) else book.coverUrl?.let { repository.loadCatalogImage(it) }
+    }
+
+    private suspend fun <T> homeArtworkLookup(load: suspend () -> T?): T? = try {
+        load()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
+    internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = try {
+        bookCoverModule()?.loadCachedBookCover(book)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+
     suspend fun loadBookCover(book: BookSummary): ByteArray? = loadWithSessionRecovery(null) {
         bookCoverModule()?.loadBookCover(book) ?: repository.loadBookCover(book)
     }
@@ -269,29 +395,108 @@ class AppCoordinator internal constructor(
         bookCatalogModule()?.loadBooksPage(libraryId, page, filter) ?: repository.loadBooksPage(libraryId, page, filter)
     }
 
+    fun openCatalogFeedPath(path: List<CatalogNavigationTarget>) {
+        val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
+        val libraryId = current.selectedLibraryId ?: return
+        val target = path.lastOrNull()
+        val targetId = target?.targetId ?: libraryId
+        val title = target?.title ?: current.libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()
+        loadCatalogFeed(current, targetId, title, path)
+    }
+
+    fun openCatalogFeed(targetId: String, title: String) {
+        val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
+        val target = CatalogNavigationTarget(targetId, title)
+        val path = if (current.catalogNavigationEntries.any { it.targetId == targetId }) {
+            listOf(target)
+        } else {
+            current.catalogNavigationStack + target
+        }
+        openCatalogFeedPath(path)
+    }
+
+    fun navigateBackCatalogFeed() {
+        val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
+        if (current.catalogNavigationStack.isEmpty()) return
+        val stack = current.catalogNavigationStack.dropLast(1)
+        val parent = stack.lastOrNull()
+        val rootId = current.selectedLibraryId ?: return
+        val targetId = parent?.targetId ?: rootId
+        val title = parent?.title ?: current.libraries.firstOrNull { it.id == rootId }?.name.orEmpty()
+        loadCatalogFeed(current, targetId, title, stack)
+    }
+
+    private fun loadCatalogFeed(
+        current: BrowserState,
+        targetId: String,
+        title: String,
+        stack: List<CatalogNavigationTarget>
+    ) {
+        val libraryId = current.selectedLibraryId ?: return
+        catalogLoadJob?.cancel()
+        catalogLoadJob = scope.launch {
+            showBrowser(current.copy(isLoadingBooks = true, isCatalogSyncing = false, message = null))
+            runCatching { loadLibraryBooksPage(targetId, 0) }
+                .onSuccess { page ->
+                    val books = mergeKnownProgress(page.items, libraryId)
+                    showBrowser(current.copy(
+                        books = books,
+                        homeBooks = if (stack.isEmpty()) current.homeBooks.replaceLibrary(libraryId, books) else current.homeBooks,
+                        booksTotal = page.total ?: books.size,
+                        booksSeriesTotal = page.seriesTotal,
+                        booksPage = page.page ?: 0,
+                        booksPageSize = page.size,
+                        isCatalogComplete = page.isComplete,
+                        hasLoadedCatalogPage = true,
+                        isCatalogSyncing = false,
+                        catalogRefreshedAtMillis = page.refreshedAtMillis,
+                        libraryJumpBuckets = page.jumpBuckets,
+                        activeCatalogTargetId = targetId.takeUnless { stack.isEmpty() },
+                        catalogNavigationStack = stack,
+                        catalogNavigationEntries = if (stack.isEmpty()) page.navigationEntries else current.catalogNavigationEntries,
+                        catalogNavigationEntriesByTargetId = if (stack.isEmpty()) emptyMap() else current.catalogNavigationEntriesByTargetId + (targetId to page.navigationEntries),
+                        catalogFeedTitle = page.title ?: title,
+                        isRefreshing = false,
+                        isLoadingBooks = false,
+                        message = null
+                    ))
+                }
+                .onFailure { error ->
+                    showBrowser(current.copy(isRefreshing = false, isLoadingBooks = false, message = userMessage(error, "Unable to open this catalog feed.")))
+                }
+        }
+    }
+
     fun loadMoreLibraryBooks() {
         val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
         val libraryId = current.selectedLibraryId ?: return
+        val catalogTargetId = current.activeCatalogTargetId ?: libraryId
         if (current.isCatalogComplete || current.isCatalogSyncing) return
         catalogLoadJob?.cancel()
         catalogLoadJob = scope.launch {
             showBrowser(current.copy(isCatalogSyncing = true, message = null))
             runCatching {
-                val nextPage = if (current.books.isEmpty() && current.booksPage == 0) {
-                    0
-                } else {
-                    current.booksPage + 1
-                }
-                val page = loadLibraryBooksPage(libraryId, nextPage)
+                val nextPage = if (current.hasLoadedCatalogPage) current.booksPage + 1 else 0
+                val page = loadLibraryBooksPage(catalogTargetId, nextPage)
                 val merged = (current.books + page.items).distinctBy { it.id }
+                val currentFeedEntries = if (current.catalogNavigationStack.isEmpty()) {
+                    current.catalogNavigationEntries
+                } else {
+                    current.catalogNavigationEntriesByTargetId[catalogTargetId].orEmpty()
+                }
+                val mergedNavigationEntries = (currentFeedEntries + page.navigationEntries).distinctBy { it.targetId }
                 showBrowser(
                     current.copy(
                         books = merged,
-                        homeBooks = current.homeBooks.replaceLibrary(libraryId, merged),
+                        homeBooks = if (current.catalogNavigationStack.isEmpty()) current.homeBooks.replaceLibrary(libraryId, merged) else current.homeBooks,
                         booksTotal = page.total ?: merged.size,
                         booksPage = page.page ?: nextPage,
                         booksPageSize = page.size,
                         isCatalogComplete = page.isComplete,
+                        hasLoadedCatalogPage = true,
+                        catalogNavigationEntries = if (current.catalogNavigationStack.isEmpty()) mergedNavigationEntries else current.catalogNavigationEntries,
+                        catalogNavigationEntriesByTargetId = if (current.catalogNavigationStack.isEmpty()) emptyMap() else current.catalogNavigationEntriesByTargetId + (catalogTargetId to mergedNavigationEntries),
+                        catalogFeedTitle = page.title ?: current.catalogFeedTitle,
                         isCatalogSyncing = false,
                         isRefreshing = false,
                         isLoadingBooks = false,
@@ -325,6 +530,9 @@ class AppCoordinator internal constructor(
     suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? = loadWithSessionRecovery(null) {
         bookDetailModule()?.loadBookDetail(book) ?: repository.loadBookDetail(book)
     }
+
+    suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? =
+        bookDetailModule()?.loadCachedBookDetail(book) ?: repository.loadCachedBookDetail(book)
 
     internal suspend fun loadAudiobookSessionHistory(book: BookSummary): List<AudiobookSessionEvent> {
         val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
@@ -360,6 +568,156 @@ class AppCoordinator internal constructor(
 
     suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo? = loadWithSessionRecovery(null) {
         seriesCatalogModule()?.loadSeriesDetail(seriesId) ?: repository.loadSeriesDetail(seriesId)
+    }
+
+    private suspend fun loadEpubSeriesBooks(current: BookSummary, offline: Boolean): List<BookSummary> {
+        val seriesId = current.seriesId?.takeIf(String::isNotBlank) ?: return emptyList()
+        if (current.mediaKind != MediaKind.EPUB || current.seriesIndex?.isFinite() != true) return emptyList()
+        val localBooks = if (offline) loadLocalBooks() else emptyList()
+        val cachedBooks = if (offline) {
+            emptyList()
+        } else {
+            try {
+                (bookCatalogModule()?.loadCachedLibraryCatalog(current.libraryId)
+                    ?: repository.loadCachedLibraryCatalog(current.libraryId))?.items.orEmpty()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        val onlineBooks = if (offline) {
+            emptyList()
+        } else {
+            try {
+                loadSeriesDetail(seriesId)?.books.orEmpty()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        val visibleBooks = if (offline) emptyList() else lastBrowserState?.let { browser ->
+            browser.books + browser.homeBooks +
+                browser.homeShelves.booksBySection.values.flatten() +
+                browser.homeShelves.seriesBySection.values.flatten()
+        }.orEmpty()
+        return (listOf(current) + onlineBooks + visibleBooks + cachedBooks + localBooks)
+            .distinctBy { Triple(it.id, it.fileId, it.libraryId) }
+    }
+
+    internal fun openAdjacentEpubVolume(current: ReaderState, direction: EpubSeriesVolumeDirection) {
+        if (current.launchMode == ReaderLaunchMode.PREVIEW || current.book.mediaKind != MediaKind.EPUB) return
+        val adjacent = adjacentEpubSeriesVolume(current.book, current.epubSeriesBooks, direction)
+            ?: return
+        openBook(
+            adjacent,
+            ReaderLaunchMode.NORMAL,
+            openAtPublicationEnd = direction == EpubSeriesVolumeDirection.PREVIOUS,
+            seriesBooksSeed = current.epubSeriesBooks
+        )
+    }
+
+    suspend fun loadContinuousComicReaderSources(current: ReaderState): List<ContinuousComicReaderSource> {
+        val offline = lastBrowserState?.isOfflineSnapshot == true
+        val libraryId = current.book.libraryId
+        val readerStates = continuousComicSeriesReaderStates(
+            current = current,
+            offline = offline,
+            loadSeriesBooks = {
+                current.book.seriesId?.let { loadSeriesDetail(it)?.books }.orEmpty()
+            },
+            loadCachedBooks = {
+                val cachedCatalog = bookCatalogModule()?.loadCachedLibraryCatalog(libraryId)
+                    ?: repository.loadCachedLibraryCatalog(libraryId)
+                val visibleBooks = lastBrowserState?.books.orEmpty()
+                    .filter { it.libraryId == libraryId }
+                cachedCatalog?.items.orEmpty() + visibleBooks
+            },
+            buildState = { candidate, localOnly ->
+                readerModule()?.buildReaderState(candidate, localOnly)
+                    ?: repository.buildReaderState(candidate, localOnly)
+            }
+        )
+        return continuousComicReaderSources(readerStates)
+    }
+
+    internal fun openPreparedAdjacentComicReaderState(readerState: ReaderState) {
+        scope.launch {
+            try {
+                saveActiveReader(readerState.book)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Unit
+            }
+            _screen.value = AppScreen.Reader(readerState)
+        }
+    }
+
+    internal suspend fun prepareAdjacentPaginatedComicVolume(
+        current: ReaderState,
+        direction: ComicVolumeNavigationDirection
+    ): ReaderState? {
+        if (current.launchMode == ReaderLaunchMode.PREVIEW || current.book.mediaKind != MediaKind.COMIC) return null
+        val browser = lastBrowserState
+        val offlineOpen = browser?.isOfflineSnapshot == true
+        val sourcePreference = comicReaderSourcePreferenceFor(current.localFile != null)
+        if (!offlineOpen) syncPendingProgressInBackground()
+        val localCandidates = if (offlineOpen || sourcePreference == ComicReaderSourcePreference.LOCAL_ONLY) {
+            loadLocalBooks()
+        } else {
+            emptyList()
+        }
+        val cachedCandidates = try {
+            bookCatalogModule()?.loadCachedLibraryCatalog(current.book.libraryId)
+                ?: repository.loadCachedLibraryCatalog(current.book.libraryId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }?.items.orEmpty()
+        val liveSeriesCandidates = if (!offlineOpen) {
+            current.book.seriesId?.takeIf(String::isNotBlank)?.let { loadSeriesDetail(it)?.books }.orEmpty()
+        } else {
+            emptyList()
+        }
+        val browserCandidates = browser?.let { state ->
+            state.books + state.homeBooks +
+                state.homeShelves.booksBySection.values.flatten() +
+                state.homeShelves.seriesBySection.values.flatten()
+        }.orEmpty()
+        val candidates = if (sourcePreference == ComicReaderSourcePreference.LOCAL_ONLY) {
+            (localCandidates + cachedCandidates + browserCandidates + liveSeriesCandidates).distinctBy { it.id }
+        } else {
+            (liveSeriesCandidates + browserCandidates + cachedCandidates + localCandidates).distinctBy { it.id }
+        }
+        return prepareAdjacentPaginatedComicReaderState(
+            current = current,
+            candidates = candidates,
+            direction = direction,
+            localOnly = offlineOpen
+        ) { book, localOnly, preference ->
+            val module = readerModule() ?: return@prepareAdjacentPaginatedComicReaderState null
+            val progressBook = if (localOnly) {
+                book
+            } else {
+                try {
+                    module.loadReaderProgress(book, emptyList())
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    book
+                }
+            }
+            try {
+                module.buildComicReaderState(progressBook, localOnly, preference)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     suspend fun loadSeriesCatalog(query: String?, page: Int): SeriesCatalogPage =
@@ -467,6 +825,18 @@ class AppCoordinator internal constructor(
     private val _releaseCheckStatus = MutableStateFlow(ReleaseCheckStatus.IDLE)
     val releaseCheckStatus: StateFlow<ReleaseCheckStatus> = _releaseCheckStatus.asStateFlow()
     private var lastBrowserState: BrowserState? = null
+    /**
+     * Stamped on every browser state shown; see [BrowserState.sessionGeneration]. Kept for the
+     * whole process, so a recreated coordinator never reuses an earlier account's generation.
+     */
+    private val sessionGeneration: Int get() = localBooksRevisions.sessionGeneration
+    /**
+     * Stamped on every browser state shown as [BrowserState.localBooksRevision], with the removal
+     * stamps. It only goes up, for the whole process, so a state rebuilt from scratch or from a
+     * snapshot, or by a recreated coordinator, can't bring back an older revision that screens
+     * already cached the local-books shelf under.
+     */
+    private val localBooksRevision: Int get() = localBooksRevisions.current
     private var restoredInterruptedDownloads: Map<String, DownloadRecord> = emptyMap()
     private var loginRefreshInFlight = false
     private var loginSubmitInFlight = false
@@ -481,6 +851,8 @@ class AppCoordinator internal constructor(
     private val remoteReadingBaselines = mutableMapOf<ReadingActivityKey, Long>()
     private var readingShelfOrder = emptyList<ReadingActivityKey>()
     private var readingActivityServerUrl: String? = null
+    private var readingActivityScopeKey: String? = null
+    private val sharedReadingActivityStore by lazy { uiContext?.let(::ReadingActivityStore) }
     private var pendingPostLoginDestination: PostLoginDestination? = null
     private var autoLoginAttemptedProfileId: String? = null
     private var allowCachedLoginFallback = true
@@ -625,11 +997,14 @@ class AppCoordinator internal constructor(
             val sessionModule = providerSessionModule()
             val restoredProfileSession =
                 sessionModule?.restoreCurrentProfileSession() ?: true
-            if (!restoredProfileSession) {
+            // Server loss-friendly mode: a synced account that was never signed out on purpose
+            // keeps its offline library even when the provider has no session to restore.
+            val canUseLocalAccountState = restoredProfileSession || lossFriendlyAvailable()
+            if (!canUseLocalAccountState) {
                 allowCachedLoginFallback = false
             }
 
-            if (restoredProfileSession) {
+            if (canUseLocalAccountState) {
                 try {
                     loadLocalReadingActivity(serverUrl)
                 } catch (error: CancellationException) {
@@ -639,7 +1014,7 @@ class AppCoordinator internal constructor(
                 }
             }
 
-            val localAudioState = if (restoredProfileSession) {
+            val localAudioState = if (canUseLocalAccountState) {
                 restoreActiveReaderStateThroughSharedLifecycle(localOnly = true)
             } else {
                 null
@@ -651,11 +1026,12 @@ class AppCoordinator internal constructor(
                 readerState
             }
 
-            val startupCache = if (restoredProfileSession && allowCachedLoginFallback) {
+            val startupCache = if (canUseLocalAccountState && allowCachedLoginFallback) {
                 cacheModule()?.loadCachedBrowserState() ?: repository.loadCachedBrowserState()
             } else {
                 null
             }
+            startupSessionCheckInFlight = startupCache != null
             if (startupCache != null) {
                 showBrowser(
                     startupCache.copy(
@@ -688,7 +1064,11 @@ class AppCoordinator internal constructor(
                     )
                 )
             }
-            val sessionState = loginModule()?.getSessionState() ?: repository.getSessionState()
+            val sessionState = try {
+                loginModule()?.getSessionState() ?: repository.getSessionState()
+            } finally {
+                startupSessionCheckInFlight = false
+            }
             if (startupCache != null) {
                 val currentBrowser = (_screen.value as? AppScreen.Browser)?.browserState
                     ?: return@launch
@@ -701,6 +1081,7 @@ class AppCoordinator internal constructor(
             when (sessionState) {
                 SessionState.Authenticated -> {
                     allowCachedLoginFallback = true
+                    markAuthenticatedSession()
                     restoreActiveReaderStateThroughSharedLifecycle(localOnly = false)?.let { readerState ->
                         if (readerState.book.mediaKind != MediaKind.AUDIO) {
                             _screen.value = AppScreen.Reader(readerState)
@@ -713,6 +1094,10 @@ class AppCoordinator internal constructor(
                 SessionState.Unauthenticated -> {
                     allowCachedLoginFallback = false
                     if (trySavedCredentialLogin(PostLoginDestination.Browser)) return@launch
+                    if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)) {
+                        localAudioState?.let(::restoreAudioInBackground)
+                        return@launch
+                    }
                     showLogin(
                         message = uiText(
                             R.string.error_session_saved_expired,
@@ -723,22 +1108,32 @@ class AppCoordinator internal constructor(
                 }
                 SessionState.Unavailable -> {
                     localAudioState?.let(::restoreAudioInBackground)
-                    val cached = if (restoredProfileSession && allowCachedLoginFallback) {
+                    val cached = if (canUseLocalAccountState && allowCachedLoginFallback) {
                         cacheModule()?.loadCachedBrowserState() ?: repository.loadCachedBrowserState()
                     } else {
                         null
                     }
                     if (cached != null) {
+                        // The session check could not reach the server.
+                        lossFriendlyServerUnreachable = true
                         showBrowser(
                             cached.copy(
                                 isOfflineSnapshot = true,
-                                message = uiText(
-                                    R.string.error_cached_snapshot_server_unavailable,
-                                    "Showing the last cached library snapshot while the server is unavailable."
-                                )
+                                offlineSessionNotice = OfflineSessionNotice.SERVER_UNREACHABLE,
+                                // The loss-friendly banner already explains the offline state.
+                                message = if (lossFriendlyAvailable()) {
+                                    null
+                                } else {
+                                    uiText(
+                                        R.string.error_cached_snapshot_server_unavailable,
+                                        "Showing the last cached library snapshot while the server is unavailable."
+                                    )
+                                }
                             )
                         )
-                    } else {
+                    } else if (
+                        !routeSessionLossToOfflineLibrary(OfflineSessionNotice.SERVER_UNREACHABLE)
+                    ) {
                         showLogin(
                             message = uiText(
                                 R.string.error_server_unavailable_retry_login,
@@ -796,6 +1191,7 @@ class AppCoordinator internal constructor(
         targetProfileId: String? = null
     ) {
         scope.launch {
+            awaitSavedCredentialLogin()
             autoLoginAttemptedProfileId = null
             val oldServerUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
             val oldProviderId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
@@ -904,6 +1300,7 @@ class AppCoordinator internal constructor(
 
     fun clearServer() {
         scope.launch {
+            awaitSavedCredentialLogin()
             acceptAudioProgress = false
             oidcJob?.cancel()
             oidcJob = null
@@ -1049,10 +1446,40 @@ class AppCoordinator internal constructor(
         if (autoLoginAttemptedProfileId == profileId) return false
         val credentials = store.read(profileId) ?: return false
         autoLoginAttemptedProfileId = profileId
+        return savedCredentialLoginLock.withLock {
+            savedCredentialLogin(profileId, store, credentials, destination)
+        }
+    }
+
+    /**
+     * Held while a saved-credential sign-in runs. Server loss-friendly mode keeps the offline
+     * library on screen meanwhile, so the user can sign out or leave the server; those wait for
+     * it, or a late answer would sign the account back in or land on the next server.
+     */
+    private val savedCredentialLoginLock = Mutex()
+
+    private suspend fun awaitSavedCredentialLogin() {
+        savedCredentialLoginLock.withLock { }
+    }
+
+    private suspend fun savedCredentialLogin(
+        profileId: String,
+        store: SavedLoginCredentialsRepository,
+        credentials: SavedLoginCredentials,
+        destination: PostLoginDestination
+    ): Boolean {
         pendingPostLoginDestination = destination
-        _screen.value = AppScreen.Startup(
-            uiText(R.string.login_using_saved_credentials, "Signing in with saved credentials...")
-        )
+        rememberAccountBeforeSignIn()
+        // Server loss-friendly mode: an automatic sign-in attempt must never wipe a synced
+        // account's session, queues or offline library, whatever the failure.
+        val protectSyncedAccount = lossFriendlyAvailable()
+        // Keep the offline library on screen while the background attempt runs.
+        val keepCurrentScreen = protectSyncedAccount && _screen.value is AppScreen.Browser
+        if (!keepCurrentScreen) {
+            _screen.value = AppScreen.Startup(
+                uiText(R.string.login_using_saved_credentials, "Signing in with saved credentials...")
+            )
+        }
         return try {
             loginModule()?.login(credentials.username, credentials.password)
                 ?: repository.login(
@@ -1060,11 +1487,49 @@ class AppCoordinator internal constructor(
                     password = credentials.password
                 )
             providerSessionModule()?.saveCurrentProfileSession()
-            if ((loginModule()?.getSessionState() ?: repository.getSessionState()) ==
-                SessionState.Authenticated
-            ) {
+            val confirmedState = loginModule()?.getSessionState() ?: repository.getSessionState()
+            if (confirmedState == SessionState.Authenticated) {
                 allowCachedLoginFallback = true
                 resumeAfterLogin()
+            } else if (protectSyncedAccount) {
+                val rejected = confirmedState == SessionState.Unauthenticated
+                if (rejected) store.clear(profileId) else autoLoginAttemptedProfileId = null
+                val routed = routeSessionLossToOfflineLibrary(
+                    notice = if (rejected) {
+                        OfflineSessionNotice.SIGNED_OUT
+                    } else {
+                        OfflineSessionNotice.SERVER_UNREACHABLE
+                    },
+                    message = if (rejected) {
+                        uiText(
+                            R.string.error_offline_session_saved_password_rejected,
+                            "The saved password was rejected. Showing your offline library. Sign in again to reconnect."
+                        )
+                    } else {
+                        null
+                    },
+                    destination = destination
+                )
+                if (!routed) {
+                    showLogin(
+                        // Only a rejected session means the password was rejected; otherwise
+                        // the server did not confirm the sign-in.
+                        message = if (rejected) {
+                            uiText(
+                                R.string.login_saved_credentials_failed,
+                                "The saved password was rejected. Enter it again."
+                            )
+                        } else {
+                            uiText(
+                                R.string.error_login_not_confirmed,
+                                "The server did not confirm the new sign-in. Check the server and try again."
+                            )
+                        },
+                        destination = destination,
+                        savedUsernameOverride = credentials.username,
+                        savedPasswordOverride = if (rejected) "" else null
+                    )
+                }
             } else {
                 store.clear(profileId)
                 loginModule()?.clearSession() ?: repository.clearSession()
@@ -1083,7 +1548,19 @@ class AppCoordinator internal constructor(
             throw error
         } catch (error: InvalidCredentialsException) {
             store.clear(profileId)
-            runCatching { loginModule()?.clearSession() ?: repository.clearSession() }
+            if (protectSyncedAccount) {
+                val routed = routeSessionLossToOfflineLibrary(
+                    notice = OfflineSessionNotice.SIGNED_OUT,
+                    message = uiText(
+                        R.string.error_offline_session_saved_password_rejected,
+                        "The saved password was rejected. Showing your offline library. Sign in again to reconnect."
+                    ),
+                    destination = destination
+                )
+                if (routed) return true
+            } else {
+                runCatching { loginModule()?.clearSession() ?: repository.clearSession() }
+            }
             showLogin(
                 message = uiText(
                     R.string.login_saved_credentials_failed,
@@ -1094,7 +1571,17 @@ class AppCoordinator internal constructor(
             )
             true
         } catch (error: Throwable) {
-            runCatching { loginModule()?.clearSession() ?: repository.clearSession() }
+            if (protectSyncedAccount) {
+                // Network or server trouble is not a password rejection, so the saved password
+                // stays and a later Sign in or retry may try it again. The previous session was
+                // already rejected, so the user is signed out.
+                autoLoginAttemptedProfileId = null
+                if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT, destination = destination)) {
+                    return true
+                }
+            } else {
+                runCatching { loginModule()?.clearSession() ?: repository.clearSession() }
+            }
             showLogin(
                 message = userMessage(
                     error,
@@ -1309,18 +1796,23 @@ class AppCoordinator internal constructor(
     fun beginSignIn() {
         scope.launch {
             allowCachedLoginFallback = false
+            // Server loss-friendly mode: signing in finishes what the lost session interrupted,
+            // such as opening or downloading a book.
+            val destination = pendingPostLoginDestination.takeIf { lossFriendlySignedOut && lossFriendlyAvailable() }
+                ?: PostLoginDestination.Browser
             showLogin(
                 message = uiText(
                     R.string.error_sign_in_refresh_libraries,
                     "Sign in to refresh your libraries and online content."
                 ),
-                destination = PostLoginDestination.Browser
+                destination = destination
             )
         }
     }
 
     fun signOut() {
         scope.launch {
+            awaitSavedCredentialLogin()
             acceptAudioProgress = false
             oidcJob?.cancel()
             oidcJob = null
@@ -1348,7 +1840,11 @@ class AppCoordinator internal constructor(
             val current = _screen.value as? AppScreen.Login ?: return@launch
             oidcJob?.cancel()
             oidcJob = null
-            if (serverHostedSignInAvailable()) {
+            // In server loss-friendly mode the synced account binding and its offline library
+            // stay until a sign-in succeeds; the server already rejected the old session.
+            // beginInteractiveSignIn() still drops the old credentials, so they cannot ride
+            // along with the new web session.
+            if (serverHostedSignInAvailable() && !lossFriendlyAvailable()) {
                 loginModule()?.clearSession()
             }
             runCatching { repository.beginInteractiveSignIn() }
@@ -1419,6 +1915,15 @@ class AppCoordinator internal constructor(
     }
 
     fun refreshBrowser() {
+        val nested = (_screen.value as? AppScreen.Browser)?.browserState
+        val nestedTarget = nested?.catalogNavigationStack?.lastOrNull()
+        if (nested != null && nested.activeCatalogTargetId != null && nestedTarget != null) {
+            if (manualBrowserRefreshInFlight) return
+            manualBrowserRefreshInFlight = true
+            loadCatalogFeed(nested.copy(isRefreshing = true), nestedTarget.targetId, nestedTarget.title, nested.catalogNavigationStack)
+            catalogLoadJob?.invokeOnCompletion { manualBrowserRefreshInFlight = false }
+            return
+        }
         if (manualBrowserRefreshInFlight) return
         manualBrowserRefreshInFlight = true
         loadBrowser(userInitiated = true)
@@ -1484,8 +1989,25 @@ class AppCoordinator internal constructor(
                 )
             }
             runCatching {
+                // Server loss-friendly mode: while the offline library stands in for a lost
+                // session or an unreachable server, a library response proves nothing (Komga
+                // answers library requests from its cache after a 401 or a network error), so
+                // the server is asked about the session first.
+                val sessionChecked =
+                    lossFriendlyAvailable() && (lossFriendlySignedOut || lossFriendlyServerUnreachable)
+                if (sessionChecked) {
+                    when (sessionStateOrUnavailable()) {
+                        // A web sign-in can finish without resumeAfterLogin(); compare accounts here
+                        // too. The previous account's library must not stand in if this load fails.
+                        SessionState.Authenticated -> if (discardPreviousAccountStateIfChanged()) previous = null
+                        SessionState.Unauthenticated -> throw AuthenticationRequiredException()
+                        SessionState.Unavailable -> throw SessionCheckUnreachableException()
+                    }
+                }
                 loadLocalReadingActivity(serverUrl)
                 val libraries = libraryModule()?.loadLibraries() ?: repository.loadLibraries()
+                // Only a session the server confirmed resumes work that paused for sign-in.
+                markAuthenticatedSession(resumePausedWork = sessionChecked)
                 val selectedLibrary = resolveSelectedLibraryId(
                     preferredId = serverSelectionModule()?.getSelectedLibraryId() ?: repository.getSelectedLibraryId(),
                     libraries = libraries
@@ -1522,6 +2044,7 @@ class AppCoordinator internal constructor(
                             isRefreshing = false,
                             isLoadingLibraries = false,
                             isLoadingBooks = false,
+                            localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
                             debugPendingProgressCount = pendingProgressCount,
                             isOfflineSnapshot = false
                         )
@@ -1542,8 +2065,8 @@ class AppCoordinator internal constructor(
                         providerHomeModule?.loadHomeShelfPreferences()
                     }.getOrNull() ?: HomeShelfPreferences()
                 }
-                var homeBooks = providerHomeModule?.loadCachedHomeBooks() ?: repository.loadCachedHomeBooks()
-                    .onlyFrom(libraries)
+                val cachedHomeBooks = providerHomeModule?.loadCachedHomeBooks() ?: repository.loadCachedHomeBooks()
+                var homeBooks = cachedHomeBooks.onlyFrom(libraries)
                 val cachedCatalog = repository.loadCachedLibraryCatalog(selectedLibrary)
                 val deferInitialCatalogLoad = homeShelves.deferInitialCatalogLoad
                 if (!deferInitialCatalogLoad) {
@@ -1581,7 +2104,10 @@ class AppCoordinator internal constructor(
                 if (deferInitialCatalogLoad) {
                     return@runCatching
                 }
-                val refreshedCatalog = repository.refreshLibraryCatalog(
+                val refreshedCatalog = bookCatalogModule()?.refreshLibraryCatalog(
+                    libraryId = selectedLibrary,
+                    firstPage = firstPage.takeUnless { it.isComplete }
+                ) ?: repository.refreshLibraryCatalog(
                     libraryId = selectedLibrary,
                     firstPage = firstPage.takeUnless { it.isComplete }
                 )
@@ -1621,7 +2147,8 @@ class AppCoordinator internal constructor(
                         batch.map { library ->
                             async {
                                 try {
-                                    library to repository.refreshLibraryCatalog(library.id)
+                                    library to (bookCatalogModule()?.refreshLibraryCatalog(library.id)
+                                        ?: repository.refreshLibraryCatalog(library.id))
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: AuthenticationRequiredException) {
@@ -1668,7 +2195,13 @@ class AppCoordinator internal constructor(
                 }
             }.onFailure { error ->
 
+                // A sign-out, a server change or a newer load cancelled this one and owns the
+                // screen now; a cached snapshot must not be drawn over it.
+                if (error is CancellationException) return@onFailure
                 if (error is AuthenticationRequiredException) {
+                    if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)) {
+                        return@onFailure
+                    }
                     showLogin(
                         message = uiText(
                         R.string.error_session_expired_browsing,
@@ -1703,6 +2236,12 @@ class AppCoordinator internal constructor(
                         error,
                         uiText(R.string.error_refresh_failed, "Refresh failed.")
                     )
+                    // Server loss-friendly mode: only a failure to reach the server earns the
+                    // "Server unavailable" banner. A banner replaces the snapshot message.
+                    val unreachable = isServerUnreachableError(error)
+                    // Any other failure came from a server that answered.
+                    lossFriendlyServerUnreachable = unreachable
+                    val lossFriendlyBanner = lossFriendlyAvailable() && (lossFriendlySignedOut || unreachable)
                     showBrowser(
                         cached.copy(
                             homeShelves = if (providerHomeModule?.deferInitialCatalogLoad == true) {
@@ -1719,12 +2258,17 @@ class AppCoordinator internal constructor(
                             } else {
                                 cached.homeShelves
                             },
+                            localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
                             isOfflineSnapshot = true,
-                            message = uiText(
-                                R.string.error_cached_snapshot_refresh_failed,
-                                "Showing the last cached library snapshot. $refreshDetail",
-                                refreshDetail
-                            )
+                            message = if (lossFriendlyBanner) {
+                                null
+                            } else {
+                                uiText(
+                                    R.string.error_cached_snapshot_refresh_failed,
+                                    "Showing the last cached library snapshot. $refreshDetail",
+                                    refreshDetail
+                                )
+                            }
                         )
                     )
                 } else if (previous != null) {
@@ -1750,6 +2294,7 @@ class AppCoordinator internal constructor(
                             isRefreshing = false,
                             isLoadingLibraries = false,
                             isLoadingBooks = false,
+                            localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
                             message = userMessage(
                                 error,
                                 uiText(R.string.error_unable_load_libraries, "Unable to load libraries.")
@@ -1807,7 +2352,10 @@ class AppCoordinator internal constructor(
                         isCatalogSyncing = true
                     )
                 )
-                val refreshedCatalog = repository.refreshLibraryCatalog(
+                val refreshedCatalog = bookCatalogModule()?.refreshLibraryCatalog(
+                    libraryId = libraryId,
+                    firstPage = firstPage.takeUnless { it.isComplete }
+                ) ?: repository.refreshLibraryCatalog(
                     libraryId = libraryId,
                     firstPage = firstPage.takeUnless { it.isComplete }
                 )
@@ -1825,6 +2373,14 @@ class AppCoordinator internal constructor(
                 )
             }.onFailure { error ->
                 if (error is AuthenticationRequiredException) {
+                    if (
+                        routeSessionLossToOfflineLibrary(
+                            notice = OfflineSessionNotice.SIGNED_OUT,
+                            destination = PostLoginDestination.SelectLibrary(libraryId)
+                        )
+                    ) {
+                        return@onFailure
+                    }
                     showLogin(
                         message = uiText(
                             R.string.error_session_expired_library,
@@ -1864,6 +2420,7 @@ class AppCoordinator internal constructor(
                     )).copy(
                         selectedLibraryId = libraryId,
                         isLoadingBooks = false,
+                        localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
                         isOfflineSnapshot = cachedForLibrary != null,
                         message = if (cachedForLibrary != null) {
                             val cachedDetail = userMessage(
@@ -1895,6 +2452,16 @@ class AppCoordinator internal constructor(
 
     fun openBook(book: BookSummary) {
         openBook(book, ReaderLaunchMode.NORMAL)
+    }
+
+    fun continueBook(book: BookSummary) {
+        scope.launch {
+            val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+            val providerId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
+            val last = lastOpenedFormatStore?.read("$providerId|$serverUrl", book)
+            val format = continueFormatCandidate(providerId, book, last)
+            openBook(if (format == null) book else book.withContinueFormat(format), ReaderLaunchMode.NORMAL)
+        }
     }
 
     fun previewBook(book: BookSummary) {
@@ -1991,14 +2558,20 @@ class AppCoordinator internal constructor(
     private fun openBook(
         book: BookSummary,
         launchMode: ReaderLaunchMode,
-        position: ReaderOpenPosition? = null
+        position: ReaderOpenPosition? = null,
+        openAtPublicationEnd: Boolean = false,
+        seriesBooksSeed: List<BookSummary>? = null
     ) {
         scope.launch {
             if (book.mediaKind != MediaKind.AUDIO) {
                 _screen.value = AppScreen.ReaderLoading(book, launchMode)
             }
             var presentationStarted = false
-            suspend fun presentReaderState(preparedState: ReaderState, audioFiles: List<BookFileOption>) {
+            suspend fun presentReaderState(
+                preparedState: ReaderState,
+                audioFiles: List<BookFileOption>,
+                epubSeriesBooks: List<BookSummary> = emptyList()
+            ) {
                 val readerState = if (launchMode == ReaderLaunchMode.PREVIEW) {
                     preparedState.copy(
                         lastKnownPosition = 0L,
@@ -2011,12 +2584,16 @@ class AppCoordinator internal constructor(
                         annotationStyle = position?.style,
                         progressPercent = null,
                         audioFiles = audioFiles,
-                        launchMode = ReaderLaunchMode.PREVIEW
+                        launchMode = ReaderLaunchMode.PREVIEW,
+                        epubSeriesBooks = emptyList(),
+                        openAtPublicationEnd = false
                     )
                 } else {
                     preparedState.copy(
                         launchMode = ReaderLaunchMode.NORMAL,
-                        audioFiles = audioFiles
+                        audioFiles = audioFiles,
+                        epubSeriesBooks = epubSeriesBooks.takeIf { book.mediaKind == MediaKind.EPUB }.orEmpty(),
+                        openAtPublicationEnd = openAtPublicationEnd && book.mediaKind == MediaKind.EPUB
                     )
                 }
                 if (book.mediaKind == MediaKind.AUDIO) {
@@ -2024,6 +2601,9 @@ class AppCoordinator internal constructor(
                         ?: throw UserFacingException(
                         uiText(R.string.error_audiobook_unavailable, "Audiobook playback is unavailable.")
                     )
+                    if (launchMode == ReaderLaunchMode.NORMAL) {
+                        lastOpenedFormatStore?.record(activeFormatScope(), readerState.book)
+                    }
                     saveActiveReader(readerState.book, launchMode)
                     if (!opener(readerState, true)) {
                         clearActiveReader()
@@ -2031,6 +2611,7 @@ class AppCoordinator internal constructor(
                     }
                 } else {
                     if (launchMode == ReaderLaunchMode.NORMAL) {
+                        lastOpenedFormatStore?.record(activeFormatScope(), readerState.book)
                         saveActiveReader(readerState.book)
                     }
                     _screen.value = AppScreen.Reader(readerState)
@@ -2072,6 +2653,12 @@ class AppCoordinator internal constructor(
                         localPath = book.localPath ?: detailForOpen.book.localPath
                     ) ?: book
                 }
+                val epubSeriesBooks = if (launchMode == ReaderLaunchMode.NORMAL && book.mediaKind == MediaKind.EPUB) {
+                    (listOf(readerBook) + seriesBooksSeed.orEmpty() + loadEpubSeriesBooks(readerBook, offlineOpen))
+                        .distinctBy { Triple(it.id, it.fileId, it.libraryId) }
+                } else {
+                    emptyList()
+                }
                 val audioFiles = if (book.mediaKind == MediaKind.AUDIO) {
                     if (offlineOpen) {
                         AudiobookTimeline.selectedLocalPlaybackAudioFiles(
@@ -2091,8 +2678,9 @@ class AppCoordinator internal constructor(
                     !offlineOpen &&
                     syncResult != SyncAttemptResult.TransientFailure &&
                     syncResult != SyncAttemptResult.AuthenticationBlocked
-                // A book carried over from an earlier reader session must not pass as fresh server progress.
-                val unfetchedBook = readerBook.copy(serverProgressPercent = null)
+                // A book carried over from an earlier reader session or the browser must not pass as
+                // fresh server progress, so only this fetch can set its server fields.
+                val unfetchedBook = readerBook.copy(serverProgressPercent = null, serverProgressPageIndex = null)
                 val progressBook = if (fetchServerProgress) {
                     readerModule()?.loadReaderProgress(unfetchedBook, audioFiles)
                         ?: repository.loadReaderProgress(unfetchedBook, audioFiles)
@@ -2101,11 +2689,16 @@ class AppCoordinator internal constructor(
                 }
                 val preparedState = readerModule()?.buildReaderState(
                     book = progressBook,
-                    localOnly = offlineOpen
+                    localOnly = offlineOpen,
+                    serverProgressFetched = fetchServerProgress
                 ) ?: repository.buildReaderState(
                     book = progressBook,
-                    localOnly = offlineOpen
+                    localOnly = offlineOpen,
+                    serverProgressFetched = fetchServerProgress
                 )
+                if (preparedState.followInitialPage) {
+                    forgetRememberedProgress(preparedState.book.progressKey())
+                }
                 val audioTotalDurationMs = detailForOpen
                     ?.durationSeconds
                     ?.takeIf { it > 0L }
@@ -2114,25 +2707,41 @@ class AppCoordinator internal constructor(
                 presentationStarted = true
                 presentReaderState(
                     sharedState.copy(audioTotalDurationMs = audioTotalDurationMs),
-                    audioFiles
+                    audioFiles,
+                    epubSeriesBooks
                 )
             }.onFailure { error ->
                 if (error.message == AUDIO_OPEN_CANCELLED_MESSAGE) {
                     return@onFailure
                 }
+                val reopenDestination =
+                    PostLoginDestination.OpenBook(book, launchMode, openAtPublicationEnd, seriesBooksSeed)
+                // Server loss-friendly mode: a lost session moves to the offline library and
+                // still opens a downloaded copy instead of stopping at the sign-in screen.
+                var retryLocalAfterSessionLoss = false
                 if (error is AuthenticationRequiredException) {
-                    showLogin(
-                        message = uiText(
-                            R.string.error_session_expired_reopen_book,
-                            "Your session expired. Sign in again to reopen ${book.title}.",
-                            book.title
-                        ),
-                        destination = PostLoginDestination.OpenBook(book, launchMode)
-                    )
-                    return@onFailure
+                    if (
+                        !routeSessionLossToOfflineLibrary(
+                            notice = OfflineSessionNotice.SIGNED_OUT,
+                            destination = reopenDestination
+                        )
+                    ) {
+                        showLogin(
+                            message = uiText(
+                                R.string.error_session_expired_reopen_book,
+                                "Your session expired. Sign in again to reopen ${book.title}.",
+                                book.title
+                            ),
+                            destination = reopenDestination
+                        )
+                        return@onFailure
+                    }
+                    retryLocalAfterSessionLoss = true
                 }
                 val offlineOpen = lastBrowserState?.isOfflineSnapshot == true
-                val canRetryLocal = launchMode == ReaderLaunchMode.NORMAL && !offlineOpen && !presentationStarted
+                val canRetryLocal = launchMode == ReaderLaunchMode.NORMAL &&
+                    !presentationStarted &&
+                    (!offlineOpen || retryLocalAfterSessionLoss)
                 val finalError = if (canRetryLocal) {
                     val localAttempt = try {
                         val state = repository.buildReaderState(
@@ -2140,7 +2749,11 @@ class AppCoordinator internal constructor(
                             localOnly = true
                         )
                         val sharedState = restoreSharedReaderPosition(state)
-                        presentReaderState(sharedState, emptyList())
+                        presentReaderState(
+                            sharedState,
+                            emptyList(),
+                            loadEpubSeriesBooks(book, offline = true)
+                        )
                         Result.success(Unit)
                     } catch (error: Throwable) {
                         Result.failure(error)
@@ -2155,13 +2768,31 @@ class AppCoordinator internal constructor(
                     error
                 }
                 if (finalError is AuthenticationRequiredException) {
+                    val offlineLibraryShown = retryLocalAfterSessionLoss ||
+                        routeSessionLossToOfflineLibrary(
+                            notice = OfflineSessionNotice.SIGNED_OUT,
+                            destination = reopenDestination
+                        )
+                    val offlineBrowser = lastBrowserState
+                    if (offlineLibraryShown && offlineBrowser != null) {
+                        navigateToBrowser(
+                            offlineBrowser.copy(
+                                message = uiText(
+                                    R.string.error_offline_session_open_book_sign_in,
+                                    "Sign in again to open ${book.title}. Only books downloaded to this device can open while you are signed out.",
+                                    book.title
+                                )
+                            )
+                        )
+                        return@onFailure
+                    }
                     showLogin(
                         message = uiText(
                             R.string.error_session_expired_reopen_book,
                             "Your session expired. Sign in again to reopen ${book.title}.",
                             book.title
                         ),
-                        destination = PostLoginDestination.OpenBook(book, launchMode)
+                        destination = reopenDestination
                     )
                     return@onFailure
                 }
@@ -2355,18 +2986,57 @@ class AppCoordinator internal constructor(
                     failed = false,
                     message = null
                 )
+                val expiredMessage = book?.let { expiredBook ->
+                    uiText(
+                        R.string.error_session_expired_downloading_book,
+                        "Your session expired. Sign in again to continue downloading ${expiredBook.title}.",
+                        expiredBook.title
+                    )
+                } ?: uiText(
+                    R.string.error_session_expired_downloading,
+                    "Your session expired. Sign in again to continue downloading."
+                )
+                val downloadDestination =
+                    book?.let(PostLoginDestination::DownloadBook) ?: PostLoginDestination.Browser
+                // Server loss-friendly mode: a download worker's 401 must not replace an open
+                // reader or the offline library with the sign-in screen, and like other
+                // secondary requests it confirms the session once before signing anyone out.
+                if (lossFriendlyAvailable()) {
+                    val alreadySignedOut =
+                        lossFriendlySignedOut && lastBrowserState?.isOfflineSnapshot == true
+                    when (if (alreadySignedOut) SessionState.Unauthenticated else confirmSessionOnce()) {
+                        // The session is fine, or another 401 is already confirming it (and
+                        // decides what to show), or the profile changed. Either way this
+                        // download failed; it stays retryable.
+                        null, SessionState.Authenticated -> {
+                            markDownloadFailedAfterAuthError(fileId, book)
+                            return
+                        }
+                        // The session loss stopped this download, so it stays failed and
+                        // retryable on the offline library and after signing in again.
+                        SessionState.Unauthenticated -> {
+                            markDownloadFailedAfterAuthError(fileId, book)
+                            if (
+                                routeSessionLossToOfflineLibrary(
+                                    notice = OfflineSessionNotice.SIGNED_OUT,
+                                    message = expiredMessage,
+                                    destination = downloadDestination
+                                )
+                            ) {
+                                return
+                            }
+                        }
+                        SessionState.Unavailable -> {
+                            markDownloadFailedAfterAuthError(fileId, book)
+                            if (routeSessionLossToOfflineLibrary(OfflineSessionNotice.SERVER_UNREACHABLE)) {
+                                return
+                            }
+                        }
+                    }
+                }
                 showLogin(
-                    message = book?.let { expiredBook ->
-                        uiText(
-                            R.string.error_session_expired_downloading_book,
-                            "Your session expired. Sign in again to continue downloading ${expiredBook.title}.",
-                            expiredBook.title
-                        )
-                    } ?: uiText(
-                        R.string.error_session_expired_downloading,
-                        "Your session expired. Sign in again to continue downloading."
-                    ),
-                    destination = book?.let(PostLoginDestination::DownloadBook) ?: PostLoginDestination.Browser
+                    message = expiredMessage,
+                    destination = downloadDestination
                 )
             }
             is DownloadOutcome.Failed -> {
@@ -2402,7 +3072,13 @@ class AppCoordinator internal constructor(
             )
         ) {
             completedDownloadBookIdsAwaitingRefresh -= book.id
-            loadBrowser()
+            val current = lastBrowserState
+            val nestedTarget = current?.catalogNavigationStack?.lastOrNull()
+            if (current != null && current.activeCatalogTargetId != null && nestedTarget != null) {
+                loadCatalogFeed(current, nestedTarget.targetId, nestedTarget.title, current.catalogNavigationStack)
+            } else {
+                loadBrowser()
+            }
         }
     }
 
@@ -2549,7 +3225,8 @@ class AppCoordinator internal constructor(
                 R.string.error_unable_remove_from_currently_reading,
                 "Unable to remove ${book.title} from Currently reading.",
                 book.title
-            )
+            ),
+            missingBookIsAlreadyRemoved = true
         )
     }
 
@@ -2701,11 +3378,18 @@ class AppCoordinator internal constructor(
     private fun resetBookReadingState(
         book: BookSummary,
         successMessage: String,
-        failureMessage: String
+        failureMessage: String,
+        missingBookIsAlreadyRemoved: Boolean = false
     ) {
         scope.launch {
             try {
-                readingStatusModule()?.resetBookReadingState(book) ?: repository.resetBookReadingState(book)
+                try {
+                    readingStatusModule()?.resetBookReadingState(book) ?: repository.resetBookReadingState(book)
+                } catch (error: HttpRequestException) {
+                    // A missing book is already absent from the remote reading state. Keep
+                    // ordinary unread resets strict, but let shelf removal finish locally.
+                    if (!missingBookIsAlreadyRemoved || error.code != 404) throw error
+                }
                 removeLocalReadingActivity(book)
                 readerLifecycleModule?.clearEpubReaderPosition(
                     (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty(),
@@ -2820,11 +3504,15 @@ class AppCoordinator internal constructor(
     private fun updateDownloadProgress(fileId: String, progress: Float?) {
         val current = lastBrowserState ?: return
         if (fileId !in current.downloadingFileIds) return
+        // Workers report several times a second. Whole percents are all the UI shows, and on an
+        // e-ink panel every browser update redraws, and refreshes, the whole library screen.
+        val clamped = progress?.coerceIn(0f, 1f)
+        if (shownDownloadPercent(clamped) == shownDownloadPercent(current.downloadProgressByFileId[fileId])) return
         val progressByFile = current.downloadProgressByFileId.toMutableMap()
-        if (progress == null) {
+        if (clamped == null) {
             progressByFile -= fileId
         } else {
-            progressByFile[fileId] = progress.coerceIn(0f, 1f)
+            progressByFile[fileId] = clamped
         }
         showBrowser(current.copy(downloadProgressByFileId = progressByFile))
     }
@@ -2864,8 +3552,297 @@ class AppCoordinator internal constructor(
         }
     }
 
+    // region Server loss-friendly mode
+
+    /**
+     * Set when server loss-friendly mode has moved a lost session onto the offline library. Cleared
+     * only by a confirmed authenticated session, so fresh cache loads keep the signed-out notice.
+     */
+    private var lossFriendlySignedOut = false
+
+    /**
+     * True while bootstrap shows the cached library before the session check returns, so the
+     * default "server unavailable" banner does not flash (an extra full refresh on e-ink).
+     */
+    private var startupSessionCheckInFlight = false
+
+    /**
+     * Set when the offline library is shown because the server could not be reached, which is
+     * the only case that earns the "Server unavailable" banner. Cleared by a confirmed session.
+     */
+    private var lossFriendlyServerUnreachable = false
+
+    /**
+     * Account binding of the profile when a sign-in started in server loss-friendly mode, whose
+     * queued progress and offline library were kept. Compared once the sign-in is confirmed.
+     */
+    private var accountScopeBeforeSignIn: String? = null
+
+    private fun lossFriendlyModeEnabled(): Boolean =
+        runCatching { serverLossFriendlyModeProvider() }.getOrDefault(false)
+
+    private fun hasSyncedAccount(): Boolean =
+        runCatching { syncedAccountProvider() }.getOrDefault(false)
+
+    private fun currentAccountScope(): String? =
+        runCatching { accountScopeProvider() }.getOrNull()?.takeIf(String::isNotBlank)
+
+    /** The mode is on and the active profile's account was synced here and not signed out. */
+    private fun lossFriendlyAvailable(): Boolean = lossFriendlyModeEnabled() && hasSyncedAccount()
+
+    /**
+     * Ends the offline states of server loss-friendly mode. [resumePausedWork] is false when only
+     * a library response, not the server's session check or a sign-in, showed the session works.
+     */
+    private fun markAuthenticatedSession(resumePausedWork: Boolean = true) {
+        lossFriendlySignedOut = false
+        lossFriendlyServerUnreachable = false
+        if (!resumePausedWork) return
+        sessionConfirmedListener?.let { listener ->
+            // Capture the profile now: a quick profile switch must not resume another one.
+            val profileId = activeLoginProfileId()
+            scope.launch {
+                try {
+                    listener(profileId)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.w("AppCoordinator", "Unable to resume work after the session was confirmed", error)
+                }
+            }
+        }
+    }
+
+    /**
+     * Remembers whose local state server loss-friendly mode kept before a sign-in, so a different
+     * account signing in on this profile does not inherit it. The first capture wins until a
+     * sign-in is confirmed or the profile changes.
+     */
+    private fun rememberAccountBeforeSignIn() {
+        if (accountScopeBeforeSignIn == null && lossFriendlyModeEnabled()) {
+            accountScopeBeforeSignIn = currentAccountScope()
+        }
+    }
+
+    /**
+     * Called once a sign-in is confirmed. When another account signed in on this profile, drops
+     * what sign-out would have cleared for the previous one (queued and in-memory progress, the
+     * cached library, local reading activity and its playback) before Home loads. The same
+     * account keeps everything. Returns true when it dropped them.
+     */
+    private suspend fun discardPreviousAccountStateIfChanged(): Boolean {
+        val previous = accountScopeBeforeSignIn ?: return false
+        accountScopeBeforeSignIn = null
+        val current = currentAccountScope() ?: return false
+        if (current == previous) return false
+        val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+        _fullAudioPlayerBook.value = null
+        closeAccountBoundPlayback()
+        sessionHistoryStore?.clearServer(serverUrl)
+        lastBrowserState = null
+        // Screens keyed on the session generation drop what they cached for the previous account.
+        localBooksRevisions.nextSessionGeneration()
+        latestProgressByTarget.clear()
+        queuedProgressByTarget.clear()
+        localReadingActivity.clear()
+        remoteReadingBaselines.clear()
+        readingShelfOrder = emptyList()
+        readingActivityServerUrl = null
+        readingActivityScopeKey = null
+        // A book to open or download belonged to the previous account.
+        pendingPostLoginDestination = null
+        try {
+            repository.discardPreviousAccountState()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w("AppCoordinator", "Unable to discard the previous account's local state", error)
+        }
+        return true
+    }
+
+    /** Asks the server about the session; any failure to get an answer counts as unavailable. */
+    private suspend fun sessionStateOrUnavailable(): SessionState = try {
+        loginModule()?.getSessionState() ?: repository.getSessionState()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        SessionState.Unavailable
+    }
+
+    /** A failure to reach the server at all, as opposed to an error the server returned. */
+    private fun isServerUnreachableError(error: Throwable): Boolean =
+        error is IOException &&
+            error !is HttpRequestException &&
+            error !is InvalidCredentialsException &&
+            error !is LoginRateLimitedException &&
+            error !is LoginVerificationException
+
+    private fun downloadFailedMessage(book: BookSummary?): String =
+        book?.let { failedBook ->
+            uiText(
+                R.string.error_download_failed,
+                "Download failed for ${failedBook.title}.",
+                failedBook.title
+            )
+        } ?: uiText(R.string.error_download_failed_this_title, "Download failed for this title.")
+
+    /** A download stopped by a 401 stays failed and retryable, whether or not the session ended. */
+    private fun markDownloadFailedAfterAuthError(fileId: String, book: BookSummary?) {
+        epubImageLibraryDownloadCallbacks.remove(fileId)
+        updateDownloadState(
+            fileId = fileId,
+            isDownloading = false,
+            failed = true,
+            message = downloadFailedMessage(book)
+        )
+    }
+
+    /**
+     * Derives the banner only from coordinator state, so a notice copied along with an older
+     * browser state can never outlive the session condition that produced it.
+     */
+    private fun withOfflineSessionNotice(state: BrowserState): BrowserState {
+        // The mode covers only the active profile's synced account; anything else keeps the
+        // historical presentation.
+        if (!lossFriendlyAvailable()) {
+            return if (state.offlineSessionNotice == null) state else state.copy(offlineSessionNotice = null)
+        }
+        // While a lost session or an unreachable server is shown offline, reload states
+        // (closeReader, loadBrowser, selectLibrary) must not look online: that would hide the
+        // banner while a retry runs and offer the destructive "Log out" on the Me page in place
+        // of "Sign in". Only a confirmed session ends these states.
+        val offline = state.isOfflineSnapshot || lossFriendlySignedOut || lossFriendlyServerUnreachable
+        val notice = when {
+            !offline -> null
+            lossFriendlySignedOut -> OfflineSessionNotice.SIGNED_OUT
+            startupSessionCheckInFlight -> null
+            // Other failures (a server error, an unexpected response) keep their own message.
+            lossFriendlyServerUnreachable -> OfflineSessionNotice.SERVER_UNREACHABLE
+            else -> null
+        }
+        return if (offline == state.isOfflineSnapshot && notice == state.offlineSessionNotice) {
+            state
+        } else {
+            state.copy(isOfflineSnapshot = offline, offlineSessionNotice = notice)
+        }
+    }
+
+    /** Shows something worth opening: libraries from a synced catalog or books on this device. */
+    private fun BrowserState.hasOfflineContent(): Boolean =
+        libraries.isNotEmpty() || books.isNotEmpty() || homeBooks.isNotEmpty()
+
+    private suspend fun loadLossFriendlyCachedState(): BrowserState? = try {
+        cacheModule()?.loadCachedBrowserState() ?: repository.loadCachedBrowserState()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w("AppCoordinator", "Unable to load the offline library for loss-friendly mode", error)
+        null
+    }
+
+    /**
+     * Moves an involuntary session loss onto the synced offline library instead of the sign-in
+     * screen. Returns false when the mode is off, the account was never synced here (or was
+     * signed out on purpose), or nothing is cached; callers then keep the historical sign-in.
+     * Never clears the session, queues, caches or account binding.
+     */
+    private suspend fun routeSessionLossToOfflineLibrary(
+        notice: OfflineSessionNotice,
+        message: String? = null,
+        destination: PostLoginDestination = PostLoginDestination.Browser
+    ): Boolean {
+        if (!lossFriendlyAvailable()) return false
+        val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+        val base = lastBrowserState?.takeIf { current ->
+            serverUrl.isBlank() || current.serverUrl.isBlank() || serverUrlsMatch(current.serverUrl, serverUrl)
+        }?.takeIf { it.hasOfflineContent() }
+            ?: loadLossFriendlyCachedState()?.takeIf { it.hasOfflineContent() }
+            ?: return false
+        when (notice) {
+            OfflineSessionNotice.SIGNED_OUT -> lossFriendlySignedOut = true
+            OfflineSessionNotice.SERVER_UNREACHABLE -> lossFriendlyServerUnreachable = true
+        }
+        // The offline library belongs to this account; keep it reachable for later refreshes.
+        allowCachedLoginFallback = true
+        // Every caller has finished any account transition. Offline routing never reaches
+        // loadBrowser(), which is otherwise what re-enables progress recording.
+        acceptAudioProgress = true
+        pendingPostLoginDestination = destination
+        showBrowser(
+            base.copy(
+                isRefreshing = false,
+                isLoadingLibraries = false,
+                isLoadingBooks = false,
+                isCatalogSyncing = false,
+                isOfflineSnapshot = true,
+                message = message ?: base.message
+            )
+        )
+        return true
+    }
+
+    /** Single-flight guard so a burst of image/detail/download 401s confirms the session only once. */
+    private val sessionLossCheckInFlight = AtomicBoolean(false)
+
+    /**
+     * Confirms the session after a stray 401. Returns null when another 401 is already
+     * confirming it, which decides what to show, or when the profile changed during the check,
+     * so the answer no longer applies to the active profile.
+     */
+    private suspend fun confirmSessionOnce(): SessionState? {
+        if (!sessionLossCheckInFlight.compareAndSet(false, true)) return null
+        try {
+            val profileId = activeLoginProfileId()
+            val state = sessionStateOrUnavailable()
+            return state.takeIf { activeLoginProfileId() == profileId }
+        } finally {
+            sessionLossCheckInFlight.set(false)
+        }
+    }
+
+    /**
+     * Server loss-friendly handling of a 401 from a secondary request (covers, details, ratings).
+     * One stray 401 must not sign a valid session out, so the session is confirmed first.
+     * Returns true when the loss was handled without the sign-in screen.
+     */
+    private suspend fun handleSecondarySessionLoss(): Boolean {
+        if (!lossFriendlyAvailable()) return false
+        if (lossFriendlySignedOut && lastBrowserState?.isOfflineSnapshot == true) return true
+        return when (confirmSessionOnce()) {
+            null, SessionState.Authenticated -> true
+            SessionState.Unauthenticated ->
+                routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)
+            SessionState.Unavailable ->
+                routeSessionLossToOfflineLibrary(OfflineSessionNotice.SERVER_UNREACHABLE)
+        }
+    }
+
+    /** Sign-in screen action: open the synced offline library while signed out. */
+    fun openOfflineLibrary() {
+        scope.launch {
+            if (_screen.value !is AppScreen.Login) return@launch
+            if (!routeSessionLossToOfflineLibrary(OfflineSessionNotice.SIGNED_OUT)) {
+                (_screen.value as? AppScreen.Login)?.let { current ->
+                    _screen.value = current.copy(
+                        offlineLibraryAvailable = false,
+                        message = uiText(
+                            R.string.error_offline_session_library_unavailable,
+                            "No offline library is saved on this device for this account yet."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    // endregion
+
     private suspend fun recoverExpiredSession() {
         if (_screen.value is AppScreen.Login) {
+            return
+        }
+        if (handleSecondarySessionLoss()) {
             return
         }
         allowCachedLoginFallback = false
@@ -2954,19 +3931,49 @@ class AppCoordinator internal constructor(
         }
     }
 
+    private fun logProgressWarning(message: String, error: Throwable) {
+        runCatching { Log.w("ProgressSync", message, error) }
+    }
+
     fun onProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
+        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = false)
+    }
+
+    fun onContinuousComicProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
+        recordProgress(book, position, pageIndex, progressPercent, markCompletedComicAsRead = true)
+    }
+
+    private fun recordProgress(
+        book: BookSummary,
+        position: Long,
+        pageIndex: Int,
+        progressPercent: Float?,
+        markCompletedComicAsRead: Boolean
+    ) {
+        val isEpub = book.mediaKind == MediaKind.EPUB
+        if (isEpub) {
+            ProgressSyncDiagnostics.log(
+                "coordinator_received percent=${progressPercent ?: "missing"} " +
+                    "locator_cfi_present=${epubBookmarkCfiFromLocatorJson(book.readerLocatorJson.orEmpty()) != null} " +
+                    "accepting_progress=$acceptAudioProgress"
+            )
+        }
         if (!acceptAudioProgress) return
         if ((_screen.value as? AppScreen.Reader)?.readerState?.launchMode == ReaderLaunchMode.PREVIEW) {
+            if (isEpub) ProgressSyncDiagnostics.log("coordinator_skipped reason=preview")
             return
         }
         val key = book.progressKey()
         val observedAt = System.currentTimeMillis()
         val activityServerUrl = lastBrowserState?.serverUrl
-        if (repository.supportsLocalReadingActivity && !activityServerUrl.isNullOrBlank()) {
+        if (!activityServerUrl.isNullOrBlank()) {
             useReadingActivityServer(activityServerUrl)
         }
-        val orderingAt = if (repository.supportsLocalReadingActivity && !activityServerUrl.isNullOrBlank()) {
-            nextReadingActivityOrder(observedAt, lastBrowserState?.homeBooks.orEmpty(), localReadingActivity.values)
+        val activityBooks = lastBrowserState?.let { browser ->
+            browser.homeBooks + browser.homeShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty()
+        }.orEmpty()
+        val orderingAt = if (!activityServerUrl.isNullOrBlank()) {
+            nextReadingActivityOrder(observedAt, activityBooks, localReadingActivity.values)
         } else observedAt
         val progress = PendingProgress(
             book = book,
@@ -2979,7 +3986,7 @@ class AppCoordinator internal constructor(
         // Keep this assignment outside the coroutine. A reader can be closed immediately
         // after a page callback, and closeReader must still be able to flush this update.
         latestProgressByTarget[key] = progress
-        if (repository.supportsLocalReadingActivity && !activityServerUrl.isNullOrBlank()) {
+        if (!activityServerUrl.isNullOrBlank()) {
             localReadingActivity[book.readingActivityKey()] = progress.orderingAtMillis
             remoteReadingBaselines.remove(book.readingActivityKey())
         }
@@ -3004,15 +4011,40 @@ class AppCoordinator internal constructor(
             if (!activityServerUrl.isNullOrBlank()) {
                 lastBrowserState?.let { rememberReadingShelfOrder(activityServerUrl, it.homeBooks) }
             }
-            if (
+            val shouldQueueProgress =
                 acceptAudioProgress &&
                     ProgressQueuePolicy.shouldQueue(progress.toSnapshot(), queuedProgressByTarget[key]?.toSnapshot())
-            ) {
+            if (isEpub) {
+                ProgressSyncDiagnostics.log(
+                    "coordinator_decision percent=${progress.progressPercent ?: progress.book.progressPercent ?: "missing"} " +
+                        "should_queue=$shouldQueueProgress"
+                )
+            }
+            var completionProgressReady = !shouldQueueProgress
+            if (shouldQueueProgress) {
                 if (!activityServerUrl.isNullOrBlank()) {
                     persistReadingActivitySafely(activityServerUrl, progress)
                 }
-                runCatching { queueProgress(key, progress) }
-                    .onFailure { error -> Log.w("ProgressSync", "Unable to queue reading progress", error) }
+                try {
+                    queueProgress(key, progress)
+                    completionProgressReady = true
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    logProgressWarning("Unable to queue reading progress", error)
+                }
+            }
+            val isCompletedComic = markCompletedComicAsRead && book.mediaKind == MediaKind.COMIC &&
+                progressPercent?.let { it >= 99.5f } == true
+            if (completionProgressReady && isCompletedComic) {
+                try {
+                    val syncResult = readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress()
+                    if (syncResult == SyncAttemptResult.Success) markBookAsRead(book)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    logProgressWarning("Unable to sync completed comic before marking it read", error)
+                }
             }
         }
     }
@@ -3076,7 +4108,7 @@ class AppCoordinator internal constructor(
                         queueProgress(key, progress)
                     }
                 }
-                runCatching { readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress() }
+                syncPendingProgressInBackground()
             }
             clearActiveReader()
         }
@@ -3125,11 +4157,32 @@ class AppCoordinator internal constructor(
         }
         scope.launch {
             if (reader?.readerState?.launchMode != ReaderLaunchMode.PREVIEW) {
-                flushReaderProgress(reader)
-                // Try to publish before clearing the active reader. WorkManager remains
-                // the fallback for offline/transient failures.
-                runCatching { readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress() }
-                clearActiveReader()
+                try {
+                    try {
+                        flushReaderProgress(reader)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        logProgressWarning("Unable to flush reader progress while closing", error)
+                    }
+                    // Try to publish before clearing the active reader. WorkManager remains
+                    // the fallback for offline/transient failures.
+                    try {
+                        readingProgressModule()?.syncPendingProgress() ?: repository.syncPendingProgress()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        logProgressWarning("Unable to sync queued progress while closing", error)
+                    }
+                } finally {
+                    withContext(NonCancellable) {
+                        try {
+                            clearActiveReader()
+                        } catch (error: Exception) {
+                            logProgressWarning("Unable to clear active reader while closing", error)
+                        }
+                    }
+                }
             }
             loadBrowser()
         }
@@ -3145,7 +4198,8 @@ class AppCoordinator internal constructor(
         homeShelfPreferences: HomeShelfPreferences? = null,
         pendingProgressCount: Int,
         isRefreshing: Boolean,
-        isCatalogSyncing: Boolean
+        isCatalogSyncing: Boolean,
+        hasLoadedCatalogPage: Boolean = true
     ): BrowserState {
         val transient = lastBrowserState
         return BrowserState(
@@ -3165,9 +4219,15 @@ class AppCoordinator internal constructor(
             booksPage = page.page ?: 0,
             booksPageSize = page.size,
             isCatalogComplete = page.isComplete,
+            hasLoadedCatalogPage = hasLoadedCatalogPage,
             isCatalogSyncing = isCatalogSyncing,
             catalogRefreshedAtMillis = page.refreshedAtMillis,
             libraryJumpBuckets = page.jumpBuckets,
+            catalogNavigationEntries = page.navigationEntries,
+            catalogNavigationEntriesByTargetId = emptyMap(),
+            catalogFeedTitle = page.title,
+            activeCatalogTargetId = null,
+            catalogNavigationStack = emptyList(),
             isRefreshing = isRefreshing,
             isLoadingLibraries = false,
             isLoadingBooks = false,
@@ -3186,8 +4246,11 @@ class AppCoordinator internal constructor(
     }
 
     private fun showBrowser(state: BrowserState) {
-        val profileScopedState = state.withLocalReadingActivity().copy(
-            profileId = serverProfileStore?.activeId() ?: state.profileId
+        val profileScopedState = withOfflineSessionNotice(state).withLocalReadingActivity().copy(
+            profileId = serverProfileStore?.activeId() ?: state.profileId,
+            sessionGeneration = sessionGeneration,
+            localBooksRevision = localBooksRevision,
+            localCopyRemovedAtRevision = localBooksRevisions.removedAt
         )
         val restored = restoredInterruptedDownloads
         val reconciledDownloads = reconciledActiveDownloadsByFileId
@@ -3213,7 +4276,22 @@ class AppCoordinator internal constructor(
     }
 
     private fun navigateToBrowser(state: BrowserState) {
-        val next = state.withLocalReadingActivity()
+        val removedAt = localBooksRevisions.removedAt
+        val next = withOfflineSessionNotice(state).withLocalReadingActivity().let { scoped ->
+            if (
+                scoped.sessionGeneration == sessionGeneration &&
+                scoped.localBooksRevision == localBooksRevision &&
+                scoped.localCopyRemovedAtRevision == removedAt
+            ) {
+                scoped
+            } else {
+                scoped.copy(
+                    sessionGeneration = sessionGeneration,
+                    localBooksRevision = localBooksRevision,
+                    localCopyRemovedAtRevision = removedAt
+                )
+            }
+        }
         lastBrowserState = next
         _screen.value = AppScreen.Browser(browserState = next)
     }
@@ -3225,6 +4303,12 @@ class AppCoordinator internal constructor(
     ) {
         val current = lastBrowserState ?: return
         val nextOverrides = current.localFilePathOverrides + (fileId to localPath)
+        val revision = nextLocalBooksRevision(current)
+        if (localPath == null) {
+            localBooksRevisions.removed(listOf(fileId), revision)
+        } else {
+            localBooksRevisions.downloaded(fileId)
+        }
         showBrowser(
             current.copy(
                 books = current.books.map { book ->
@@ -3248,14 +4332,23 @@ class AppCoordinator internal constructor(
                     }
                 },
                 localFilePathOverrides = nextOverrides,
-                localBooksRevision = current.localBooksRevision + 1
+                localBooksRevision = revision
             )
         )
     }
 
+    /**
+     * Moves [localBooksRevision] on and returns it. It goes above [shown]'s revision too, so the
+     * local-books shelf reloads even for a state that reached the screen without being stamped.
+     */
+    private fun nextLocalBooksRevision(shown: BrowserState): Int =
+        localBooksRevisions.next(shown.localBooksRevision)
+
     private fun clearLocalFileStates(fileIds: Set<String>, message: String?) {
         val current = lastBrowserState ?: return
         val nextOverrides = current.localFilePathOverrides + fileIds.associateWith { null }
+        val revision = nextLocalBooksRevision(current)
+        localBooksRevisions.removed(fileIds, revision)
         showBrowser(
             current.copy(
                 books = current.books.map { book ->
@@ -3265,7 +4358,7 @@ class AppCoordinator internal constructor(
                     if (book.fileId in fileIds) book.copy(localPath = null) else book
                 },
                 localFilePathOverrides = nextOverrides,
-                localBooksRevision = current.localBooksRevision + 1,
+                localBooksRevision = revision,
                 message = message ?: current.message
             )
         )
@@ -3309,33 +4402,39 @@ class AppCoordinator internal constructor(
         return applyLocalReadingActivity(merged + recentBooks)
     }
 
+    /**
+     * Returns the same list, and the same book instances, when nothing changed. This runs on every
+     * browser update, and fresh instances defeat Compose skipping and turn every list comparison
+     * into a deep one.
+     */
     private fun applyLocalReadingActivity(books: List<BookSummary>): List<BookSummary> {
         val ranks = readingShelfOrder.withIndex().associate { it.value to it.index }
-        return books.map { book ->
-            val localTimestamp = localReadingActivity[book.readingActivityKey()]
-            val orderedBook = book.copy(
-                currentlyReadingTieOrder = ranks[book.readingActivityKey()]
-            )
-            if (localTimestamp == null || (book.readStatus != BookReadStatus.READING &&
-                    book.readStatus != BookReadStatus.REREADING)) {
-                orderedBook
+        var changed = false
+        val updated = books.map { book ->
+            val tieOrder = ranks[book.readingActivityKey()]
+            val orderedBook = if (book.currentlyReadingTieOrder == tieOrder) {
+                book
             } else {
-                orderedBook.copy(lastReadAtMillis = localTimestamp)
+                book.copy(currentlyReadingTieOrder = tieOrder)
             }
+            applyPersistedReadingActivity(listOf(orderedBook), localReadingActivity).single()
+                .also { if (it !== book) changed = true }
         }
+        return if (changed) updated else books
     }
 
     private fun BrowserState.withLocalReadingActivity(): BrowserState {
-        if (readingActivityServerUrl != serverUrl) return this
-        return copy(
-            books = applyLocalReadingActivity(books),
-            homeBooks = applyLocalReadingActivity(homeBooks)
-        )
+        if (readingActivityServerUrl != serverUrl || readingActivityScopeKey != activityScopeKey(serverUrl)) return this
+        val activityBooks = applyLocalReadingActivity(books)
+        val activityHomeBooks = applyLocalReadingActivity(homeBooks)
+        if (activityBooks === books && activityHomeBooks === homeBooks) return this
+        return copy(books = activityBooks, homeBooks = activityHomeBooks)
     }
 
     private fun mergeKnownProgress(shelves: HomeShelfData): HomeShelfData = shelves.copy(
-        booksBySection = shelves.booksBySection.mapValues { (_, books) ->
-            mergeKnownProgress(books, null)
+        booksBySection = shelves.booksBySection.mapValues { (section, books) ->
+            val merged = mergeKnownProgress(books, null)
+            if (section == HomeSection.CURRENTLY_READING) orderCurrentlyReadingByActivity(merged) else merged
         },
         seriesBySection = shelves.seriesBySection.mapValues { (_, books) ->
             mergeKnownProgress(books, null)
@@ -3371,12 +4470,20 @@ class AppCoordinator internal constructor(
         remoteReadingBaselines.clear()
         readingShelfOrder = emptyList()
         readingActivityServerUrl = null
+        readingActivityScopeKey = null
         pendingPostLoginDestination = null
         loginRefreshInFlight = false
         loginSubmitInFlight = false
         serverSignInVerificationJob?.cancel()
         serverSignInVerificationJob = null
         allowCachedLoginFallback = true
+        // A signed-out notice belongs to the profile/session that lost it.
+        lossFriendlySignedOut = false
+        lossFriendlyServerUnreachable = false
+        accountScopeBeforeSignIn = null
+        // The next account may share this profile's server URL and ID; screens must not reuse
+        // what they cached for the previous one.
+        localBooksRevisions.nextSessionGeneration()
         if (clearBrowserState) {
             lastBrowserState = null
         }
@@ -3389,6 +4496,7 @@ class AppCoordinator internal constructor(
         savedPasswordOverride: String? = null
     ) {
         pendingPostLoginDestination = destination
+        rememberAccountBeforeSignIn()
         val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
         val savedCredentials = currentSavedLoginCredentials()
         val savedUsername = savedUsernameOverride ?: savedCredentials?.username
@@ -3399,7 +4507,8 @@ class AppCoordinator internal constructor(
             message = message,
             savedUsername = savedUsername,
             savedPassword = savedPassword,
-            rememberCredentials = savedUsername != null && !savedPassword.isNullOrBlank()
+            rememberCredentials = savedUsername != null && !savedPassword.isNullOrBlank(),
+            offlineLibraryAvailable = hasSyncedAccount()
         )
     }
 
@@ -3459,15 +4568,38 @@ class AppCoordinator internal constructor(
         )
     }
 
-    private fun resumeAfterLogin() {
+    private suspend fun resumeAfterLogin() {
+        // A sign-in after an expired session skips sign-out, and it may be another account on the
+        // same server and profile; screens must not reuse what they cached for the last one.
+        localBooksRevisions.nextSessionGeneration()
+        discardPreviousAccountStateIfChanged()
+        markAuthenticatedSession()
         val destination = pendingPostLoginDestination
         pendingPostLoginDestination = null
         when (destination) {
             PostLoginDestination.Browser, null -> loadBrowser()
             is PostLoginDestination.SelectLibrary -> selectLibrary(destination.libraryId)
-            is PostLoginDestination.OpenBook -> openBook(destination.book, destination.launchMode)
+            is PostLoginDestination.OpenBook -> openBook(
+                destination.book,
+                destination.launchMode,
+                openAtPublicationEnd = destination.openAtPublicationEnd,
+                seriesBooksSeed = destination.seriesBooksSeed
+            )
             is PostLoginDestination.DownloadBook -> downloadBook(destination.book)
         }
+    }
+
+    /**
+     * Forgets the progress this session remembered for a file whose open followed the server's
+     * page over this device's own. Remembered as queued, a close back on that older page would
+     * look unchanged and never be queued, and the server would keep the other device's page.
+     * Progress not yet sent stays in the provider's queue; at worst a page is uploaded twice.
+     * Only that file's entries go, so another file of the book, such as its audiobook, keeps a
+     * position it hasn't queued yet.
+     */
+    private fun forgetRememberedProgress(key: BookProgressKey) {
+        latestProgressByTarget.remove(key)
+        queuedProgressByTarget.remove(key)
     }
 
     private suspend fun flushReaderProgress(reader: AppScreen.Reader?) {
@@ -3483,13 +4615,31 @@ class AppCoordinator internal constructor(
     }
 
     private suspend fun queueProgress(key: BookProgressKey, progress: PendingProgress) {
-        (readingProgressModule() ?: resolveProviderReadingProgressModule(repository)).queueProgress(
-            book = progress.book,
-            position = progress.position,
-            pageIndex = progress.pageIndex,
-            progressPercent = progress.progressPercent
-        )
-        queuedProgressByTarget[key] = progress
+        val book = progress.book
+        val isEpub = book.mediaKind == MediaKind.EPUB
+        val percent = progress.progressPercent ?: book.progressPercent
+        val cfiPresent = epubBookmarkCfiFromLocatorJson(book.readerLocatorJson.orEmpty()) != null
+        if (isEpub) {
+            ProgressSyncDiagnostics.log("coordinator_queue_start percent=${percent ?: "missing"} locator_cfi_present=$cfiPresent")
+        }
+        try {
+            (readingProgressModule() ?: resolveProviderReadingProgressModule(repository)).queueProgress(
+                book = book,
+                position = progress.position,
+                pageIndex = progress.pageIndex,
+                progressPercent = progress.progressPercent
+            )
+            queuedProgressByTarget[key] = progress
+            if (readingProgressModule()?.refreshesLocalBooksHomeAfterProgress == true) {
+                lastBrowserState?.let { browser ->
+                    showBrowser(browser.copy(localBooksRevision = nextLocalBooksRevision(browser)))
+                }
+            }
+            if (isEpub) ProgressSyncDiagnostics.log("coordinator_queue_complete percent=${percent ?: "missing"}")
+        } catch (error: Exception) {
+            if (isEpub) ProgressSyncDiagnostics.log("coordinator_queue_failed class=${error.javaClass.simpleName}")
+            throw error
+        }
     }
 
     private fun PendingProgress.toSnapshot(): ProgressSnapshot {
@@ -3510,30 +4660,49 @@ class AppCoordinator internal constructor(
         )
     }
 
+    private suspend fun activeFormatScope(): String {
+        val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+        val providerId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
+        return "$providerId|$serverUrl"
+    }
+
     private fun BookSummary.readingActivityKey() = ReadingActivityKey(libraryId, id)
 
+    private fun activityScopeKey(serverUrl: String): String? =
+        uiContext?.let { context ->
+            resolveEpubReaderScope(context, serverUrl)?.let(::epubReaderPersistenceScopePrefix)
+        } ?: serverUrl.takeIf { repository.supportsLocalReadingActivity }
+
     private fun useReadingActivityServer(serverUrl: String) {
-        if (readingActivityServerUrl != serverUrl) {
+        val scopeKey = activityScopeKey(serverUrl)
+        if (readingActivityServerUrl != serverUrl || readingActivityScopeKey != scopeKey) {
             localReadingActivity.clear()
             remoteReadingBaselines.clear()
             readingShelfOrder = emptyList()
             readingActivityServerUrl = serverUrl
+            readingActivityScopeKey = scopeKey
         }
     }
 
     private suspend fun loadLocalReadingActivity(serverUrl: String) {
-        if (!repository.supportsLocalReadingActivity) return
         readingActivityMutex.withLock {
             useReadingActivityServer(serverUrl)
-            repository.loadReadingActivityValues(serverUrl).forEach { (key, value) ->
-                val current = localReadingActivity[key]
-                if (current == null || value.timestamp >= current) {
-                    localReadingActivity[key] = value.timestamp
-                    if (value.localBaseline == null) remoteReadingBaselines.remove(key)
-                    else remoteReadingBaselines[key] = value.localBaseline
+            if (repository.supportsLocalReadingActivity) {
+                repository.loadReadingActivityValues(serverUrl).forEach { (key, value) ->
+                    val current = localReadingActivity[key]
+                    if (current == null || value.timestamp >= current) {
+                        localReadingActivity[key] = value.timestamp
+                        if (value.localBaseline == null) remoteReadingBaselines.remove(key)
+                        else remoteReadingBaselines[key] = value.localBaseline
+                    }
+                }
+                readingShelfOrder = repository.loadReadingShelfOrder(serverUrl)
+            } else {
+                val scopeKey = readingActivityScopeKey ?: return@withLock
+                sharedReadingActivityStore?.read(scopeKey)?.forEach { (key, timestamp) ->
+                    localReadingActivity[key] = timestamp
                 }
             }
-            readingShelfOrder = repository.loadReadingShelfOrder(serverUrl)
         }
     }
 
@@ -3541,7 +4710,7 @@ class AppCoordinator internal constructor(
         if (!repository.supportsLocalReadingActivity) return
         if (repository.pendingProgressCount() != 0) return
         readingActivityMutex.withLock {
-            if (readingActivityServerUrl != serverUrl) return@withLock
+            if (readingActivityServerUrl != serverUrl || readingActivityScopeKey != activityScopeKey(serverUrl)) return@withLock
             books.forEach { book ->
                 if (book.readStatus != BookReadStatus.READING && book.readStatus != BookReadStatus.REREADING) {
                     return@forEach
@@ -3556,7 +4725,8 @@ class AppCoordinator internal constructor(
                 localReadingActivity[key] = remote
                 remoteReadingBaselines[key] = baseline
                 val recorded = repository.recordRemoteReadingActivity(serverUrl, key, local, remote)
-                if (readingActivityServerUrl == serverUrl && localReadingActivity[key] == remote) {
+                if (readingActivityServerUrl == serverUrl && readingActivityScopeKey == activityScopeKey(serverUrl) &&
+                    localReadingActivity[key] == remote) {
                     if (recorded == null) {
                         localReadingActivity[key] = local
                         if (baseline == local) remoteReadingBaselines.remove(key)
@@ -3575,7 +4745,7 @@ class AppCoordinator internal constructor(
         if (!repository.supportsLocalReadingActivity) return
         try {
             readingActivityMutex.withLock {
-                if (readingActivityServerUrl != serverUrl) return@withLock
+                if (readingActivityServerUrl != serverUrl || readingActivityScopeKey != activityScopeKey(serverUrl)) return@withLock
                 val visibleOrder = currentlyReadingBooks(applyLocalReadingActivity(books), limit = null)
                     .map { it.readingActivityKey() }
                     .distinct()
@@ -3609,11 +4779,15 @@ class AppCoordinator internal constructor(
     }
 
     private suspend fun persistReadingActivity(serverUrl: String, progress: PendingProgress) {
-        if (!repository.supportsLocalReadingActivity) return
         readingActivityMutex.withLock {
             val key = progress.book.readingActivityKey()
-            if (readingActivityServerUrl == serverUrl && localReadingActivity[key] == progress.orderingAtMillis) {
+            if (readingActivityServerUrl != serverUrl || readingActivityScopeKey != activityScopeKey(serverUrl) ||
+                localReadingActivity[key] != progress.orderingAtMillis) return@withLock
+            if (repository.supportsLocalReadingActivity) {
                 repository.recordReadingActivity(serverUrl, key, progress.orderingAtMillis)
+            } else {
+                val scopeKey = readingActivityScopeKey ?: return@withLock
+                sharedReadingActivityStore?.record(scopeKey, key, progress.orderingAtMillis)
             }
         }
     }
@@ -3629,12 +4803,16 @@ class AppCoordinator internal constructor(
     }
 
     private suspend fun removeLocalReadingActivity(book: BookSummary) {
-        if (!repository.supportsLocalReadingActivity) return
         val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
         readingActivityMutex.withLock {
             val key = book.readingActivityKey()
-            repository.removeReadingActivity(serverUrl, key)
-            if (readingActivityServerUrl == serverUrl) {
+            if (repository.supportsLocalReadingActivity) {
+                repository.removeReadingActivity(serverUrl, key)
+            } else {
+                readingActivityScopeKey?.takeIf { it == activityScopeKey(serverUrl) }
+                    ?.let { sharedReadingActivityStore?.remove(it, key) }
+            }
+            if (readingActivityServerUrl == serverUrl && readingActivityScopeKey == activityScopeKey(serverUrl)) {
                 localReadingActivity.remove(key)
                 remoteReadingBaselines.remove(key)
             }
@@ -3661,9 +4839,27 @@ class AppCoordinator internal constructor(
         data class SelectLibrary(val libraryId: String) : PostLoginDestination
         data class OpenBook(
             val book: BookSummary,
-            val launchMode: ReaderLaunchMode = ReaderLaunchMode.NORMAL
+            val launchMode: ReaderLaunchMode = ReaderLaunchMode.NORMAL,
+            val openAtPublicationEnd: Boolean = false,
+            val seriesBooksSeed: List<BookSummary>? = null
         ) : PostLoginDestination
         data class DownloadBook(val book: BookSummary) : PostLoginDestination
     }
 
 }
+
+/**
+ * The whole percent the UI shows for a download, truncated the way the progress labels and bars
+ * do. Workers report several times a second, and only a change in this value is worth a browser
+ * update. A report within the same whole percent isn't stored, so the stored progress is the
+ * reported value from when the shown percent last changed, and labels and bars show the same
+ * percent as they would with every report.
+ */
+internal fun shownDownloadPercent(progress: Float?): Int? =
+    progress?.let { (it.coerceIn(0f, 1f) * 100).toInt() }
+
+/**
+ * Server loss-friendly mode asked the server about the session and could not reach it. It is an
+ * IOException without a message, so a refresh treats it as an unreachable server.
+ */
+private class SessionCheckUnreachableException : IOException()
