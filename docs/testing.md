@@ -73,7 +73,7 @@ Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/
 
 ### Reading Home and library shortcuts
 
-With an active book and populated shelves, open Home from the bottom bar. Check that Now Reading and Also in progress appear above My Libraries, with no recommendation shelves on Home. Tap a book to open Book Detail, then press Back to return to the same scroll position. Swipe across the wide library cards and tap a different library to verify it opens that library’s Browse tab. Verify Recommended stays scoped to the selected library, More does not list Discover, and the library tiles are available with no reading progress.
+With an active book and populated shelves, open Home from the bottom bar. Check that Now Reading and Also in progress appear above My Libraries, with no recommendation shelves on Home. Tap a book to open Book Detail, then press Back to return to the same scroll position. Confirm the Home title sits close to “Your reading room” while later shelf spacing remains unchanged. In Libraries, confirm the title/library row is closer to the Recommended/Browse tabs; select Recommended, then tap Libraries in the bottom navigation or rail and verify Browse is selected by default. Confirm Recommended remains selectable and scoped to the selected library. Swipe across the wide library cards and tap a different library to verify it opens that library’s Browse tab. Verify More does not list Discover and the library tiles are available with no reading progress.
 
 ### Settings and reader options
 

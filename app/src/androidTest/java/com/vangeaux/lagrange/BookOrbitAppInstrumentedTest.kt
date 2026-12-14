@@ -4,15 +4,18 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.positionOnScreen
@@ -356,6 +359,126 @@ class BookOrbitAppInstrumentedTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun homeTitleAndReadingKickerStayCloseTogether() {
+        val screenState = BrowserState(
+            serverUrl = "https://books.example.test",
+            libraries = emptyList(),
+            selectedLibraryId = null,
+            books = emptyList()
+        )
+        composeRule.setContent {
+            BookOrbitTheme {
+                Column(
+                    modifier = Modifier.requiredWidth(360.dp).fillMaxHeight()
+                ) {
+                    BookOrbitTopBar(title = "Home", compactTitle = true)
+                    ReadingHomeScreen(
+                        state = screenState,
+                        listState = rememberLazyListState(),
+                        modifier = Modifier.weight(1f),
+                        onRefresh = {},
+                        cachedCoverLoader = { null },
+                        artworkBooksLoader = { _, _ -> emptyList() },
+                        artworkCoverLoader = { null },
+                        bannerCache = remember { HomeBannerCache() },
+                        onSeeAllLibraries = {},
+                        coverLoader = { null },
+                        onOpenLibrary = {},
+                        onLibraryTileSelected = {},
+                        onBookSelected = {},
+                        onContinueBook = {},
+                        localOnDeckEnabled = false,
+                        onHomeSectionSelected = {},
+                        onSeriesSelected = {},
+                        onDownload = {},
+                        onCancelDownload = {},
+                        onClearFailedDownload = {},
+                        onDeleteLocalCopy = {},
+                        onMarkAsRead = {},
+                        onMarkAsUnread = {},
+                        onMarkAsStatus = null,
+                        onRemoveFromCurrentlyReading = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("book_orbit_top_bar_title").assertIsDisplayed()
+        composeRule.onNodeWithText("Your reading room").assertIsDisplayed()
+        val titleBounds = composeRule.onNodeWithTag("book_orbit_top_bar_title")
+            .fetchSemanticsNode().boundsInRoot
+        val kickerBounds = composeRule.onNodeWithText("Your reading room")
+            .fetchSemanticsNode().boundsInRoot
+        val gap = kickerBounds.top - titleBounds.bottom
+        assertTrue(
+            "Home-title-to-reading-kicker gap was ${with(composeRule.density) { gap.toDp() }}",
+            gap <= with(composeRule.density) { 24.dp.toPx() }
+        )
+    }
+
+    @Test
+    fun libraryTitleAndTabsStayCloseTogether() {
+        val screen = AppScreen.Browser(
+            BrowserState(
+                serverUrl = "https://books.example.test",
+                libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                selectedLibraryId = "lib-1",
+                books = emptyList()
+            )
+        )
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = screen,
+                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        composeRule.onNodeWithTag("library-title-picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("library_tabs").assertIsDisplayed()
+        val titleBounds = composeRule.onNodeWithTag("library-title-picker")
+            .fetchSemanticsNode().boundsInRoot
+        val tabsBounds = composeRule.onNodeWithTag("library_tabs")
+            .fetchSemanticsNode().boundsInRoot
+        val gap = tabsBounds.top - titleBounds.bottom
+        assertTrue(
+            "Library-title-to-tabs gap was ${with(composeRule.density) { gap.toDp() }}",
+            gap <= with(composeRule.density) { 16.dp.toPx() }
+        )
+    }
+
+    @Test
+    fun libraryNavigationButtonOpensBrowseByDefault() {
+        val screen = AppScreen.Browser(
+            BrowserState(
+                serverUrl = "https://books.example.test",
+                libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                selectedLibraryId = "lib-1",
+                books = emptyList()
+            )
+        )
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = screen,
+                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        composeRule.onNodeWithTag("library_tab_browse").assertIsSelected()
+        composeRule.onNodeWithTag("library_tab_recommended").assertIsDisplayed()
+        composeRule.onNodeWithTag("library_tab_recommended").performClick()
+        composeRule.onNodeWithTag("library_tab_recommended").assertIsSelected()
+        composeRule.onNodeWithTag("browser_navigation_home").performClick()
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        composeRule.onNodeWithTag("library_tab_browse").assertIsSelected()
     }
 
     @Test
