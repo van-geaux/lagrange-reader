@@ -14396,7 +14396,6 @@ internal fun BookDetailAvailableFileSummary(
         Card(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 56.dp)
                 .then(if (canChooseFile) Modifier.clickable(onClick = onOpenSheet) else Modifier)
                 .testTag("book-detail-available-file"),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -14405,6 +14404,7 @@ internal fun BookDetailAvailableFileSummary(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 56.dp)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -14472,7 +14472,6 @@ private fun BookDetailAvailableFilePlaceholder(loading: Boolean) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
             .testTag(
                 if (loading) {
                     "book-detail-available-file-loading"
@@ -14488,6 +14487,7 @@ private fun BookDetailAvailableFilePlaceholder(loading: Boolean) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 56.dp)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically

@@ -1558,6 +1558,15 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("book-detail-available-file").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-available-file-name")
             .assertTextEquals("cached-copy.epub")
+        val summaryBounds = composeRule.onNodeWithTag("book-detail-available-file")
+            .fetchSemanticsNode().boundsInRoot
+        val formatBounds = composeRule.onNodeWithTag("book-detail-available-file-format")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            summaryBounds.center.y,
+            formatBounds.center.y,
+            1f
+        )
 
         refreshGate.complete(Unit)
         composeRule.waitUntil {
