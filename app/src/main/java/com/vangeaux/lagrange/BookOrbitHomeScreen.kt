@@ -4609,8 +4609,7 @@ private fun AvailableFormatsLabel(
 private fun CombinedBookPosterText(
     book: BookSummary,
     displayTitle: String,
-    metadataText: androidx.compose.ui.text.AnnotatedString,
-    isBookCard: Boolean
+    metadataText: androidx.compose.ui.text.AnnotatedString
 ) {
     val formats = remember(book.availableFormats, book.format, book.mediaKind) {
         bookAvailableFormatsForDisplay(book)
@@ -4627,11 +4626,10 @@ private fun CombinedBookPosterText(
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val labelStyle = MaterialTheme.typography.labelSmall
     val titleStyle = MaterialTheme.typography.titleMedium
-    val text = remember(
+    val formatAndTitle = remember(
         formats,
         downloaded,
         displayTitle,
-        metadataText,
         primaryColor,
         onSurfaceColor,
         labelStyle,
@@ -4661,22 +4659,30 @@ private fun CombinedBookPosterText(
             ) {
                 append(displayTitle)
             }
-            if (metadataText.isNotEmpty()) {
-                append('\n')
-                append(metadataText)
-            }
         }
     }
-    Text(
-        text = text,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("book-format-label-${book.id}"),
-        maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 6 else 4,
-        overflow = TextOverflow.Ellipsis,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        Text(
+            text = formatAndTitle,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("book-format-label-${book.id}"),
+            // One format line plus at most two title lines. Metadata stays in its own node.
+            maxLines = if (formats.isEmpty()) 2 else 3,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (metadataText.isNotEmpty()) {
+            Text(
+                text = metadataText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -4902,8 +4908,7 @@ internal fun BookPosterCard(
             CombinedBookPosterText(
                 book = book,
                 displayTitle = displayTitle,
-                metadataText = metadataText,
-                isBookCard = isBookCard
+                metadataText = metadataText
             )
         }
     }
