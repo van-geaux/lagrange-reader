@@ -218,6 +218,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -10839,21 +10840,14 @@ private fun LibraryContentScreen(
                     if (settledTab != tab) onTabChange(settledTab)
                 }
                 val visibleTab = tabs[pagerState.currentPage]
-                OrbitTextTabs(
-                    tabs = tabs,
+                LibraryTabsAndCountRow(
                     selected = visibleTab,
-                    labelRes = { it.labelRes },
-                    testTagPrefix = "library",
+                    bookCount = libraryTabBookCount,
+                    seriesCount = libraryTabSeriesCount,
                     onSelected = onTabChange,
                     pagePosition = {
                         pagerState.currentPage + pagerState.currentPageOffsetFraction
                     }
-                )
-                LibraryBooksCount(
-                    bookCount = libraryTabBookCount,
-                    seriesCount = libraryTabSeriesCount,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = CATALOG_GRID_PADDING)
-                        .testTag("library_tab_count")
                 )
                 HorizontalPager(
                     state = pagerState,
@@ -12157,7 +12151,7 @@ private fun LibraryBooks(
 }
 
 @Composable
-private fun LibraryBooksToolbar(
+internal fun LibraryBooksToolbar(
     selectedBooks: List<BookSummary>,
     onMarkAsRead: ((BookSummary) -> Unit)?,
     onMarkAsUnread: ((BookSummary) -> Unit)?,
@@ -12183,7 +12177,7 @@ private fun LibraryBooksToolbar(
             .testTag("library_books_toolbar")
             .padding(
                 start = CATALOG_GRID_PADDING,
-                top = CATALOG_GRID_PADDING,
+                top = if (browseLibraryName != null && selectedBooks.isEmpty()) 8.dp else CATALOG_GRID_PADDING,
                 end = CATALOG_GRID_PADDING
             ),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -12291,39 +12285,91 @@ internal fun LibraryBrowseHeadingRow(
     val filterDescription = stringResource(if (filterActive) R.string.browse_filter_active else R.string.browse_filter)
     val sortDescription = stringResource(R.string.browse_sort)
     val moreActionsDescription = stringResource(R.string.browse_more_actions)
-    Row(
+    val filterLabel = stringResource(R.string.browse_filter)
+    val sortLabel = stringResource(R.string.browse_sort)
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .testTag("library_browse_heading_row"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .testTag("library_browse_heading_row")
     ) {
-        Text(
-            text = heading,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("library_browse_heading"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        val headingWidth = textMeasurer.measure(heading, style = MaterialTheme.typography.titleLarge).size.width
+        val textButtonHorizontalPadding = with(density) { 24.dp.toPx() }
+        val textButtonMinWidth = with(density) { 64.dp.toPx() }
+        val filterButtonWidth = if (onFilterClick != null) {
+            maxOf(
+                textButtonMinWidth,
+                textMeasurer.measure(filterLabel, style = MaterialTheme.typography.labelLarge).size.width + textButtonHorizontalPadding
+            )
+        } else {
+            0f
+        }
+        val sortButtonWidth = if (onSortClick != null) {
+            maxOf(
+                textButtonMinWidth,
+                textMeasurer.measure(sortLabel, style = MaterialTheme.typography.labelLarge).size.width + textButtonHorizontalPadding
+            )
+        } else {
+            0f
+        }
+        val actionCount = 1 + (if (onFilterClick != null) 1 else 0) + (if (onSortClick != null) 1 else 0)
+        val requiredWidth = headingWidth + filterButtonWidth + sortButtonWidth +
+            with(density) { 48.dp.toPx() + 4.dp.toPx() * actionCount }
+        val showFilterSortLabels = with(density) { maxWidth.toPx() } >= requiredWidth
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Text(
+                text = heading,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("library_browse_heading"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 if (onFilterClick != null) {
-                    IconButton(onClick = onFilterClick, modifier = Modifier.testTag("library-filter")
-                        .semantics { contentDescription = filterDescription }) {
-                        Icon(Icons.Default.FilterList, contentDescription = null,
-                            tint = if (filterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    val modifier = Modifier.testTag("library-filter")
+                        .semantics { contentDescription = filterDescription }
+                    if (showFilterSortLabels) {
+                        TextButton(onClick = onFilterClick, modifier = modifier) {
+                            Text(stringResource(R.string.browse_filter))
+                        }
+                    } else {
+                        IconButton(onClick = onFilterClick, modifier = modifier) {
+                            Icon(
+                                Icons.Default.FilterList,
+                                contentDescription = null,
+                                modifier = Modifier.testTag("library-filter-icon"),
+                                tint = if (filterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
                 if (onSortClick != null) {
-                    IconButton(onClick = onSortClick, modifier = Modifier.testTag("library-sort")
-                        .semantics { contentDescription = sortDescription }) {
-                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null)
+                    val modifier = Modifier.testTag("library-sort")
+                        .semantics { contentDescription = sortDescription }
+                    if (showFilterSortLabels) {
+                        TextButton(onClick = onSortClick, modifier = modifier) {
+                            Text(stringResource(R.string.browse_sort))
+                        }
+                    } else {
+                        IconButton(onClick = onSortClick, modifier = modifier) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Sort,
+                                contentDescription = null,
+                                modifier = Modifier.testTag("library-sort-icon")
+                            )
+                        }
                     }
                 }
                 Box {
@@ -12334,7 +12380,11 @@ internal fun LibraryBrowseHeadingRow(
                     ) {
                         Icon(Icons.Default.MoreVert, contentDescription = null)
                     }
-                    DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
+                    DropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false },
+                        modifier = Modifier.testTag("library-browse-overflow-menu")
+                    ) {
                         if (onDownloadLibrary != null) DropdownMenuItem(
                             text = { Text(stringResource(R.string.browse_download_library)) },
                             enabled = downloadLibraryEnabled,
@@ -12353,6 +12403,71 @@ internal fun LibraryBrowseHeadingRow(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LibraryTabsAndCountRow(
+    selected: LibraryTab,
+    bookCount: Int,
+    seriesCount: Int?,
+    onSelected: (LibraryTab) -> Unit,
+    pagePosition: (() -> Float)? = null,
+    modifier: Modifier = Modifier
+) {
+    val tabs = LibraryTab.values().toList()
+    val countModifier = Modifier.testTag("library_tab_count")
+    val countLabel = libraryBooksCountLabel(bookCount, seriesCount)
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val tabLabels = tabs.map { tab -> stringResource(tab.labelRes) }
+    val tabsWidth = tabLabels.sumOf { label ->
+        textMeasurer.measure(label, style = MaterialTheme.typography.titleMedium).size.width.toDouble()
+    }.toFloat() + with(density) {
+        32.dp.toPx() + 24.dp.toPx() * (tabs.size - 1)
+    }
+    val countWidth = textMeasurer.measure(
+        countLabel,
+        style = MaterialTheme.typography.bodyLarge
+    ).size.width + with(density) { 24.dp.toPx() }
+    val requiredInlineWidth = tabsWidth + countWidth + with(density) { 8.dp.toPx() }
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (with(density) { maxWidth.toPx() } >= requiredInlineWidth) {
+            OrbitTextTabs(
+                tabs = tabs,
+                selected = selected,
+                labelRes = { it.labelRes },
+                testTagPrefix = "library",
+                onSelected = onSelected,
+                pagePosition = pagePosition,
+                trailingContent = {
+                    LibraryBooksCount(
+                        bookCount = bookCount,
+                        seriesCount = seriesCount,
+                        modifier = countModifier
+                    )
+                }
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OrbitTextTabs(
+                    tabs = tabs,
+                    selected = selected,
+                    labelRes = { it.labelRes },
+                    testTagPrefix = "library",
+                    onSelected = onSelected,
+                    pagePosition = pagePosition
+                )
+                LibraryBooksCount(
+                    bookCount = bookCount,
+                    seriesCount = seriesCount,
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = CATALOG_GRID_PADDING)
+                        .testTag("library_tab_count")
+                )
+            }
         }
     }
 }
@@ -12368,20 +12483,24 @@ private fun LibraryBooksCount(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            when {
-                seriesCount != null && seriesCount > 0 -> stringResource(
-                    R.string.browse_books_and_series_count,
-                    bookCount,
-                    seriesCount
-                )
-                bookCount == 1 -> stringResource(R.string.browse_book_count_one, bookCount)
-                else -> stringResource(R.string.browse_books_count, bookCount)
-            },
+            text = libraryBooksCountLabel(bookCount, seriesCount),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+@Composable
+private fun libraryBooksCountLabel(bookCount: Int, seriesCount: Int?): String = when {
+    seriesCount != null && seriesCount > 0 -> stringResource(
+        R.string.browse_books_and_series_count,
+        bookCount,
+        seriesCount
+    )
+    bookCount == 1 -> stringResource(R.string.browse_book_count_one, bookCount)
+    else -> stringResource(R.string.browse_books_count, bookCount)
 }
 
 @Composable
