@@ -46,5 +46,5 @@
     <string name="auto_settings_vehicle_skip_title">Vehicle Skip Buttons Jump Chapters</string>
     <string name="auto_settings_vehicle_skip_summary">When enabled, steering wheel next/previous skip chapters instead of jumping -30s/+30s.</string>
     <string name="auto_settings_timeline_by_chapter_title">Chapter-Only Progress Bar</string>
-    <string name="auto_settings_timeline_by_chapter_summary">Show the current chapter's timeline on the car display instead of the entire book.</string>
+    <string name="auto_settings_timeline_by_chapter_summary">"Show the current chapter's timeline on the car display instead of the entire book."</string>
 </resources>
