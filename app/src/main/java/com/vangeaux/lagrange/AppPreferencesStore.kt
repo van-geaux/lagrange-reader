@@ -187,8 +187,6 @@ internal class AppPreferencesStore(context: Context) {
         vehicleSkipButtonsJumpChapters = vehicleSkipButtonsJumpChaptersFromStorage(
             preferences.getBoolean(VEHICLE_SKIP_BUTTONS_JUMP_CHAPTERS_KEY, false)
         ),
-
-        ), // Read preference
         epubImageMinimumDimensionPx = normalizeEpubImageMinimumDimensionPx(
             preferences.getInt(
                 EPUB_IMAGE_MINIMUM_DIMENSION_PX_KEY,

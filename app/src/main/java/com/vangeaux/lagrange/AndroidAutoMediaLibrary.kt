@@ -3257,7 +3257,6 @@ internal fun onGetAndroidAutoChildren(
     return svc.libraryScope.futureResult {
         val specs = AndroidAutoCatalogBridge.getInstance(svc).resolveChildren(parentId)
         val pagedSpecs = paginateAndroidAutoSpecs(specs, page, pageSize)
-        runCatching { android.util.Log.d("AA_BROWSE", "parent=$parentId page=$page pageSize=$pageSize total=${specs.size} returned=${pagedSpecs.size}") }
         val items = pagedSpecs.map { spec ->
             spec.toMediaItem(svc.packageName).also { item ->
                 grantAndroidAutoCoverUriPermission(
