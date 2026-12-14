@@ -3,6 +3,7 @@ package com.vangeaux.lagrange
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ReadingActivityStoreTest {
@@ -69,6 +70,22 @@ class ReadingActivityStoreTest {
         assertEquals(900L, books.single { it.id == "server-newer" }.lastReadAtMillis)
         assertEquals(800L, books.single { it.id == "local-newer" }.lastReadAtMillis)
         assertEquals(listOf("server-newer", "local-newer"), currentlyReadingBooks(books, limit = null).map { it.id })
+    }
+
+    @Test
+    fun `persisted reading activity keeps the same book when nothing changes`() {
+        val reading = BookSummary("library", "reading", null, "Reading",
+            readStatus = BookReadStatus.READING, lastReadAtMillis = 900L)
+        val finished = BookSummary("library", "finished", null, "Finished",
+            readStatus = BookReadStatus.READ, lastReadAtMillis = 500L)
+
+        val books = applyPersistedReadingActivity(
+            listOf(reading, finished),
+            mapOf(ReadingActivityKey("library", "reading") to 400L)
+        )
+
+        assertSame(reading, books[0])
+        assertSame(finished, books[1])
     }
 
     @Test

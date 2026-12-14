@@ -22,7 +22,9 @@ internal fun applyPersistedReadingActivity(
     } else {
         val localTimestamp = activity[ReadingActivityKey(book.libraryId, book.id)]
         val latestTimestamp = listOfNotNull(localTimestamp, book.serverLastReadAtMillis, book.lastReadAtMillis).maxOrNull()
+        // Keep the instance when the timestamp is unchanged; callers rely on identity to skip work.
         latestTimestamp
+            ?.takeIf { timestamp -> timestamp != book.lastReadAtMillis }
             ?.let { timestamp -> book.copy(lastReadAtMillis = timestamp) }
             ?: book
     }

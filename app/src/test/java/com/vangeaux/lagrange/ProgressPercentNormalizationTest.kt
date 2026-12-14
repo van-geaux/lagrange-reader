@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ProgressPercentNormalizationTest {
@@ -39,6 +40,48 @@ class ProgressPercentNormalizationTest {
         assertEquals(1.0, payload?.getDouble("percentage"))
         assertEquals(91, payload?.getInt("currentFileId"))
         assertEquals(12.5, payload?.getDouble("positionSeconds"))
+    }
+
+    @Test
+    fun `pdf and comic payloads send the one based page number on every page`() {
+        val pdfFirstPage = buildProgressPayload(
+            update(mediaKind = MediaKind.PDF, fileId = "88", progressPercent = 0.4f)
+        )
+        val comicFirstPage = buildProgressPayload(
+            update(mediaKind = MediaKind.COMIC, fileId = "88", progressPercent = 2f)
+        )
+        val pdfLaterPage = buildProgressPayload(
+            update(mediaKind = MediaKind.PDF, fileId = "88", progressPercent = 2.1f, pageIndex = 6)
+        )
+        val comicLaterPage = buildProgressPayload(
+            update(mediaKind = MediaKind.COMIC, fileId = "88", progressPercent = 48f, pageIndex = 11)
+        )
+
+        assertEquals(1, pdfFirstPage?.getInt("pageNumber"))
+        assertEquals(1, comicFirstPage?.getInt("pageNumber"))
+        assertEquals(7, pdfLaterPage?.getInt("pageNumber"))
+        assertEquals(12, comicLaterPage?.getInt("pageNumber"))
+    }
+
+    @Test
+    fun `other payloads still leave out the first page number`() {
+        val epubFirstPage = buildProgressPayload(
+            update(mediaKind = MediaKind.EPUB, fileId = "88", progressPercent = 0.4f)
+        )
+        val epubLaterPage = buildProgressPayload(
+            update(mediaKind = MediaKind.EPUB, fileId = "88", progressPercent = 2.1f, pageIndex = 4)
+        )
+        val unknownFirstPage = buildProgressPayload(
+            update(mediaKind = MediaKind.UNKNOWN, fileId = "88", progressPercent = 0.4f)
+        )
+        val audio = buildProgressPayload(
+            update(mediaKind = MediaKind.AUDIO, fileId = "91", progressPercent = 1f, pageIndex = 3)
+        )
+
+        assertFalse(epubFirstPage!!.has("pageNumber"))
+        assertEquals(5, epubLaterPage?.getInt("pageNumber"))
+        assertFalse(unknownFirstPage!!.has("pageNumber"))
+        assertFalse(audio!!.has("pageNumber"))
     }
 
     @Test
@@ -165,7 +208,8 @@ class ProgressPercentNormalizationTest {
         mediaKind: MediaKind,
         fileId: String,
         progressPercent: Float?,
-        positionMs: Long = 0L
+        positionMs: Long = 0L,
+        pageIndex: Int = 0
     ) = ProgressUpdate(
         id = "update",
         serverUrl = "https://example.test",
@@ -173,7 +217,7 @@ class ProgressPercentNormalizationTest {
         fileId = fileId,
         mediaKind = mediaKind,
         positionMs = positionMs,
-        pageIndex = 0,
+        pageIndex = pageIndex,
         progressPercent = progressPercent,
         updatedAtMillis = 1L
     )

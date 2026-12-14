@@ -210,6 +210,8 @@ data class BookSummary(
     val lastReadAtMillis: Long? = null,
     /** Set only by a progress fetch that matched this file; cleared before each fetch so it is never stale. */
     val serverProgressPercent: Float? = null,
+    /** The page in that same fetched progress, or null when the server's entry had none. */
+    val serverProgressPageIndex: Int? = null,
     val readerPageIndex: Int? = null,
     val readerPageCount: Int? = null,
     val readerLocatorJson: String? = null,
@@ -865,6 +867,19 @@ data class BrowserState(
     val downloadMetadataByFileId: Map<String, DownloadRecord> = emptyMap(),
     val localFilePathOverrides: Map<String, String?> = emptyMap(),
     val localBooksRevision: Int = 0,
+    /**
+     * The [localBooksRevision] at which the app last removed each file's local copy. A file
+     * downloaded again in the app drops out. A local-books list loaded at an older revision can
+     * leave out the books removed since, and the revision only goes up, so a removal from
+     * before a list was loaded, or by an earlier account, never hides a book on it.
+     */
+    val localCopyRemovedAtRevision: Map<String, Int> = emptyMap(),
+    /**
+     * Changes whenever the signed-in account or the active profile may have changed (sign-out,
+     * profile or server switch). Screens key per-account caches on it, because a profile can be
+     * signed in to a different account with the same server URL and profile ID.
+     */
+    val sessionGeneration: Int = 0,
     val debugPendingProgressCount: Int = 0,
     val isOfflineSnapshot: Boolean = false,
     /** Persistent top banner shown by server loss-friendly mode; null outside that mode. */
@@ -935,6 +950,12 @@ data class ReaderState(
     val comicPageCount: Int? = null,
     val lastKnownPosition: Long = 0L,
     val pageIndex: Int = 0,
+    /**
+     * Whether the PDF or comic reader opens at [pageIndex] instead of the locator it saved on this
+     * device: set only on an open that read the server's page, when that page isn't this device's
+     * own latest one or this device has no progress of its own for the book.
+     */
+    val followInitialPage: Boolean = false,
     val readerPageIndex: Int = 0,
     val progressPercent: Float? = null,
     /** What this device itself last reported to the server (queued or synced), to recognize its own writes. */

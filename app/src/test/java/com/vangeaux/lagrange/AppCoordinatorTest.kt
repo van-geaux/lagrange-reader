@@ -30,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -2045,6 +2046,62 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `normal open says it fetched server progress and drops server fields carried in`() = runTest {
+        val carriedBook = book.copy(serverProgressPercent = 40f, serverProgressPageIndex = 19)
+        val repository = FakeBookOrbitDataSource(
+            bookDetailResult = BookDetailInfo(book = carriedBook),
+            buildReaderResult = ReaderState(book = book)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(carriedBook),
+                isOfflineSnapshot = false
+            )
+        )
+
+        coordinator.openBook(carriedBook)
+        advanceUntilIdle()
+
+        assertEquals(listOf(book), repository.readerProgressBooks)
+        assertEquals(listOf(book), repository.buildReaderBooks)
+        assertEquals(listOf(true), repository.buildReaderServerProgressFetched)
+    }
+
+    @Test
+    fun `open without a server fetch says so and drops server fields carried in`() = runTest {
+        val carriedBook = book.copy(serverProgressPercent = 40f, serverProgressPageIndex = 19)
+        val transient = FakeBookOrbitDataSource(
+            syncPendingProgressResult = SyncAttemptResult.TransientFailure,
+            bookDetailResult = BookDetailInfo(book = carriedBook),
+            buildReaderResult = ReaderState(book = book)
+        )
+        val offline = FakeBookOrbitDataSource(buildReaderResult = ReaderState(book = book))
+        listOf(transient to false, offline to true).forEach { (repository, offlineSnapshot) ->
+            val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+            coordinator.bootstrapIntoBrowser(
+                BrowserState(
+                    serverUrl = serverUrl,
+                    libraries = listOf(library),
+                    selectedLibraryId = library.id,
+                    books = listOf(carriedBook),
+                    isOfflineSnapshot = offlineSnapshot
+                )
+            )
+
+            coordinator.openBook(carriedBook)
+            advanceUntilIdle()
+
+            assertTrue(repository.readerProgressBooks.isEmpty())
+            assertEquals(listOf(book), repository.buildReaderBooks)
+            assertEquals(listOf(false), repository.buildReaderServerProgressFetched)
+        }
+    }
+
+    @Test
     fun `offline normal open keeps cached progress without server refresh`() = runTest {
         val staleBook = book.copy(progressPositionMs = 12_000L, progressPageIndex = 2, progressPercent = 25f)
         val authoritativeBook = staleBook.copy(progressPositionMs = 90_000L, progressPageIndex = 9, progressPercent = 50f)
@@ -2374,6 +2431,116 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `a server change gives the next library a new session generation`() = runTest {
+        val komgaRepository = FakeBookOrbitDataSource(
+            serverUrl = null,
+            sessionState = SessionState.Authenticated,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val coordinator = AppCoordinator(
+            repository = FakeBookOrbitDataSource(serverUrl = serverUrl, loadLibrariesResult = listOf(library)),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            repositoryResolver = { _, _, _ -> komgaRepository },
+            providerSessionModuleResolver = {
+                object : ProviderSessionModule {
+                    override suspend fun saveCurrentProfileSession(): Boolean = true
+                    override suspend fun restoreCurrentProfileSession(): Boolean = true
+                }
+            }
+        )
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val before = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+
+        coordinator.changeServer("https://komga.example.test", providerId = PROVIDER_KOMGA)
+        advanceUntilIdle()
+
+        val after = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun `signing out and back in gives the library a new session generation`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val before = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+
+        coordinator.signOut()
+        advanceUntilIdle()
+        assertTrue(coordinator.screen.value is AppScreen.Login)
+        repository.sessionState = SessionState.Authenticated
+        coordinator.refreshLoginState()
+        advanceUntilIdle()
+
+        val after = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun `signing in again after the session expired gives the library a new session generation`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val before = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+
+        // The session expires without a sign-out; another account may sign in next.
+        repository.sessionState = SessionState.Unauthenticated
+        repository.loadLibrariesError = AuthenticationRequiredException()
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        assertTrue(coordinator.screen.value is AppScreen.Login)
+        repository.sessionState = SessionState.Authenticated
+        repository.loadLibrariesError = null
+        coordinator.submitLogin("other-reader", "secret")
+        advanceUntilIdle()
+
+        val after = (coordinator.screen.value as AppScreen.Browser).browserState.sessionGeneration
+        assertNotEquals(before, after)
+    }
+
+    @Test
+    fun `a coordinator created again in the same process never reuses a session generation`() = runTest {
+        val revisions = LocalBooksRevisions()
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            loadLibrariesResult = listOf(library),
+            loadBooksResult = listOf(book)
+        )
+        suspend fun AppCoordinator.signOutAndIn(): Int {
+            signOut()
+            advanceUntilIdle()
+            repository.sessionState = SessionState.Authenticated
+            refreshLoginState()
+            advanceUntilIdle()
+            return (screen.value as AppScreen.Browser).browserState.sessionGeneration
+        }
+        val before = AppCoordinator(repository, StandardTestDispatcher(testScheduler), localBooksRevisions = revisions)
+        before.loadBrowser()
+        advanceUntilIdle()
+        val used = before.signOutAndIn()
+        assertTrue(used > 0)
+
+        // After a language change, the activity makes a new coordinator on the same account.
+        val after = AppCoordinator(repository, StandardTestDispatcher(testScheduler), localBooksRevisions = revisions)
+        after.loadBrowser()
+        advanceUntilIdle()
+        assertEquals(used, (after.screen.value as AppScreen.Browser).browserState.sessionGeneration)
+        assertTrue(after.signOutAndIn() > used)
+    }
+
+    @Test
     fun `change server restores a reachable BookOrbit replacement without reopening login`() = runTest {
         val bookOrbitUrl = "https://bookorbit.example.test"
         val komgaRepository = FakeBookOrbitDataSource(serverUrl = serverUrl)
@@ -2678,7 +2845,11 @@ class AppCoordinatorTest {
     fun `deleting a local copy updates open detail state without a catalog reload`() = runTest {
         val downloadedBook = book.copy(localPath = "/downloads/sample.epub")
         val repository = FakeBookOrbitDataSource()
-        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
         coordinator.bootstrapIntoBrowser(
             BrowserState(
                 serverUrl = serverUrl,
@@ -2696,6 +2867,130 @@ class AppCoordinatorTest {
         assertTrue(browser.localFilePathOverrides.containsKey(requireNotNull(book.fileId)))
         assertEquals(null, browser.localFilePathOverrides[book.fileId])
         assertEquals(1, browser.localBooksRevision)
+        assertEquals(mapOf(requireNotNull(book.fileId) to 1), browser.localCopyRemovedAtRevision)
+    }
+
+    @Test
+    fun `the local books revision never goes back when the library is rebuilt`() = runTest {
+        val downloadedBook = book.copy(localPath = "/downloads/sample.epub")
+        val snapshot = BrowserState(
+            serverUrl = serverUrl,
+            libraries = listOf(library),
+            selectedLibraryId = library.id,
+            books = listOf(book)
+        )
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = serverUrl,
+            cachedBrowserState = snapshot,
+            loadLibrariesError = IOException("offline")
+        )
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
+        coordinator.bootstrapIntoBrowser(snapshot)
+        coordinator.deleteLocalCopy(downloadedBook)
+        advanceUntilIdle()
+        assertEquals(1, (coordinator.screen.value as AppScreen.Browser).browserState.localBooksRevision)
+
+        // A failed refresh falls back to the saved snapshot, which was saved at revision 0.
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+
+        val browser = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertTrue(browser.isOfflineSnapshot)
+        assertEquals(1, browser.localBooksRevision)
+        // The removal survives the snapshot too.
+        assertEquals(mapOf(requireNotNull(book.fileId) to 1), browser.localCopyRemovedAtRevision)
+        assertTrue(browser.localFilePathOverrides.containsKey(book.fileId))
+    }
+
+    @Test
+    fun `local copy removals survive a library reload with or without a library`() = runTest {
+        val downloadedBook = book.copy(localPath = "/downloads/sample.epub")
+        val repository = FakeBookOrbitDataSource(serverUrl = serverUrl).apply {
+            loadLibrariesResult = listOf(library)
+        }
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(serverUrl = serverUrl, libraries = listOf(library), selectedLibraryId = library.id, books = emptyList())
+        )
+        coordinator.deleteLocalCopy(downloadedBook)
+        advanceUntilIdle()
+        val fileId = requireNotNull(book.fileId)
+
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val reloaded = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(library.id, reloaded.selectedLibraryId)
+        assertEquals(mapOf(fileId to 1), reloaded.localCopyRemovedAtRevision)
+        assertTrue(reloaded.localFilePathOverrides.containsKey(fileId))
+
+        repository.loadLibrariesResult = emptyList()
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        val noLibrary = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(null, noLibrary.selectedLibraryId)
+        assertEquals(mapOf(fileId to 1), noLibrary.localCopyRemovedAtRevision)
+        assertTrue(noLibrary.localFilePathOverrides.containsKey(fileId))
+    }
+
+    @Test
+    fun `a coordinator created again in the same process carries on the revision and removals`() = runTest {
+        val revisions = LocalBooksRevisions()
+        val first = book.copy(localPath = "/downloads/first.epub")
+        val second = book.copy(id = "book-2", fileId = "file-2", localPath = "/downloads/second.epub")
+        val state = BrowserState(serverUrl = serverUrl, libraries = listOf(library), selectedLibraryId = library.id, books = emptyList())
+        val before = AppCoordinator(FakeBookOrbitDataSource(), StandardTestDispatcher(testScheduler), localBooksRevisions = revisions)
+        before.bootstrapIntoBrowser(state)
+        before.deleteLocalCopy(first)
+        advanceUntilIdle()
+
+        // After a language change, the activity makes a new coordinator.
+        val offline = FakeBookOrbitDataSource(serverUrl = serverUrl, loadLibrariesError = IOException("offline"))
+        val after = AppCoordinator(offline, StandardTestDispatcher(testScheduler), localBooksRevisions = revisions)
+        after.loadBrowser()
+        advanceUntilIdle()
+        // Rebuilt from scratch, with no cache, the state still has the revision and the removal.
+        val rebuilt = (after.screen.value as AppScreen.Browser).browserState
+        assertEquals(1, rebuilt.localBooksRevision)
+        assertEquals(mapOf(requireNotNull(first.fileId) to 1), rebuilt.localCopyRemovedAtRevision)
+
+        after.bootstrapIntoBrowser(state)
+        after.deleteLocalCopy(second)
+        advanceUntilIdle()
+        val browser = (after.screen.value as AppScreen.Browser).browserState
+        assertEquals(2, browser.localBooksRevision)
+        assertEquals(mapOf(requireNotNull(first.fileId) to 1, "file-2" to 2), browser.localCopyRemovedAtRevision)
+    }
+
+    @Test
+    fun `downloading a removed copy again in the app clears its removal`() = runTest {
+        val repository = FakeBookOrbitDataSource()
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(serverUrl = serverUrl, libraries = listOf(library), selectedLibraryId = library.id, books = listOf(book))
+        )
+        coordinator.deleteLocalCopy(book.copy(localPath = "/downloads/sample.epub"))
+        advanceUntilIdle()
+        val fileId = requireNotNull(book.fileId)
+        assertEquals(mapOf(fileId to 1), (coordinator.screen.value as AppScreen.Browser).browserState.localCopyRemovedAtRevision)
+
+        coordinator.downloadBook(book)
+        advanceUntilIdle()
+
+        val browser = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(emptyMap<String, Int>(), browser.localCopyRemovedAtRevision)
+        assertTrue(browser.localFilePathOverrides[fileId] != null)
     }
 
     @Test
@@ -2710,7 +3005,11 @@ class AppCoordinatorTest {
         val repository = FakeBookOrbitDataSource(
             deleteLocalErrorsByBookId = mapOf(second.id to IOException("File is locked."))
         )
-        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            localBooksRevisions = LocalBooksRevisions()
+        )
         coordinator.bootstrapIntoBrowser(
             BrowserState(
                 serverUrl = serverUrl,
@@ -2730,6 +3029,7 @@ class AppCoordinatorTest {
         assertTrue(browser.localFilePathOverrides.containsKey(requireNotNull(first.fileId)))
         assertFalse(browser.localFilePathOverrides.containsKey(requireNotNull(second.fileId)))
         assertEquals(1, browser.localBooksRevision)
+        assertEquals(mapOf(requireNotNull(first.fileId) to 1), browser.localCopyRemovedAtRevision)
         assertEquals(
             "Removed 1 of 2 local copies. 1 could not be removed.",
             browser.message
@@ -2957,6 +3257,72 @@ class AppCoordinatorTest {
         assertEquals(listOf(book), repository.queuedProgress)
         assertTrue(repository.syncPendingProgressCalls >= 1)
         assertEquals(1, repository.clearActiveReaderCalls)
+    }
+
+    @Test
+    fun `reopening at the server's page lets a close back on this device's old page queue again`() = runTest {
+        val pdf = book.copy(format = "pdf", mediaKind = MediaKind.PDF)
+        val repository = FakeBookOrbitDataSource(
+            bookDetailResult = BookDetailInfo(book = pdf),
+            buildReaderResult = ReaderState(book = pdf, pageIndex = 10)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(pdf),
+                isOfflineSnapshot = false
+            )
+        )
+        coordinator.openBook(pdf)
+        advanceUntilIdle()
+        coordinator.onProgress(pdf, position = 0L, pageIndex = 10, progressPercent = 3.8f)
+        coordinator.closeReader()
+        advanceUntilIdle()
+
+        // Another device went back to page 7 and this open follows it, with no full refresh between.
+        repository.buildReaderResult = ReaderState(book = pdf, pageIndex = 6, followInitialPage = true)
+        coordinator.openBook(pdf)
+        advanceUntilIdle()
+        coordinator.onProgress(pdf, position = 0L, pageIndex = 10, progressPercent = 3.8f)
+        coordinator.closeReader()
+        advanceUntilIdle()
+
+        assertEquals(listOf(10, 10), repository.queuedProgressPages)
+    }
+
+    @Test
+    fun `reopening at this device's own page still skips an unchanged close`() = runTest {
+        val pdf = book.copy(format = "pdf", mediaKind = MediaKind.PDF)
+        val repository = FakeBookOrbitDataSource(
+            bookDetailResult = BookDetailInfo(book = pdf),
+            buildReaderResult = ReaderState(book = pdf, pageIndex = 10)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(pdf),
+                isOfflineSnapshot = false
+            )
+        )
+        coordinator.openBook(pdf)
+        advanceUntilIdle()
+        coordinator.onProgress(pdf, position = 0L, pageIndex = 10, progressPercent = 3.8f)
+        coordinator.closeReader()
+        advanceUntilIdle()
+
+        coordinator.openBook(pdf)
+        advanceUntilIdle()
+        coordinator.onProgress(pdf, position = 0L, pageIndex = 10, progressPercent = 3.8f)
+        coordinator.closeReader()
+        advanceUntilIdle()
+
+        assertEquals(listOf(10), repository.queuedProgressPages)
     }
 
     @Test
@@ -6406,6 +6772,7 @@ private class FakeBookOrbitDataSource(
     var maxConcurrentDownloads = 0
     private var concurrentDownloads = 0
     val queuedProgress = mutableListOf<BookSummary>()
+    val queuedProgressPages = mutableListOf<Int>()
     val markedReadBooks = mutableListOf<BookSummary>()
     val resetReadingStateBooks = mutableListOf<BookSummary>()
     val readingStatusUpdates = mutableListOf<Pair<BookSummary, BookReadStatus>>()
@@ -6553,6 +6920,17 @@ private class FakeBookOrbitDataSource(
         return userRatingResult ?: BookDetailInfo(book = book, userRating = rating)
     }
 
+    val buildReaderServerProgressFetched = mutableListOf<Boolean>()
+
+    override suspend fun buildReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        serverProgressFetched: Boolean
+    ): ReaderState {
+        buildReaderServerProgressFetched += serverProgressFetched
+        return buildReaderState(book, localOnly)
+    }
+
     override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState {
         buildReaderBooks += book
         buildReaderLocalOnlyCalls += localOnly
@@ -6623,6 +7001,7 @@ private class FakeBookOrbitDataSource(
     override suspend fun queueProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
         queueProgressError?.let { throw it }
         queuedProgress += book
+        queuedProgressPages += pageIndex
     }
 
     override suspend fun pendingProgressCount(): Int = pendingProgressCountResult

@@ -20,6 +20,16 @@ enum class ReaderCompletionReason {
 internal fun shouldCloseReader(reason: ReaderCompletionReason): Boolean =
     reason == ReaderCompletionReason.USER_CLOSED
 
+/**
+ * Whether a PDF or comic reader puts its page in the result it hands back to the app.
+ *
+ * Until the publication has loaded, the reader only has its placeholder of page one of one, which
+ * reads as the end of the book. Closing it then, while a large PDF is still loading for example,
+ * would record the book as finished at its first page. A preview never hands a page back.
+ */
+internal fun reportsReaderPage(publicationLoaded: Boolean, isPreview: Boolean): Boolean =
+    publicationLoaded && !isPreview
+
 internal fun readerCompletionReason(saved: String?): ReaderCompletionReason =
     ReaderCompletionReason.entries.firstOrNull { it.name == saved }
         ?: ReaderCompletionReason.LIFECYCLE_RECOVERY
@@ -30,6 +40,7 @@ internal const val STATE_READER_LOCATOR = "reader_saved_locator"
 internal const val STATE_READER_CHROME_VISIBLE = "reader_chrome_visible"
 internal const val STATE_READER_OPTIONS_VISIBLE = "reader_options_visible"
 internal const val STATE_READER_TUTORIAL_SHOWN = "reader_tutorial_shown"
+internal const val STATE_READER_FOLLOW_INITIAL_PAGE = "reader_follow_initial_page"
 internal const val STATE_EPUB_TTS_LOCATOR = "epub_tts_saved_locator"
 internal const val STATE_STALE_NARRATION_CLEANUP_PENDING = "epub_stale_narration_cleanup_pending"
 internal const val MAX_SAVED_READER_LOCATOR_BYTES = 64 * 1024

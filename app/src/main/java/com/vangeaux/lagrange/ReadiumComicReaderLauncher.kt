@@ -209,6 +209,7 @@ internal fun ReadiumComicReaderLauncher(
     readerKey: String,
     launchMode: ReaderLaunchMode,
     initialPage: Int,
+    followInitialPage: Boolean,
     continuousSources: List<ContinuousComicReaderSource> = emptyList(),
     loadContinuousSources: (suspend () -> List<ContinuousComicReaderSource>)? = null,
     onProgress: (BookSummary, Int, Int, Float?) -> Unit,
@@ -297,6 +298,7 @@ internal fun ReadiumComicReaderLauncher(
                     libraryId = book.libraryId,
                     launchMode = launchMode,
                     initialPage = initialPage,
+                    followInitialPage = followInitialPage,
                     continuousSourcePayload = encodedSources,
                     continuousSourceLoaderToken = continuousSourceLoaderToken
                 )
@@ -313,6 +315,7 @@ internal fun ReadiumComicReaderLauncher(
                     libraryId = book.libraryId,
                     launchMode = launchMode,
                     initialPage = initialPage,
+                    followInitialPage = followInitialPage,
                     continuousSourcePayload = encodedSources,
                     continuousSourceLoaderToken = continuousSourceLoaderToken
                 )
