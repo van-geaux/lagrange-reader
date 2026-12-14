@@ -4767,6 +4767,15 @@ internal fun BookPosterCard(
     val actions: @Composable () -> Unit = {
         if (hasActions) {
             Box {
+                IconButton(
+                    onClick = { showActions = true },
+                    modifier = Modifier.size(BOOK_CARD_OVERFLOW_SIZE)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.browse_more_options_for, book.title)
+                    )
+                }
                 if (showActions) {
                     DropdownMenu(
                         expanded = true,
