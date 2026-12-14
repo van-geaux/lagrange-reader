@@ -4609,7 +4609,8 @@ private fun AvailableFormatsLabel(
 private fun CombinedBookPosterText(
     book: BookSummary,
     displayTitle: String,
-    metadataText: androidx.compose.ui.text.AnnotatedString
+    seriesMetadata: String,
+    statusText: String?
 ) {
     val formats = remember(book.availableFormats, book.format, book.mediaKind) {
         bookAvailableFormatsForDisplay(book)
@@ -4623,17 +4624,12 @@ private fun CombinedBookPosterText(
         downloadedFormatLabels(book).toSet()
     }
     val primaryColor = MaterialTheme.colorScheme.primary
-    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val labelStyle = MaterialTheme.typography.labelSmall
-    val titleStyle = MaterialTheme.typography.titleMedium
-    val formatAndTitle = remember(
+    val formatText = remember(
         formats,
         downloaded,
-        displayTitle,
         primaryColor,
-        onSurfaceColor,
-        labelStyle,
-        titleStyle
+        labelStyle
     ) {
         buildAnnotatedString {
             formats.forEachIndexed { index, format ->
@@ -4649,39 +4645,54 @@ private fun CombinedBookPosterText(
                     append(format)
                 }
             }
-            if (formats.isNotEmpty()) append('\n')
-            withStyle(
-                SpanStyle(
-                    color = onSurfaceColor,
-                    fontSize = titleStyle.fontSize,
-                    fontWeight = titleStyle.fontWeight
-                )
-            ) {
-                append(displayTitle)
-            }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        Text(
-            text = formatAndTitle,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("book-format-label-${book.id}"),
-            // One format line plus at most two title lines. Metadata stays in its own node.
-            maxLines = if (formats.isEmpty()) 2 else 3,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
-        )
-        if (metadataText.isNotEmpty()) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (formats.isNotEmpty()) {
             Text(
-                text = metadataText,
+                text = formatText,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("book-format-label-${book.id}"),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
         }
+        statusText?.let { value ->
+            Text(
+                text = value,
+                modifier = Modifier
+                    .then(if (formats.isEmpty()) Modifier.fillMaxWidth() else Modifier.weight(0.8f))
+                    .padding(start = 8.dp),
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = primaryColor,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+    }
+    Text(
+        text = displayTitle,
+        modifier = Modifier.fillMaxWidth(),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.titleMedium
+    )
+    if (seriesMetadata.isNotBlank()) {
+        Text(
+            text = seriesMetadata,
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 
@@ -4767,29 +4778,6 @@ internal fun BookPosterCard(
             supportingText?.takeIf(String::isNotBlank)?.let(::add)
             book.author?.takeIf(String::isNotBlank)?.let(::add)
         }.joinToString(" · ")
-    }
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val statusStyle = MaterialTheme.typography.labelMedium
-    val metadataText = remember(
-        secondaryMetadata,
-        statusText,
-        primaryColor,
-        statusStyle
-    ) {
-        buildAnnotatedString {
-            append(secondaryMetadata)
-            statusText?.let { value ->
-                if (length > 0) append(" · ")
-                withStyle(
-                    SpanStyle(
-                        color = primaryColor,
-                        fontWeight = statusStyle.fontWeight
-                    )
-                ) {
-                    append(value)
-                }
-            }
-        }
     }
     val actions: @Composable () -> Unit = {
         if (hasActions) {
@@ -4914,7 +4902,8 @@ internal fun BookPosterCard(
             CombinedBookPosterText(
                 book = book,
                 displayTitle = displayTitle,
-                metadataText = metadataText
+                seriesMetadata = secondaryMetadata,
+                statusText = statusText
             )
         }
     }
