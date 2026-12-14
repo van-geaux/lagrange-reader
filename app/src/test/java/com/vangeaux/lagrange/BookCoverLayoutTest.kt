@@ -24,6 +24,35 @@ class BookCoverLayoutTest {
     }
 
     @Test
+    fun `cover cache key separates decoded target sizes`() {
+        val book = BookSummary(
+            libraryId = "library-1",
+            id = "book-1",
+            fileId = "file-1",
+            title = "Book",
+            coverUrl = "https://example.test/covers/book.jpg"
+        )
+
+        assertNotEquals(
+            coverBitmapCacheKey(book, targetWidth = 128, targetHeight = 192),
+            coverBitmapCacheKey(book, targetWidth = 256, targetHeight = 384)
+        )
+    }
+
+    @Test
+    fun `small card target selects a smaller decode sample`() {
+        assertEquals(
+            8,
+            calculateCoverSampleSize(
+                width = 1600,
+                height = 2400,
+                targetWidth = 176,
+                targetHeight = 264
+            )
+        )
+    }
+
+    @Test
     fun `book card cover slot is portrait height with covers bottom aligned`() {
         assertEquals(CoverAspectRatio.PORTRAIT.widthToHeight, BOOK_CARD_COVER_SLOT_ASPECT_RATIO)
         assertSame(Alignment.BottomCenter, BOOK_CARD_COVER_ALIGNMENT)

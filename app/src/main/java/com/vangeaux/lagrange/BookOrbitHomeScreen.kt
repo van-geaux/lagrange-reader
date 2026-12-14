@@ -1365,6 +1365,9 @@ internal fun seriesBookNeighbors(
     )
 }
 
+private const val DEFAULT_COVER_DECODE_WIDTH = 256
+private const val DEFAULT_COVER_DECODE_HEIGHT = 384
+
 private val coverBitmapCache = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
 }
@@ -4580,7 +4583,6 @@ private fun AvailableFormatsLabel(
         inlineContent = inlineContent,
         modifier = modifier
             .fillMaxWidth()
-            .formatLabelMarquee(LocalReduceMotion.current, LocalColorEinkTheme.current)
             .semantics {
                 contentDescription = buildString {
                     append(availableFormatsDescription)
@@ -10125,60 +10127,84 @@ internal fun BookCardCoverSlot(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?
 ) {
+    var coverSize by remember(book.id, book.coverAspectRatio) { mutableStateOf(IntSize.Zero) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(BOOK_CARD_COVER_SLOT_ASPECT_RATIO),
         contentAlignment = BOOK_CARD_COVER_ALIGNMENT
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(book.coverAspectRatio.widthToHeight),
-            content = {
-                BookCover(book, coverLoader)
-                if (book.isUnread() && !book.isServerMissing) {
-                    val markerSize = minOf(28.dp, maxWidth * 0.18f).coerceAtLeast(20.dp) * 0.84f
-                    val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
-                    Box(
-                        modifier = Modifier
-                            .align(AbsoluteAlignment.TopRight)
-                            .size(markerSize)
-                            .testTag("unread-book-marker")
-                            .semantics { contentDescription = unreadMarkerDescription }
-                    ) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val fold = size.width
-                            val marker = Path().apply {
-                                moveTo(size.width, 0f)
-                                lineTo(size.width - fold, 0f)
-                                lineTo(size.width, fold)
-                                close()
-                            }
-                            drawPath(path = marker, color = Color(0xFFFFC107))
-                            drawLine(
-                                color = Color(0xFF8D6E00),
-                                start = Offset(size.width - fold, 0f),
-                                end = Offset(size.width, fold),
-                                strokeWidth = 1.dp.toPx()
-                            )
+                .aspectRatio(book.coverAspectRatio.widthToHeight)
+                .onSizeChanged { coverSize = it }
+        ) {
+            BookCover(
+                book = book,
+                coverLoader = coverLoader,
+                targetSize = coverSize.takeIf { it.width > 0 && it.height > 0 },
+                waitForTargetSize = true
+            )
+            if (book.isUnread() && !book.isServerMissing) {
+                val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
+                Box(
+                    modifier = Modifier
+                        .align(AbsoluteAlignment.TopRight)
+                        .size(20.dp)
+                        .testTag("unread-book-marker")
+                        .semantics { contentDescription = unreadMarkerDescription }
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val fold = size.width
+                        val marker = Path().apply {
+                            moveTo(size.width, 0f)
+                            lineTo(size.width - fold, 0f)
+                            lineTo(size.width, fold)
+                            close()
                         }
+                        drawPath(path = marker, color = Color(0xFFFFC107))
+                        drawLine(
+                            color = Color(0xFF8D6E00),
+                            start = Offset(size.width - fold, 0f),
+                            end = Offset(size.width, fold),
+                            strokeWidth = 1.dp.toPx()
+                        )
                     }
                 }
             }
-        )
+        }
     }
 }
 
 @Composable
-private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> ByteArray?) {
+private fun BookCover(
+    book: BookSummary,
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    targetSize: IntSize? = null
+) {
+    val targetWidth = targetSize?.width ?: DEFAULT_COVER_DECODE_WIDTH
+    val targetHeight = targetSize?.height ?: DEFAULT_COVER_DECODE_HEIGHT
     // Start from the cached bitmap, like CatalogImage. Starting from null drew a placeholder frame
     // and then a second one on every return to a screen, and each is a full refresh on e-ink.
-    val cachedBitmap = remember(book.id, book.coverUrl, book.updatedAtMillis) {
-        coverBitmapCache.get(coverBitmapCacheKey(book))
+    val cachedBitmap = remember(
+        book.id,
+        book.coverUrl,
+        book.updatedAtMillis,
+        targetWidth,
+        targetHeight
+    ) {
+        coverBitmapCache.get(coverBitmapCacheKey(book, targetWidth, targetHeight))
     }
-    val bitmap by produceState(initialValue = cachedBitmap, book.id, book.coverUrl, book.updatedAtMillis) {
-        value = loadScaledCover(book, coverLoader)
+    val bitmap by produceState<Bitmap?>(
+        initialValue = cachedBitmap,
+        book.id,
+        book.coverUrl,
+        book.updatedAtMillis,
+        targetWidth,
+        targetHeight
+    ) {
+        value = loadScaledCover(book, coverLoader, targetWidth, targetHeight)
     }
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
     val colors = listOf(
@@ -10244,9 +10270,11 @@ private fun BookCover(book: BookSummary, coverLoader: suspend (BookSummary) -> B
 
 private suspend fun loadScaledCover(
     book: BookSummary,
-    coverLoader: suspend (BookSummary) -> ByteArray?
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    targetWidth: Int,
+    targetHeight: Int
 ): Bitmap? {
-    val key = coverBitmapCacheKey(book)
+    val key = coverBitmapCacheKey(book, targetWidth, targetHeight)
     coverBitmapCache.get(key)?.let { return it }
     val lock = coverLoadLocks[(key.hashCode() and Int.MAX_VALUE) % coverLoadLocks.size]
     return lock.withLock {
@@ -10262,7 +10290,7 @@ private suspend fun loadScaledCover(
             val bitmap = if (bytes != null && bytes.isNotEmpty()) {
                 try {
                     withContext(Dispatchers.Default) {
-                        decodeCoverBitmap(bytes, targetWidth = 256, targetHeight = 384)
+                        decodeCoverBitmap(bytes, targetWidth = targetWidth, targetHeight = targetHeight)
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -10282,10 +10310,15 @@ private suspend fun loadScaledCover(
     }
 }
 
-internal fun coverBitmapCacheKey(book: BookSummary): String = buildString {
+internal fun coverBitmapCacheKey(
+    book: BookSummary,
+    targetWidth: Int = DEFAULT_COVER_DECODE_WIDTH,
+    targetHeight: Int = DEFAULT_COVER_DECODE_HEIGHT
+): String = buildString {
     append(book.coverUrl ?: "book:${book.id}")
     book.localPath?.let { append("#local=").append(it) }
     book.updatedAtMillis?.let { append("#updated=").append(it) }
+    append("#target=").append(targetWidth).append('x').append(targetHeight)
 }
 
 internal fun decodeCoverBitmap(bytes: ByteArray, targetWidth: Int, targetHeight: Int): Bitmap? {
