@@ -85,6 +85,10 @@ Verify `Immersive reading: hide navigation bar` persists and applies to EPUB, PD
 
 For Downloads & Offline → Download location, first verify the default app-private location is shown. Choose a writable subfolder under internal shared storage, accept Android's folder-access prompt, and confirm the selected folder name and available space remain visible after leaving and reopening Settings. Download a book and verify the completed file appears below the managed `Lagrange Reader` folder for the active account. Repeat with a mounted SD-card subfolder when available. Confirm existing downloads remain in their previous locations, and that Android 8–9 uses the persisted folder grant for this flow rather than requiring a separate broad storage-permission prompt. On Android 11 and newer, choose a permitted subfolder instead of the storage-volume root or `Download` root.
 
+### Library narrow-screen layout
+
+On the Library screen, verify the book/series count sits on its own row below Recommended/Browse. Confirm Filter and Sort remain visible as icon buttons, right-aligned together immediately before the three-dot menu. Open the menu at narrow and wide widths and verify Download library, Collapse/Expand series, and Delete local books remain available there. Confirm the heading uses the full available width and truncates with an ellipsis only when needed.
+
 ### Download and offline lifecycle
 
 On Home, Library, Search, Series, Authors, Genre, and Local books, verify:

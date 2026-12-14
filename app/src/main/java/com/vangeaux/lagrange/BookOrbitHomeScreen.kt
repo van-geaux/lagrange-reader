@@ -85,6 +85,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -10846,14 +10847,13 @@ private fun LibraryContentScreen(
                     onSelected = onTabChange,
                     pagePosition = {
                         pagerState.currentPage + pagerState.currentPageOffsetFraction
-                    },
-                    trailingContent = {
-                        LibraryBooksCount(
-                            bookCount = libraryTabBookCount,
-                            seriesCount = libraryTabSeriesCount,
-                            modifier = Modifier.testTag("library_tab_count")
-                        )
                     }
+                )
+                LibraryBooksCount(
+                    bookCount = libraryTabBookCount,
+                    seriesCount = libraryTabSeriesCount,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = CATALOG_GRID_PADDING)
+                        .testTag("library_tab_count")
                 )
                 HorizontalPager(
                     state = pagerState,
@@ -12258,7 +12258,7 @@ private fun LibraryBooksToolbar(
 }
 
 @Composable
-private fun LibraryBrowseHeadingRow(
+internal fun LibraryBrowseHeadingRow(
     libraryName: String,
     filterActive: Boolean,
     onFilterClick: (() -> Unit)?,
@@ -12287,13 +12287,16 @@ private fun LibraryBrowseHeadingRow(
             )
         }
     }
+    var overflowExpanded by remember { mutableStateOf(false) }
+    val filterDescription = stringResource(if (filterActive) R.string.browse_filter_active else R.string.browse_filter)
+    val sortDescription = stringResource(R.string.browse_sort)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .testTag("library_browse_heading_row"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = heading,
@@ -12305,78 +12308,50 @@ private fun LibraryBrowseHeadingRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Box(
-            modifier = Modifier.weight(1.15f),
-            contentAlignment = Alignment.CenterEnd
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
                 if (onFilterClick != null) {
-                    TextButton(
-                        onClick = onFilterClick,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.testTag("library-filter")
-                    ) {
-                        Text(
-                            if (filterActive) {
-                                stringResource(R.string.browse_filter_active)
-                            } else {
-                                stringResource(R.string.browse_filter)
-                            }
-                        )
+                    IconButton(onClick = onFilterClick, modifier = Modifier.testTag("library-filter")
+                        .semantics { contentDescription = filterDescription }) {
+                        Icon(Icons.Default.FilterList, contentDescription = null,
+                            tint = if (filterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 if (onSortClick != null) {
-                    TextButton(
-                        onClick = onSortClick,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.testTag("library-sort")
-                    ) {
-                        Text(stringResource(R.string.browse_sort))
+                    IconButton(onClick = onSortClick, modifier = Modifier.testTag("library-sort")
+                        .semantics { contentDescription = sortDescription }) {
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null)
                     }
                 }
-                if (onDownloadLibrary != null) {
-                    TextButton(
-                        onClick = onDownloadLibrary,
-                        enabled = downloadLibraryEnabled,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.testTag("download-library")
+                Box {
+                    IconButton(
+                        onClick = { overflowExpanded = true },
+                        modifier = Modifier.testTag("library-browse-overflow")
+                            .semantics { contentDescription = "More browse actions" }
                     ) {
-                        Text(stringResource(R.string.browse_download_library))
+                        Icon(Icons.Default.MoreVert, contentDescription = null)
                     }
-                }
-                if (showSeriesCollapse) {
-                    val seriesCollapseLabel = stringResource(
-                        if (seriesCollapsed) {
-                            R.string.browse_expand_series
-                        } else {
-                            R.string.browse_collapse_series
+                    DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
+                        if (onDownloadLibrary != null) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_download_library)) },
+                            enabled = downloadLibraryEnabled,
+                            onClick = { overflowExpanded = false; onDownloadLibrary() },
+                            modifier = Modifier.testTag("download-library")
+                        )
+                        if (showSeriesCollapse) {
+                            val label = stringResource(if (seriesCollapsed) R.string.browse_expand_series else R.string.browse_collapse_series)
+                            DropdownMenuItem(text = { Text(label) }, onClick = { overflowExpanded = false; onToggleSeriesCollapse() }, modifier = Modifier.testTag("library-collapse-series"))
                         }
-                    )
-                    TextButton(
-                        onClick = onToggleSeriesCollapse,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier
-                            .testTag("library-collapse-series")
-                            .semantics { contentDescription = seriesCollapseLabel }
-                    ) {
-                        Text(seriesCollapseLabel)
+                        if (onDeleteLibraryLocalCopies != null) DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_delete_local_books)) },
+                            enabled = deleteLibraryLocalCopiesEnabled,
+                            onClick = { overflowExpanded = false; onDeleteLibraryLocalCopies() },
+                            modifier = Modifier.testTag("delete-library-local-copies")
+                        )
                     }
                 }
-                if (onDeleteLibraryLocalCopies != null) {
-                    TextButton(
-                        onClick = onDeleteLibraryLocalCopies,
-                        enabled = deleteLibraryLocalCopiesEnabled,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.testTag("delete-library-local-copies")
-                    ) {
-                        Text(stringResource(R.string.browse_delete_local_books))
-                    }
-                }
-            }
         }
     }
 }
