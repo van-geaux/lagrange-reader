@@ -4605,6 +4605,7 @@ private fun AvailableFormatsLabel(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CombinedBookPosterText(
     book: BookSummary,
@@ -4647,33 +4648,30 @@ private fun CombinedBookPosterText(
             }
         }
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (formats.isNotEmpty()) {
+    if (formats.isNotEmpty()) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+            maxItemsInEachRow = 2
+        ) {
             Text(
                 text = formatText,
                 modifier = Modifier
-                    .weight(1f)
                     .testTag("book-format-label-${book.id}"),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
+            statusText?.let { value -> StatusText(value, primaryColor) }
         }
+    } else {
         statusText?.let { value ->
-            Text(
+            StatusText(
                 text = value,
-                modifier = Modifier
-                    .then(if (formats.isEmpty()) Modifier.fillMaxWidth() else Modifier.weight(0.8f))
-                    .padding(start = 8.dp),
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 color = primaryColor,
-                style = MaterialTheme.typography.labelMedium
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
@@ -4694,6 +4692,23 @@ private fun CombinedBookPosterText(
             style = MaterialTheme.typography.bodySmall
         )
     }
+}
+
+@Composable
+private fun StatusText(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text,
+        modifier = modifier.padding(start = 8.dp),
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        color = color,
+        style = MaterialTheme.typography.labelMedium
+    )
 }
 
 internal fun bookCardSeriesMetadata(
