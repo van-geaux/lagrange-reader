@@ -11882,7 +11882,11 @@ private fun LibraryBooks(
                 Text(resolvedEmptyMessage, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        gridItems(displayedBooks, key = { (book, seriesKey) -> localBookItemKey(book, seriesKey) }) { (book, seriesKey) ->
+        gridItems(
+            displayedBooks,
+            key = { (book, seriesKey) -> localBookItemKey(book, seriesKey) },
+            contentType = { (_, seriesKey) -> if (seriesKey == null) "library-book" else "library-series" }
+        ) { (book, seriesKey) ->
             BookPosterCard(
                 book = book,
                 coverLoader = coverLoader,

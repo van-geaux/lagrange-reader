@@ -2,6 +2,7 @@ package com.vangeaux.lagrange
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import java.io.File
 import java.util.Locale
 
@@ -178,6 +179,7 @@ data class AudioProgressPosition(
     val trackPositionMs: Long
 )
 
+@Immutable
 data class BookSummary(
     val libraryId: String,
     val id: String,
