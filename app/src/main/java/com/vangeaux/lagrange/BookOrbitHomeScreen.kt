@@ -4797,7 +4797,7 @@ internal fun BookPosterCard(
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box {
-                BookCardCoverSlot(book, coverLoader)
+                BookCardCoverSlot(book, coverLoader, targetWidth = cardWidth)
                 Box(Modifier.align(Alignment.BottomEnd)) { actions() }
             }
             BookAvailableFormatsLabel(book)
@@ -10056,7 +10056,11 @@ private fun ShelfBookCard(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box {
-            BookCardCoverSlot(book, coverLoader)
+            BookCardCoverSlot(
+                book,
+                coverLoader,
+                targetWidth = LocalLibraryCardSize.current.shelfWidth
+            )
             Box(Modifier.align(Alignment.BottomEnd)) { actions() }
         }
         BookAvailableFormatsLabel(book)
@@ -10116,9 +10120,19 @@ internal val BOOK_CARD_COVER_ALIGNMENT: Alignment = Alignment.BottomCenter
 @Composable
 internal fun BookCardCoverSlot(
     book: BookSummary,
-    coverLoader: suspend (BookSummary) -> ByteArray?
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    targetWidth: androidx.compose.ui.unit.Dp? = null
 ) {
-    var coverSize by remember(book.id, book.coverAspectRatio) { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val targetSize = remember(targetWidth, book.coverAspectRatio, density) {
+        targetWidth?.let { width ->
+            val pixelWidth = with(density) { width.roundToPx() }.coerceAtLeast(1)
+            val pixelHeight = with(density) {
+                (width / book.coverAspectRatio.widthToHeight).roundToPx()
+            }.coerceAtLeast(1)
+            IntSize(pixelWidth, pixelHeight)
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -10129,13 +10143,11 @@ internal fun BookCardCoverSlot(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(book.coverAspectRatio.widthToHeight)
-                .onSizeChanged { coverSize = it }
         ) {
             BookCover(
                 book = book,
                 coverLoader = coverLoader,
-                targetSize = coverSize.takeIf { it.width > 0 && it.height > 0 },
-                waitForTargetSize = true
+                targetSize = targetSize
             )
             if (book.isUnread() && !book.isServerMissing) {
                 val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
