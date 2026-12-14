@@ -2487,8 +2487,9 @@ class AppCoordinator internal constructor(
                     !offlineOpen &&
                     syncResult != SyncAttemptResult.TransientFailure &&
                     syncResult != SyncAttemptResult.AuthenticationBlocked
-                // A book carried over from an earlier reader session must not pass as fresh server progress.
-                val unfetchedBook = readerBook.copy(serverProgressPercent = null)
+                // A book carried over from an earlier reader session or the browser must not pass as
+                // fresh server progress, so only this fetch can set its server fields.
+                val unfetchedBook = readerBook.copy(serverProgressPercent = null, serverProgressPageIndex = null)
                 val progressBook = if (fetchServerProgress) {
                     readerModule()?.loadReaderProgress(unfetchedBook, audioFiles)
                         ?: repository.loadReaderProgress(unfetchedBook, audioFiles)
@@ -2497,11 +2498,16 @@ class AppCoordinator internal constructor(
                 }
                 val preparedState = readerModule()?.buildReaderState(
                     book = progressBook,
-                    localOnly = offlineOpen
+                    localOnly = offlineOpen,
+                    serverProgressFetched = fetchServerProgress
                 ) ?: repository.buildReaderState(
                     book = progressBook,
-                    localOnly = offlineOpen
+                    localOnly = offlineOpen,
+                    serverProgressFetched = fetchServerProgress
                 )
+                if (preparedState.followInitialPage) {
+                    forgetRememberedProgress(preparedState.book.progressKey())
+                }
                 val audioTotalDurationMs = detailForOpen
                     ?.durationSeconds
                     ?.takeIf { it > 0L }
@@ -4021,6 +4027,19 @@ class AppCoordinator internal constructor(
             )
             is PostLoginDestination.DownloadBook -> downloadBook(destination.book)
         }
+    }
+
+    /**
+     * Forgets the progress this session remembered for a file whose open followed the server's
+     * page over this device's own. Remembered as queued, a close back on that older page would
+     * look unchanged and never be queued, and the server would keep the other device's page.
+     * Progress not yet sent stays in the provider's queue; at worst a page is uploaded twice.
+     * Only that file's entries go, so another file of the book, such as its audiobook, keeps a
+     * position it hasn't queued yet.
+     */
+    private fun forgetRememberedProgress(key: BookProgressKey) {
+        latestProgressByTarget.remove(key)
+        queuedProgressByTarget.remove(key)
     }
 
     private suspend fun flushReaderProgress(reader: AppScreen.Reader?) {

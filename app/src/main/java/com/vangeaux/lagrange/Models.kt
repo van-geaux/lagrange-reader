@@ -210,6 +210,8 @@ data class BookSummary(
     val lastReadAtMillis: Long? = null,
     /** Set only by a progress fetch that matched this file; cleared before each fetch so it is never stale. */
     val serverProgressPercent: Float? = null,
+    /** The page in that same fetched progress, or null when the server's entry had none. */
+    val serverProgressPageIndex: Int? = null,
     val readerPageIndex: Int? = null,
     val readerPageCount: Int? = null,
     val readerLocatorJson: String? = null,
@@ -937,6 +939,12 @@ data class ReaderState(
     val comicPageCount: Int? = null,
     val lastKnownPosition: Long = 0L,
     val pageIndex: Int = 0,
+    /**
+     * Whether the PDF or comic reader opens at [pageIndex] instead of the locator it saved on this
+     * device: set only on an open that read the server's page, when that page isn't this device's
+     * own latest one or this device has no progress of its own for the book.
+     */
+    val followInitialPage: Boolean = false,
     val readerPageIndex: Int = 0,
     val progressPercent: Float? = null,
     /** What this device itself last reported to the server (queued or synced), to recognize its own writes. */

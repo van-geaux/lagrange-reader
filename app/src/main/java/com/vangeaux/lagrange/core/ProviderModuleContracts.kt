@@ -105,6 +105,15 @@ interface ComicReaderSourcePreferenceModule {
 interface ReaderModule {
     suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption> = emptyList()): BookSummary
     suspend fun buildReaderState(book: BookSummary, localOnly: Boolean = false): ReaderState
+    /**
+     * Like [buildReaderState], for an open that has just read [book]'s progress from the server
+     * when [serverProgressFetched] is true. Providers that don't need to know build it as usual.
+     */
+    suspend fun buildReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        serverProgressFetched: Boolean
+    ): ReaderState = buildReaderState(book, localOnly)
     /** Builds a comic state without changing the source selected by adjacent-volume navigation. */
     suspend fun buildComicReaderState(
         book: BookSummary,

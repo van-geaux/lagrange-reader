@@ -30,6 +30,7 @@ internal fun ReadiumPdfReaderLauncher(
     libraryId: String,
     launchMode: ReaderLaunchMode,
     initialPage: Int,
+    followInitialPage: Boolean,
     onProgress: (pageIndex: Int, pageCount: Int, percent: Float?) -> Unit,
     onFinished: () -> Unit
 ) {
@@ -50,7 +51,7 @@ internal fun ReadiumPdfReaderLauncher(
         )
         if (shouldCloseReader(reason)) latestOnFinished()
     }
-    LaunchedEffect(file, title, readerKey, libraryId, launchMode, initialPage) {
+    LaunchedEffect(file, title, readerKey, libraryId, launchMode, initialPage, followInitialPage) {
         val token = listOf(file.absolutePath, readerKey, launchMode.name).joinToString("|")
         val claim = claimReaderLaunch(launchState, token)
         if (claim.shouldLaunch) {
@@ -65,7 +66,8 @@ internal fun ReadiumPdfReaderLauncher(
                     readerKey = readerKey,
                     libraryId = libraryId,
                     launchMode = launchMode,
-                    initialPage = initialPage
+                    initialPage = initialPage,
+                    followInitialPage = followInitialPage
                 )
             )
         }
