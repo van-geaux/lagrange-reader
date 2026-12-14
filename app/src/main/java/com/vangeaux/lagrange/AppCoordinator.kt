@@ -116,7 +116,10 @@ internal class LocalBooksRevisions {
     var sessionGeneration = 0
         private set
 
-    /** Moves the session generation on, for a sign-out or a sign-in after an expired session. */
+    /**
+     * Moves the session generation on, for a sign-out, a sign-in after an expired session or
+     * another account signing in.
+     */
     @Synchronized
     fun nextSessionGeneration() {
         sessionGeneration += 1
@@ -3634,6 +3637,8 @@ class AppCoordinator internal constructor(
         closeAccountBoundPlayback()
         sessionHistoryStore?.clearServer(serverUrl)
         lastBrowserState = null
+        // Screens keyed on the session generation drop what they cached for the previous account.
+        localBooksRevisions.nextSessionGeneration()
         latestProgressByTarget.clear()
         queuedProgressByTarget.clear()
         localReadingActivity.clear()

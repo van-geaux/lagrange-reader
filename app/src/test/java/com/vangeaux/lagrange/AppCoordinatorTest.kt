@@ -6022,6 +6022,7 @@ class AppCoordinatorTest {
         assertSignedOutOffline(coordinator.browserStateOrFail())
         readBookAsAccountA(coordinator)
         assertTrue(repository.queuedProgress.any { it.id == book.id })
+        val generationBefore = coordinator.browserStateOrFail().sessionGeneration
 
         coordinator.beginSignIn()
         advanceUntilIdle()
@@ -6040,6 +6041,7 @@ class AppCoordinatorTest {
             "account A's progress must not show for account B",
             (state.books + state.homeBooks).none { it.progressPercent == 40f }
         )
+        assertNotEquals("Home caches must not carry over to account B", generationBefore, state.sessionGeneration)
         assertEquals(0, repository.clearSessionCalls)
     }
 
@@ -6360,6 +6362,7 @@ class AppCoordinatorTest {
         coordinator.bootstrap()
         advanceUntilIdle()
         readBookAsAccountA(coordinator)
+        val generationBefore = coordinator.browserStateOrFail().sessionGeneration
         coordinator.beginSignIn()
         advanceUntilIdle()
 
@@ -6379,6 +6382,7 @@ class AppCoordinatorTest {
             "account A's progress must not show for account B",
             (state.books + state.homeBooks).none { it.progressPercent == 40f }
         )
+        assertNotEquals("Home caches must not carry over to account B", generationBefore, state.sessionGeneration)
     }
 
     @Test
