@@ -56,8 +56,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -215,9 +213,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
@@ -4511,8 +4506,17 @@ private fun BookAvailableFormatsLabel(
     book: BookSummary,
     modifier: Modifier = Modifier
 ) {
-    val formats = bookAvailableFormatsForDisplay(book)
-    val downloaded = downloadedFormatLabels(book).toSet()
+    val formats = remember(book.availableFormats, book.format, book.mediaKind) {
+        bookAvailableFormatsForDisplay(book)
+    }
+    val downloaded = remember(
+        book.downloadedFormats,
+        book.localPath,
+        book.format,
+        book.mediaKind
+    ) {
+        downloadedFormatLabels(book).toSet()
+    }
     AvailableFormatsLabel(formats, "book-format-label-${book.id}", downloaded, modifier)
 }
 
@@ -4539,33 +4543,22 @@ private fun AvailableFormatsLabel(
     modifier: Modifier = Modifier
 ) {
     if (formats.isEmpty()) return
-    val downloadedAltText = stringResource(R.string.browse_downloaded)
-    val label = buildAnnotatedString {
-        formats.forEachIndexed { index, format ->
-            if (index > 0) append(" · ")
-            if (format in downloadedFormats) {
-                appendInlineContent("download-$format", downloadedAltText)
-                append(" ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val label = remember(formats, downloadedFormats, primaryColor) {
+        buildAnnotatedString {
+            formats.forEachIndexed { index, format ->
+                if (index > 0) append(" · ")
+                if (format in downloadedFormats) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = primaryColor)) {
+                        append("✓ ")
+                        append(format)
+                    }
+                } else {
                     append(format)
                 }
-            } else {
-                append(format)
             }
         }
     }
-    val inlineContent = downloadedFormats.associateWith { format ->
-        "download-$format" to InlineTextContent(
-            placeholder = Placeholder(14.sp, 14.sp, PlaceholderVerticalAlign.TextCenter)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-    }.values.associate { (id, content) -> id to content }
     val availableFormatsDescription = stringResource(
         R.string.browse_available_formats_cd,
         formats.joinToString(", ")
@@ -4580,7 +4573,6 @@ private fun AvailableFormatsLabel(
     }
     Text(
         text = label,
-        inlineContent = inlineContent,
         modifier = modifier
             .fillMaxWidth()
             .semantics {
@@ -4644,6 +4636,50 @@ internal fun BookPosterCard(
             stringResource(R.string.browse_in_progress)
         else -> null
     }
+    val statusText = status?.let {
+        if (book.offlineSizeBytes != null && book.isDownloaded) {
+            stringResource(R.string.browse_offline_with_size, formatByteSize(book.offlineSizeBytes))
+        } else {
+            it
+        }
+    }
+    val secondaryMetadata = when {
+        isBookCard -> buildList {
+            book.seriesName?.takeIf(String::isNotBlank)?.let(::add)
+            if (showSeriesIndex || !book.seriesName.isNullOrBlank()) {
+                book.seriesIndex?.let { index -> add("#${formatSeriesIndex(index)}") }
+            }
+        }.joinToString(" · ")
+        else -> buildList {
+            supportingText?.takeIf(String::isNotBlank)?.let(::add)
+            book.author?.takeIf(String::isNotBlank)?.let(::add)
+        }.joinToString(" · ")
+    }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val secondaryStyle = MaterialTheme.typography.bodySmall
+    val statusStyle = MaterialTheme.typography.labelMedium
+    val metadataText = remember(
+        secondaryMetadata,
+        statusText,
+        primaryColor,
+        statusStyle
+    ) {
+        buildAnnotatedString {
+            append(secondaryMetadata)
+            statusText?.let { value ->
+                if (length > 0) append('\n')
+                withStyle(
+                    SpanStyle(
+                        color = primaryColor,
+                        fontWeight = statusStyle.fontWeight
+                    )
+                ) {
+                    append(value)
+                }
+            }
+        }
+    }
     val actions: @Composable () -> Unit = {
         if (hasActions) {
             Box {
@@ -4656,69 +4692,71 @@ internal fun BookPosterCard(
                         contentDescription = stringResource(R.string.browse_more_options_for, book.title)
                     )
                 }
-                DropdownMenu(
-                    expanded = showActions,
-                    onDismissRequest = { showActions = false }
-                ) {
-                    onMarkAsStatus?.let { markAsStatus ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_mark_as)) },
-                            onClick = {
-                                showActions = false
-                                showStatusMenu = true
-                            }
-                        )
-                    }
-                    if (onMarkAsStatus == null) onMarkAsRead?.let { markAsRead ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_mark_as_read)) },
-                            onClick = {
-                                showActions = false
-                                markAsRead()
-                            }
-                        )
-                    }
-                    if (onMarkAsStatus == null) onMarkAsUnread?.let { markAsUnread ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_mark_as_unread)) },
-                            onClick = {
-                                showActions = false
-                                markAsUnread()
-                            }
-                        )
-                    }
-                    if (isDownloading) {
-                        onCancelDownload?.let { cancel ->
-                            DropdownMenuItem(text = { Text(stringResource(R.string.common_cancel)) }, onClick = { showActions = false; cancel() })
-                        }
-                    } else if (downloadFailed) {
-                        if (!book.isServerMissing) onDownload?.let { retry ->
+                if (showActions) {
+                    DropdownMenu(
+                        expanded = true,
+                        onDismissRequest = { showActions = false }
+                    ) {
+                        onMarkAsStatus?.let { _ ->
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (book.isDownloaded) {
-                                            stringResource(R.string.browse_update_local)
-                                        } else {
-                                            stringResource(R.string.common_retry)
-                                        }
-                                    )
-                                },
-                                onClick = { showActions = false; retry() }
+                                text = { Text(stringResource(R.string.browse_mark_as)) },
+                                onClick = {
+                                    showActions = false
+                                    showStatusMenu = true
+                                }
                             )
                         }
-                        onClearFailedDownload?.let { clear ->
-                            DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() })
+                        if (onMarkAsStatus == null) onMarkAsRead?.let { markAsRead ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_mark_as_read)) },
+                                onClick = {
+                                    showActions = false
+                                    markAsRead()
+                                }
+                            )
                         }
-                    } else if (!book.isDownloaded && !book.isServerMissing && !downloadState.offline) {
-                        onDownload?.let { download ->
-                            DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() })
+                        if (onMarkAsStatus == null) onMarkAsUnread?.let { markAsUnread ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.browse_mark_as_unread)) },
+                                onClick = {
+                                    showActions = false
+                                    markAsUnread()
+                                }
+                            )
                         }
+                        if (isDownloading) {
+                            onCancelDownload?.let { cancel ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.common_cancel)) }, onClick = { showActions = false; cancel() })
+                            }
+                        } else if (downloadFailed) {
+                            if (!book.isServerMissing) onDownload?.let { retry ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (book.isDownloaded) {
+                                                stringResource(R.string.browse_update_local)
+                                            } else {
+                                                stringResource(R.string.common_retry)
+                                            }
+                                        )
+                                    },
+                                    onClick = { showActions = false; retry() }
+                                )
+                            }
+                            onClearFailedDownload?.let { clear ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browse_clear)) }, onClick = { showActions = false; clear() })
+                            }
+                        } else if (!book.isDownloaded && !book.isServerMissing && !downloadState.offline) {
+                            onDownload?.let { download ->
+                                DropdownMenuItem(text = { Text(stringResource(R.string.browse_download_local)) }, onClick = { showActions = false; download() })
+                            }
+                        }
+                        if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
                     }
-                    if (book.isDownloaded) onDeleteLocalCopy?.let { deleteLocal -> DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = { showActions = false; deleteLocal() }) }
                 }
-                onMarkAsStatus?.let { markAsStatus ->
+                if (showStatusMenu) onMarkAsStatus?.let { markAsStatus ->
                     BookDetailReadingStatusMenu(
-                        expanded = showStatusMenu,
+                        expanded = true,
                         currentStatus = book.readStatus,
                         onDismissRequest = { showStatusMenu = false },
                         onStatusSelected = { status ->
@@ -4763,67 +4801,20 @@ internal fun BookPosterCard(
                 Box(Modifier.align(Alignment.BottomEnd)) { actions() }
             }
             BookAvailableFormatsLabel(book)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                displayTitle,
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium
+            )
+            if (metadataText.length > 0) {
                 Text(
-                    displayTitle,
-                    modifier = Modifier.weight(1f),
-                    maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
+                    text = metadataText,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-            if (isBookCard) {
-                book.seriesName?.takeIf { it.isNotBlank() }?.let { seriesName ->
-                    Text(
-                        seriesName,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (showSeriesIndex || !book.seriesName.isNullOrBlank()) {
-                    book.seriesIndex?.let { index ->
-                        Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
-                            Text(
-                                "#${formatSeriesIndex(index)}",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
-                }
-            } else {
-                supportingText?.let { text ->
-                    Text(
-                        text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (!book.author.isNullOrBlank()) {
-                    Text(
-                        book.author,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-            status?.let {
-                Text(
-                    if (book.offlineSizeBytes != null && book.isDownloaded) {
-                        stringResource(R.string.browse_offline_with_size, formatByteSize(book.offlineSizeBytes))
-                    } else {
-                        it
-                    },
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelMedium
+                    color = secondaryColor,
+                    style = secondaryStyle
                 )
             }
         }
