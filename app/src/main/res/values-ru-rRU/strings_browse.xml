@@ -90,6 +90,7 @@
     <string name="browse_reading_status">Статус чтения</string>
     <string name="browse_format">Формат</string>
     <string name="browse_sort">Сортировка</string>
+    <string name="browse_more_actions">Другие действия в библиотеке</string>
     <string name="browse_lock_filter">Запомнить фильтр</string>
     <string name="browse_lock_filter_summary">Восстанавливать фильтр при возврате на этот экран.</string>
     <string name="browse_reset">Сбросить</string>

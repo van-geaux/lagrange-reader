@@ -12290,6 +12290,7 @@ internal fun LibraryBrowseHeadingRow(
     var overflowExpanded by remember { mutableStateOf(false) }
     val filterDescription = stringResource(if (filterActive) R.string.browse_filter_active else R.string.browse_filter)
     val sortDescription = stringResource(R.string.browse_sort)
+    val moreActionsDescription = stringResource(R.string.browse_more_actions)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -12329,7 +12330,7 @@ internal fun LibraryBrowseHeadingRow(
                     IconButton(
                         onClick = { overflowExpanded = true },
                         modifier = Modifier.testTag("library-browse-overflow")
-                            .semantics { contentDescription = "More browse actions" }
+                            .semantics { contentDescription = moreActionsDescription }
                     ) {
                         Icon(Icons.Default.MoreVert, contentDescription = null)
                     }

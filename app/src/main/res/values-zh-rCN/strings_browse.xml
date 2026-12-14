@@ -87,6 +87,7 @@
     <string name="browse_reading_status">阅读状态</string>
     <string name="browse_format">格式</string>
     <string name="browse_sort">排序</string>
+    <string name="browse_more_actions">更多书库操作</string>
     <string name="browse_lock_filter">锁定筛选</string>
     <string name="browse_lock_filter_summary">返回此界面时恢复此筛选条件。</string>
     <string name="browse_reset">重置</string>
