@@ -2116,7 +2116,7 @@ internal fun NativeLibraryBrowserScreen(
         isSearchOpen = false
         destination = BrowserDestination.LIBRARY
         showLibraryPicker = state.selectedLibraryId == null
-        libraryTab = LibraryTab.RECOMMENDED
+        libraryTab = LibraryTab.BROWSE
         selectedCollection = null
         query = ""
         selectedBook = null
@@ -2216,6 +2216,7 @@ internal fun NativeLibraryBrowserScreen(
                 )
                 destination == BrowserDestination.LIBRARY -> BrowserTopBar(
                     title = stringResource(R.string.browse_library),
+                    compactTitle = true,
                     titleContent = {
                         LibraryTitlePicker(
                             expanded = showLibraryPicker,
@@ -2249,6 +2250,7 @@ internal fun NativeLibraryBrowserScreen(
                         destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
                         else -> stringResource(R.string.browse_home)
                     },
+                    compactTitle = destination == BrowserDestination.HOME,
                     onSearch = openSearch,
                     showSearchAction = !showBrowserBottomNavigation &&
                         destination != BrowserDestination.MY,
@@ -2932,13 +2934,15 @@ private fun BrowserTopBar(
     breadcrumbParent: String? = null,
     titleContent: (@Composable () -> Unit)? = null,
     onSearch: () -> Unit,
-    showSearchAction: Boolean = true
+    showSearchAction: Boolean = true,
+    compactTitle: Boolean = false
 ) {
     BookOrbitTopBar(
         title = title,
         backAction = backAction,
         breadcrumb = breadcrumbParent?.let { parent -> "$parent › $title" },
         titleContent = titleContent,
+        compactTitle = compactTitle,
         modifier = if (TabletLayout.state.enabled) {
             Modifier.padding(top = 12.dp)
         } else {
@@ -9186,7 +9190,7 @@ private fun LazyListScope.nowReadingItems(
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun ReadingHomeScreen(
+internal fun ReadingHomeScreen(
     state: BrowserState,
     listState: LazyListState,
     modifier: Modifier,
@@ -9236,7 +9240,7 @@ private fun ReadingHomeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().testTag("home-feed"),
-            contentPadding = PaddingValues(vertical = 16.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             nowReadingItems(

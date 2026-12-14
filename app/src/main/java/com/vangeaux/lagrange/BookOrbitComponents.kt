@@ -42,12 +42,13 @@ internal fun BookOrbitTopBar(
     backAction: (() -> Unit)? = null,
     breadcrumb: String? = null,
     titleContent: (@Composable () -> Unit)? = null,
+    compactTitle: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     TopAppBar(
         title = {
             Column(
-                modifier = Modifier.height(60.dp),
+                modifier = Modifier.height(if (compactTitle) 40.dp else 60.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 Box(
@@ -88,7 +89,7 @@ internal fun BookOrbitTopBar(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(20.dp),
+                        .height(if (compactTitle) 0.dp else 20.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     breadcrumb?.takeIf { it.isNotBlank() }?.let { label ->
