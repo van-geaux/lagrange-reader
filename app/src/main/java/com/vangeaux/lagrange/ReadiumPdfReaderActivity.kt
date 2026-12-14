@@ -197,6 +197,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private var currentPageCount by mutableStateOf(1)
     private var pageLocators: List<Locator> = emptyList()
     private var pdfiumPageIndexObserved = false
+    private var publicationLoaded = false
     private var tapZoneTutorialHasShown = false
     private var tapZoneTutorialHideJob: Job? = null
     private var restoredLocator: Locator? = null
@@ -618,6 +619,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             )
             pageLocators = loadedPageLocators
             currentPageCount = pageLocators.size.coerceAtLeast(1)
+            publicationLoaded = true
             val initialLocator = requestedLocator
                 ?.takeIf { saved ->
                     openedPublication.readingOrder.any { link ->
@@ -893,7 +895,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         }
         val data = Intent().apply {
             reason?.let { putExtra(EXTRA_READER_COMPLETION_REASON, it.name) }
-            if (!isPreview) {
+            if (reportsReaderPage(publicationLoaded, isPreview)) {
                 putExtra(EXTRA_RESULT_PAGE, currentPage)
                 putExtra(EXTRA_RESULT_PAGE_COUNT, currentPageCount)
                 putExtra(EXTRA_RESULT_PERCENT, percent)

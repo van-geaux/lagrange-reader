@@ -20,6 +20,16 @@ enum class ReaderCompletionReason {
 internal fun shouldCloseReader(reason: ReaderCompletionReason): Boolean =
     reason == ReaderCompletionReason.USER_CLOSED
 
+/**
+ * Whether a PDF or comic reader puts its page in the result it hands back to the app.
+ *
+ * Until the publication has loaded, the reader only has its placeholder of page one of one, which
+ * reads as the end of the book. Closing it then, while a large PDF is still loading for example,
+ * would record the book as finished at its first page. A preview never hands a page back.
+ */
+internal fun reportsReaderPage(publicationLoaded: Boolean, isPreview: Boolean): Boolean =
+    publicationLoaded && !isPreview
+
 internal fun readerCompletionReason(saved: String?): ReaderCompletionReason =
     ReaderCompletionReason.entries.firstOrNull { it.name == saved }
         ?: ReaderCompletionReason.LIFECYCLE_RECOVERY

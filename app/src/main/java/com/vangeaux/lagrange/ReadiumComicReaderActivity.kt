@@ -312,6 +312,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var restoredLocator: Locator? = null
     private var followInitialPage = false
     private var readingSessionEnded = false
+    private var publicationLoaded = false
 
     private val locatorStore by lazy { ReadiumComicLocatorStore(this) }
     private val widePageStore by lazy { ComicWidePageStore(this) }
@@ -954,6 +955,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             intent.getFloatExtra(EXTRA_INITIAL_PERCENT, Float.NaN).takeUnless(Float::isNaN)
         )
         currentPageCount = openedPublication.readingOrder.size.coerceAtLeast(1)
+        publicationLoaded = true
         val initialLocator = requestedLocator ?: initialLocator(openedPublication)
         if (readerPreferences.comicLayoutMode == ReaderLayoutMode.CONTINUOUS) {
             spreadActive = false
@@ -2260,7 +2262,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         val data = Intent().apply {
             reason?.let { putExtra(EXTRA_READER_COMPLETION_REASON, it.name) }
             handoffToken?.let { putExtra(EXTRA_PAGINATED_VOLUME_HANDOFF_TOKEN, it) }
-            if (!isPreview) {
+            if (reportsReaderPage(publicationLoaded, isPreview)) {
                 putExtra(EXTRA_RESULT_PAGE, currentPage)
                 putExtra(EXTRA_RESULT_PAGE_COUNT, currentPageCount)
                 putExtra(EXTRA_RESULT_PERCENT, percent)
