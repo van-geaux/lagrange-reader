@@ -436,7 +436,10 @@ private fun BookOrbitDestination(
         is AppScreen.Browser -> checkNotNull(browserStateHolder).SaveableStateProvider(
             "${screen.browserState.serverUrl}|${screen.browserState.profileId.orEmpty()}"
         ) {
-            CompositionLocalProvider(LocalLibraryCardSize provides appPreferences.libraryCardSize) {
+            CompositionLocalProvider(
+                LocalLibraryCardSize provides appPreferences.libraryCardSize,
+                LocalShowBookCardDetails provides appPreferences.showDetailedBookCards
+            ) {
             NativeLibraryBrowserScreen(
             state = screen.browserState,
             onRefresh = coordinator::refreshBrowser,

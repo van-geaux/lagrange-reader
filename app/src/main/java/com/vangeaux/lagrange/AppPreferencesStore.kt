@@ -105,6 +105,7 @@ data class AppPreferences(
     val epubImageMinimumDimensionPx: Int = DEFAULT_EPUB_IMAGE_MINIMUM_DIMENSION_PX,
     val seriesGroupingMode: SeriesGroupingMode = SeriesGroupingMode.LIBRARY,
     val libraryCardSize: LibraryCardSize = LibraryCardSize.SMALL,
+    val showDetailedBookCards: Boolean = true,
     val libraryReaderPreferences: Map<String, LibraryReaderPreferences> = emptyMap(),
     val lockedBookFilters: Map<String, String> = emptyMap(),
     val lockedSeriesFilters: Map<String, String> = emptyMap()
@@ -187,6 +188,7 @@ internal class AppPreferencesStore(context: Context) {
         libraryCardSize = libraryCardSizeFromStorage(
             preferences.getString(LIBRARY_CARD_SIZE_KEY, null)
         ),
+        showDetailedBookCards = preferences.getBoolean(SHOW_DETAILED_BOOK_CARDS_KEY, true),
         libraryReaderPreferences = libraryReaderPreferencesFromStorage(
             preferences.getString(LIBRARY_READER_PREFERENCES_KEY, null)
         ),
@@ -301,6 +303,7 @@ internal class AppPreferencesStore(context: Context) {
                 LIBRARY_CARD_SIZE_KEY,
                 libraryCardSizeStorageValue(value.libraryCardSize)
             )
+            .putBoolean(SHOW_DETAILED_BOOK_CARDS_KEY, value.showDetailedBookCards)
             .putString(
                 LIBRARY_READER_PREFERENCES_KEY,
                 libraryReaderPreferencesStorageValue(value.libraryReaderPreferences)
@@ -487,6 +490,7 @@ internal class AppPreferencesStore(context: Context) {
         const val EPUB_IMAGE_MINIMUM_DIMENSION_PX_KEY = "epub_image_minimum_dimension_px"
         const val SERIES_GROUPING_MODE_KEY = "series_grouping_mode"
         const val LIBRARY_CARD_SIZE_KEY = "library_card_size"
+        const val SHOW_DETAILED_BOOK_CARDS_KEY = "show_detailed_book_cards"
         const val LIBRARY_READER_PREFERENCES_KEY = "library_reader_preferences"
         const val READER_PREFERENCES_BACKUP_FILE = "reader-preferences-v4-backup.json"
         const val LEGACY_READER_MIGRATION_BLOCKED_KEY = "legacy_reader_migration_blocked"

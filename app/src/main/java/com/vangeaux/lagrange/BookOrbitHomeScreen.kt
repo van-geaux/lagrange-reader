@@ -551,6 +551,7 @@ internal fun catalogGridEndPadding(hasJumpRail: Boolean) =
 
 internal val LocalReduceMotion = staticCompositionLocalOf { false }
 internal val LocalLibraryCardSize = staticCompositionLocalOf { LibraryCardSize.SMALL }
+internal val LocalShowBookCardDetails = staticCompositionLocalOf { true }
 internal val LocalLibrarySearchAvailable = staticCompositionLocalOf { true }
 
 internal fun shouldShowBrowserSearchAction(showSearchAction: Boolean, librarySearchAvailable: Boolean): Boolean =
@@ -4589,6 +4590,80 @@ private fun AvailableFormatsLabel(
     )
 }
 
+@Composable
+private fun CombinedBookPosterText(
+    book: BookSummary,
+    displayTitle: String,
+    metadataText: androidx.compose.ui.text.AnnotatedString,
+    isBookCard: Boolean
+) {
+    val formats = remember(book.availableFormats, book.format, book.mediaKind) {
+        bookAvailableFormatsForDisplay(book)
+    }
+    val downloaded = remember(
+        book.downloadedFormats,
+        book.localPath,
+        book.format,
+        book.mediaKind
+    ) {
+        downloadedFormatLabels(book).toSet()
+    }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val titleStyle = MaterialTheme.typography.titleMedium
+    val text = remember(
+        formats,
+        downloaded,
+        displayTitle,
+        metadataText,
+        primaryColor,
+        onSurfaceColor,
+        labelStyle,
+        titleStyle
+    ) {
+        buildAnnotatedString {
+            formats.forEachIndexed { index, format ->
+                if (index > 0) append(" · ")
+                withStyle(
+                    SpanStyle(
+                        color = primaryColor,
+                        fontSize = labelStyle.fontSize,
+                        fontWeight = if (format in downloaded) FontWeight.Bold else labelStyle.fontWeight
+                    )
+                ) {
+                    if (format in downloaded) append("✓ ")
+                    append(format)
+                }
+            }
+            if (formats.isNotEmpty()) append('\n')
+            withStyle(
+                SpanStyle(
+                    color = onSurfaceColor,
+                    fontSize = titleStyle.fontSize,
+                    fontWeight = titleStyle.fontWeight
+                )
+            ) {
+                append(displayTitle)
+            }
+            if (metadataText.isNotEmpty()) {
+                append('\n')
+                append(metadataText)
+            }
+        }
+    }
+    Text(
+        text = text,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("book-format-label-${book.id}"),
+        maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 6 else 4,
+        overflow = TextOverflow.Ellipsis,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun BookPosterCard(
@@ -4611,6 +4686,17 @@ internal fun BookPosterCard(
     isSelected: Boolean = false,
     onToggleSelection: (() -> Unit)? = null
 ) {
+    if (!LocalShowBookCardDetails.current) {
+        MinimalBookPosterCard(
+            book = book,
+            coverLoader = coverLoader,
+            displayTitle = displayTitle,
+            onClick = onClick,
+            enabled = enabled,
+            cardWidth = cardWidth
+        )
+        return
+    }
     val isBookCard = supportingText == null && displayTitle == book.title
     val fileId = book.fileId
     val isDownloading = downloadState.isDownloading
@@ -4656,8 +4742,6 @@ internal fun BookPosterCard(
         }.joinToString(" · ")
     }
     val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val secondaryStyle = MaterialTheme.typography.bodySmall
     val statusStyle = MaterialTheme.typography.labelMedium
     val metadataText = remember(
         secondaryMetadata,
@@ -4683,15 +4767,6 @@ internal fun BookPosterCard(
     val actions: @Composable () -> Unit = {
         if (hasActions) {
             Box {
-                IconButton(
-                    onClick = { showActions = true },
-                    modifier = Modifier.size(BOOK_CARD_OVERFLOW_SIZE)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.browse_more_options_for, book.title)
-                    )
-                }
                 if (showActions) {
                     DropdownMenu(
                         expanded = true,
@@ -4800,24 +4875,41 @@ internal fun BookPosterCard(
                 BookCardCoverSlot(book, coverLoader, targetWidth = cardWidth)
                 Box(Modifier.align(Alignment.BottomEnd)) { actions() }
             }
-            BookAvailableFormatsLabel(book)
-            Text(
-                displayTitle,
-                modifier = Modifier.fillMaxWidth(),
-                maxLines = if (isBookCard && book.seriesName.isNullOrBlank()) 3 else 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleMedium
+            CombinedBookPosterText(
+                book = book,
+                displayTitle = displayTitle,
+                metadataText = metadataText,
+                isBookCard = isBookCard
             )
-            if (metadataText.length > 0) {
-                Text(
-                    text = metadataText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = secondaryColor,
-                    style = secondaryStyle
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun MinimalBookPosterCard(
+    book: BookSummary,
+    coverLoader: suspend (BookSummary) -> ByteArray?,
+    displayTitle: String,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    cardWidth: androidx.compose.ui.unit.Dp?
+) {
+    Column(
+        modifier = Modifier
+            .then(cardWidth?.let { Modifier.width(it) } ?: Modifier.fillMaxWidth())
+            .testTag("book_card_${book.id}")
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = displayTitle },
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        BookCardCoverSlot(book, coverLoader, targetWidth = cardWidth)
+        Text(
+            displayTitle,
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleMedium
+        )
     }
 }
 
@@ -5317,6 +5409,17 @@ internal fun OptionsScreen(
                 summary = stringResource(R.string.settings_library_card_size_summary),
                 testTag = "options-library-card-size",
                 onClick = { openDialog = OptionsDialog.LIBRARY_CARD_SIZE }
+            )
+        }
+        if (selectedCategory == OptionsCategory.LIBRARY) item(key = "detailed-book-cards") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_show_detailed_book_cards),
+                summary = stringResource(R.string.settings_show_detailed_book_cards_summary),
+                checked = preferences.showDetailedBookCards,
+                testTag = "options-show-detailed-book-cards",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(showDetailedBookCards = it))
+                }
             )
         }
         if (selectedCategory == OptionsCategory.LIBRARY) item(key = "paginated-home-feeds") {

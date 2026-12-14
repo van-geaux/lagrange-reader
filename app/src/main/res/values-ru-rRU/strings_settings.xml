@@ -33,6 +33,8 @@
     <string name="settings_reduce_motion_summary">Переходить к нужному месту в каталоге без анимации прокрутки</string>
     <string name="settings_library_card_size">Размер карточек в библиотеке</string>
     <string name="settings_library_card_size_summary">Одинаковый размер карточек для всех библиотек и типов материалов</string>
+    <string name="settings_show_detailed_book_cards">Подробные карточки книг</string>
+    <string name="settings_show_detailed_book_cards_summary">Показывать формат, серию, состояние чтения и загрузки под обложкой. Отключите для более компактной и быстрой прокрутки.</string>
     <string name="settings_epub_image_min_size">Мин. размер для галереи иллюстраций EPUB</string>
     <string name="settings_epub_image_min_size_summary">%1$d x %1$d пикс. — минимальная ширина и высота во всех библиотеках</string>
     <string name="settings_epub_image_min_size_content_description">Минимальные ширина и высота иллюстраций EPUB в пикселях</string>

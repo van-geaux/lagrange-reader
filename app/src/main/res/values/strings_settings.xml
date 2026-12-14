@@ -35,6 +35,8 @@
     <string name="settings_reduce_motion_summary">Jump straight to catalog positions, and drop tap ripples and scrolling labels</string>
     <string name="settings_library_card_size">Library card size</string>
     <string name="settings_library_card_size_summary">Apply one card size across libraries and content types</string>
+    <string name="settings_show_detailed_book_cards">Show detailed book cards</string>
+    <string name="settings_show_detailed_book_cards_summary">Show formats, series, reading status and download details below each cover. Turn off for faster, more compact scrolling.</string>
     <string name="settings_epub_image_min_size">EPUB Image Library minimum size</string>
     <string name="settings_epub_image_min_size_summary">%1$d x %1$d px; both width and height apply across all libraries</string>
     <string name="settings_epub_image_min_size_content_description">Minimum EPUB image width and height in pixels</string>

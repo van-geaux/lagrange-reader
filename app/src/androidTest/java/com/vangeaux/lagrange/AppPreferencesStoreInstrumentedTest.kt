@@ -48,6 +48,7 @@ class AppPreferencesStoreInstrumentedTest {
             confirmAudiobookSeek = false,
             epubImageMinimumDimensionPx = 525,
             seriesGroupingMode = SeriesGroupingMode.FORMAT,
+            showDetailedBookCards = false,
             libraryReaderPreferences = mapOf(
                 "manga" to LibraryReaderPreferences(
                     readingDirection = LibraryReadingDirection.RIGHT_TO_LEFT,
