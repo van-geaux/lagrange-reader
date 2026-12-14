@@ -8,6 +8,11 @@ import org.junit.Test
 
 class AppPreferencesStoreTest {
     @Test
+    fun `server loss-friendly mode defaults to enabled`() {
+        assertEquals(true, AppPreferences().serverLossFriendlyMode)
+    }
+
+    @Test
     fun `tablet layout mode defaults to automatic`() {
         assertEquals(TabletLayoutMode.AUTO, AppPreferences().tabletLayoutMode)
     }

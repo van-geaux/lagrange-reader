@@ -307,7 +307,11 @@ internal fun LoginScreen(
     onNewServer: () -> Unit,
     onSubmit: (String, String, Boolean) -> Unit,
     onOpenOidcSignIn: () -> Unit,
-    onOpenServerSignIn: () -> Unit
+    onOpenServerSignIn: () -> Unit,
+    offlineLibraryAvailable: Boolean = false,
+    serverLossFriendlyMode: Boolean = false,
+    onServerLossFriendlyModeChange: (Boolean) -> Unit = {},
+    onOpenOfflineLibrary: () -> Unit = {}
 ) {
     var username by remember(serverUrl, savedUsername) {
         mutableStateOf(savedUsername.orEmpty())
@@ -388,6 +392,15 @@ internal fun LoginScreen(
                     text = message,
                     modifier = Modifier.padding(bottom = 12.dp),
                     tone = OrbitMessageTone.ERROR
+                )
+            }
+            if (offlineLibraryAvailable) {
+                OfflineLibraryLoginCard(
+                    serverLossFriendlyMode = serverLossFriendlyMode,
+                    enabled = !isSubmitting,
+                    onServerLossFriendlyModeChange = onServerLossFriendlyModeChange,
+                    onOpenOfflineLibrary = onOpenOfflineLibrary,
+                    modifier = Modifier.padding(bottom = 12.dp)
                 )
             }
             Surface(

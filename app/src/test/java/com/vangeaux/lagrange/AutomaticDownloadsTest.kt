@@ -12,6 +12,34 @@ import org.junit.Test
 
 class AutomaticDownloadsTest {
     @Test
+    fun `only a sign-in pause resumes after the session is confirmed`() {
+        val pausedForSignIn = AutomaticDownloadStatus(
+            state = AutomaticDownloadRunState.PAUSED,
+            message = AUTOMATIC_DOWNLOAD_PAUSED_SIGN_IN_MESSAGE
+        )
+        assertTrue(pausedForSignIn.isPausedForSignIn())
+        // A status restored from storage has no resource hint, only the persisted message.
+        assertTrue(pausedForSignIn.copy(messageRes = null).isPausedForSignIn())
+
+        assertFalse(
+            AutomaticDownloadStatus(
+                state = AutomaticDownloadRunState.PAUSED,
+                message = "Automatic downloads are paused until this server profile is active."
+            ).isPausedForSignIn()
+        )
+        assertFalse(
+            AutomaticDownloadStatus(
+                state = AutomaticDownloadRunState.PAUSED,
+                message = "Select at least one library."
+            ).isPausedForSignIn()
+        )
+        assertFalse(
+            pausedForSignIn.copy(state = AutomaticDownloadRunState.RUNNING).isPausedForSignIn()
+        )
+        assertFalse(AutomaticDownloadStatus().isPausedForSignIn())
+    }
+
+    @Test
     fun `session verification distinguishes sign-in from temporary unavailability`() {
         assertEquals(
             AutomaticDownloadSessionDisposition.CONTINUE,

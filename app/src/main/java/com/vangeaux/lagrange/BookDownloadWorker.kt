@@ -598,7 +598,7 @@ class BookDownloadWorker(
                     storageScopeId,
                     AutomaticDownloadStatus(
                         state = AutomaticDownloadRunState.PAUSED,
-                        message = "Automatic downloads are paused until you sign in again.",
+                        message = AUTOMATIC_DOWNLOAD_PAUSED_SIGN_IN_MESSAGE,
                         messageRes = R.string.error_auto_download_paused_sign_in
                     )
                 )

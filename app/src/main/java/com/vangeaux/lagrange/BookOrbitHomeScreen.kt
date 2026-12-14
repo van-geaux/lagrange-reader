@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -50,11 +52,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -1752,6 +1757,8 @@ internal fun NativeLibraryBrowserScreen(
     val performSessionAction = {
         if (state.isOfflineSnapshot) onSignIn() else onSignOut()
     }
+    // Server loss-friendly mode keeps the account while offline; this is the deliberate sign-out.
+    val offlineSignOut: (() -> Unit)? = if (state.offersSignOutWhileOffline()) onSignOut else null
     val browserBackAction: (() -> Unit)? = when {
         isSearchOpen -> {
             {
@@ -2133,6 +2140,7 @@ internal fun NativeLibraryBrowserScreen(
         Scaffold(
             modifier = Modifier.weight(1f),
             topBar = {
+            Column {
             when {
                 isSearchOpen && selectedBook == null -> BrowserTopBar(
                     title = stringResource(R.string.browse_search),
@@ -2230,6 +2238,19 @@ internal fun NativeLibraryBrowserScreen(
                     backAction = browserBackAction,
                     breadcrumbParent = browserBreadcrumbParent
                 )
+            }
+            state.offlineSessionNotice?.takeIf { state.isOfflineSnapshot }?.let { notice ->
+                // The top bar slot spans the whole window since edge-to-edge, so keep the banner
+                // clear of a side navigation bar the way the top app bar above it is.
+                OfflineSessionBanner(
+                    notice = notice,
+                    onSignIn = onSignIn,
+                    onRetry = onRefresh,
+                    modifier = Modifier.windowInsetsPadding(
+                        WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
+                    )
+                )
+            }
             }
         },
         bottomBar = {
@@ -2499,7 +2520,8 @@ internal fun NativeLibraryBrowserScreen(
                     onAbout = openAbout,
                     onChangeServer = openChangeServerEditor,
                     onForgetSavedLoginCredentials = onForgetSavedLoginCredentials,
-                    onSessionAction = performSessionAction
+                    onSessionAction = performSessionAction,
+                    onOfflineSignOut = offlineSignOut
                 )
                 destination == BrowserDestination.STATISTICS -> StatisticsScreen(
                     loader = statisticsLoader,
@@ -3277,7 +3299,8 @@ private fun MyPageScreen(
     onAbout: () -> Unit,
     onChangeServer: () -> Unit,
     onForgetSavedLoginCredentials: () -> Unit,
-    onSessionAction: () -> Unit
+    onSessionAction: () -> Unit,
+    onOfflineSignOut: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var showDeleteSavedPasswords by rememberSaveable { mutableStateOf(false) }
@@ -3373,7 +3396,7 @@ private fun MyPageScreen(
             testTag = "my-page-about"
         )
     )
-    val accountEntries = listOf(
+    val accountEntries = listOfNotNull(
         MyPageEntry(
             label = stringResource(R.string.common_change_server),
             icon = Icons.Default.SwapHoriz,
@@ -3391,7 +3414,15 @@ private fun MyPageScreen(
             icon = Icons.AutoMirrored.Filled.ExitToApp,
             onClick = onSessionAction,
             testTag = "my-page-session-action"
-        )
+        ),
+        onOfflineSignOut?.let { signOut ->
+            MyPageEntry(
+                label = stringResource(R.string.browse_log_out),
+                icon = Icons.AutoMirrored.Filled.ExitToApp,
+                onClick = signOut,
+                testTag = "my-page-offline-sign-out"
+            )
+        }
     )
     val sections = buildList {
         add(
@@ -5685,6 +5716,17 @@ internal fun OptionsScreen(
             )
         }
 
+        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "server-loss-friendly-mode") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_server_loss_friendly_mode),
+                summary = stringResource(R.string.settings_server_loss_friendly_mode_summary),
+                checked = preferences.serverLossFriendlyMode,
+                testTag = "options-server-loss-friendly-mode",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(serverLossFriendlyMode = it))
+                }
+            )
+        }
         if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "background-refresh") {
             AppPreferenceSelectionRow(
                 title = stringResource(R.string.settings_background_refresh),
