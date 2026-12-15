@@ -2288,6 +2288,13 @@ internal fun NativeLibraryBrowserScreen(
     val subpageSlideDurationMillis = remember(configuration.screenWidthDp) {
         resolveSubpageSlideDurationMillis(configuration.screenWidthDp)
     }
+    val seriesCountHint = remember(state.books, state.booksSeriesTotal) {
+        state.booksSeriesTotal?.takeIf { it > 0 } ?: state.books
+            .mapNotNull { it.seriesId ?: it.seriesName }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .size
+    }
     val tabletLayoutEnabled = TabletLayout.state.enabled
     val openHome = {
         browserRootReturnDestination = BrowserDestination.HOME
@@ -2619,6 +2626,7 @@ internal fun NativeLibraryBrowserScreen(
                     libraryOptions = state.libraries,
                     books = state.homeBooks,
                     cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                    loadStartDelayMillis = subpageSlideDurationMillis,
                     modifier = Modifier.padding(padding),
                     loader = seriesCatalogLoader,
                     imageLoader = catalogImageLoader,
@@ -2748,6 +2756,8 @@ internal fun NativeLibraryBrowserScreen(
                     books = state.homeBooks,
                     loadAllPages = false,
                     cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                    seriesCountHint = seriesCountHint,
+                    loadStartDelayMillis = subpageSlideDurationMillis,
                     modifier = Modifier.padding(padding),
                     loader = seriesCatalogLoader,
                     imageLoader = catalogImageLoader,
@@ -2904,6 +2914,7 @@ internal fun NativeLibraryBrowserScreen(
                         showJumpRail = false,
                         enablePagination = false,
                         cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                        loadStartDelayMillis = subpageSlideDurationMillis,
                         modifier = Modifier.padding(padding),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
@@ -3123,6 +3134,7 @@ internal fun NativeLibraryBrowserScreen(
                     onNavigateCatalogBack = onNavigateCatalogBack,
                     libraryBookCatalogAvailable = libraryBookCatalogAvailable,
                     libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
+                    catalogLoadDelayMillis = subpageSlideDurationMillis,
                     seriesCatalogLoader = seriesCatalogLoader,
                     catalogImageLoader = catalogImageLoader,
                     localBooksLoader = localBooksLoader,
@@ -4010,6 +4022,8 @@ private fun SeriesCatalogScreen(
     showJumpRail: Boolean = true,
     enablePagination: Boolean = true,
     cacheRevision: Long = 0L,
+    seriesCountHint: Int = 8,
+    loadStartDelayMillis: Int = 0,
     modifier: Modifier,
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
@@ -4069,8 +4083,13 @@ private fun SeriesCatalogScreen(
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
+    var deferInitialLoad by remember { mutableStateOf(loadStartDelayMillis > 0) }
 
     LaunchedEffect(query, filter) {
+        if (deferInitialLoad) {
+            deferInitialLoad = false
+            if (loadStartDelayMillis > 0) delay(loadStartDelayMillis.toLong())
+        }
         loadError = false
         val activeFilter = filter.copy(query = query.takeIf { it.isNotBlank() })
         val cacheKey = SeriesCatalogUiCacheKey(
@@ -4269,6 +4288,11 @@ private fun SeriesCatalogScreen(
     }
 
     val hasJumpRail = showJumpRail && !isLoading && (jumpTargets.isNotEmpty() || (!loadAllPages && sourceItems.isNotEmpty()))
+    val skeletonItemCount = when {
+        seriesCountHint > 0 -> seriesCountHint
+        total > 0 -> total
+        else -> 8
+    }.coerceAtLeast(1)
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -4326,7 +4350,7 @@ private fun SeriesCatalogScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
         if (isLoading && sourceItems.isEmpty()) {
-            items(8, key = { "catalog-series-skeleton-$it" }) { index ->
+            items(skeletonItemCount, key = { "catalog-series-skeleton-$it" }) { index ->
                 SeriesCatalogSkeletonCard(
                     modifier = Modifier.testTag("series_catalog_skeleton_$index")
                 )
@@ -10986,6 +11010,7 @@ private fun LibraryContentScreen(
     onNavigateCatalogBack: () -> Unit,
     libraryBookCatalogAvailable: Boolean,
     libraryCatalogNavigationAvailable: Boolean,
+    catalogLoadDelayMillis: Int = 0,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     catalogImageLoader: suspend (String) -> ByteArray?,
     localBooksLoader: suspend () -> List<BookSummary>,
@@ -11171,6 +11196,8 @@ private fun LibraryContentScreen(
                         books = state.books,
                         loadAllPages = false,
                         cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                        seriesCountHint = libraryTabSeriesCount ?: 8,
+                        loadStartDelayMillis = catalogLoadDelayMillis,
                         modifier = Modifier.fillMaxSize(),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
