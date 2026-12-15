@@ -372,21 +372,15 @@ private data class SeriesCatalogUiCacheKey(
     val cacheRevision: Long
 )
 
-private object SeriesCatalogUiCache {
-    private const val MAX_ENTRIES = 12
-    private val entries = LinkedHashMap<SeriesCatalogUiCacheKey, SeriesCatalogPage>(MAX_ENTRIES, 0.75f, true)
+private val seriesCatalogUiCache = UiContentCache<SeriesCatalogUiCacheKey, SeriesCatalogPage>(12)
 
-    @Synchronized
-    fun get(key: SeriesCatalogUiCacheKey): SeriesCatalogPage? = entries[key]
+private data class AuthorsCatalogUiCacheKey(
+    val scope: String,
+    val query: String?,
+    val cacheRevision: Long
+)
 
-    @Synchronized
-    fun put(key: SeriesCatalogUiCacheKey, page: SeriesCatalogPage) {
-        entries[key] = page
-        while (entries.size > MAX_ENTRIES) {
-            entries.remove(entries.keys.first())
-        }
-    }
-}
+private val authorsCatalogUiCache = UiContentCache<AuthorsCatalogUiCacheKey, AuthorCatalogPage>(8)
 
 // Motion follows each layout's menu order:
 // phone: Home (0), Libraries (1), Search (2), Me (3)
@@ -2295,6 +2289,13 @@ internal fun NativeLibraryBrowserScreen(
             .distinct()
             .size
     }
+    val authorCountHint = remember(state.books) {
+        state.books
+            .mapNotNull { it.author?.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .size
+    }
     val tabletLayoutEnabled = TabletLayout.state.enabled
     val openHome = {
         browserRootReturnDestination = BrowserDestination.HOME
@@ -2772,7 +2773,11 @@ internal fun NativeLibraryBrowserScreen(
                     modifier = Modifier.padding(padding),
                     loader = authorsCatalogLoader,
                     imageLoader = catalogImageLoader,
-                    onAuthorSelected = { author -> selectedAuthor = author }
+                    onAuthorSelected = { author -> selectedAuthor = author },
+                    cacheKey = "${state.serverUrl}\u0000${state.profileId.orEmpty()}",
+                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                    authorCountHint = authorCountHint,
+                    loadStartDelayMillis = subpageSlideDurationMillis
                 )
                 activeDestination == BrowserDestination.ANNOTATIONS -> AnnotationsScreen(
                     loader = annotationsLoader,
@@ -2785,7 +2790,10 @@ internal fun NativeLibraryBrowserScreen(
                     onTrashAnnotation = onTrashAnnotation,
                     onRestoreAnnotation = onRestoreAnnotation,
                     onPurgeAnnotation = onPurgeAnnotation,
-                    modifier = Modifier.padding(padding)
+                    modifier = Modifier.padding(padding),
+                    cacheKey = "${state.serverUrl}\u0000${state.profileId.orEmpty()}",
+                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                    loadStartDelayMillis = subpageSlideDurationMillis
                 )
                 usesLocalBooksScreen(activeDestination) -> LocalBooksScreen(
                     state = state,
@@ -2812,7 +2820,8 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsRead = onMarkAsRead,
                     onMarkAsUnread = onMarkAsUnread,
                     appPreferences = appPreferences,
-                    onAppPreferencesChange = onAppPreferencesChange
+                    onAppPreferencesChange = onAppPreferencesChange,
+                    loadStartDelayMillis = subpageSlideDurationMillis
                 )
                 activeDestination == BrowserDestination.MY -> MyPageScreen(
                     modifier = Modifier.padding(padding),
@@ -2839,11 +2848,17 @@ internal fun NativeLibraryBrowserScreen(
                 )
                 activeDestination == BrowserDestination.STATISTICS -> StatisticsScreen(
                     loader = statisticsLoader,
-                    modifier = Modifier.padding(padding)
+                    modifier = Modifier.padding(padding),
+                    cacheKey = "${state.serverUrl}\u0000${state.profileId.orEmpty()}",
+                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                    loadStartDelayMillis = subpageSlideDurationMillis
                 )
                 activeDestination == BrowserDestination.ACHIEVEMENTS -> AchievementsScreen(
                     loader = achievementsLoader,
-                    modifier = Modifier.padding(padding)
+                    modifier = Modifier.padding(padding),
+                    cacheKey = "${state.serverUrl}\u0000${state.profileId.orEmpty()}",
+                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                    loadStartDelayMillis = subpageSlideDurationMillis
                 )
                 activeDestination == BrowserDestination.OPTIONS -> OptionsScreen(
                     preferences = appPreferences,
@@ -3092,6 +3107,7 @@ internal fun NativeLibraryBrowserScreen(
                             }
                         },
                         onCollectionSelected = { selectedCollection = it },
+                        loadStartDelayMillis = subpageSlideDurationMillis,
                         modifier = Modifier.padding(padding)
                     )
                 activeDestination == BrowserDestination.COLLECTIONS &&
@@ -4040,7 +4056,7 @@ private fun SeriesCatalogScreen(
         loadAllPages = loadAllPages,
         cacheRevision = cacheRevision
     )
-    val initialCachedCatalog = remember(initialCacheKey) { SeriesCatalogUiCache.get(initialCacheKey) }
+    val initialCachedCatalog = remember(initialCacheKey) { seriesCatalogUiCache.get(initialCacheKey) }
     var items by remember(query, initialFilter, cacheRevision) {
         mutableStateOf(initialCachedCatalog?.items.orEmpty())
     }
@@ -4100,7 +4116,7 @@ private fun SeriesCatalogScreen(
             loadAllPages = loadAllPages,
             cacheRevision = cacheRevision
         )
-        val cachedCatalog = SeriesCatalogUiCache.get(cacheKey)
+        val cachedCatalog = seriesCatalogUiCache.get(cacheKey)
         if (cachedCatalog != null) {
             items = cachedCatalog.items
             jumpIndexItems = cachedCatalog.jumpIndex ?: cachedCatalog.items
@@ -4136,7 +4152,7 @@ private fun SeriesCatalogScreen(
             nextPage = 1
             seriesPageSize = catalog.size ?: seriesPageSize
             hasMorePages = enablePagination && !loadAllPages && catalog.items.size >= (catalog.size ?: 0) && catalog.items.isNotEmpty()
-            SeriesCatalogUiCache.put(cacheKey, catalog)
+            seriesCatalogUiCache.put(cacheKey, catalog)
         }.onFailure {
             loadError = items.isEmpty()
         }
@@ -4160,7 +4176,7 @@ private fun SeriesCatalogScreen(
                 seriesPageSize = catalog.size ?: seriesPageSize
                 hasMorePages = enablePagination && !loadAllPages && catalog.items.size >= (catalog.size ?: 0) && catalog.items.isNotEmpty()
             }
-            SeriesCatalogUiCache.put(
+            seriesCatalogUiCache.put(
                 SeriesCatalogUiCacheKey(
                     serverUrl = catalogScope.first,
                     profileId = catalogScope.second,
@@ -4719,28 +4735,61 @@ private fun AuthorsCatalogScreen(
     modifier: Modifier,
     loader: suspend (String?, Int) -> AuthorCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
-    onAuthorSelected: (AuthorSummary) -> Unit
+    onAuthorSelected: (AuthorSummary) -> Unit,
+    cacheKey: String = "default",
+    cacheRevision: Long = 0L,
+    authorCountHint: Int = 8,
+    loadStartDelayMillis: Int = 0
 ) {
-    var items by remember(query) { mutableStateOf<List<AuthorSummary>>(emptyList()) }
-    var total by remember(query) { mutableStateOf(0) }
-    var isLoading by remember(query) { mutableStateOf(false) }
+    val normalizedQuery = query.takeIf { it.isNotBlank() }
+    val initialCacheKey = AuthorsCatalogUiCacheKey(cacheKey, normalizedQuery, cacheRevision)
+    val initialCached = remember(initialCacheKey) { authorsCatalogUiCache.get(initialCacheKey) }
+    var items by remember(query, cacheKey, cacheRevision) {
+        mutableStateOf(initialCached?.items.orEmpty())
+    }
+    var total by remember(query, cacheKey, cacheRevision) {
+        mutableStateOf(initialCached?.total ?: initialCached?.items?.size ?: 0)
+    }
+    var isLoading by remember(query, cacheKey, cacheRevision) {
+        mutableStateOf(initialCached == null)
+    }
     var isRefreshing by remember(query) { mutableStateOf(false) }
     var reloadKey by remember(query) { mutableIntStateOf(0) }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
+    var deferInitialLoad by remember { mutableStateOf(loadStartDelayMillis > 0) }
 
-    LaunchedEffect(query) {
-        isLoading = true
+    LaunchedEffect(query, cacheKey, cacheRevision) {
+        if (deferInitialLoad) {
+            deferInitialLoad = false
+            if (loadStartDelayMillis > 0) delay(loadStartDelayMillis.toLong())
+        }
+        val cacheKeyValue = AuthorsCatalogUiCacheKey(cacheKey, normalizedQuery, cacheRevision)
+        val cached = authorsCatalogUiCache.get(cacheKeyValue)
+        if (cached != null) {
+            items = cached.items
+            total = cached.total ?: cached.items.size
+            isLoading = false
+        } else {
+            isLoading = true
+            items = emptyList()
+            total = 0
+        }
         gridState.scrollToItem(0)
         if (query.isNotBlank()) delay(300)
         val catalog = loadCompleteAuthorCatalog { page ->
-            loader(query.takeIf { it.isNotBlank() }, page)
+            loader(normalizedQuery, page)
         }
-        items = catalog.items.sortedWith(
-            compareBy<AuthorSummary> { it.name.trim().lowercase() }.thenBy { it.id }
-        )
-        total = catalog.total ?: catalog.items.size
+        val sorted = withContext(Dispatchers.Default) {
+            catalog.items.sortedWith(
+                compareBy<AuthorSummary> { it.name.trim().lowercase() }.thenBy { it.id }
+            )
+        }
+        val normalized = catalog.copy(items = sorted, total = catalog.total ?: sorted.size)
+        items = sorted
+        total = normalized.total ?: sorted.size
+        authorsCatalogUiCache.put(cacheKeyValue, normalized)
         isLoading = false
     }
     LaunchedEffect(reloadKey) {
@@ -4750,10 +4799,18 @@ private fun AuthorsCatalogScreen(
                 loader(query.takeIf { it.isNotBlank() }, page)
             }
             if (catalog.items.isNotEmpty() || items.isEmpty()) {
-                items = catalog.items.sortedWith(
-                    compareBy<AuthorSummary> { it.name.trim().lowercase() }.thenBy { it.id }
+                val sorted = withContext(Dispatchers.Default) {
+                    catalog.items.sortedWith(
+                        compareBy<AuthorSummary> { it.name.trim().lowercase() }.thenBy { it.id }
+                    )
+                }
+                val normalized = catalog.copy(items = sorted, total = catalog.total ?: sorted.size)
+                items = sorted
+                total = normalized.total ?: sorted.size
+                authorsCatalogUiCache.put(
+                    AuthorsCatalogUiCacheKey(cacheKey, normalizedQuery, cacheRevision),
+                    normalized
                 )
-                total = catalog.total ?: catalog.items.size
             }
         } finally {
             isRefreshing = false
@@ -4812,7 +4869,14 @@ private fun AuthorsCatalogScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-        if (isLoading) item(span = { GridItemSpan(maxLineSpan) }) { LoadingFeedRow(stringResource(R.string.browse_loading_authors)) }
+        if (isLoading && items.isEmpty()) {
+            val skeletonCount = authorCountHint.coerceAtLeast(1)
+            items(skeletonCount, key = { "catalog-author-skeleton-$it" }) { index ->
+                AuthorCatalogSkeletonCard(
+                    modifier = Modifier.testTag("author_catalog_skeleton_$index")
+                )
+            }
+        }
         if (!isLoading && items.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(stringResource(R.string.browse_no_authors), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -9482,6 +9546,7 @@ private fun rememberLocalBooksShelf(
     loader: suspend () -> List<BookSummary>,
     reloadOnEntry: Boolean = false,
     reloadKey: Int = 0,
+    loadStartDelayMillis: Int = 0,
     onLoadFinished: (reloadKey: Int) -> Unit = {}
 ): List<BookSummary>? {
     val shelfKey = localBooksShelfKey(state)
@@ -9503,6 +9568,9 @@ private fun rememberLocalBooksShelf(
         val startingShelf = remember { localBooksShelfCache.cached(shelfKey, localCopyRemovedAtRevision) }
         produceState(initialValue = startingShelf, shelfKey, reloadKey) {
             try {
+                if (reloadKey == 0 && loadStartDelayMillis > 0) {
+                    delay(loadStartDelayMillis.toLong())
+                }
                 loads.load(shelfKey, reloadKey, loader)?.let { books -> value = books }
             } finally {
                 if (currentShelfKey == shelfKey) onLoadFinished(reloadKey)
@@ -11378,6 +11446,7 @@ private fun CollectionsCatalogScreen(
     cachedAtMillis: Long,
     onCollectionsLoaded: (List<BookCollection>, Long?) -> Unit,
     onCollectionSelected: (BookCollection) -> Unit,
+    loadStartDelayMillis: Int = 0,
     modifier: Modifier
 ) {
     val context = LocalContext.current
@@ -11390,8 +11459,16 @@ private fun CollectionsCatalogScreen(
     var isLoading by remember(serverUrl, profileId) { mutableStateOf(!cacheIsFresh) }
     var isRefreshing by remember(serverUrl, profileId) { mutableStateOf(false) }
     var refreshRequest by remember(serverUrl, profileId) { mutableIntStateOf(0) }
+    var deferInitialLoad by remember { mutableStateOf(loadStartDelayMillis > 0) }
     LaunchedEffect(serverUrl, profileId, collectionsAvailable, smartScopesAvailable, refreshRequest) {
-        if (refreshRequest == 0 && cacheIsFresh) return@LaunchedEffect
+        if (refreshRequest == 0 && cacheIsFresh) {
+            deferInitialLoad = false
+            return@LaunchedEffect
+        }
+        if (deferInitialLoad) {
+            deferInitialLoad = false
+            if (loadStartDelayMillis > 0) delay(loadStartDelayMillis.toLong())
+        }
         isLoading = collections == null
         val errors = mutableListOf<String>()
         try {
@@ -11499,10 +11576,9 @@ private fun CollectionsCatalogScreen(
                 )
             }
             if (isLoading && collections == null) {
-                item {
-                    Text(
-                        stringResource(R.string.browse_loading_collections),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                items(5, key = { "collection-skeleton-$it" }) { index ->
+                    CatalogListSkeletonRow(
+                        modifier = Modifier.testTag("collection_catalog_skeleton_$index")
                     )
                 }
             }
@@ -12519,8 +12595,12 @@ private fun LibraryBooks(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-        if (state.isLoadingBooks) {
-            item(span = { GridItemSpan(maxLineSpan) }) { LoadingFeedRow(stringResource(R.string.browse_loading_books)) }
+        if (state.isLoadingBooks && state.books.isEmpty()) {
+            items(8, key = { "library-book-skeleton-$it" }) { index ->
+                SeriesCatalogSkeletonCard(
+                    modifier = Modifier.testTag("library_book_skeleton_$index")
+                )
+            }
         }
         if (state.isCatalogSyncing) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -13427,7 +13507,8 @@ private fun LocalBooksScreen(
     onMarkAsRead: (BookSummary) -> Unit,
     onMarkAsUnread: (BookSummary) -> Unit,
     appPreferences: AppPreferences,
-    onAppPreferencesChange: (AppPreferences) -> Unit
+    onAppPreferencesChange: (AppPreferences) -> Unit,
+    loadStartDelayMillis: Int = 0
 ) {
     var isRefreshing by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
@@ -13440,6 +13521,7 @@ private fun LocalBooksScreen(
         loader,
         reloadOnEntry = true,
         reloadKey = reloadKey,
+        loadStartDelayMillis = loadStartDelayMillis,
         // Reads reloadKey's live value: a refresh started since this load does the clearing.
         onLoadFinished = { finishedReloadKey -> if (finishedReloadKey == reloadKey) isRefreshing = false }
     )
@@ -17064,6 +17146,86 @@ private fun SeriesCatalogSkeletonCard(modifier: Modifier = Modifier) {
                 .clip(MaterialTheme.shapes.extraSmall)
                 .background(placeholderColor)
         )
+    }
+}
+
+@Composable
+private fun AuthorCatalogSkeletonCard(modifier: Modifier = Modifier) {
+    val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(placeholderColor)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.72f)
+                    .height(18.dp)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(placeholderColor)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.46f)
+                    .height(14.dp)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .background(placeholderColor)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CatalogListSkeletonRow(
+    modifier: Modifier = Modifier,
+    leadingSize: androidx.compose.ui.unit.Dp = 40.dp
+) {
+    val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(leadingSize)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(placeholderColor)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(18.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(placeholderColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.48f)
+                        .height(14.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(placeholderColor)
+                )
+            }
+        }
     }
 }
 

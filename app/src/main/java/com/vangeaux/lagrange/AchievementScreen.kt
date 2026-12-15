@@ -55,7 +55,6 @@ import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -77,22 +76,47 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import java.util.Locale
+
+private data class AchievementUiCacheKey(
+    val scope: String,
+    val cacheRevision: Long
+)
+
+private val achievementUiCache = UiContentCache<AchievementUiCacheKey, AchievementCatalogue>(4)
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun AchievementsScreen(
     loader: suspend () -> AchievementCatalogue,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cacheKey: String = "default",
+    cacheRevision: Long = 0L,
+    loadStartDelayMillis: Int = 0
 ) {
     var reloadKey by remember { mutableIntStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
-    var lastSuccessful by remember { mutableStateOf<AchievementCatalogue?>(null) }
-    val catalogue by produceState<AchievementCatalogue?>(initialValue = lastSuccessful, reloadKey) {
+    val initialCacheKey = AchievementUiCacheKey(cacheKey, cacheRevision)
+    var lastSuccessful by remember(cacheKey, cacheRevision) {
+        mutableStateOf(achievementUiCache.get(initialCacheKey))
+    }
+    val catalogue by produceState<AchievementCatalogue?>(
+        initialValue = lastSuccessful,
+        cacheKey,
+        cacheRevision,
+        reloadKey
+    ) {
         val previous = value
         try {
+            if (reloadKey == 0 && loadStartDelayMillis > 0) {
+                delay(loadStartDelayMillis.toLong())
+            }
             val result = loader()
-            if (result.status == AchievementCatalogueStatus.AVAILABLE) lastSuccessful = result
+            if (result.status == AchievementCatalogueStatus.AVAILABLE) {
+                lastSuccessful = result
+                achievementUiCache.put(initialCacheKey, result)
+            }
             value = if (result.status != AchievementCatalogueStatus.AVAILABLE &&
                 previous?.status == AchievementCatalogueStatus.AVAILABLE
             ) {
@@ -119,10 +143,7 @@ internal fun AchievementsScreen(
             .testTag("achievements_pull_to_refresh")
     ) {
         when (val loaded = catalogue) {
-            null -> AchievementCenteredState(modifier = Modifier.fillMaxSize()) {
-                CircularProgressIndicator()
-                Text(stringResource(R.string.secondary_achievements_loading))
-            }
+            null -> AchievementSkeletonGrid(modifier = Modifier.fillMaxSize())
             else -> when (loaded.status) {
                 AchievementCatalogueStatus.UNSUPPORTED -> AchievementCenteredState(modifier = Modifier.fillMaxSize()) {
                     Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(48.dp))
@@ -140,6 +161,24 @@ internal fun AchievementsScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AchievementSkeletonGrid(modifier: Modifier = Modifier) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 260.dp),
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(8, key = { "achievement-skeleton-$it" }) { index ->
+            CatalogListSkeletonRow(
+                modifier = Modifier.testTag("achievement_skeleton_$index"),
+                leadingSize = 32.dp
+            )
         }
     }
 }

@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -32,22 +31,47 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import java.util.Locale
+
+private data class StatisticsUiCacheKey(
+    val scope: String,
+    val cacheRevision: Long
+)
+
+private val statisticsUiCache = UiContentCache<StatisticsUiCacheKey, UserStatistics>(4)
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun StatisticsScreen(
     loader: suspend () -> UserStatistics,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cacheKey: String = "default",
+    cacheRevision: Long = 0L,
+    loadStartDelayMillis: Int = 0
 ) {
     var reloadKey by remember { mutableIntStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
-    var lastSuccessful by remember { mutableStateOf<UserStatistics?>(null) }
-    val statistics by produceState<UserStatistics?>(initialValue = lastSuccessful, reloadKey) {
+    val initialCacheKey = StatisticsUiCacheKey(cacheKey, cacheRevision)
+    var lastSuccessful by remember(cacheKey, cacheRevision) {
+        mutableStateOf(statisticsUiCache.get(initialCacheKey))
+    }
+    val statistics by produceState<UserStatistics?>(
+        initialValue = lastSuccessful,
+        cacheKey,
+        cacheRevision,
+        reloadKey
+    ) {
         val previous = value
         try {
+            if (reloadKey == 0 && loadStartDelayMillis > 0) {
+                delay(loadStartDelayMillis.toLong())
+            }
             val result = loader()
-            if (result.status == UserStatisticsStatus.AVAILABLE) lastSuccessful = result
+            if (result.status == UserStatisticsStatus.AVAILABLE) {
+                lastSuccessful = result
+                statisticsUiCache.put(initialCacheKey, result)
+            }
             value = if (result.status != UserStatisticsStatus.AVAILABLE &&
                 previous?.status == UserStatisticsStatus.AVAILABLE
             ) {
@@ -74,10 +98,7 @@ internal fun StatisticsScreen(
             .testTag("statistics_pull_to_refresh")
     ) {
         when (val loaded = statistics) {
-            null -> StatisticsCenteredState(Modifier.fillMaxSize()) {
-                CircularProgressIndicator()
-                Text(stringResource(R.string.secondary_statistics_loading))
-            }
+            null -> StatisticsSkeleton(Modifier.fillMaxSize())
             else -> when (loaded.status) {
                 UserStatisticsStatus.UNSUPPORTED -> StatisticsCenteredState(Modifier.fillMaxSize()) {
                     Icon(Icons.Default.Insights, contentDescription = null)
@@ -92,6 +113,22 @@ internal fun StatisticsScreen(
                 }
                 UserStatisticsStatus.AVAILABLE -> StatisticsContent(loaded, Modifier.fillMaxSize())
             }
+        }
+    }
+}
+
+@Composable
+private fun StatisticsSkeleton(modifier: Modifier = Modifier) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(4, key = { "statistics-skeleton-$it" }) { index ->
+            CatalogListSkeletonRow(
+                modifier = Modifier.testTag("statistics_skeleton_$index"),
+                leadingSize = 24.dp
+            )
         }
     }
 }
