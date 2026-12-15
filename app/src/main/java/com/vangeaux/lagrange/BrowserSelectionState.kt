@@ -219,6 +219,21 @@ internal val AuthorSelectionSaver: Saver<AuthorSummary?, Any> = listSaver(
     restore = { saved -> restoreAuthorSelection(saved) }
 )
 
+internal data class BookDetailSeriesNavigation(
+    val selectedSeriesKey: String,
+    val selectedSeriesName: String?,
+    val isSearchOpen: Boolean
+)
+
+internal fun bookDetailSeriesNavigation(
+    seriesKey: String,
+    seriesName: String?
+): BookDetailSeriesNavigation = BookDetailSeriesNavigation(
+    selectedSeriesKey = seriesKey,
+    selectedSeriesName = seriesName,
+    isSearchOpen = false
+)
+
 internal data class BrowserRouteSnapshot(
     val selectedBook: BookSelectionSnapshot? = null,
     val selectedSeriesKey: String? = null,
