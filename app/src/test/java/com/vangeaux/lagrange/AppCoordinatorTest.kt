@@ -6571,6 +6571,55 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `selecting a Home catalog entry keeps a route back to the configured root`() = runTest {
+        val root = "https://books.example.test/proxy/opds/root"
+        val recent = "https://books.example.test/proxy/opds/recent"
+        val rootId = "opds-root"
+        val recentEntry = CatalogNavigationEntry(id = "recent", title = "Recent Books", targetId = recent)
+        val module = NavigationCatalogModule(
+            pages = mapOf(
+                rootId to listOf(LibraryBooksPage(page = 0, isComplete = true, navigationEntries = listOf(recentEntry))),
+                recent to listOf(LibraryBooksPage(page = 0, isComplete = true, title = "Recent Books"))
+            ),
+            catalogRootTargetId = rootId
+        )
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = root,
+            loadLibrariesResult = listOf(LibrarySummary(id = recent, name = "Recent Books"))
+        )
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        coordinator.selectLibrary(recent)
+        advanceUntilIdle()
+
+        var state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(listOf(CatalogNavigationTarget(recent, "Recent Books")), state.catalogNavigationStack)
+        assertEquals(recent, state.activeCatalogTargetId)
+
+        coordinator.openCatalogFeedPath(emptyList())
+        advanceUntilIdle()
+        state = (coordinator.screen.value as AppScreen.Browser).browserState
+
+        assertEquals(rootId to 0, module.requests.last())
+        assertTrue(state.catalogNavigationStack.isEmpty())
+        assertEquals(listOf(recentEntry), state.catalogNavigationEntries)
+
+        coordinator.openCatalogFeedPath(listOf(CatalogNavigationTarget(recent, "Recent Books")))
+        advanceUntilIdle()
+        coordinator.navigateBackCatalogFeed()
+        advanceUntilIdle()
+        state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(rootId to 0, module.requests.last())
+        assertTrue(state.catalogNavigationStack.isEmpty())
+    }
+
+    @Test
     fun `completed download keeps the active nested OPDS feed open`() = runTest {
         val root = "https://books.example.test/opds"
         val section = "https://books.example.test/opds/new"
@@ -6643,7 +6692,8 @@ class AppCoordinatorTest {
     }
 
     private class NavigationCatalogModule(
-        private val pages: Map<String, List<LibraryBooksPage>>
+        private val pages: Map<String, List<LibraryBooksPage>>,
+        override val catalogRootTargetId: String? = null
     ) : BookCatalogModule {
         val requests = mutableListOf<Pair<String, Int>>()
 

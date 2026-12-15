@@ -37,6 +37,9 @@ interface LibraryModule {
 }
 
 interface BookCatalogModule {
+    /** Stable target used for the provider's configured catalog root, when navigation is hierarchical. */
+    val catalogRootTargetId: String?
+        get() = null
     suspend fun loadBooks(libraryId: String): List<BookSummary>
     suspend fun loadBooksPage(libraryId: String, page: Int, filter: BookBrowseFilter = BookBrowseFilter()): LibraryBooksPage
     suspend fun loadRecentBooksPage(libraryId: String, section: HomeSection, page: Int): LibraryBooksPage

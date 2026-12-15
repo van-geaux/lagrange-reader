@@ -42,6 +42,8 @@ internal class OpdsCatalogModule(
     private val legacySelectedLibraryId: suspend () -> String? = { null },
     private val localCoverLoader: suspend (BookSummary) -> ByteArray? = { null }
 ) : BookCatalogModule, LibraryModule, BookCoverModule, BookDetailModule {
+    override val catalogRootTargetId: String? get() = OPDS_ROOT_LIBRARY_ID.takeUnless { legacyCwa }
+
     private data class CachedPage(val result: LibraryBooksPage, val nextUrl: String?)
     private val mutex = Mutex()
     private val searchMutex = Mutex()
@@ -60,7 +62,10 @@ internal class OpdsCatalogModule(
         val title = page.title ?: root
         if (!legacyCwa) {
             feedTitles[root] = title
-            return listOf(LibrarySummary(OPDS_ROOT_LIBRARY_ID, title))
+            val rootEntries = page.navigationEntries.map { entry ->
+                LibrarySummary(entry.targetId, entry.title)
+            }
+            return rootEntries.ifEmpty { listOf(LibrarySummary(OPDS_ROOT_LIBRARY_ID, title)) }
         }
         val saved = legacySelectedLibraryId()?.let { client.resolveLink(root, it, root) }
         val allBooks = page.navigationEntries.firstOrNull { it.title.contains("all books", ignoreCase = true) }

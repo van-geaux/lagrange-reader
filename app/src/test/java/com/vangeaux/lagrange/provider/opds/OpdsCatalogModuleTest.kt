@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange.provider.opds
 
 import com.vangeaux.lagrange.BookSummary
+import com.vangeaux.lagrange.LibrarySummary
 import com.vangeaux.lagrange.MediaKind
 import com.vangeaux.lagrange.UserFacingException
 import kotlinx.coroutines.runBlocking
@@ -33,10 +34,10 @@ class OpdsCatalogModuleTest {
             val rootUrl = server.url("/proxy/catalog?view=main").toString()
             val module = OpdsCatalogModule({ rootUrl })
 
-            val libraries = module.loadLibraries()
-            val first = module.loadBooksPage(libraries.single().id, 0)
+            module.loadLibraries()
+            val first = module.loadBooksPage(OPDS_ROOT_LIBRARY_ID, 0)
             val navigation = first.navigationEntries.single()
-            val second = module.loadBooksPage(libraries.single().id, 1)
+            val second = module.loadBooksPage(OPDS_ROOT_LIBRARY_ID, 1)
             val detail = module.loadBookDetail(first.items.single())
 
             assertEquals("/proxy/catalog?view=main", server.takeRequest().path)
@@ -56,6 +57,58 @@ class OpdsCatalogModuleTest {
             val missingSizeProbe = server.takeRequest()
             assertEquals("HEAD", missingSizeProbe.method)
             assertEquals("/acquire/one.pdf", missingSizeProbe.path)
+        }
+    }
+
+    @Test
+    fun exposesRootNavigationEntriesAsLibrariesAndLoadsTheSelectedFeed() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""
+                <entry><id>nav:fiction</id><title>Fiction</title>
+                  <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="fiction"/>
+                </entry>
+                <entry><id>nav:history</id><title>History</title>
+                  <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="history"/>
+                </entry>
+            """))
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:fiction</id><title>Fiction book</title>
+                  <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/acquire/fiction.epub"/>
+                </entry>
+            """, title = "Fiction"))
+            val rootUrl = server.url("/opds/catalog").toString()
+            val module = OpdsCatalogModule({ rootUrl })
+
+            val libraries = module.loadLibraries()
+            val selectedFeed = module.loadBooksPage(libraries.first().id, 0)
+
+            assertEquals(OPDS_ROOT_LIBRARY_ID, module.catalogRootTargetId)
+            assertEquals(
+                listOf(
+                    LibrarySummary(server.url("/opds/fiction").toString(), "Fiction"),
+                    LibrarySummary(server.url("/opds/history").toString(), "History")
+                ),
+                libraries
+            )
+            assertEquals("Fiction book", selectedFeed.items.single().title)
+            assertEquals("/opds/catalog", server.takeRequest().path)
+            assertEquals("/opds/fiction", server.takeRequest().path)
+        }
+    }
+
+    @Test
+    fun usesTheFeedRootAsLibraryWhenItAdvertisesNoNavigationEntries() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(atomFeed("""
+                <entry><id>urn:book:root</id><title>Root publication</title>
+                  <link rel="http://opds-spec.org/acquisition" type="application/pdf" href="/acquire/root.pdf"/>
+                </entry>
+            """))
+            val rootUrl = server.url("/opds/catalog").toString()
+            val module = OpdsCatalogModule({ rootUrl })
+
+            assertEquals(listOf(LibrarySummary(OPDS_ROOT_LIBRARY_ID, "Test catalog")), module.loadLibraries())
+            assertEquals("/opds/catalog", server.takeRequest().path)
         }
     }
 
@@ -450,6 +503,7 @@ class OpdsCatalogModuleTest {
             val feedUrl = server.url("/proxy/opds").toString()
             val module = OpdsCatalogModule({ feedUrl }, legacyCwa = true)
 
+            assertTrue(module.catalogRootTargetId == null)
             val library = module.loadLibraries().single()
             val books = module.loadBooksPage(library.id, 0)
             val detail = module.loadBookDetail(books.items.single())

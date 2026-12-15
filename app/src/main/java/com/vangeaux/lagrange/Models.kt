@@ -853,6 +853,7 @@ data class BrowserState(
     val catalogRefreshedAtMillis: Long? = null,
     val libraryJumpBuckets: List<LibraryJumpBucket> = emptyList(),
     val activeCatalogTargetId: String? = null,
+    val catalogRootTargetId: String? = null,
     val catalogNavigationStack: List<CatalogNavigationTarget> = emptyList(),
     val catalogNavigationEntries: List<CatalogNavigationEntry> = emptyList(),
     val catalogNavigationEntriesByTargetId: Map<String, List<CatalogNavigationEntry>> = emptyMap(),

@@ -402,8 +402,9 @@ class AppCoordinator internal constructor(
         val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
         val libraryId = current.selectedLibraryId ?: return
         val target = path.lastOrNull()
-        val targetId = target?.targetId ?: libraryId
-        val title = target?.title ?: current.libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()
+        val rootTargetId = current.catalogRootTargetId ?: libraryId
+        val targetId = target?.targetId ?: rootTargetId
+        val title = target?.title ?: if (targetId == rootTargetId) "Root" else current.libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()
         loadCatalogFeed(current, targetId, title, path)
     }
 
@@ -423,9 +424,9 @@ class AppCoordinator internal constructor(
         if (current.catalogNavigationStack.isEmpty()) return
         val stack = current.catalogNavigationStack.dropLast(1)
         val parent = stack.lastOrNull()
-        val rootId = current.selectedLibraryId ?: return
+        val rootId = current.catalogRootTargetId ?: current.selectedLibraryId ?: return
         val targetId = parent?.targetId ?: rootId
-        val title = parent?.title ?: current.libraries.firstOrNull { it.id == rootId }?.name.orEmpty()
+        val title = parent?.title ?: "Root"
         loadCatalogFeed(current, targetId, title, stack)
     }
 
@@ -444,7 +445,7 @@ class AppCoordinator internal constructor(
                     val books = mergeKnownProgress(page.items, libraryId)
                     showBrowser(current.copy(
                         books = books,
-                        homeBooks = if (stack.isEmpty()) current.homeBooks.replaceLibrary(libraryId, books) else current.homeBooks,
+                        homeBooks = if (stack.isEmpty() && targetId == libraryId) current.homeBooks.replaceLibrary(libraryId, books) else current.homeBooks,
                         booksTotal = page.total ?: books.size,
                         booksSeriesTotal = page.seriesTotal,
                         booksPage = page.page ?: 0,
@@ -473,7 +474,7 @@ class AppCoordinator internal constructor(
     fun loadMoreLibraryBooks() {
         val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
         val libraryId = current.selectedLibraryId ?: return
-        val catalogTargetId = current.activeCatalogTargetId ?: libraryId
+        val catalogTargetId = current.activeCatalogTargetId ?: current.catalogRootTargetId ?: libraryId
         if (current.isCatalogComplete || current.isCatalogSyncing) return
         catalogLoadJob?.cancel()
         catalogLoadJob = scope.launch {
@@ -491,7 +492,7 @@ class AppCoordinator internal constructor(
                 showBrowser(
                     current.copy(
                         books = merged,
-                        homeBooks = if (current.catalogNavigationStack.isEmpty()) current.homeBooks.replaceLibrary(libraryId, merged) else current.homeBooks,
+                        homeBooks = if (current.catalogNavigationStack.isEmpty() && catalogTargetId == libraryId) current.homeBooks.replaceLibrary(libraryId, merged) else current.homeBooks,
                         booksTotal = page.total ?: merged.size,
                         booksPage = page.page ?: nextPage,
                         booksPageSize = page.size,
@@ -1937,6 +1938,13 @@ class AppCoordinator internal constructor(
             catalogLoadJob?.invokeOnCompletion { manualBrowserRefreshInFlight = false }
             return
         }
+        if (nested?.catalogRootTargetId != null) {
+            if (manualBrowserRefreshInFlight) return
+            manualBrowserRefreshInFlight = true
+            loadCatalogFeed(nested.copy(isRefreshing = true), nested.catalogRootTargetId, "Root", emptyList())
+            catalogLoadJob?.invokeOnCompletion { manualBrowserRefreshInFlight = false }
+            return
+        }
         if (manualBrowserRefreshInFlight) return
         manualBrowserRefreshInFlight = true
         loadBrowser(userInitiated = true)
@@ -3087,8 +3095,10 @@ class AppCoordinator internal constructor(
             completedDownloadBookIdsAwaitingRefresh -= book.id
             val current = lastBrowserState
             val nestedTarget = current?.catalogNavigationStack?.lastOrNull()
-            if (current != null && current.activeCatalogTargetId != null && nestedTarget != null) {
+            if (current != null && current.catalogNavigationStack.isNotEmpty() && nestedTarget != null) {
                 loadCatalogFeed(current, nestedTarget.targetId, nestedTarget.title, current.catalogNavigationStack)
+            } else if (current?.catalogRootTargetId != null) {
+                loadCatalogFeed(current, current.catalogRootTargetId, "Root", emptyList())
             } else {
                 loadBrowser()
             }
@@ -4215,6 +4225,7 @@ class AppCoordinator internal constructor(
         hasLoadedCatalogPage: Boolean = true
     ): BrowserState {
         val transient = lastBrowserState
+        val catalogRootTargetId = bookCatalogModule()?.catalogRootTargetId
         return BrowserState(
             serverUrl = serverUrl,
             libraries = libraries,
@@ -4236,11 +4247,24 @@ class AppCoordinator internal constructor(
             isCatalogSyncing = isCatalogSyncing,
             catalogRefreshedAtMillis = page.refreshedAtMillis,
             libraryJumpBuckets = page.jumpBuckets,
-            catalogNavigationEntries = page.navigationEntries,
-            catalogNavigationEntriesByTargetId = emptyMap(),
+            catalogNavigationEntries = if (catalogRootTargetId != null && libraryId != catalogRootTargetId) {
+                libraries.map { library -> CatalogNavigationEntry(library.id, library.name, library.id) }
+            } else {
+                page.navigationEntries
+            },
+            catalogNavigationEntriesByTargetId = if (catalogRootTargetId != null && libraryId != catalogRootTargetId) {
+                mapOf(libraryId to page.navigationEntries)
+            } else {
+                emptyMap()
+            },
             catalogFeedTitle = page.title,
-            activeCatalogTargetId = null,
-            catalogNavigationStack = emptyList(),
+            activeCatalogTargetId = libraryId.takeIf { catalogRootTargetId != null && it != catalogRootTargetId },
+            catalogRootTargetId = catalogRootTargetId,
+            catalogNavigationStack = if (catalogRootTargetId != null && libraryId != catalogRootTargetId) {
+                listOf(CatalogNavigationTarget(libraryId, libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()))
+            } else {
+                emptyList()
+            },
             isRefreshing = isRefreshing,
             isLoadingLibraries = false,
             isLoadingBooks = false,
