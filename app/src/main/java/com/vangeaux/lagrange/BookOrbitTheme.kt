@@ -38,9 +38,7 @@ internal object PageTransitionTokens {
     }
 
     object Subpage {
-        const val DurationMillis = 260
-        const val ExitScale = 0.94f
-        const val SiblingExitScrimAlpha = 0.32f
+        const val FadeDurationMillis = 360
     }
 }
 

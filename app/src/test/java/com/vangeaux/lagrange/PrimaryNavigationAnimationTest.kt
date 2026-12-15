@@ -69,16 +69,6 @@ class PrimaryNavigationAnimationTest {
     }
 
     @Test
-    fun `subpage depth separates forward and return transitions`() {
-        assertEquals(0, BrowserDestination.HOME.browserPageDepth())
-        assertEquals(0, BrowserDestination.LIBRARY.browserPageDepth())
-        assertEquals(0, BrowserDestination.MY.browserPageDepth())
-        assertEquals(1, BrowserDestination.OPTIONS.browserPageDepth())
-        assertEquals(1, BrowserDestination.COLLECTIONS.browserPageDepth())
-        assertEquals(1, BrowserDestination.RECENTLY_ADDED_BOOKS.browserPageDepth())
-    }
-
-    @Test
     fun `search direction follows phone navigation order`() {
         assertEquals(
             1,
@@ -207,20 +197,8 @@ class PrimaryNavigationAnimationTest {
     }
 
     @Test
-    fun `settings category and sub-destination add transition depth`() {
-        assertEquals(0, optionsNavigationDepth(category = null, subDestination = null))
-        assertEquals(1, optionsNavigationDepth(OptionsCategory.GENERAL, subDestination = null))
-        assertEquals(
-            2,
-            optionsNavigationDepth(OptionsCategory.PLAYBACK, subDestination = "android_auto")
-        )
-    }
-
-    @Test
     fun `primary and subpage transitions use separate motion tokens`() {
         assertEquals(200, PageTransitionTokens.PrimaryNavigation.DurationMillis)
-        assertEquals(260, PageTransitionTokens.Subpage.DurationMillis)
-        assertEquals(0.94f, PageTransitionTokens.Subpage.ExitScale, 0f)
-        assertEquals(0.32f, PageTransitionTokens.Subpage.SiblingExitScrimAlpha, 0f)
+        assertEquals(360, PageTransitionTokens.Subpage.FadeDurationMillis)
     }
 }

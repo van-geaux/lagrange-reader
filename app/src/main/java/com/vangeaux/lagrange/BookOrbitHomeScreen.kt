@@ -21,8 +21,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -207,7 +207,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -358,12 +357,6 @@ internal fun downloadActivitySummary(state: BrowserState): DownloadActivitySumma
     )
 
 
-// Me groups all of its nested destinations under one primary navigation slot.
-private val PrimaryNavigationDestinations = setOf(
-    BrowserDestination.HOME,
-    BrowserDestination.LIBRARY,
-    BrowserDestination.MY
-)
 private const val NAVIGATION_PREFETCH_DELAY_MILLIS = 250L
 
 // Motion follows each layout's menu order:
@@ -380,9 +373,6 @@ private fun BrowserDestination.primaryNavigationOrdinal(
     isMyNavigationDestination() -> 3
     else -> null
 }
-
-internal fun BrowserDestination.browserPageDepth(): Int =
-    if (this in PrimaryNavigationDestinations) 0 else 1
 
 internal fun primaryNavigationDirection(
     initial: BrowserDestination,
@@ -437,34 +427,6 @@ private data class BrowserPageState(
 
     val saveableStateKey: String
         get() = navigationKey.toString()
-
-    val depth: Int
-        get() {
-            val nestedLevel = if (destination == BrowserDestination.OPTIONS) {
-                optionsNavigationDepth(optionsCategory, optionsSubDestination)
-            } else {
-                when {
-                    selectedBook != null ||
-                        selectedSeriesKey != null ||
-                        selectedAuthor != null -> 1
-                    selectedCollection != null -> 2
-                    searchOpen ||
-                        activeBookGenre != null ||
-                        activeSeriesGenre != null -> 1
-                    else -> 0
-                }
-            }
-            return destination.browserPageDepth() + nestedLevel
-        }
-}
-
-internal fun optionsNavigationDepth(
-    category: OptionsCategory?,
-    subDestination: String?
-): Int = when {
-    subDestination != null -> 2
-    category != null -> 1
-    else -> 0
 }
 
 private data class BrowserPageKey(
@@ -2491,20 +2453,12 @@ internal fun NativeLibraryBrowserScreen(
                         durationMillis = PageTransitionTokens.PrimaryNavigation.DurationMillis,
                         easing = PageTransitionTokens.Easing
                     )
-                    val subpageOffsetSpec = tween<IntOffset>(
-                        durationMillis = PageTransitionTokens.Subpage.DurationMillis,
+                    val subpageFadeSpec = tween<Float>(
+                        durationMillis = PageTransitionTokens.Subpage.FadeDurationMillis,
                         easing = PageTransitionTokens.Easing
                     )
-                    val subpageAlphaSpec = tween<Float>(
-                        durationMillis = PageTransitionTokens.Subpage.DurationMillis,
-                        easing = PageTransitionTokens.Easing
-                    )
-                    val subpageExit = fadeOut(subpageAlphaSpec) +
-                        scaleOut(
-                            animationSpec = subpageAlphaSpec,
-                            targetScale = PageTransitionTokens.Subpage.ExitScale,
-                            transformOrigin = TransformOrigin.Center
-                        )
+                    val subpageCrossfade = fadeIn(subpageFadeSpec) togetherWith
+                        fadeOut(subpageFadeSpec)
                     val primaryDirection = primaryNavigationDirection(
                         initialState.destination,
                         targetState.destination,
@@ -2519,15 +2473,8 @@ internal fun NativeLibraryBrowserScreen(
                         primaryDirection < 0 ->
                             slideInHorizontally(primaryOffsetSpec) { width -> width } togetherWith
                                 slideOutHorizontally(primaryOffsetSpec) { width -> -width }
-                        targetState.depth > initialState.depth ->
-                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
-                                subpageExit
-                        targetState.depth < initialState.depth ->
-                            slideInHorizontally(subpageOffsetSpec) { width -> -width } togetherWith
-                                subpageExit
                         initialState != targetState ->
-                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
-                                subpageExit
+                            subpageCrossfade
                         else -> EnterTransition.None togetherWith ExitTransition.None
                     }
                 },
@@ -2535,13 +2482,11 @@ internal fun NativeLibraryBrowserScreen(
                 label = "browser-navigation" // i18n-ignore: Compose animation label for tooling only
             ) { activePage ->
                 val activeDestination = activePage.destination
-                val dimExitingSibling = activePage.depth > 0 &&
-                    activePage.depth == browserPageState.depth &&
-                    activePage.navigationKey != browserPageState.navigationKey
                 browserPageStateHolder.SaveableStateProvider(activePage.saveableStateKey) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
                             .testTag("browser_page_${activeDestination.name.lowercase()}")
                     ) {
                         when {
@@ -3145,17 +3090,6 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
-                    }
-                    if (dimExitingSibling) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Color.Black.copy(
-                                        alpha = PageTransitionTokens.Subpage.SiblingExitScrimAlpha
-                                    )
-                                )
-                        )
                     }
                 }
             }
