@@ -358,8 +358,8 @@ internal fun downloadActivitySummary(state: BrowserState): DownloadActivitySumma
     )
 
 
-// Keep this order in sync with the tablet rail and phone bottom-navigation rendering order.
-private val PrimaryNavigationOrder = listOf(
+// Me groups all of its nested destinations under one primary navigation slot.
+private val PrimaryNavigationDestinations = setOf(
     BrowserDestination.HOME,
     BrowserDestination.LIBRARY,
     BrowserDestination.MY
@@ -367,22 +367,39 @@ private val PrimaryNavigationOrder = listOf(
 private const val PRIMARY_NAVIGATION_ANIMATION_MILLIS = 200
 private const val NAVIGATION_PREFETCH_DELAY_MILLIS = 250L
 
-private fun BrowserDestination.primaryNavigationOrdinal(): Int? = when {
-    this == BrowserDestination.HOME || toHomeSection() != null -> 0
-    this == BrowserDestination.LIBRARY -> 1
-    isMyNavigationDestination() -> 2
+// Motion follows each layout's menu order:
+// phone: Home (0), Libraries (1), Search (2), Me (3)
+// tablet: Search (0), Home (1), Libraries (2), Me (3)
+private fun BrowserDestination.primaryNavigationOrdinal(
+    searchOpen: Boolean,
+    tabletLayoutEnabled: Boolean
+): Int? = when {
+    searchOpen -> if (tabletLayoutEnabled) 0 else 2
+    this == BrowserDestination.HOME || toHomeSection() != null ->
+        if (tabletLayoutEnabled) 1 else 0
+    this == BrowserDestination.LIBRARY -> if (tabletLayoutEnabled) 2 else 1
+    isMyNavigationDestination() -> 3
     else -> null
 }
 
 internal fun BrowserDestination.browserPageDepth(): Int =
-    if (this in PrimaryNavigationOrder) 0 else 1
+    if (this in PrimaryNavigationDestinations) 0 else 1
 
 internal fun primaryNavigationDirection(
     initial: BrowserDestination,
-    target: BrowserDestination
+    target: BrowserDestination,
+    tabletLayoutEnabled: Boolean,
+    initialSearchOpen: Boolean = false,
+    targetSearchOpen: Boolean = false
 ): Int {
-    val initialOrdinal = initial.primaryNavigationOrdinal() ?: return 0
-    val targetOrdinal = target.primaryNavigationOrdinal() ?: return 0
+    val initialOrdinal = initial.primaryNavigationOrdinal(
+        searchOpen = initialSearchOpen,
+        tabletLayoutEnabled = tabletLayoutEnabled
+    ) ?: return 0
+    val targetOrdinal = target.primaryNavigationOrdinal(
+        searchOpen = targetSearchOpen,
+        tabletLayoutEnabled = tabletLayoutEnabled
+    ) ?: return 0
     return when {
         targetOrdinal > initialOrdinal -> 1
         targetOrdinal < initialOrdinal -> -1
@@ -399,7 +416,9 @@ private data class BrowserPageState(
     val selectedSeriesKey: String?,
     val selectedSeriesName: String?,
     val selectedAuthor: AuthorSummary?,
-    val selectedCollection: BookCollection?
+    val selectedCollection: BookCollection?,
+    val optionsCategory: OptionsCategory?,
+    val optionsSubDestination: String?
 ) {
     // Navigation identity deliberately excludes mutable book metadata and display hints. Progress,
     // covers, or detail refreshes must update the current page without replaying the page transition.
@@ -412,7 +431,9 @@ private data class BrowserPageState(
             bookId = selectedBook?.let { "${it.libraryId}:${it.id}:${it.fileId.orEmpty()}" },
             selectedSeriesKey = selectedSeriesKey,
             selectedAuthorId = selectedAuthor?.id,
-            collectionKey = selectedCollection?.key
+            collectionKey = selectedCollection?.key,
+            optionsCategory = optionsCategory,
+            optionsSubDestination = optionsSubDestination
         )
 
     val saveableStateKey: String
@@ -420,18 +441,31 @@ private data class BrowserPageState(
 
     val depth: Int
         get() {
-            val nestedLevel = when {
-                selectedBook != null ||
-                    selectedSeriesKey != null ||
-                    selectedAuthor != null -> 1
-                selectedCollection != null -> 2
-                searchOpen ||
-                    activeBookGenre != null ||
-                    activeSeriesGenre != null -> 1
-                else -> 0
+            val nestedLevel = if (destination == BrowserDestination.OPTIONS) {
+                optionsNavigationDepth(optionsCategory, optionsSubDestination)
+            } else {
+                when {
+                    selectedBook != null ||
+                        selectedSeriesKey != null ||
+                        selectedAuthor != null -> 1
+                    selectedCollection != null -> 2
+                    searchOpen ||
+                        activeBookGenre != null ||
+                        activeSeriesGenre != null -> 1
+                    else -> 0
+                }
             }
             return destination.browserPageDepth() + nestedLevel
         }
+}
+
+internal fun optionsNavigationDepth(
+    category: OptionsCategory?,
+    subDestination: String?
+): Int = when {
+    subDestination != null -> 2
+    category != null -> 1
+    else -> 0
 }
 
 private data class BrowserPageKey(
@@ -442,7 +476,9 @@ private data class BrowserPageKey(
     val bookId: String?,
     val selectedSeriesKey: String?,
     val selectedAuthorId: String?,
-    val collectionKey: String?
+    val collectionKey: String?,
+    val optionsCategory: OptionsCategory?,
+    val optionsSubDestination: String?
 )
 
 private const val HOME_PREVIEW_LIMIT = 8
@@ -2277,7 +2313,9 @@ internal fun NativeLibraryBrowserScreen(
         selectedSeriesKey = selectedSeriesKey,
         selectedSeriesName = selectedSeriesName,
         selectedAuthor = selectedAuthor,
-        selectedCollection = selectedCollection
+        selectedCollection = selectedCollection,
+        optionsCategory = optionsCategory,
+        optionsSubDestination = optionsSubDestination
     )
     val reduceMotion = LocalReduceMotion.current
     val browserPageStateHolder = rememberSaveableStateHolder()
@@ -2460,7 +2498,10 @@ internal fun NativeLibraryBrowserScreen(
                     )
                     val primaryDirection = primaryNavigationDirection(
                         initialState.destination,
-                        targetState.destination
+                        targetState.destination,
+                        tabletLayoutEnabled = tabletLayoutEnabled,
+                        initialSearchOpen = initialState.searchOpen,
+                        targetSearchOpen = targetState.searchOpen
                     )
                     when {
                         primaryDirection > 0 ->
@@ -2782,8 +2823,8 @@ internal fun NativeLibraryBrowserScreen(
                     onStartOfflineCacheUpdate = onStartOfflineCacheUpdate,
                     onCancelOfflineCacheUpdate = onCancelOfflineCacheUpdate,
                     onClearOfflineCache = onClearOfflineCache,
-                    controlledSelectedCategory = optionsCategory,
-                    controlledSubDestination = optionsSubDestination,
+                    controlledSelectedCategory = activePage.optionsCategory,
+                    controlledSubDestination = activePage.optionsSubDestination,
                     onSelectedCategoryChange = { optionsCategory = it },
                     onSubDestinationChange = { optionsSubDestination = it },
                     modifier = Modifier.padding(padding)
