@@ -16697,12 +16697,16 @@ internal fun currentlyReadingBooks(
     limit: Int? = HOME_PREVIEW_LIMIT
 ): List<BookSummary> {
     return books
-        .filter {
-            it.readStatus == BookReadStatus.READING ||
-                it.readStatus == BookReadStatus.REREADING
-        }
+        .filter(::isCurrentlyReadingCandidate)
         .let(::sortCurrentlyReadingBooks)
         .let { result -> limit?.let(result::take) ?: result }
+}
+
+private fun isCurrentlyReadingCandidate(book: BookSummary): Boolean = when (book.readStatus) {
+    BookReadStatus.READING,
+    BookReadStatus.REREADING -> true
+    null -> !book.isRead && book.hasReadingActivity() && book.isStillInProgress()
+    else -> false
 }
 
 internal fun homeCurrentlyReadingBooks(
