@@ -1,6 +1,8 @@
 package com.vangeaux.lagrange
 
+import android.content.Context
 import android.graphics.Bitmap
+import androidx.test.core.app.ApplicationProvider
 import android.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -57,6 +59,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.test.espresso.Espresso.pressBack
 import com.vangeaux.lagrange.core.HomeShelfModule
 import androidx.compose.ui.unit.dp
@@ -900,6 +903,59 @@ class BookOrbitAppInstrumentedTest {
         assertTrue(changeServerBounds.top < logoutBounds.top)
         composeRule.onNodeWithTag("my-page-change-server").assertIsEnabled()
         composeRule.onNodeWithTag("my-page-session-action").assertIsEnabled()
+    }
+
+    @Test
+    fun changeServerDialogKeepsActionsVisibleAndScrollsSavedServers() {
+        val currentServer = "https://current.example.test"
+        val profileStore = ServerProfileStore(ApplicationProvider.getApplicationContext<Context>())
+        val profiles = (0..14).map { index ->
+            ServerProfile(
+                id = "scroll-test-profile-$index",
+                serverUrl = if (index == 0) currentServer else "https://server-$index.example.test",
+                displayName = "Scroll test server $index"
+            )
+        }
+        profiles.forEach { profileStore.upsert(it, makeActive = it.id == profiles.first().id) }
+        val dataSource = InstrumentedFakeDataSource().apply { serverUrl = currentServer }
+
+        try {
+            composeRule.setContent {
+                BookOrbitTheme {
+                    BookOrbitApp(
+                        screen = AppScreen.Browser(
+                            BrowserState(
+                                serverUrl = currentServer,
+                                profileId = profiles.first().id,
+                                libraries = emptyList(),
+                                selectedLibraryId = null,
+                                books = emptyList()
+                            )
+                        ),
+                        coordinator = AppCoordinator(
+                            dataSource,
+                            Dispatchers.Main,
+                            serverProfileStore = profileStore
+                        )
+                    )
+                }
+            }
+
+            openMyPage()
+            scrollMyPageTo("my-page-change-server")
+            composeRule.onNodeWithTag("my-page-change-server").performClick()
+            composeRule.onNodeWithText("New server").assertIsDisplayed()
+            composeRule.onNodeWithText("Cancel").assertIsDisplayed()
+            composeRule.onNodeWithText("Scroll test server 0").assertIsDisplayed()
+            composeRule.onAllNodesWithText("Scroll test server 14").assertCountEquals(0)
+
+            composeRule.onNodeWithTag("change-server-list").performTouchInput { swipeUp() }
+            composeRule.onNodeWithText("Scroll test server 14").assertIsDisplayed()
+            composeRule.onNodeWithText("New server").assertIsDisplayed()
+            composeRule.onNodeWithText("Cancel").assertIsDisplayed()
+        } finally {
+            profiles.forEach { profileStore.remove(it.id) }
+        }
     }
 
     @Test
