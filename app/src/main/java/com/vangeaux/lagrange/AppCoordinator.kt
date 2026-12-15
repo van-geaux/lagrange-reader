@@ -385,6 +385,24 @@ class AppCoordinator internal constructor(
         localBooksModule()?.loadLocalBooks() ?: repository.loadLocalBooks()
     }
 
+    /**
+     * UI-facing local shelf load that distinguishes a successful empty shelf from a failed read.
+     * An empty list is then safe to cache as a known-empty page instead of showing a skeleton
+     * every time the user opens Downloads.
+     */
+    suspend fun loadLocalBooksForUi(): List<BookSummary>? = try {
+        withContext(Dispatchers.IO) {
+            localBooksModule()?.loadLocalBooks() ?: repository.loadLocalBooks()
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: AuthenticationRequiredException) {
+        recoverExpiredSession()
+        null
+    } catch (_: Throwable) {
+        null
+    }
+
     suspend fun loadLibraryBooksPage(libraryId: String, page: Int): LibraryBooksPage =
         loadWithSessionRecovery(LibraryBooksPage(page = page)) {
             bookCatalogModule()?.loadBooksPage(libraryId, page) ?: repository.loadBooksPage(libraryId, page)

@@ -31,7 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private data class StatisticsUiCacheKey(
@@ -41,6 +42,17 @@ private data class StatisticsUiCacheKey(
 
 private val statisticsUiCache = UiContentCache<StatisticsUiCacheKey, UserStatistics>(4)
 
+internal suspend fun preloadStatisticsScreenCache(
+    loader: suspend () -> UserStatistics,
+    scope: String,
+    cacheRevision: Long
+) {
+    val key = StatisticsUiCacheKey(scope, cacheRevision)
+    if (statisticsUiCache.get(key) != null) return
+    val result = withContext(Dispatchers.IO) { loader() }
+    if (result.status != UserStatisticsStatus.ERROR) statisticsUiCache.put(key, result)
+}
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun StatisticsScreen(
@@ -48,7 +60,7 @@ internal fun StatisticsScreen(
     modifier: Modifier = Modifier,
     cacheKey: String = "default",
     cacheRevision: Long = 0L,
-    loadStartDelayMillis: Int = 0
+    contentAvailableHint: Boolean? = null
 ) {
     var reloadKey by remember { mutableIntStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -57,18 +69,25 @@ internal fun StatisticsScreen(
         mutableStateOf(statisticsUiCache.get(initialCacheKey))
     }
     val statistics by produceState<UserStatistics?>(
-        initialValue = lastSuccessful,
+        initialValue = lastSuccessful ?: if (contentAvailableHint == false) {
+            UserStatistics(status = UserStatisticsStatus.UNSUPPORTED)
+        } else {
+            null
+        },
         cacheKey,
         cacheRevision,
-        reloadKey
+        reloadKey,
+        contentAvailableHint
     ) {
+        if (contentAvailableHint == false && lastSuccessful == null) {
+            value = UserStatistics(status = UserStatisticsStatus.UNSUPPORTED)
+            isRefreshing = false
+            return@produceState
+        }
         val previous = value
         try {
-            if (reloadKey == 0 && loadStartDelayMillis > 0) {
-                delay(loadStartDelayMillis.toLong())
-            }
-            val result = loader()
-            if (result.status == UserStatisticsStatus.AVAILABLE) {
+            val result = withContext(Dispatchers.IO) { loader() }
+            if (result.status != UserStatisticsStatus.ERROR) {
                 lastSuccessful = result
                 statisticsUiCache.put(initialCacheKey, result)
             }

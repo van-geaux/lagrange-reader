@@ -42,8 +42,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The actions offered from an annotation card's overflow menu / long-press menu. The set
@@ -146,6 +147,20 @@ private data class AnnotationsUiCacheKey(
 
 private val annotationsUiCache = UiContentCache<AnnotationsUiCacheKey, BookAnnotationsPage>(12)
 
+internal suspend fun preloadAnnotationsScreenCache(
+    loader: suspend (AnnotationsFilter, Int) -> BookAnnotationsPage,
+    scope: String,
+    cacheRevision: Long
+) {
+    val filter = AnnotationsFilter(search = "", status = "active", hasNote = null, sortDir = "desc")
+    val key = AnnotationsUiCacheKey(scope, filter, 1, cacheRevision)
+    if (annotationsUiCache.get(key) != null) return
+    val page = withContext(Dispatchers.IO) { loader(filter, 1) }
+    if (page.items.isNotEmpty() || page.total == 0) {
+        annotationsUiCache.put(key, page)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AnnotationsScreen(
@@ -159,8 +174,7 @@ internal fun AnnotationsScreen(
     onPurgeAnnotation: suspend (BookAnnotation) -> Boolean = { false },
     modifier: Modifier = Modifier,
     cacheKey: String = "default",
-    cacheRevision: Long = 0L,
-    loadStartDelayMillis: Int = 0
+    cacheRevision: Long = 0L
 ) {
     var query by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("active") }
@@ -182,13 +196,8 @@ internal fun AnnotationsScreen(
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var deferInitialLoad by remember { mutableStateOf(loadStartDelayMillis > 0) }
 
-    LaunchedEffect(query, page, status, hasNote, sortDir) {
-        if (deferInitialLoad) {
-            deferInitialLoad = false
-            if (loadStartDelayMillis > 0) delay(loadStartDelayMillis.toLong())
-        }
+    LaunchedEffect(query, page, status, hasNote, sortDir, cacheKey, cacheRevision) {
         val activeFilter = AnnotationsFilter(
             search = query,
             status = status,
@@ -205,7 +214,7 @@ internal fun AnnotationsScreen(
         }
         error = false
         runCatching {
-            loader(activeFilter, page)
+            withContext(Dispatchers.IO) { loader(activeFilter, page) }
         }
             .onSuccess {
                 result = it

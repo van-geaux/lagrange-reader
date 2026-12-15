@@ -76,7 +76,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private data class AchievementUiCacheKey(
@@ -86,6 +87,19 @@ private data class AchievementUiCacheKey(
 
 private val achievementUiCache = UiContentCache<AchievementUiCacheKey, AchievementCatalogue>(4)
 
+internal suspend fun preloadAchievementsScreenCache(
+    loader: suspend () -> AchievementCatalogue,
+    scope: String,
+    cacheRevision: Long
+) {
+    val key = AchievementUiCacheKey(scope, cacheRevision)
+    if (achievementUiCache.get(key) != null) return
+    val result = withContext(Dispatchers.IO) { loader() }
+    if (result.status != AchievementCatalogueStatus.ERROR) {
+        achievementUiCache.put(key, result)
+    }
+}
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun AchievementsScreen(
@@ -93,7 +107,7 @@ internal fun AchievementsScreen(
     modifier: Modifier = Modifier,
     cacheKey: String = "default",
     cacheRevision: Long = 0L,
-    loadStartDelayMillis: Int = 0
+    contentAvailableHint: Boolean? = null
 ) {
     var reloadKey by remember { mutableIntStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -102,18 +116,25 @@ internal fun AchievementsScreen(
         mutableStateOf(achievementUiCache.get(initialCacheKey))
     }
     val catalogue by produceState<AchievementCatalogue?>(
-        initialValue = lastSuccessful,
+        initialValue = lastSuccessful ?: if (contentAvailableHint == false) {
+            AchievementCatalogue(status = AchievementCatalogueStatus.UNSUPPORTED)
+        } else {
+            null
+        },
         cacheKey,
         cacheRevision,
-        reloadKey
+        reloadKey,
+        contentAvailableHint
     ) {
+        if (contentAvailableHint == false && lastSuccessful == null) {
+            value = AchievementCatalogue(status = AchievementCatalogueStatus.UNSUPPORTED)
+            isRefreshing = false
+            return@produceState
+        }
         val previous = value
         try {
-            if (reloadKey == 0 && loadStartDelayMillis > 0) {
-                delay(loadStartDelayMillis.toLong())
-            }
-            val result = loader()
-            if (result.status == AchievementCatalogueStatus.AVAILABLE) {
+            val result = withContext(Dispatchers.IO) { loader() }
+            if (result.status != AchievementCatalogueStatus.ERROR) {
                 lastSuccessful = result
                 achievementUiCache.put(initialCacheKey, result)
             }
