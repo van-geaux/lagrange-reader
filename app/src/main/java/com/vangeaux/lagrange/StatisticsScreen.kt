@@ -87,7 +87,9 @@ internal fun StatisticsScreen(
         }
         val previous = value
         try {
-            val result = withContext(Dispatchers.IO) { loader() }
+            val result = UiCacheForegroundLoads.run {
+                withContext(Dispatchers.IO) { loader() }
+            }
             if (result.status != UserStatisticsStatus.ERROR) {
                 lastSuccessful = result
                 statisticsUiCache.put(initialCacheKey, result)
@@ -120,7 +122,7 @@ internal fun StatisticsScreen(
     ) {
         when (val loaded = statistics) {
             null -> if (showSkeleton) {
-                StatisticsSkeleton(Modifier.fillMaxSize())
+                CatalogLoadingPlaceholder(Modifier.fillMaxSize())
             } else {
                 Box(Modifier.fillMaxSize())
             }
@@ -138,22 +140,6 @@ internal fun StatisticsScreen(
                 }
                 UserStatisticsStatus.AVAILABLE -> StatisticsContent(loaded, Modifier.fillMaxSize())
             }
-        }
-    }
-}
-
-@Composable
-private fun StatisticsSkeleton(modifier: Modifier = Modifier) {
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        items(4, key = { "statistics-skeleton-$it" }) { index ->
-            CatalogListSkeletonRow(
-                modifier = Modifier.testTag("statistics_skeleton_$index"),
-                leadingSize = 24.dp
-            )
         }
     }
 }

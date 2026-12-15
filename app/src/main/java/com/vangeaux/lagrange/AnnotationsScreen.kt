@@ -8,7 +8,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,7 +38,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -211,14 +209,17 @@ internal fun AnnotationsScreen(
             loading = true
         }
         error = false
-        runCatching {
-            withContext(Dispatchers.IO) { loader(activeFilter, page) }
-        }
-            .onSuccess {
-                result = it
-                annotationsUiCache.put(cacheKeyValue, it)
+        try {
+            val loaded = UiCacheForegroundLoads.run {
+                withContext(Dispatchers.IO) { loader(activeFilter, page) }
             }
-            .onFailure { error = result == null }
+            result = loaded
+            annotationsUiCache.put(cacheKeyValue, loaded)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            error = result == null
+        }
         loading = false
     }
 
@@ -287,7 +288,7 @@ internal fun AnnotationsScreen(
         }
         when {
             loading && result == null -> if (showSkeleton) {
-                AnnotationsSkeletonList()
+                CatalogLoadingPlaceholder(Modifier.fillMaxSize())
             } else {
                 Box(Modifier.fillMaxSize())
             }
@@ -547,22 +548,6 @@ internal fun AnnotationsScreen(
                         Text(stringResource(R.string.secondary_cancel))
                     }
                 }
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnnotationsSkeletonList() {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        items(5, key = { "annotations-skeleton-$it" }) { index ->
-            CatalogListSkeletonRow(
-                modifier = Modifier.testTag("annotations_skeleton_$index"),
-                leadingSize = 24.dp
             )
         }
     }

@@ -134,7 +134,9 @@ internal fun AchievementsScreen(
         }
         val previous = value
         try {
-            val result = withContext(Dispatchers.IO) { loader() }
+            val result = UiCacheForegroundLoads.run {
+                withContext(Dispatchers.IO) { loader() }
+            }
             if (result.status != AchievementCatalogueStatus.ERROR) {
                 lastSuccessful = result
                 achievementUiCache.put(initialCacheKey, result)
@@ -167,7 +169,7 @@ internal fun AchievementsScreen(
     ) {
         when (val loaded = catalogue) {
             null -> if (showSkeleton) {
-                AchievementSkeletonGrid(modifier = Modifier.fillMaxSize())
+                CatalogLoadingPlaceholder(Modifier.fillMaxSize())
             } else {
                 Box(Modifier.fillMaxSize())
             }
@@ -188,24 +190,6 @@ internal fun AchievementsScreen(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun AchievementSkeletonGrid(modifier: Modifier = Modifier) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 260.dp),
-        modifier = modifier,
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        items(8, key = { "achievement-skeleton-$it" }) { index ->
-            CatalogListSkeletonRow(
-                modifier = Modifier.testTag("achievement_skeleton_$index"),
-                leadingSize = 32.dp
-            )
         }
     }
 }
