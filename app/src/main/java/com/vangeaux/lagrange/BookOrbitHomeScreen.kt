@@ -2433,7 +2433,7 @@ internal fun NativeLibraryBrowserScreen(
         optionsCategory = optionsCategory,
         optionsSubDestination = optionsSubDestination
     )
-    val reduceMotion = LocalReduceMotion.current
+    val navigationMotionDisabled = LocalNavigationMotionDisabled.current
     val browserPageStateHolder = rememberSaveableStateHolder()
     val cacheWarmupScope = "${state.serverUrl}\u0000${state.profileId.orEmpty()}\u0000${state.sessionGeneration}"
     val cacheWarmupRevision = state.catalogRefreshedAtMillis ?: 0L
@@ -2739,7 +2739,7 @@ internal fun NativeLibraryBrowserScreen(
                 targetState = browserPageState,
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
-                    if (reduceMotion) {
+                    if (navigationMotionDisabled) {
                         return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
                     }
                     val primaryOffsetSpec = tween<IntOffset>(
@@ -4325,7 +4325,7 @@ private fun SeriesCatalogScreen(
     var showFilter by rememberSaveable(query, initialFilter) { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
-    val reduceMotion = LocalReduceMotion.current
+    val navigationMotionDisabled = LocalNavigationMotionDisabled.current
     suspend fun loadCatalogFromLoader(activeFilter: SeriesCatalogFilter): SeriesCatalogPage =
         UiCacheForegroundLoads.run {
             withContext(Dispatchers.IO) {
@@ -4467,7 +4467,7 @@ private fun SeriesCatalogScreen(
         if (index < items.size) {
             val localIndex = targetLabel?.let { label -> items.indexOfFirst { libraryJumpLabel(it.name) == label } }
                 ?.takeIf { it >= 0 } ?: index
-            if (reduceMotion) gridState.scrollToItem(localIndex) else gridState.animateScrollToItem(localIndex)
+            if (navigationMotionDisabled) gridState.scrollToItem(localIndex) else gridState.animateScrollToItem(localIndex)
             return
         }
         var targetPage = (index / seriesPageSize.coerceAtLeast(1)).coerceAtLeast(0)
@@ -4490,7 +4490,7 @@ private fun SeriesCatalogScreen(
         val localIndex = targetLabel?.let { label -> catalog.items.indexOfFirst { libraryJumpLabel(it.name) == label } }
             ?.takeIf { it >= 0 }
             ?: (index % seriesPageSize.coerceAtLeast(1)).coerceIn(0, catalog.items.lastIndex)
-        if (reduceMotion) gridState.scrollToItem(localIndex) else gridState.animateScrollToItem(localIndex)
+        if (navigationMotionDisabled) gridState.scrollToItem(localIndex) else gridState.animateScrollToItem(localIndex)
         scope.launch {
             val countFilter = filter.copy(query = query.takeIf { it.isNotBlank() }, includeCounts = true)
             val enriched = runCatching { loader(countFilter, targetPage) }.getOrNull() ?: return@launch
@@ -4518,7 +4518,7 @@ private fun SeriesCatalogScreen(
         }
         val index = items.indexOfFirst { libraryJumpLabel(it.name) == target }
         if (index >= 0) {
-            if (reduceMotion) gridState.scrollToItem(index) else gridState.animateScrollToItem(index)
+            if (navigationMotionDisabled) gridState.scrollToItem(index) else gridState.animateScrollToItem(index)
         }
     }
     val sourceItems = items
@@ -4997,7 +4997,7 @@ private fun AuthorsCatalogScreen(
     var reloadKey by remember(query) { mutableIntStateOf(0) }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
-    val reduceMotion = LocalReduceMotion.current
+    val navigationMotionDisabled = LocalNavigationMotionDisabled.current
 
     LaunchedEffect(query, cacheKey, cacheRevision) {
         if (query.isNotBlank()) delay(300)
@@ -5172,7 +5172,7 @@ private fun AuthorsCatalogScreen(
                     .padding(end = 4.dp, bottom = 12.dp),
                 onJump = { index ->
                     scope.launch {
-                        if (reduceMotion) {
+                        if (navigationMotionDisabled) {
                             gridState.scrollToItem(index)
                         } else {
                             gridState.animateScrollToItem(index)
@@ -10362,9 +10362,9 @@ private fun rememberHorizontalTabPagerFlingBehavior(state: PagerState) =
 private suspend fun scrollHorizontalTabPager(
     state: PagerState,
     targetPage: Int,
-    reduceMotion: Boolean
+    navigationMotionDisabled: Boolean
 ) {
-    if (reduceMotion) {
+    if (navigationMotionDisabled) {
         state.scrollToPage(targetPage)
     } else {
         state.animateScrollToPage(targetPage)
@@ -10395,7 +10395,7 @@ private fun PagedHomeFeed(
     val pagerFlingBehavior = rememberHorizontalTabPagerFlingBehavior(pagerState)
     val selectedTab = tabs[pagerState.currentPage]
     val scope = rememberCoroutineScope()
-    val reduceMotion = LocalReduceMotion.current
+    val navigationMotionDisabled = LocalNavigationMotionDisabled.current
     var prefetchAdjacentPage by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // Let the current page win the navigation transition first; pre-composing the neighbouring
@@ -10414,7 +10414,7 @@ private fun PagedHomeFeed(
             },
             onSelected = { target ->
                 scope.launch {
-                    scrollHorizontalTabPager(pagerState, target.ordinal, reduceMotion)
+                    scrollHorizontalTabPager(pagerState, target.ordinal, navigationMotionDisabled)
                 }
             }
         )
@@ -11602,7 +11602,7 @@ private fun LibraryContentScreen(
                     pageCount = { tabs.size }
                 )
                 val pagerFlingBehavior = rememberHorizontalTabPagerFlingBehavior(pagerState)
-                val reduceMotion = LocalReduceMotion.current
+                val navigationMotionDisabled = LocalNavigationMotionDisabled.current
                 val scope = rememberCoroutineScope()
                 var pagerTab by remember { mutableStateOf(tab) }
                 var prefetchAdjacentPage by remember { mutableStateOf(false) }
@@ -11612,10 +11612,10 @@ private fun LibraryContentScreen(
                     delay(NAVIGATION_PREFETCH_DELAY_MILLIS)
                     prefetchAdjacentPage = true
                 }
-                LaunchedEffect(tab, reduceMotion) {
+                LaunchedEffect(tab, navigationMotionDisabled) {
                     if (tab != pagerTab) {
                         pagerTab = tab
-                        scrollHorizontalTabPager(pagerState, tab.ordinal, reduceMotion)
+                        scrollHorizontalTabPager(pagerState, tab.ordinal, navigationMotionDisabled)
                     }
                 }
                 LaunchedEffect(pagerState.settledPage) {
@@ -11635,7 +11635,7 @@ private fun LibraryContentScreen(
                             pagerTab = target
                             onTabChange(target)
                             scope.launch {
-                                scrollHorizontalTabPager(pagerState, target.ordinal, reduceMotion)
+                                scrollHorizontalTabPager(pagerState, target.ordinal, navigationMotionDisabled)
                             }
                         }
                     },
@@ -12821,7 +12821,7 @@ private fun LibraryBooks(
     }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
-    val reduceMotion = LocalReduceMotion.current
+    val navigationMotionDisabled = LocalNavigationMotionDisabled.current
     var pendingAnchor by remember(title) { mutableStateOf<LibraryGridAnchor?>(null) }
     val jumpSort = filter?.sort ?: BookSortOption.SERVER_DEFAULT
     val jumpTargets = remember(
@@ -12857,7 +12857,7 @@ private fun LibraryBooks(
                         book.seriesName == anchor.seriesKey))
         }
         if (targetIndex >= 0) {
-            if (reduceMotion) {
+            if (navigationMotionDisabled) {
                 gridState.scrollToItem(targetIndex)
             } else {
                 gridState.animateScrollToItem(targetIndex)
@@ -13023,7 +13023,7 @@ private fun LibraryBooks(
                     .padding(end = 4.dp, bottom = 12.dp),
                 onJump = { index ->
                     scope.launch {
-                        if (reduceMotion) {
+                        if (navigationMotionDisabled) {
                             gridState.scrollToItem(index)
                         } else {
                             gridState.animateScrollToItem(index)

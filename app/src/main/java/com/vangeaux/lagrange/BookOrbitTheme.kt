@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal val LocalColorEinkTheme = staticCompositionLocalOf { false }
+internal val LocalNavigationMotionDisabled = staticCompositionLocalOf { false }
 
 /** Shared gesture contract for every horizontal tab pager in the main app. */
 internal object HorizontalTabPagerTokens {
@@ -55,6 +56,11 @@ internal fun resolveSubpageSlideDurationMillis(windowWidthDp: Int): Int =
 
 internal fun isColorEinkTheme(themeMode: AppThemeMode): Boolean =
     themeMode == AppThemeMode.COLOR_EINK
+
+internal fun navigationMotionDisabled(
+    reduceMotion: Boolean,
+    colorEinkTheme: Boolean
+): Boolean = reduceMotion || colorEinkTheme
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF855400),
@@ -307,7 +313,13 @@ fun BookOrbitTheme(
         systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     )
     val colorEinkTheme = isColorEinkTheme(themeMode)
-    CompositionLocalProvider(LocalColorEinkTheme provides colorEinkTheme) {
+    CompositionLocalProvider(
+        LocalColorEinkTheme provides colorEinkTheme,
+        LocalNavigationMotionDisabled provides navigationMotionDisabled(
+            reduceMotion = LocalReduceMotion.current,
+            colorEinkTheme = colorEinkTheme
+        )
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = LagrangeTypography,

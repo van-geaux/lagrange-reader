@@ -1,6 +1,8 @@
 package com.vangeaux.lagrange
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PrimaryNavigationAnimationTest {
@@ -218,5 +220,13 @@ class PrimaryNavigationAnimationTest {
         assertEquals(280, resolveSubpageSlideDurationMillis(839))
         assertEquals(350, resolveSubpageSlideDurationMillis(840))
         assertEquals(350, resolveSubpageSlideDurationMillis(1200))
+    }
+
+    @Test
+    fun `colour e ink disables navigation motion regardless of reduce motion`() {
+        assertFalse(navigationMotionDisabled(reduceMotion = false, colorEinkTheme = false))
+        assertTrue(navigationMotionDisabled(reduceMotion = true, colorEinkTheme = false))
+        assertTrue(navigationMotionDisabled(reduceMotion = false, colorEinkTheme = true))
+        assertTrue(navigationMotionDisabled(reduceMotion = true, colorEinkTheme = true))
     }
 }
