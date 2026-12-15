@@ -68,9 +68,8 @@ internal fun shouldRefreshAfterDownloadOutcome(
 internal fun providerIdForLogin(
     serverUrl: String,
     profiles: List<ServerProfile>
-): String = profiles
-    .firstOrNull { serverUrlsMatch(it.serverUrl, serverUrl) }
-    ?.providerId
+): String = profiles.firstOrNull { it.serverUrl == serverUrl }?.providerId
+    ?: profiles.firstOrNull { it.providerId != PROVIDER_OPDS && serverUrlsMatch(it.serverUrl, serverUrl) }?.providerId
     ?: PROVIDER_BOOKORBIT
 
 internal fun recoveredDownloadFilename(
@@ -327,6 +326,10 @@ class AppCoordinator internal constructor(
         bookCatalogModule()?.searchBooks(query) ?: repository.searchBooks(query)
     }
 
+    suspend fun librarySearchAvailable(): Boolean = loadWithSessionRecovery(false) {
+        bookCatalogModule()?.isSearchAvailable() ?: true
+    }
+
     internal suspend fun loadHomeLibraryArtworkBooks(libraryId: String, online: Boolean): List<BookSummary> {
         val catalog = bookCatalogModule()
         val cached = homeArtworkLookup {
@@ -399,8 +402,9 @@ class AppCoordinator internal constructor(
         val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
         val libraryId = current.selectedLibraryId ?: return
         val target = path.lastOrNull()
-        val targetId = target?.targetId ?: libraryId
-        val title = target?.title ?: current.libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()
+        val rootTargetId = current.catalogRootTargetId ?: libraryId
+        val targetId = target?.targetId ?: rootTargetId
+        val title = target?.title ?: if (targetId == rootTargetId) "Root" else current.libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()
         loadCatalogFeed(current, targetId, title, path)
     }
 
@@ -420,9 +424,9 @@ class AppCoordinator internal constructor(
         if (current.catalogNavigationStack.isEmpty()) return
         val stack = current.catalogNavigationStack.dropLast(1)
         val parent = stack.lastOrNull()
-        val rootId = current.selectedLibraryId ?: return
+        val rootId = current.catalogRootTargetId ?: current.selectedLibraryId ?: return
         val targetId = parent?.targetId ?: rootId
-        val title = parent?.title ?: current.libraries.firstOrNull { it.id == rootId }?.name.orEmpty()
+        val title = parent?.title ?: "Root"
         loadCatalogFeed(current, targetId, title, stack)
     }
 
@@ -441,7 +445,7 @@ class AppCoordinator internal constructor(
                     val books = mergeKnownProgress(page.items, libraryId)
                     showBrowser(current.copy(
                         books = books,
-                        homeBooks = if (stack.isEmpty()) current.homeBooks.replaceLibrary(libraryId, books) else current.homeBooks,
+                        homeBooks = if (stack.isEmpty() && targetId == libraryId) current.homeBooks.replaceLibrary(libraryId, books) else current.homeBooks,
                         booksTotal = page.total ?: books.size,
                         booksSeriesTotal = page.seriesTotal,
                         booksPage = page.page ?: 0,
@@ -470,7 +474,7 @@ class AppCoordinator internal constructor(
     fun loadMoreLibraryBooks() {
         val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
         val libraryId = current.selectedLibraryId ?: return
-        val catalogTargetId = current.activeCatalogTargetId ?: libraryId
+        val catalogTargetId = current.activeCatalogTargetId ?: current.catalogRootTargetId ?: libraryId
         if (current.isCatalogComplete || current.isCatalogSyncing) return
         catalogLoadJob?.cancel()
         catalogLoadJob = scope.launch {
@@ -488,7 +492,7 @@ class AppCoordinator internal constructor(
                 showBrowser(
                     current.copy(
                         books = merged,
-                        homeBooks = if (current.catalogNavigationStack.isEmpty()) current.homeBooks.replaceLibrary(libraryId, merged) else current.homeBooks,
+                        homeBooks = if (current.catalogNavigationStack.isEmpty() && catalogTargetId == libraryId) current.homeBooks.replaceLibrary(libraryId, merged) else current.homeBooks,
                         booksTotal = page.total ?: merged.size,
                         booksPage = page.page ?: nextPage,
                         booksPageSize = page.size,
@@ -1174,6 +1178,10 @@ class AppCoordinator internal constructor(
                     lastUsedAtMillis = System.currentTimeMillis()
                 )
             )
+            if (providerId == PROVIDER_OPDS) {
+                continueOpdsConnection()
+                return@launch
+            }
             showLogin(
                 message = uiText(
                     R.string.error_connect_complete_sign_in,
@@ -1196,7 +1204,8 @@ class AppCoordinator internal constructor(
             val oldServerUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
             val oldProviderId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
             if (oldServerUrl.isNotBlank() &&
-                serverUrlsMatch(oldServerUrl, serverUrl) &&
+                (if (providerId == PROVIDER_OPDS && oldProviderId == PROVIDER_OPDS) oldServerUrl == serverUrl
+                else serverUrlsMatch(oldServerUrl, serverUrl)) &&
                 oldProviderId == providerId &&
                 (targetProfileId == null || serverProfileStore?.activeId() == targetProfileId)
             ) {
@@ -1224,7 +1233,8 @@ class AppCoordinator internal constructor(
             val restoreOffline = setupFailure != null && oldServerUrl.isBlank() &&
                 checkResult.isConnectivityFailure() &&
                 serverProfileStore?.readAll()?.any {
-                    serverUrlsMatch(it.serverUrl, serverUrl) && it.providerId == providerId
+                    (if (providerId == PROVIDER_OPDS) it.serverUrl == serverUrl else serverUrlsMatch(it.serverUrl, serverUrl)) &&
+                        it.providerId == providerId
                 } == true
             if (setupFailure != null && !restoreOffline) {
                 _screen.value = setupFailure
@@ -1270,6 +1280,10 @@ class AppCoordinator internal constructor(
                 repository.getSessionState()
             } else {
                 SessionState.Unauthenticated
+            }
+            if (providerId == PROVIDER_OPDS) {
+                continueOpdsConnection()
+                return@launch
             }
             when (restoredSessionState) {
                 SessionState.Authenticated -> {
@@ -1921,6 +1935,13 @@ class AppCoordinator internal constructor(
             if (manualBrowserRefreshInFlight) return
             manualBrowserRefreshInFlight = true
             loadCatalogFeed(nested.copy(isRefreshing = true), nestedTarget.targetId, nestedTarget.title, nested.catalogNavigationStack)
+            catalogLoadJob?.invokeOnCompletion { manualBrowserRefreshInFlight = false }
+            return
+        }
+        if (nested?.catalogRootTargetId != null) {
+            if (manualBrowserRefreshInFlight) return
+            manualBrowserRefreshInFlight = true
+            loadCatalogFeed(nested.copy(isRefreshing = true), nested.catalogRootTargetId, "Root", emptyList())
             catalogLoadJob?.invokeOnCompletion { manualBrowserRefreshInFlight = false }
             return
         }
@@ -3074,8 +3095,10 @@ class AppCoordinator internal constructor(
             completedDownloadBookIdsAwaitingRefresh -= book.id
             val current = lastBrowserState
             val nestedTarget = current?.catalogNavigationStack?.lastOrNull()
-            if (current != null && current.activeCatalogTargetId != null && nestedTarget != null) {
+            if (current != null && current.catalogNavigationStack.isNotEmpty() && nestedTarget != null) {
                 loadCatalogFeed(current, nestedTarget.targetId, nestedTarget.title, current.catalogNavigationStack)
+            } else if (current?.catalogRootTargetId != null) {
+                loadCatalogFeed(current, current.catalogRootTargetId, "Root", emptyList())
             } else {
                 loadBrowser()
             }
@@ -4202,6 +4225,7 @@ class AppCoordinator internal constructor(
         hasLoadedCatalogPage: Boolean = true
     ): BrowserState {
         val transient = lastBrowserState
+        val catalogRootTargetId = bookCatalogModule()?.catalogRootTargetId
         return BrowserState(
             serverUrl = serverUrl,
             libraries = libraries,
@@ -4223,11 +4247,24 @@ class AppCoordinator internal constructor(
             isCatalogSyncing = isCatalogSyncing,
             catalogRefreshedAtMillis = page.refreshedAtMillis,
             libraryJumpBuckets = page.jumpBuckets,
-            catalogNavigationEntries = page.navigationEntries,
-            catalogNavigationEntriesByTargetId = emptyMap(),
+            catalogNavigationEntries = if (catalogRootTargetId != null && libraryId != catalogRootTargetId) {
+                libraries.map { library -> CatalogNavigationEntry(library.id, library.name, library.id) }
+            } else {
+                page.navigationEntries
+            },
+            catalogNavigationEntriesByTargetId = if (catalogRootTargetId != null && libraryId != catalogRootTargetId) {
+                mapOf(libraryId to page.navigationEntries)
+            } else {
+                emptyMap()
+            },
             catalogFeedTitle = page.title,
-            activeCatalogTargetId = null,
-            catalogNavigationStack = emptyList(),
+            activeCatalogTargetId = libraryId.takeIf { catalogRootTargetId != null && it != catalogRootTargetId },
+            catalogRootTargetId = catalogRootTargetId,
+            catalogNavigationStack = if (catalogRootTargetId != null && libraryId != catalogRootTargetId) {
+                listOf(CatalogNavigationTarget(libraryId, libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()))
+            } else {
+                emptyList()
+            },
             isRefreshing = isRefreshing,
             isLoadingLibraries = false,
             isLoadingBooks = false,
@@ -4522,6 +4559,37 @@ class AppCoordinator internal constructor(
         this == ServerCheckResult.UnreachableHost ||
             this == ServerCheckResult.Timeout ||
             this == ServerCheckResult.NetworkFailure
+
+    private suspend fun continueOpdsConnection() {
+        when (loginModule()?.getSessionState() ?: repository.getSessionState()) {
+            SessionState.Authenticated -> {
+                allowCachedLoginFallback = true
+                loadBrowser()
+            }
+            SessionState.Unauthenticated -> {
+                allowCachedLoginFallback = false
+                if (!trySavedCredentialLogin(PostLoginDestination.Browser)) {
+                    showLogin(
+                        message = uiText(
+                            R.string.opds_login_required,
+                            "This feed requires authentication. Sign in with the OPDS account credentials."
+                        ),
+                        destination = PostLoginDestination.Browser
+                    )
+                }
+            }
+            SessionState.Unavailable -> {
+                allowCachedLoginFallback = true
+                showLogin(
+                    message = uiText(
+                        R.string.error_server_unavailable_retry_login,
+                        "The server is unavailable. Keep the login page open or retry when the connection recovers."
+                    ),
+                    destination = PostLoginDestination.Browser
+                )
+            }
+        }
+    }
 
     private fun serverSetupFailure(
         serverUrl: String,

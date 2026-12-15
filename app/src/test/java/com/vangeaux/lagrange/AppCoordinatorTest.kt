@@ -48,8 +48,10 @@ class AppCoordinatorTest {
     )
 
     private class RecordingBookCatalogModule(
-        private val pagesByLibrary: Map<String, LibraryBooksPage>
+        private val pagesByLibrary: Map<String, LibraryBooksPage>,
+        private val searchAvailable: Boolean = true
     ) : BookCatalogModule {
+        override suspend fun isSearchAvailable(): Boolean = searchAvailable
         val refreshedLibraryIds = mutableListOf<String>()
 
         override suspend fun loadBooks(libraryId: String): List<BookSummary> =
@@ -97,6 +99,37 @@ class AppCoordinatorTest {
                 )
             )
         )
+    }
+
+    @Test
+    fun `exact OPDS feed profile wins over normalized server matches`() {
+        val feedUrl = "https://books.example.test/opds?feed=fiction"
+        val profiles = listOf(
+            ServerProfile(
+                id = "bookorbit",
+                serverUrl = "https://books.example.test/opds?feed=general",
+                providerId = PROVIDER_BOOKORBIT
+            ),
+            ServerProfile(
+                id = "opds-fiction",
+                serverUrl = feedUrl,
+                providerId = PROVIDER_OPDS
+            )
+        )
+
+        assertEquals(PROVIDER_OPDS, providerIdForLogin(feedUrl, profiles))
+    }
+
+    @Test
+    fun `library search availability follows provider catalog capability`() = runTest {
+        val module = RecordingBookCatalogModule(emptyMap(), searchAvailable = false)
+        val coordinator = AppCoordinator(
+            repository = FakeBookOrbitDataSource(),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+
+        assertFalse(coordinator.librarySearchAvailable())
     }
 
     @Test
@@ -6465,6 +6498,7 @@ class AppCoordinatorTest {
         val screen = coordinator.screen.value
         assertTrue(screen is AppScreen.Login)
         assertEquals(feedUrl, (screen as AppScreen.Login).serverUrl)
+        assertTrue(screen.message.orEmpty().contains("This feed requires authentication"))
     }
 
     @Test
@@ -6534,6 +6568,55 @@ class AppCoordinatorTest {
         assertNull(state.activeCatalogTargetId)
         assertEquals(listOf(rootTarget, recentTarget), state.catalogNavigationEntries)
         assertEquals(root to 0, module.requests.last())
+    }
+
+    @Test
+    fun `selecting a Home catalog entry keeps a route back to the configured root`() = runTest {
+        val root = "https://books.example.test/proxy/opds/root"
+        val recent = "https://books.example.test/proxy/opds/recent"
+        val rootId = "opds-root"
+        val recentEntry = CatalogNavigationEntry(id = "recent", title = "Recent Books", targetId = recent)
+        val module = NavigationCatalogModule(
+            pages = mapOf(
+                rootId to listOf(LibraryBooksPage(page = 0, isComplete = true, navigationEntries = listOf(recentEntry))),
+                recent to listOf(LibraryBooksPage(page = 0, isComplete = true, title = "Recent Books"))
+            ),
+            catalogRootTargetId = rootId
+        )
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = root,
+            loadLibrariesResult = listOf(LibrarySummary(id = recent, name = "Recent Books"))
+        )
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        coordinator.selectLibrary(recent)
+        advanceUntilIdle()
+
+        var state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(listOf(CatalogNavigationTarget(recent, "Recent Books")), state.catalogNavigationStack)
+        assertEquals(recent, state.activeCatalogTargetId)
+
+        coordinator.openCatalogFeedPath(emptyList())
+        advanceUntilIdle()
+        state = (coordinator.screen.value as AppScreen.Browser).browserState
+
+        assertEquals(rootId to 0, module.requests.last())
+        assertTrue(state.catalogNavigationStack.isEmpty())
+        assertEquals(listOf(recentEntry), state.catalogNavigationEntries)
+
+        coordinator.openCatalogFeedPath(listOf(CatalogNavigationTarget(recent, "Recent Books")))
+        advanceUntilIdle()
+        coordinator.navigateBackCatalogFeed()
+        advanceUntilIdle()
+        state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(rootId to 0, module.requests.last())
+        assertTrue(state.catalogNavigationStack.isEmpty())
     }
 
     @Test
@@ -6609,7 +6692,8 @@ class AppCoordinatorTest {
     }
 
     private class NavigationCatalogModule(
-        private val pages: Map<String, List<LibraryBooksPage>>
+        private val pages: Map<String, List<LibraryBooksPage>>,
+        override val catalogRootTargetId: String? = null
     ) : BookCatalogModule {
         val requests = mutableListOf<Pair<String, Int>>()
 

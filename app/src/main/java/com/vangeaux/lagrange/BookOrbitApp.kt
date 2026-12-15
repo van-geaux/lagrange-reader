@@ -443,6 +443,17 @@ private fun BookOrbitDestination(
         is AppScreen.Browser -> checkNotNull(browserStateHolder).SaveableStateProvider(
             "${screen.browserState.serverUrl}|${screen.browserState.profileId.orEmpty()}"
         ) {
+            val browserState = screen.browserState
+            var librarySearchAvailable by remember(browserState.serverUrl, browserState.profileId) {
+                mutableStateOf(false)
+            }
+            LaunchedEffect(
+                browserState.serverUrl,
+                browserState.profileId,
+                browserState.catalogRefreshedAtMillis
+            ) {
+                librarySearchAvailable = coordinator.librarySearchAvailable()
+            }
             val configuration = LocalConfiguration.current
             val resolvedLibraryCardSize = remember(
                 appPreferences.libraryCardSize,
@@ -455,7 +466,8 @@ private fun BookOrbitDestination(
             }
             CompositionLocalProvider(
                 LocalLibraryCardSize provides resolvedLibraryCardSize,
-                LocalShowBookCardDetails provides appPreferences.showDetailedBookCards
+                LocalShowBookCardDetails provides appPreferences.showDetailedBookCards,
+                LocalLibrarySearchAvailable provides librarySearchAvailable
             ) {
             NativeLibraryBrowserScreen(
             state = screen.browserState,

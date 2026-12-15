@@ -26,6 +26,14 @@ Provider collection contract tests use MockWebServer fixtures rather than live p
 
 These tests verify the client-side endpoint and projection contract; they do not establish that a live provider server currently returns the fixture shapes.
 
+Generic OPDS projection and navigation regressions use `OpdsCatalogModuleTest` and `AppCoordinatorTest`; `BrowserOrientationStateTest` verifies that Android Back is routed to an active nested catalog path while root, search, and detail states retain their own behavior. Run the focused unit coverage with:
+
+```text
+./gradlew :app:testDebugUnitTest --tests com.vangeaux.lagrange.provider.opds.OpdsCatalogModuleTest --tests com.vangeaux.lagrange.AppCoordinatorTest --tests com.vangeaux.lagrange.BrowserOrientationStateTest
+```
+
+These JVM tests do not replace Android system-Back validation on a device or emulator.
+
 For issue #411's audiobook notification regression, run the focused connected test `AudiobookMediaNotificationInstrumentedTest#notificationPublisherRequestsManagerUpdate`. It verifies that the notification publisher forwards the notification unchanged with `DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID`; it covers the dispatch seam, not WhatsApp/call/audio-focus lifecycle simulation.
 
 For the in-app release updater, verify both the normal release path and signer-mismatch fallback:
@@ -71,6 +79,10 @@ On a connected device, switch between configured BookOrbit, Komga, Kavita, and G
 
 Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/provider-checklists/kavita.md`](provider-checklists/kavita.md), and [`docs/provider-checklists/grimmory.md`](provider-checklists/grimmory.md) for provider-specific catalog, format, progress, download, authentication, and offline-reader validation. Use [`docs/provider-checklists/module-function-matrix.md`](provider-checklists/module-function-matrix.md) to confirm provider-exclusive actions remain unavailable when the selected provider lacks the capability.
 
+### Generic OPDS setup and navigation
+
+With a generic OPDS server and its exact feed URL, choose OPDS during server setup; verify Calibre-Web Automated is not offered as a new provider. On Home, confirm My Libraries lists the configured root feed's navigation entries and that selecting one opens its linked feed with a path back to the configured root. Tap the Root breadcrumb and verify the configured root feed opens, then enter the same Home entry again and press Android system Back: it should return to the configured root. From the root, Android Back returns Home. If the root feed advertises no navigation entries, verify the root catalog remains selectable. Open nested navigation entries and press Android system Back repeatedly: each press returns exactly one feed level. Verify a legacy saved CWA profile remains available without appearing as a new setup choice, and confirm other providers' library selection and Back behavior are unchanged. Record the server/provider, device/build, and each exercised route; JVM tests do not establish physical system-Back behavior.
+
 ### Reading Home and library shortcuts
 
 With an active book and populated shelves, open Home from the bottom bar. Check that Now Reading and Also in progress appear above My Libraries, with no recommendation shelves on Home. Tap a book to open Book Detail, then press Back to return to the same scroll position. Confirm the Home title sits close to “Your reading room” while later shelf spacing remains unchanged. In Libraries, confirm the title/library row is closer to the Recommended/Browse tabs; select Recommended, then tap Libraries in the bottom navigation or rail and verify Browse is selected by default. Confirm Recommended remains selectable and scoped to the selected library. Swipe across the wide library cards and tap a different library to verify it opens that library’s Browse tab. Verify More does not list Discover and the library tiles are available with no reading progress.
@@ -88,6 +100,8 @@ For Downloads & Offline → Download location, first verify the default app-priv
 ### Library responsive layout
 
 On the Library screen, verify the Library title sits close to the Recommended/Browse tabs and the book/series count sits close to the Browse heading. Keep the count beside the tabs only when their measured widths fit on one row; otherwise place it below. Verify Filter/Sort use icons whenever the full heading and action cluster do not fit, and show text labels only when they do, including with larger system font scales. Confirm Filter and Sort remain immediately before the three-dot trigger. The Download library, Collapse/Expand series, and Delete local books actions must be absent before opening the trigger and available only in its popup. Confirm the heading uses the remaining width and truncates with an ellipsis only when needed.
+
+With an incomplete catalog, navigate to Library → Browse and select a nested feed/path. Verify the `More books are available` notice and `Load more` action share a row below the filter toolbar, with `Load more` aligned to the notice's right. Confirm the Filter and Sort controls remain visible and tappable, the Load more action does not overlap the toolbar at narrow widths or larger text scales, and its callback continues loading the catalog. The notice/action row is hidden while catalog sync is active and after completion.
 
 ### Download and offline lifecycle
 

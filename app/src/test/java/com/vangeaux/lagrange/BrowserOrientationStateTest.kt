@@ -1,7 +1,9 @@
 package com.vangeaux.lagrange
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserOrientationStateTest {
@@ -40,6 +42,44 @@ class BrowserOrientationStateTest {
         coverAspectRatio = CoverAspectRatio.SQUARE,
         isServerMissing = false
     )
+
+    @Test
+    fun `Android Back is routed to the nested catalog path but not root search or detail`() {
+        val nestedPath = listOf(CatalogNavigationTarget("https://books.example.test/opds/child", "Child"))
+
+        assertTrue(
+            shouldNavigateBackWithinCatalog(
+                destination = BrowserDestination.LIBRARY,
+                navigationStack = nestedPath,
+                isSearchOpen = false,
+                hasDetail = false
+            )
+        )
+        assertFalse(
+            shouldNavigateBackWithinCatalog(
+                destination = BrowserDestination.LIBRARY,
+                navigationStack = emptyList(),
+                isSearchOpen = false,
+                hasDetail = false
+            )
+        )
+        assertFalse(
+            shouldNavigateBackWithinCatalog(
+                destination = BrowserDestination.LIBRARY,
+                navigationStack = nestedPath,
+                isSearchOpen = true,
+                hasDetail = false
+            )
+        )
+        assertFalse(
+            shouldNavigateBackWithinCatalog(
+                destination = BrowserDestination.LIBRARY,
+                navigationStack = nestedPath,
+                isSearchOpen = false,
+                hasDetail = true
+            )
+        )
+    }
 
     @Test
     fun `back from peer root destinations returns to Home while Home and nested states fall through`() {
