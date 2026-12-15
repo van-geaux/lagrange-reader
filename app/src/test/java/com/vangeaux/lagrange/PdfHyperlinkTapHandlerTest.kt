@@ -3,6 +3,7 @@ package com.vangeaux.lagrange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -72,5 +73,34 @@ class PdfHyperlinkTapHandlerTest {
 
         assertTrue(consumed)
         assertTrue(fallbackInvoked)
+    }
+
+    @Test
+    fun `reads PDF document through the viewer's PDF file`() {
+        val expectedDocument = Any()
+        val viewer = FakePdfView(FakePdfFile(expectedDocument))
+
+        assertSame(expectedDocument, pdfiumDocumentForViewer(viewer))
+    }
+
+    @Test
+    fun `reads page offset from the viewer's PDF file using page and zoom`() {
+        val viewer = FakePdfView(FakePdfFile(Any()))
+
+        assertEquals(3f, pdfiumPageOffsetForViewer(viewer, pageIndex = 2, zoom = 1.5f)!!, 0f)
+    }
+
+    @Test
+    fun `missing viewer PDF file returns no document or page offset`() {
+        val viewer = Any()
+
+        assertNull(pdfiumDocumentForViewer(viewer))
+        assertNull(pdfiumPageOffsetForViewer(viewer, pageIndex = 0, zoom = 1f))
+    }
+
+    private class FakePdfView(private val pdfFile: FakePdfFile)
+
+    private class FakePdfFile(private val pdfDocument: Any) {
+        fun getPageOffset(pageIndex: Int, zoom: Float): Float = pageIndex * zoom
     }
 }

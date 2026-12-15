@@ -74,8 +74,8 @@ internal class PdfHyperlinkTapHandler(
         val documentFragment = navigator.childFragmentManager.fragments
             .filterIsInstance<PdfiumDocumentFragment>()
             .firstOrNull() ?: return null
-        val pdfView = documentFragment.privateField<PDFView>("pdfView") ?: return null
-        val pdfDocument = pdfView.privateField<PdfDocument>("pdfDocument") ?: return null
+        val pdfView = documentFragment.view as? PDFView ?: return null
+        val pdfDocument = pdfiumDocumentForViewer(pdfView) as? PdfDocument ?: return null
         val pdfiumCore = pdfView.privateField<PdfiumCore>("pdfiumCore") ?: return null
         val pageIndex = pdfView.currentPage
         val links = runCatching { pdfiumCore.getPageLinks(pdfDocument, pageIndex) }
@@ -84,7 +84,7 @@ internal class PdfHyperlinkTapHandler(
         val displayWidth = pageSize.width * pdfView.zoom
         val displayHeight = pageSize.height * pdfView.zoom
         if (displayWidth <= 0f || displayHeight <= 0f) return null
-        val pageOffset = pdfView.invokePrivateFloat("calculatePageOffset", pageIndex) ?: return null
+        val pageOffset = pdfiumPageOffsetForViewer(pdfView, pageIndex, pdfView.zoom) ?: return null
         val isVertical = pdfView.privateField<Boolean>("swipeVertical") != false
         val pageLeft = if (isVertical) {
             pdfView.currentXOffset
@@ -121,13 +121,19 @@ internal class PdfHyperlinkTapHandler(
     }
 }
 
+internal fun pdfiumDocumentForViewer(viewer: Any): Any? =
+    viewer.privateField<Any>("pdfFile")?.privateField<Any>("pdfDocument")
+
+internal fun pdfiumPageOffsetForViewer(viewer: Any, pageIndex: Int, zoom: Float): Float? =
+    viewer.privateField<Any>("pdfFile")?.invokeDeclaredFloat("getPageOffset", pageIndex, zoom)
+
 internal fun pdfDocumentView(navigator: PdfiumNavigatorFragment): View? =
     navigator.childFragmentManager.fragments
         .filterIsInstance<PdfiumDocumentFragment>()
         .firstOrNull()
-        ?.privateField<PDFView>("pdfView")
+        ?.view
 
-private fun Any.invokePrivateFloat(name: String, vararg args: Any?): Float? = runCatching {
+private fun Any.invokeDeclaredFloat(name: String, vararg args: Any?): Float? = runCatching {
     javaClass.declaredMethods.firstOrNull { method ->
         method.name == name && method.parameterCount == args.size
     }?.apply { isAccessible = true }?.invoke(this, *args) as? Float
