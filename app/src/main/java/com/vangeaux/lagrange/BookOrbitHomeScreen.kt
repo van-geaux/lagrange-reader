@@ -2507,10 +2507,12 @@ internal fun NativeLibraryBrowserScreen(
                         initialOffsetX = { width -> -width }
                     ) togetherWith slideOutHorizontally(
                         animationSpec = subpageOffsetSpec,
-                        targetOffsetX = { width ->
-                            (width * PageTransitionTokens.Subpage.UnderPageTravel).roundToInt()
-                        }
+                        targetOffsetX = { width -> width }
                     )
+                    val subpageReturn = subpageBackward.apply {
+                        // The exiting child remains above the parent and slides fully off as a cover.
+                        targetContentZIndex = -1f
+                    }
                     val primaryDirection = primaryNavigationDirection(
                         initialState.destination,
                         targetState.destination,
@@ -2528,7 +2530,7 @@ internal fun NativeLibraryBrowserScreen(
                         targetState.depth > initialState.depth ->
                             subpageForward
                         targetState.depth < initialState.depth ->
-                            subpageBackward
+                            subpageReturn
                         initialState != targetState ->
                             subpageForward
                         else -> EnterTransition.None togetherWith ExitTransition.None
