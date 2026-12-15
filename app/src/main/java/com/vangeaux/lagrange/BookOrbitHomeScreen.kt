@@ -88,6 +88,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -2522,7 +2523,14 @@ internal fun NativeLibraryBrowserScreen(
                                     )
                         targetState.depth < initialState.depth ->
                             slideInHorizontally(offsetSpec) { width -> -width } togetherWith
-                                slideOutHorizontally(offsetSpec) { width -> width }
+                                (
+                                    fadeOut(alphaSpec) +
+                                        scaleOut(
+                                            animationSpec = alphaSpec,
+                                            targetScale = 0.94f,
+                                            transformOrigin = TransformOrigin.Center
+                                        )
+                                    )
                         initialState != targetState ->
                             slideInHorizontally(offsetSpec) { width -> width } togetherWith
                                 (
@@ -9896,6 +9904,14 @@ private fun <T> selectedIndex(tabs: List<T>, selected: T): Float =
     tabs.indexOf(selected).coerceAtLeast(0).toFloat()
 
 @Composable
+private fun rememberHorizontalTabPagerFlingBehavior(state: PagerState) =
+    PagerDefaults.flingBehavior(
+        state = state,
+        pagerSnapDistance = PagerSnapDistance.atMost(HorizontalTabPagerTokens.SnapDistancePages),
+        snapPositionalThreshold = HorizontalTabPagerTokens.SnapPositionalThreshold
+    )
+
+@Composable
 private fun PagedHomeFeed(
     state: BrowserState,
     modifier: Modifier,
@@ -9916,11 +9932,7 @@ private fun PagedHomeFeed(
 ) {
     val tabs = PagedHomeFeedTab.values().toList()
     val pagerState = rememberPagerState(pageCount = { tabs.size })
-    val pagerFlingBehavior = PagerDefaults.flingBehavior(
-        state = pagerState,
-        pagerSnapDistance = PagerSnapDistance.atMost(1),
-        snapPositionalThreshold = 0.2f
-    )
+    val pagerFlingBehavior = rememberHorizontalTabPagerFlingBehavior(pagerState)
     val selectedTab = tabs[pagerState.currentPage]
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
@@ -11131,11 +11143,7 @@ private fun LibraryContentScreen(
                     initialPage = tab.ordinal,
                     pageCount = { tabs.size }
                 )
-                val pagerFlingBehavior = PagerDefaults.flingBehavior(
-                    state = pagerState,
-                    pagerSnapDistance = PagerSnapDistance.atMost(1),
-                    snapPositionalThreshold = 0.2f
-                )
+                val pagerFlingBehavior = rememberHorizontalTabPagerFlingBehavior(pagerState)
                 val reduceMotion = LocalReduceMotion.current
                 var prefetchAdjacentPage by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {

@@ -22,6 +22,12 @@ import androidx.compose.ui.unit.sp
 
 internal val LocalColorEinkTheme = staticCompositionLocalOf { false }
 
+/** Shared gesture contract for every horizontal tab pager in the main app. */
+internal object HorizontalTabPagerTokens {
+    const val SnapDistancePages = 1
+    const val SnapPositionalThreshold = 0.15f
+}
+
 internal fun isColorEinkTheme(themeMode: AppThemeMode): Boolean =
     themeMode == AppThemeMode.COLOR_EINK
 
