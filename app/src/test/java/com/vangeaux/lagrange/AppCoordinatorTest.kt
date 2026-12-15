@@ -48,8 +48,10 @@ class AppCoordinatorTest {
     )
 
     private class RecordingBookCatalogModule(
-        private val pagesByLibrary: Map<String, LibraryBooksPage>
+        private val pagesByLibrary: Map<String, LibraryBooksPage>,
+        private val searchAvailable: Boolean = true
     ) : BookCatalogModule {
+        override suspend fun isSearchAvailable(): Boolean = searchAvailable
         val refreshedLibraryIds = mutableListOf<String>()
 
         override suspend fun loadBooks(libraryId: String): List<BookSummary> =
@@ -97,6 +99,37 @@ class AppCoordinatorTest {
                 )
             )
         )
+    }
+
+    @Test
+    fun `exact OPDS feed profile wins over normalized server matches`() {
+        val feedUrl = "https://books.example.test/opds?feed=fiction"
+        val profiles = listOf(
+            ServerProfile(
+                id = "bookorbit",
+                serverUrl = "https://books.example.test/opds?feed=general",
+                providerId = PROVIDER_BOOKORBIT
+            ),
+            ServerProfile(
+                id = "opds-fiction",
+                serverUrl = feedUrl,
+                providerId = PROVIDER_OPDS
+            )
+        )
+
+        assertEquals(PROVIDER_OPDS, providerIdForLogin(feedUrl, profiles))
+    }
+
+    @Test
+    fun `library search availability follows provider catalog capability`() = runTest {
+        val module = RecordingBookCatalogModule(emptyMap(), searchAvailable = false)
+        val coordinator = AppCoordinator(
+            repository = FakeBookOrbitDataSource(),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+
+        assertFalse(coordinator.librarySearchAvailable())
     }
 
     @Test
@@ -6465,6 +6498,7 @@ class AppCoordinatorTest {
         val screen = coordinator.screen.value
         assertTrue(screen is AppScreen.Login)
         assertEquals(feedUrl, (screen as AppScreen.Login).serverUrl)
+        assertTrue(screen.message.orEmpty().contains("This feed requires authentication"))
     }
 
     @Test

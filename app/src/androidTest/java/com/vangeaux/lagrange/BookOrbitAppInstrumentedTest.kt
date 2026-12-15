@@ -767,6 +767,38 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun serverSetupOffersOpdsWithoutCalibreWebAutomatedAndShowsFeedHint() {
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.ServerSetup(),
+                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Select server type").performClick()
+        composeRule.onNodeWithText("OPDS").performClick()
+        composeRule.onNodeWithText("Paste the exact OPDS 1 feed URL. If it requires HTTP Basic authentication, Lagrange will prompt for the OPDS account credentials.")
+            .assertIsDisplayed()
+        composeRule.onAllNodesWithText("Calibre-Web Automated").assertCountEquals(0)
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Login(
+                        serverUrl = "https://books.example.test/catalog?feed=fiction",
+                        providerId = PROVIDER_OPDS
+                    ),
+                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+                )
+            }
+        }
+        composeRule.onNodeWithText("Use the OPDS account username and password, not your BookOrbit login.")
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun startupLoadingStateUsesBrandedMarkInsteadOfSpinner() {
         composeRule.setContent {
             BookOrbitTheme {

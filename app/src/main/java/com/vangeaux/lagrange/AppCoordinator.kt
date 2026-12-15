@@ -68,9 +68,8 @@ internal fun shouldRefreshAfterDownloadOutcome(
 internal fun providerIdForLogin(
     serverUrl: String,
     profiles: List<ServerProfile>
-): String = profiles
-    .firstOrNull { serverUrlsMatch(it.serverUrl, serverUrl) }
-    ?.providerId
+): String = profiles.firstOrNull { it.serverUrl == serverUrl }?.providerId
+    ?: profiles.firstOrNull { it.providerId != PROVIDER_OPDS && serverUrlsMatch(it.serverUrl, serverUrl) }?.providerId
     ?: PROVIDER_BOOKORBIT
 
 internal fun recoveredDownloadFilename(
@@ -325,6 +324,10 @@ class AppCoordinator internal constructor(
     }
     suspend fun searchBooks(query: String): List<BookSummary> = loadWithSessionRecovery(emptyList()) {
         bookCatalogModule()?.searchBooks(query) ?: repository.searchBooks(query)
+    }
+
+    suspend fun librarySearchAvailable(): Boolean = loadWithSessionRecovery(false) {
+        bookCatalogModule()?.isSearchAvailable() ?: true
     }
 
     internal suspend fun loadHomeLibraryArtworkBooks(libraryId: String, online: Boolean): List<BookSummary> {
@@ -1174,6 +1177,10 @@ class AppCoordinator internal constructor(
                     lastUsedAtMillis = System.currentTimeMillis()
                 )
             )
+            if (providerId == PROVIDER_OPDS) {
+                continueOpdsConnection()
+                return@launch
+            }
             showLogin(
                 message = uiText(
                     R.string.error_connect_complete_sign_in,
@@ -1196,7 +1203,8 @@ class AppCoordinator internal constructor(
             val oldServerUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
             val oldProviderId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
             if (oldServerUrl.isNotBlank() &&
-                serverUrlsMatch(oldServerUrl, serverUrl) &&
+                (if (providerId == PROVIDER_OPDS && oldProviderId == PROVIDER_OPDS) oldServerUrl == serverUrl
+                else serverUrlsMatch(oldServerUrl, serverUrl)) &&
                 oldProviderId == providerId &&
                 (targetProfileId == null || serverProfileStore?.activeId() == targetProfileId)
             ) {
@@ -1224,7 +1232,8 @@ class AppCoordinator internal constructor(
             val restoreOffline = setupFailure != null && oldServerUrl.isBlank() &&
                 checkResult.isConnectivityFailure() &&
                 serverProfileStore?.readAll()?.any {
-                    serverUrlsMatch(it.serverUrl, serverUrl) && it.providerId == providerId
+                    (if (providerId == PROVIDER_OPDS) it.serverUrl == serverUrl else serverUrlsMatch(it.serverUrl, serverUrl)) &&
+                        it.providerId == providerId
                 } == true
             if (setupFailure != null && !restoreOffline) {
                 _screen.value = setupFailure
@@ -1270,6 +1279,10 @@ class AppCoordinator internal constructor(
                 repository.getSessionState()
             } else {
                 SessionState.Unauthenticated
+            }
+            if (providerId == PROVIDER_OPDS) {
+                continueOpdsConnection()
+                return@launch
             }
             when (restoredSessionState) {
                 SessionState.Authenticated -> {
@@ -4522,6 +4535,37 @@ class AppCoordinator internal constructor(
         this == ServerCheckResult.UnreachableHost ||
             this == ServerCheckResult.Timeout ||
             this == ServerCheckResult.NetworkFailure
+
+    private suspend fun continueOpdsConnection() {
+        when (loginModule()?.getSessionState() ?: repository.getSessionState()) {
+            SessionState.Authenticated -> {
+                allowCachedLoginFallback = true
+                loadBrowser()
+            }
+            SessionState.Unauthenticated -> {
+                allowCachedLoginFallback = false
+                if (!trySavedCredentialLogin(PostLoginDestination.Browser)) {
+                    showLogin(
+                        message = uiText(
+                            R.string.opds_login_required,
+                            "This feed requires authentication. Sign in with the OPDS account credentials."
+                        ),
+                        destination = PostLoginDestination.Browser
+                    )
+                }
+            }
+            SessionState.Unavailable -> {
+                allowCachedLoginFallback = true
+                showLogin(
+                    message = uiText(
+                        R.string.error_server_unavailable_retry_login,
+                        "The server is unavailable. Keep the login page open or retry when the connection recovers."
+                    ),
+                    destination = PostLoginDestination.Browser
+                )
+            }
+        }
+    }
 
     private fun serverSetupFailure(
         serverUrl: String,
