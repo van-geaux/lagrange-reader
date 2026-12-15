@@ -716,6 +716,27 @@ class BookOrbitPayloadParserTest {
     }
 
     @Test
+    fun `parseBooks with progress but no read status keeps the book in Home currently reading`() {
+        val books = BookOrbitPayloadParser.parseBooks(
+            libraryId = "library",
+            payload = """
+                {"items":[
+                  {
+                    "id":"sao-volume-22",
+                    "title":"Sword Art Online 22",
+                    "readingProgress":32.58
+                  }
+                ]}
+            """.trimIndent(),
+            downloads = emptyMap(),
+            serverBase = "https://example.test"
+        )
+
+        assertNull(books.single().readStatus)
+        assertEquals(listOf("sao-volume-22"), currentlyReadingBooks(books, limit = null).map { it.id })
+    }
+
+    @Test
     fun `parseBooks accepts current scalar reading progress and read status contract`() {
         val books = BookOrbitPayloadParser.parseBooks(
             libraryId = "lib-current-contract",

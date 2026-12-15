@@ -1004,7 +1004,7 @@ class HomeShelfTest {
     }
 
     @Test
-    fun `currently reading includes only reading and rereading states`() {
+    fun `currently reading includes explicit reading states and active legacy progress`() {
         val reading = seriesBook("book-reading", index = 1.0, status = BookReadStatus.READING)
             .copy(lastReadAtMillis = 200L)
         val rereading = seriesBook("book-rereading", index = 2.0, status = BookReadStatus.REREADING)
@@ -1015,7 +1015,7 @@ class HomeShelfTest {
             .copy(progressPercent = 55f, lastReadAtMillis = 500L)
 
         assertEquals(
-            listOf(rereading, reading),
+            listOf(legacyNoStatus, rereading, reading),
             currentlyReadingBooks(listOf(misleadingProgress, reading, legacyNoStatus, rereading))
         )
     }
