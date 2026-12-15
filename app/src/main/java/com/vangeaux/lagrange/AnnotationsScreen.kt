@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -41,7 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The actions offered from an annotation card's overflow menu / long-press menu. The set
@@ -135,6 +136,27 @@ private const val CHANGE_STYLE_DIALOG = "change_style"
 private const val CONFIRM_TRASH_DIALOG = "confirm_trash"
 private const val CONFIRM_PURGE_DIALOG = "confirm_purge"
 
+private data class AnnotationsUiCacheKey(
+    val scope: String,
+    val filter: AnnotationsFilter,
+    val page: Int,
+    val cacheRevision: Long
+)
+
+private val annotationsUiCache = UiContentCache<AnnotationsUiCacheKey, BookAnnotationsPage>(12)
+
+internal suspend fun preloadAnnotationsScreenCache(
+    loader: suspend (AnnotationsFilter, Int) -> BookAnnotationsPage?,
+    scope: String,
+    cacheRevision: Long
+) {
+    val filter = AnnotationsFilter(search = "", status = "active", hasNote = null, sortDir = "desc")
+    val key = AnnotationsUiCacheKey(scope, filter, 1, cacheRevision)
+    if (annotationsUiCache.get(key) != null) return
+    val page = withContext(Dispatchers.IO) { loader(filter, 1) } ?: return
+    annotationsUiCache.put(key, page)
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AnnotationsScreen(
@@ -146,15 +168,20 @@ internal fun AnnotationsScreen(
     onTrashAnnotation: suspend (BookAnnotation) -> Boolean = { false },
     onRestoreAnnotation: suspend (BookAnnotation) -> Boolean = { false },
     onPurgeAnnotation: suspend (BookAnnotation) -> Boolean = { false },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cacheKey: String = "default",
+    cacheRevision: Long = 0L
 ) {
     var query by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("active") }
     var hasNote by remember { mutableStateOf<Boolean?>(null) }
     var sortDir by remember { mutableStateOf("desc") }
     var page by remember { mutableIntStateOf(1) }
-    var result by remember { mutableStateOf<BookAnnotationsPage?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    val initialFilter = AnnotationsFilter(search = "", status = "active", hasNote = null, sortDir = "desc")
+    val initialCacheKey = AnnotationsUiCacheKey(cacheKey, initialFilter, 1, cacheRevision)
+    val initialCached = remember(initialCacheKey) { annotationsUiCache.get(initialCacheKey) }
+    var result by remember(cacheKey, cacheRevision) { mutableStateOf(initialCached) }
+    var loading by remember(cacheKey, cacheRevision) { mutableStateOf(initialCached == null) }
     var error by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
 
@@ -166,17 +193,33 @@ internal fun AnnotationsScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    LaunchedEffect(query, page, status, hasNote, sortDir) {
-        loading = true
-        error = false
-        runCatching {
-            loader(
-                AnnotationsFilter(search = query, status = status, hasNote = hasNote, sortDir = sortDir),
-                page
-            )
+    LaunchedEffect(query, page, status, hasNote, sortDir, cacheKey, cacheRevision) {
+        val activeFilter = AnnotationsFilter(
+            search = query,
+            status = status,
+            hasNote = hasNote,
+            sortDir = sortDir
+        )
+        val cacheKeyValue = AnnotationsUiCacheKey(cacheKey, activeFilter, page, cacheRevision)
+        val cached = annotationsUiCache.get(cacheKeyValue)
+        if (cached != null) {
+            result = cached
+            loading = false
+        } else {
+            loading = true
         }
-            .onSuccess { result = it }
-            .onFailure { error = true }
+        error = false
+        try {
+            val loaded = UiCacheForegroundLoads.run {
+                withContext(Dispatchers.IO) { loader(activeFilter, page) }
+            }
+            result = loaded
+            annotationsUiCache.put(cacheKeyValue, loaded)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            error = result == null
+        }
         loading = false
     }
 
@@ -196,6 +239,7 @@ internal fun AnnotationsScreen(
         dialogAnnotation = null
     }
 
+    val showSkeleton = rememberDelayedSkeletonVisible(loading && result == null)
     Column(modifier = modifier.fillMaxSize()) {
         OutlinedTextField(
             value = query,
@@ -243,7 +287,11 @@ internal fun AnnotationsScreen(
             }
         }
         when {
-            loading && result == null -> Column(Modifier.padding(16.dp)) { CircularProgressIndicator() }
+            loading && result == null -> if (showSkeleton) {
+                CatalogLoadingPlaceholder(Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize())
+            }
             error && result == null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.secondary_annotations_error))
                 Button(onClick = { page = 1 }) { Text(stringResource(R.string.secondary_annotations_retry)) }

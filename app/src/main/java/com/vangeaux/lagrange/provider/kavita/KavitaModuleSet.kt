@@ -220,6 +220,7 @@ internal fun kavitaFeatureAvailability() = ProviderFeatureAvailability(
     serverHostedSignIn = true,
     libraryBookCatalog = true,
     seriesCatalog = true,
+    annotations = false,
     achievements = false,
     statistics = false,
     smartScopes = false,

@@ -146,16 +146,17 @@ class EinkUiUpdateTest {
     }
 
     @Test
-    fun `an empty local books shelf is not kept`() {
+    fun `a confirmed empty local books shelf is kept without caching failures`() = runBlocking {
         val cache = LocalBooksShelfCache(maxAgeMillis = 60_000L, clock = { 1_000L })
         val key = LocalBooksShelfKey(account = listOf("server", "profile", 3), revision = 0)
-        cache.store(key, listOf(book))
 
-        // The loader reports a failure as an empty shelf; it must not stand in for a minute.
-        cache.store(key, emptyList())
-
+        assertNull(cache.load(key) { null })
         assertNull(cache.fresh(key))
         assertNull(cache.cached(key))
+
+        assertEquals(emptyList<BookSummary>(), cache.load(key) { emptyList() })
+        assertEquals(emptyList<BookSummary>(), cache.fresh(key))
+        assertEquals(emptyList<BookSummary>(), cache.cached(key))
     }
 
     @Test

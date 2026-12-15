@@ -1,5 +1,7 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalRippleConfiguration
@@ -21,9 +23,44 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal val LocalColorEinkTheme = staticCompositionLocalOf { false }
+internal val LocalNavigationMotionDisabled = staticCompositionLocalOf { false }
+
+/** Shared gesture contract for every horizontal tab pager in the main app. */
+internal object HorizontalTabPagerTokens {
+    const val SnapDistancePages = 1
+    const val SnapPositionalThreshold = 0.15f
+}
+
+/** Main-app page transitions. Primary destinations and nested pages intentionally remain separate. */
+internal object PageTransitionTokens {
+    object PrimaryNavigation {
+        const val DurationMillis = 200
+        val Easing = LinearOutSlowInEasing
+    }
+
+    object Subpage {
+        const val UnderPageTravel = 0.25f
+        const val WideWidthLimitDp = 840
+        const val NarrowDurationMillis = 280
+        const val WideDurationMillis = 350
+        val Easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
+    }
+}
+
+internal fun resolveSubpageSlideDurationMillis(windowWidthDp: Int): Int =
+    if (windowWidthDp < PageTransitionTokens.Subpage.WideWidthLimitDp) {
+        PageTransitionTokens.Subpage.NarrowDurationMillis
+    } else {
+        PageTransitionTokens.Subpage.WideDurationMillis
+    }
 
 internal fun isColorEinkTheme(themeMode: AppThemeMode): Boolean =
     themeMode == AppThemeMode.COLOR_EINK
+
+internal fun navigationMotionDisabled(
+    reduceMotion: Boolean,
+    colorEinkTheme: Boolean
+): Boolean = reduceMotion || colorEinkTheme
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF855400),
@@ -276,7 +313,13 @@ fun BookOrbitTheme(
         systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     )
     val colorEinkTheme = isColorEinkTheme(themeMode)
-    CompositionLocalProvider(LocalColorEinkTheme provides colorEinkTheme) {
+    CompositionLocalProvider(
+        LocalColorEinkTheme provides colorEinkTheme,
+        LocalNavigationMotionDisabled provides navigationMotionDisabled(
+            reduceMotion = LocalReduceMotion.current,
+            colorEinkTheme = colorEinkTheme
+        )
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = LagrangeTypography,

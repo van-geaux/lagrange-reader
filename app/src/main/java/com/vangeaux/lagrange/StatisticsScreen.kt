@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -32,22 +32,68 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
+
+private data class StatisticsUiCacheKey(
+    val scope: String,
+    val cacheRevision: Long
+)
+
+private val statisticsUiCache = UiContentCache<StatisticsUiCacheKey, UserStatistics>(4)
+
+internal suspend fun preloadStatisticsScreenCache(
+    loader: suspend () -> UserStatistics,
+    scope: String,
+    cacheRevision: Long
+) {
+    val key = StatisticsUiCacheKey(scope, cacheRevision)
+    if (statisticsUiCache.get(key) != null) return
+    val result = withContext(Dispatchers.IO) { loader() }
+    if (result.status != UserStatisticsStatus.ERROR) statisticsUiCache.put(key, result)
+}
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun StatisticsScreen(
     loader: suspend () -> UserStatistics,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cacheKey: String = "default",
+    cacheRevision: Long = 0L,
+    contentAvailableHint: Boolean? = null
 ) {
     var reloadKey by remember { mutableIntStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
-    var lastSuccessful by remember { mutableStateOf<UserStatistics?>(null) }
-    val statistics by produceState<UserStatistics?>(initialValue = lastSuccessful, reloadKey) {
+    val initialCacheKey = StatisticsUiCacheKey(cacheKey, cacheRevision)
+    var lastSuccessful by remember(cacheKey, cacheRevision) {
+        mutableStateOf(statisticsUiCache.get(initialCacheKey))
+    }
+    val statistics by produceState<UserStatistics?>(
+        initialValue = lastSuccessful ?: if (contentAvailableHint == false) {
+            UserStatistics(status = UserStatisticsStatus.UNSUPPORTED)
+        } else {
+            null
+        },
+        cacheKey,
+        cacheRevision,
+        reloadKey,
+        contentAvailableHint
+    ) {
+        if (contentAvailableHint == false && lastSuccessful == null) {
+            value = UserStatistics(status = UserStatisticsStatus.UNSUPPORTED)
+            isRefreshing = false
+            return@produceState
+        }
         val previous = value
         try {
-            val result = loader()
-            if (result.status == UserStatisticsStatus.AVAILABLE) lastSuccessful = result
+            val result = UiCacheForegroundLoads.run {
+                withContext(Dispatchers.IO) { loader() }
+            }
+            if (result.status != UserStatisticsStatus.ERROR) {
+                lastSuccessful = result
+                statisticsUiCache.put(initialCacheKey, result)
+            }
             value = if (result.status != UserStatisticsStatus.AVAILABLE &&
                 previous?.status == UserStatisticsStatus.AVAILABLE
             ) {
@@ -65,6 +111,7 @@ internal fun StatisticsScreen(
             reloadKey += 1
         }
     }
+    val showSkeleton = rememberDelayedSkeletonVisible(statistics == null)
 
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
@@ -74,9 +121,10 @@ internal fun StatisticsScreen(
             .testTag("statistics_pull_to_refresh")
     ) {
         when (val loaded = statistics) {
-            null -> StatisticsCenteredState(Modifier.fillMaxSize()) {
-                CircularProgressIndicator()
-                Text(stringResource(R.string.secondary_statistics_loading))
+            null -> if (showSkeleton) {
+                CatalogLoadingPlaceholder(Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize())
             }
             else -> when (loaded.status) {
                 UserStatisticsStatus.UNSUPPORTED -> StatisticsCenteredState(Modifier.fillMaxSize()) {

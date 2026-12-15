@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +56,6 @@ import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -77,22 +77,70 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
+
+private data class AchievementUiCacheKey(
+    val scope: String,
+    val cacheRevision: Long
+)
+
+private val achievementUiCache = UiContentCache<AchievementUiCacheKey, AchievementCatalogue>(4)
+
+internal suspend fun preloadAchievementsScreenCache(
+    loader: suspend () -> AchievementCatalogue,
+    scope: String,
+    cacheRevision: Long
+) {
+    val key = AchievementUiCacheKey(scope, cacheRevision)
+    if (achievementUiCache.get(key) != null) return
+    val result = withContext(Dispatchers.IO) { loader() }
+    if (result.status != AchievementCatalogueStatus.ERROR) {
+        achievementUiCache.put(key, result)
+    }
+}
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun AchievementsScreen(
     loader: suspend () -> AchievementCatalogue,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cacheKey: String = "default",
+    cacheRevision: Long = 0L,
+    contentAvailableHint: Boolean? = null
 ) {
     var reloadKey by remember { mutableIntStateOf(0) }
     var isRefreshing by remember { mutableStateOf(false) }
-    var lastSuccessful by remember { mutableStateOf<AchievementCatalogue?>(null) }
-    val catalogue by produceState<AchievementCatalogue?>(initialValue = lastSuccessful, reloadKey) {
+    val initialCacheKey = AchievementUiCacheKey(cacheKey, cacheRevision)
+    var lastSuccessful by remember(cacheKey, cacheRevision) {
+        mutableStateOf(achievementUiCache.get(initialCacheKey))
+    }
+    val catalogue by produceState<AchievementCatalogue?>(
+        initialValue = lastSuccessful ?: if (contentAvailableHint == false) {
+            AchievementCatalogue(status = AchievementCatalogueStatus.UNSUPPORTED)
+        } else {
+            null
+        },
+        cacheKey,
+        cacheRevision,
+        reloadKey,
+        contentAvailableHint
+    ) {
+        if (contentAvailableHint == false && lastSuccessful == null) {
+            value = AchievementCatalogue(status = AchievementCatalogueStatus.UNSUPPORTED)
+            isRefreshing = false
+            return@produceState
+        }
         val previous = value
         try {
-            val result = loader()
-            if (result.status == AchievementCatalogueStatus.AVAILABLE) lastSuccessful = result
+            val result = UiCacheForegroundLoads.run {
+                withContext(Dispatchers.IO) { loader() }
+            }
+            if (result.status != AchievementCatalogueStatus.ERROR) {
+                lastSuccessful = result
+                achievementUiCache.put(initialCacheKey, result)
+            }
             value = if (result.status != AchievementCatalogueStatus.AVAILABLE &&
                 previous?.status == AchievementCatalogueStatus.AVAILABLE
             ) {
@@ -110,6 +158,7 @@ internal fun AchievementsScreen(
             reloadKey += 1
         }
     }
+    val showSkeleton = rememberDelayedSkeletonVisible(catalogue == null)
 
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
@@ -119,9 +168,10 @@ internal fun AchievementsScreen(
             .testTag("achievements_pull_to_refresh")
     ) {
         when (val loaded = catalogue) {
-            null -> AchievementCenteredState(modifier = Modifier.fillMaxSize()) {
-                CircularProgressIndicator()
-                Text(stringResource(R.string.secondary_achievements_loading))
+            null -> if (showSkeleton) {
+                CatalogLoadingPlaceholder(Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize())
             }
             else -> when (loaded.status) {
                 AchievementCatalogueStatus.UNSUPPORTED -> AchievementCenteredState(modifier = Modifier.fillMaxSize()) {
