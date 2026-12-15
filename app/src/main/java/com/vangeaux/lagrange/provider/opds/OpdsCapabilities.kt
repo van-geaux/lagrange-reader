@@ -8,6 +8,7 @@ internal fun opdsFeatureAvailability(legacyCwa: Boolean): ProviderFeatureAvailab
         serverHostedSignIn = false,
         libraryBookCatalog = true,
         seriesCatalog = false,
+        annotations = false,
         achievements = false,
         statistics = false,
         smartScopes = false,

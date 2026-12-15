@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -108,6 +109,7 @@ internal fun StatisticsScreen(
             reloadKey += 1
         }
     }
+    val showSkeleton = rememberDelayedSkeletonVisible(statistics == null)
 
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
@@ -117,7 +119,11 @@ internal fun StatisticsScreen(
             .testTag("statistics_pull_to_refresh")
     ) {
         when (val loaded = statistics) {
-            null -> StatisticsSkeleton(Modifier.fillMaxSize())
+            null -> if (showSkeleton) {
+                StatisticsSkeleton(Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize())
+            }
             else -> when (loaded.status) {
                 UserStatisticsStatus.UNSUPPORTED -> StatisticsCenteredState(Modifier.fillMaxSize()) {
                     Icon(Icons.Default.Insights, contentDescription = null)

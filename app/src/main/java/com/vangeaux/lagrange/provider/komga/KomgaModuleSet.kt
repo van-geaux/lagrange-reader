@@ -175,6 +175,7 @@ internal class KomgaModuleSet(private val repository: KomgaRepository) {
         serverHostedSignIn = true,
         libraryBookCatalog = true,
         seriesCatalog = true,
+        annotations = false,
         achievements = false,
         statistics = false,
         smartScopes = false,

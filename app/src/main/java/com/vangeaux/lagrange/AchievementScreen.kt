@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -155,6 +156,7 @@ internal fun AchievementsScreen(
             reloadKey += 1
         }
     }
+    val showSkeleton = rememberDelayedSkeletonVisible(catalogue == null)
 
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
@@ -164,7 +166,11 @@ internal fun AchievementsScreen(
             .testTag("achievements_pull_to_refresh")
     ) {
         when (val loaded = catalogue) {
-            null -> AchievementSkeletonGrid(modifier = Modifier.fillMaxSize())
+            null -> if (showSkeleton) {
+                AchievementSkeletonGrid(modifier = Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize())
+            }
             else -> when (loaded.status) {
                 AchievementCatalogueStatus.UNSUPPORTED -> AchievementCenteredState(modifier = Modifier.fillMaxSize()) {
                     Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(48.dp))

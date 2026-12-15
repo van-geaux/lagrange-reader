@@ -269,6 +269,7 @@ class AppCoordinator internal constructor(
     fun libraryCatalogNavigationAvailable(): Boolean = featureAvailability().libraryCatalogNavigation
     fun homeUsesLocalBooksAsHome(): Boolean = homeShelfModule()?.usesLocalBooksAsHome == true
     fun seriesCatalogAvailable(): Boolean = featureAvailability().seriesCatalog
+    fun annotationsAvailable(): Boolean = featureAvailability().annotations
     private fun providerSessionModule(): ProviderSessionModule? = providerSessionModuleResolver?.invoke(repository)
     private fun bookOrbitOidcModule(): BookOrbitOidcModule? = bookOrbitOidcModuleResolver?.invoke(repository)
     fun achievementsAvailable(): Boolean = featureAvailability().achievements
@@ -390,17 +391,10 @@ class AppCoordinator internal constructor(
      * An empty list is then safe to cache as a known-empty page instead of showing a skeleton
      * every time the user opens Downloads.
      */
-    suspend fun loadLocalBooksForUi(): List<BookSummary>? = try {
+    suspend fun loadLocalBooksForUi(): List<BookSummary>? = loadForUiCache {
         withContext(Dispatchers.IO) {
             localBooksModule()?.loadLocalBooks() ?: repository.loadLocalBooks()
         }
-    } catch (error: CancellationException) {
-        throw error
-    } catch (_: AuthenticationRequiredException) {
-        recoverExpiredSession()
-        null
-    } catch (_: Throwable) {
-        null
     }
 
     suspend fun loadLibraryBooksPage(libraryId: String, page: Int): LibraryBooksPage =
@@ -754,6 +748,16 @@ class AppCoordinator internal constructor(
                 ?: repository.loadSeriesCatalog(filter, page)
         }
 
+    suspend fun loadSeriesCatalogForUiCache(
+        filter: SeriesCatalogFilter,
+        page: Int
+    ): SeriesCatalogPage? = loadForUiCache {
+        withContext(Dispatchers.IO) {
+            seriesCatalogModule()?.loadSeriesCatalog(filter, page)
+                ?: repository.loadSeriesCatalog(filter, page)
+        }
+    }
+
     suspend fun loadSmartScopes(): List<SmartScope> = loadWithSessionRecoveryOrThrow(emptyList()) {
         smartScopeModule()?.loadSmartScopes() ?: repository.loadSmartScopes()
     }
@@ -779,6 +783,15 @@ class AppCoordinator internal constructor(
             authorModule()?.loadAuthorsCatalog(query, page) ?: repository.loadAuthorsCatalog(query, page)
         }
 
+    suspend fun loadAuthorsCatalogForUiCache(
+        query: String?,
+        page: Int
+    ): AuthorCatalogPage? = loadForUiCache {
+        withContext(Dispatchers.IO) {
+            authorModule()?.loadAuthorsCatalog(query, page) ?: repository.loadAuthorsCatalog(query, page)
+        }
+    }
+
     suspend fun loadAuthorBooks(authorId: String, page: Int): AuthorBooksPage? =
         loadWithSessionRecovery(null) {
             authorModule()?.loadAuthorBooks(authorId, page) ?: repository.loadAuthorBooks(authorId, page)
@@ -788,6 +801,15 @@ class AppCoordinator internal constructor(
         loadWithSessionRecovery(BookAnnotationsPage()) {
             annotationModule()?.loadAnnotations(filter, page) ?: repository.loadAnnotations(filter, page)
         }
+
+    suspend fun loadAnnotationsForUiCache(
+        filter: AnnotationsFilter,
+        page: Int
+    ): BookAnnotationsPage? = loadForUiCache {
+        withContext(Dispatchers.IO) {
+            annotationModule()?.loadAnnotations(filter, page) ?: repository.loadAnnotations(filter, page)
+        }
+    }
 
     suspend fun loadAchievements(): AchievementCatalogue = loadWithSessionRecovery(
         AchievementCatalogue(status = AchievementCatalogueStatus.ERROR)
@@ -2165,6 +2187,7 @@ class AppCoordinator internal constructor(
                 }
                 homeBooks = homeBooks.replaceLibrary(selectedLibrary, refreshedCatalog.items)
                 rememberReadingShelfOrder(serverUrl, mergeKnownProgress(homeBooks, null))
+                val remainingLibraries = libraries.filterNot { it.id == selectedLibrary }
                 showBrowser(
                     catalogBrowserState(
                         serverUrl = serverUrl,
@@ -2176,11 +2199,10 @@ class AppCoordinator internal constructor(
                         homeShelfPreferences = homeShelfPreferences,
                         pendingProgressCount = pendingProgressCount,
                         isRefreshing = userInitiated && libraries.size > 1,
-                        isCatalogSyncing = false
+                        isCatalogSyncing = remainingLibraries.isNotEmpty()
                     )
                 )
                 val failedLibraries = mutableListOf<String>()
-                val remainingLibraries = libraries.filterNot { it.id == selectedLibrary }
                 remainingLibraries.chunked(HOME_LIBRARY_REFRESH_CONCURRENCY).forEach { batch ->
                     val outcomes = coroutineScope {
                         batch.map { library ->
@@ -2222,6 +2244,7 @@ class AppCoordinator internal constructor(
                     showBrowser(
                         current.copy(
                             isRefreshing = false,
+                            isCatalogSyncing = false,
                             message = failedLibraries.takeIf { it.isNotEmpty() }?.let { failed ->
                                 uiText(
                                     R.string.error_home_cached_results,
@@ -3578,6 +3601,18 @@ class AppCoordinator internal constructor(
             fallback
         }
     }
+
+    private suspend fun <T> loadForUiCache(block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: AuthenticationRequiredException) {
+            recoverExpiredSession()
+            null
+        } catch (_: Throwable) {
+            null
+        }
 
     private suspend fun <T> loadWithSessionRecoveryOrThrow(
         fallback: T,

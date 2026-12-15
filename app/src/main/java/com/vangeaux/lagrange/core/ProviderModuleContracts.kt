@@ -227,6 +227,7 @@ data class ProviderFeatureAvailability(
     val libraryBookCatalog: Boolean = true,
     val libraryRecommendations: Boolean = true,
     val seriesCatalog: Boolean = true,
+    val annotations: Boolean = true,
     val achievements: Boolean = true,
     val statistics: Boolean = true,
     val smartScopes: Boolean = true,

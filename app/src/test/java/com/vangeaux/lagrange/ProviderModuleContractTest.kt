@@ -26,6 +26,13 @@ class ProviderModuleContractTest {
     }
 
     @Test
+    fun annotationsAreOnlyAdvertisedByProvidersThatImplementThem() {
+        assertTrue(ProviderFeatureAvailability().annotations)
+        assertFalse(opdsFeatureAvailability(legacyCwa = false).annotations)
+        assertFalse(kavitaFeatureAvailability().annotations)
+    }
+
+    @Test
     fun libraryBookCatalogAvailabilityIsIndependentFromHomeCatalogLoading() {
         assertTrue(ProviderFeatureAvailability().libraryBookCatalog)
         assertFalse(ProviderFeatureAvailability(libraryBookCatalog = false).libraryBookCatalog)

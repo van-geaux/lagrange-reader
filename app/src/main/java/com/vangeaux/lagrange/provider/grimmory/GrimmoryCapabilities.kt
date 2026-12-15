@@ -8,6 +8,7 @@ internal fun grimmoryFeatureAvailability() = ProviderFeatureAvailability(
     serverHostedSignIn = false,
     libraryBookCatalog = true,
     seriesCatalog = false,
+    annotations = false,
     achievements = false,
     statistics = false,
     smartScopes = false,

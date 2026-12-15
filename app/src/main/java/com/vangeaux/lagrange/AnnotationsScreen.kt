@@ -148,17 +148,15 @@ private data class AnnotationsUiCacheKey(
 private val annotationsUiCache = UiContentCache<AnnotationsUiCacheKey, BookAnnotationsPage>(12)
 
 internal suspend fun preloadAnnotationsScreenCache(
-    loader: suspend (AnnotationsFilter, Int) -> BookAnnotationsPage,
+    loader: suspend (AnnotationsFilter, Int) -> BookAnnotationsPage?,
     scope: String,
     cacheRevision: Long
 ) {
     val filter = AnnotationsFilter(search = "", status = "active", hasNote = null, sortDir = "desc")
     val key = AnnotationsUiCacheKey(scope, filter, 1, cacheRevision)
     if (annotationsUiCache.get(key) != null) return
-    val page = withContext(Dispatchers.IO) { loader(filter, 1) }
-    if (page.items.isNotEmpty() || page.total == 0) {
-        annotationsUiCache.put(key, page)
-    }
+    val page = withContext(Dispatchers.IO) { loader(filter, 1) } ?: return
+    annotationsUiCache.put(key, page)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -240,6 +238,7 @@ internal fun AnnotationsScreen(
         dialogAnnotation = null
     }
 
+    val showSkeleton = rememberDelayedSkeletonVisible(loading && result == null)
     Column(modifier = modifier.fillMaxSize()) {
         OutlinedTextField(
             value = query,
@@ -287,7 +286,11 @@ internal fun AnnotationsScreen(
             }
         }
         when {
-            loading && result == null -> AnnotationsSkeletonList()
+            loading && result == null -> if (showSkeleton) {
+                AnnotationsSkeletonList()
+            } else {
+                Box(Modifier.fillMaxSize())
+            }
             error && result == null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.secondary_annotations_error))
                 Button(onClick = { page = 1 }) { Text(stringResource(R.string.secondary_annotations_retry)) }

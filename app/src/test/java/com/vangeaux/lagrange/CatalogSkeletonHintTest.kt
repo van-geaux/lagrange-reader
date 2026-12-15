@@ -20,12 +20,14 @@ class CatalogSkeletonHintTest {
             knownSeriesCountHint(
                 books = emptyList(),
                 seriesTotal = null,
+                booksTotal = null,
                 isCatalogComplete = false
             )
         )
         assertNull(
             knownAuthorCountHint(
                 books = emptyList(),
+                booksTotal = null,
                 isCatalogComplete = false
             )
         )
@@ -38,6 +40,7 @@ class CatalogSkeletonHintTest {
             knownSeriesCountHint(
                 books = emptyList(),
                 seriesTotal = null,
+                booksTotal = null,
                 isCatalogComplete = true
             )
         )
@@ -45,6 +48,7 @@ class CatalogSkeletonHintTest {
             0,
             knownAuthorCountHint(
                 books = emptyList(),
+                booksTotal = null,
                 isCatalogComplete = true
             )
         )
@@ -57,6 +61,7 @@ class CatalogSkeletonHintTest {
             knownSeriesCountHint(
                 books = listOf(seriesBook),
                 seriesTotal = null,
+                booksTotal = null,
                 isCatalogComplete = false
             )
         )
@@ -64,6 +69,7 @@ class CatalogSkeletonHintTest {
             1,
             knownAuthorCountHint(
                 books = listOf(seriesBook),
+                booksTotal = null,
                 isCatalogComplete = false
             )
         )
@@ -72,6 +78,28 @@ class CatalogSkeletonHintTest {
             knownSeriesCountHint(
                 books = listOf(seriesBook),
                 seriesTotal = 0,
+                booksTotal = null,
+                isCatalogComplete = false
+            )
+        )
+    }
+
+    @Test
+    fun `a zero book total is known to have no authors or series`() {
+        assertEquals(
+            0,
+            knownSeriesCountHint(
+                books = emptyList(),
+                seriesTotal = null,
+                booksTotal = 0,
+                isCatalogComplete = false
+            )
+        )
+        assertEquals(
+            0,
+            knownAuthorCountHint(
+                books = emptyList(),
+                booksTotal = 0,
                 isCatalogComplete = false
             )
         )

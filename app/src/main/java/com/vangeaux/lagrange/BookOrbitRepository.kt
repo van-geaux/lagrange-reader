@@ -97,6 +97,20 @@ internal fun loadBookLastReadAt(bookId: String, request: (String) -> String): Lo
     }.maxOrNull()
 }
 
+private suspend fun loadBookLastReadAtSuspending(
+    bookId: String,
+    request: suspend (String) -> String
+): Long? {
+    val fileIds = BookOrbitPayloadParser.parseReadingActivityFileIds(
+        request("/api/v1/books/$bookId/progress")
+    )
+    return fileIds.mapNotNull { fileId ->
+        BookOrbitPayloadParser.parseFileLastReadAt(
+            request("/api/v1/books/files/$fileId/progress")
+        )
+    }.maxOrNull()
+}
+
 private object CatalogImageCoordinator {
     val generation = AtomicLong(0L)
     val sessionMutationMutex = Mutex()
@@ -1298,14 +1312,22 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
 
     override suspend fun loadUserStatistics(): UserStatistics = withContext(Dispatchers.IO) {
         try {
-            UserStatistics(
-                summary = BookOrbitPayloadParser.parseUserStatisticsSummary(
-                    request("/api/v1/user-statistics/summary", "GET", null)
-                ),
-                dailyReading = BookOrbitPayloadParser.parseUserDailyReading(
-                    request("/api/v1/user-statistics/daily-reading?days=30", "GET", null)
+            coroutineScope {
+                val summary = async {
+                    BookOrbitPayloadParser.parseUserStatisticsSummary(
+                        request("/api/v1/user-statistics/summary", "GET", null)
+                    )
+                }
+                val dailyReading = async {
+                    BookOrbitPayloadParser.parseUserDailyReading(
+                        request("/api/v1/user-statistics/daily-reading?days=30", "GET", null)
+                    )
+                }
+                UserStatistics(
+                    summary = summary.await(),
+                    dailyReading = dailyReading.await()
                 )
-            )
+            }
         } catch (error: HttpRequestException) {
             if (error.code == 404) UserStatistics(status = UserStatisticsStatus.UNSUPPORTED)
             else UserStatistics(status = UserStatisticsStatus.ERROR)
@@ -1586,7 +1608,7 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
                 batch.map { book ->
                     async {
                         try {
-                            val lastReadAt = loadBookLastReadAt(book.id) { path ->
+                            val lastReadAt = loadBookLastReadAtSuspending(book.id) { path ->
                                 request(path, "GET", null)
                             }
                             ReadingActivityKey(book.libraryId, book.id) to lastReadAt
@@ -1611,7 +1633,7 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         }
     }
 
-    private fun requestLibraryBooksPage(
+    private suspend fun requestLibraryBooksPage(
         libraryId: String,
         page: Int,
         filter: BookBrowseFilter,
@@ -1629,7 +1651,7 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         ).withCoverAspectRatios(libraryCoverAspectRatios)
     }
 
-    private fun requestLibraryJumpBuckets(
+    private suspend fun requestLibraryJumpBuckets(
         libraryId: String,
         filter: BookBrowseFilter
     ): LibraryJumpBucketsResponse {
@@ -3834,7 +3856,7 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         WorkManager.getInstance(context).enqueueUniqueWork("bookorbit-annotation-sync", ExistingWorkPolicy.KEEP, request)
     }
 
-    private fun postFileProgressWithRemap(
+    private suspend fun postFileProgressWithRemap(
         item: ProgressUpdate,
         payload: JSONObject
     ): ProgressPostResult {
@@ -4247,9 +4269,9 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         }
     }
 
-    private fun request(path: String, method: String, body: RequestBody?): String {
+    private suspend fun request(path: String, method: String, body: RequestBody?): String {
         val base = serverBase().ifBlank { throw UserFacingException(providerErrorMessage(context, R.string.perror_bookorbit_no_server, "No BookOrbit server is configured.")) }
-        return executeAuthenticated(
+        return executeAuthenticatedCancellable(
             requestFactory = {
                 Request.Builder()
                     .url(base.trimEnd('/') + path)
