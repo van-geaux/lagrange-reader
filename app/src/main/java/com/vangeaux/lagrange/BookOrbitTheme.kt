@@ -45,7 +45,7 @@ internal object PageTransitionTokens {
         const val CompactDurationMillis = 260
         const val MediumDurationMillis = 320
         const val ExpandedDurationMillis = 400
-        const val WideDurationMillis = 480
+        const val WideDurationMillis = 450
         val Easing = FastOutSlowInEasing
     }
 }

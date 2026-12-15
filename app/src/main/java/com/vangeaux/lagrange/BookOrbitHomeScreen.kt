@@ -2522,11 +2522,11 @@ internal fun NativeLibraryBrowserScreen(
                     )
                     when {
                         primaryDirection > 0 ->
-                            slideInHorizontally(primaryOffsetSpec) { width -> -width } togetherWith
-                                slideOutHorizontally(primaryOffsetSpec) { width -> width }
-                        primaryDirection < 0 ->
                             slideInHorizontally(primaryOffsetSpec) { width -> width } togetherWith
                                 slideOutHorizontally(primaryOffsetSpec) { width -> -width }
+                        primaryDirection < 0 ->
+                            slideInHorizontally(primaryOffsetSpec) { width -> -width } togetherWith
+                                slideOutHorizontally(primaryOffsetSpec) { width -> width }
                         targetState.depth > initialState.depth ->
                             subpageForward
                         targetState.depth < initialState.depth ->
