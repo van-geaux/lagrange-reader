@@ -69,6 +69,16 @@ class PrimaryNavigationAnimationTest {
     }
 
     @Test
+    fun `subpage depth separates forward and return transitions`() {
+        assertEquals(0, BrowserDestination.HOME.browserPageDepth())
+        assertEquals(0, BrowserDestination.LIBRARY.browserPageDepth())
+        assertEquals(0, BrowserDestination.MY.browserPageDepth())
+        assertEquals(1, BrowserDestination.OPTIONS.browserPageDepth())
+        assertEquals(1, BrowserDestination.COLLECTIONS.browserPageDepth())
+        assertEquals(1, BrowserDestination.RECENTLY_ADDED_BOOKS.browserPageDepth())
+    }
+
+    @Test
     fun `search direction follows phone navigation order`() {
         assertEquals(
             1,
@@ -199,6 +209,9 @@ class PrimaryNavigationAnimationTest {
     @Test
     fun `primary and subpage transitions use separate motion tokens`() {
         assertEquals(200, PageTransitionTokens.PrimaryNavigation.DurationMillis)
-        assertEquals(360, PageTransitionTokens.Subpage.FadeDurationMillis)
+        assertEquals(0.25f, PageTransitionTokens.Subpage.UnderPageTravel, 0f)
+        assertEquals(1f, PageTransitionTokens.Subpage.SpringDampingRatio, 0f)
+        assertEquals(400f, PageTransitionTokens.Subpage.SpringStiffness, 0f)
+        assertEquals(1, PageTransitionTokens.Subpage.VisibilityThresholdPx)
     }
 }

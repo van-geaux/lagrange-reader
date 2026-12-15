@@ -21,11 +21,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -357,6 +356,11 @@ internal fun downloadActivitySummary(state: BrowserState): DownloadActivitySumma
     )
 
 
+private val PrimaryNavigationDestinations = setOf(
+    BrowserDestination.HOME,
+    BrowserDestination.LIBRARY,
+    BrowserDestination.MY
+)
 private const val NAVIGATION_PREFETCH_DELAY_MILLIS = 250L
 
 // Motion follows each layout's menu order:
@@ -373,6 +377,9 @@ private fun BrowserDestination.primaryNavigationOrdinal(
     isMyNavigationDestination() -> 3
     else -> null
 }
+
+internal fun BrowserDestination.browserPageDepth(): Int =
+    if (this in PrimaryNavigationDestinations) 0 else 1
 
 internal fun primaryNavigationDirection(
     initial: BrowserDestination,
@@ -427,6 +434,30 @@ private data class BrowserPageState(
 
     val saveableStateKey: String
         get() = navigationKey.toString()
+
+    val depth: Int
+        get() {
+            if (destination == BrowserDestination.OPTIONS) {
+                return destination.browserPageDepth() +
+                    optionsNavigationDepth(optionsCategory, optionsSubDestination)
+            }
+            var level = destination.browserPageDepth()
+            if (searchOpen || activeBookGenre != null || activeSeriesGenre != null) level += 1
+            if (selectedCollection != null) level += 1
+            if (selectedBook != null || selectedSeriesKey != null || selectedAuthor != null) {
+                level += 1
+            }
+            return level
+        }
+}
+
+internal fun optionsNavigationDepth(
+    category: OptionsCategory?,
+    subDestination: String?
+): Int = when {
+    subDestination != null -> 2
+    category != null -> 1
+    else -> 0
 }
 
 private data class BrowserPageKey(
@@ -2451,14 +2482,33 @@ internal fun NativeLibraryBrowserScreen(
                     }
                     val primaryOffsetSpec = tween<IntOffset>(
                         durationMillis = PageTransitionTokens.PrimaryNavigation.DurationMillis,
-                        easing = PageTransitionTokens.Easing
+                        easing = PageTransitionTokens.PrimaryNavigation.Easing
                     )
-                    val subpageFadeSpec = tween<Float>(
-                        durationMillis = PageTransitionTokens.Subpage.FadeDurationMillis,
-                        easing = PageTransitionTokens.Easing
+                    val subpageMotionSpec = spring<IntOffset>(
+                        dampingRatio = PageTransitionTokens.Subpage.SpringDampingRatio,
+                        stiffness = PageTransitionTokens.Subpage.SpringStiffness,
+                        visibilityThreshold = IntOffset(
+                            PageTransitionTokens.Subpage.VisibilityThresholdPx,
+                            PageTransitionTokens.Subpage.VisibilityThresholdPx
+                        )
                     )
-                    val subpageCrossfade = fadeIn(subpageFadeSpec) togetherWith
-                        fadeOut(subpageFadeSpec)
+                    val underPageOffset: (Int) -> Int = { width ->
+                        (-width * PageTransitionTokens.Subpage.UnderPageTravel).roundToInt()
+                    }
+                    val subpageForward = slideInHorizontally(
+                        animationSpec = subpageMotionSpec,
+                        initialOffsetX = { width -> width }
+                    ) togetherWith slideOutHorizontally(
+                        animationSpec = subpageMotionSpec,
+                        targetOffsetX = underPageOffset
+                    )
+                    val subpageBackward = slideInHorizontally(
+                        animationSpec = subpageMotionSpec,
+                        initialOffsetX = underPageOffset
+                    ) togetherWith slideOutHorizontally(
+                        animationSpec = subpageMotionSpec,
+                        targetOffsetX = { width -> width }
+                    )
                     val primaryDirection = primaryNavigationDirection(
                         initialState.destination,
                         targetState.destination,
@@ -2473,8 +2523,12 @@ internal fun NativeLibraryBrowserScreen(
                         primaryDirection < 0 ->
                             slideInHorizontally(primaryOffsetSpec) { width -> width } togetherWith
                                 slideOutHorizontally(primaryOffsetSpec) { width -> -width }
+                        targetState.depth > initialState.depth ->
+                            subpageForward
+                        targetState.depth < initialState.depth ->
+                            subpageBackward
                         initialState != targetState ->
-                            subpageCrossfade
+                            subpageForward
                         else -> EnterTransition.None togetherWith ExitTransition.None
                     }
                 },

@@ -31,14 +31,16 @@ internal object HorizontalTabPagerTokens {
 
 /** Main-app page transitions. Primary destinations and nested pages intentionally remain separate. */
 internal object PageTransitionTokens {
-    val Easing = LinearOutSlowInEasing
-
     object PrimaryNavigation {
         const val DurationMillis = 200
+        val Easing = LinearOutSlowInEasing
     }
 
     object Subpage {
-        const val FadeDurationMillis = 360
+        const val UnderPageTravel = 0.25f
+        const val SpringDampingRatio = 1f
+        const val SpringStiffness = 400f
+        const val VisibilityThresholdPx = 1
     }
 }
 
