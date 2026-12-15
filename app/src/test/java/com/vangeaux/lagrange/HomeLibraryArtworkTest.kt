@@ -5,6 +5,14 @@ import org.junit.Test
 
 class HomeLibraryArtworkTest {
     @Test
+    fun placeholderArtworkIsUsedWhenEitherReducedMotionOrColourEinkIsEnabled() {
+        assertEquals(true, homeLibraryArtworkUsesPlaceholder(reduceMotion = true, colorEink = false))
+        assertEquals(true, homeLibraryArtworkUsesPlaceholder(reduceMotion = false, colorEink = true))
+        assertEquals(true, homeLibraryArtworkUsesPlaceholder(reduceMotion = true, colorEink = true))
+        assertEquals(false, homeLibraryArtworkUsesPlaceholder(reduceMotion = false, colorEink = false))
+    }
+
+    @Test
     fun homeBannerCandidatesAreLimitedBeforeRendering() {
         val libraries = (1..6).map { LibrarySummary("$it", "Library $it") }
         assertEquals(libraries.take(4), homeLibraryPreview(libraries))
