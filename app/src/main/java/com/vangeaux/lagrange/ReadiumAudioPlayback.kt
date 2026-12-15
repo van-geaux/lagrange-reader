@@ -1336,6 +1336,9 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
             },
             isAutoConnectedProvider = ::hasConnectedAndroidAutoController,
             contextProvider = ::getApplicationContext,
+            timelineByChapterProvider = {
+                AppPreferencesStore(applicationContext).read().androidAutoTimelineByChapter
+            },
             vehicleSkipChaptersProvider = {
                 AppPreferencesStore(applicationContext).read().vehicleSkipButtonsJumpChapters
             }
@@ -1395,6 +1398,9 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
                     },
                     isAutoConnectedProvider = ::hasConnectedAndroidAutoController,
                     contextProvider = ::getApplicationContext,
+                    timelineByChapterProvider = {
+                    AppPreferencesStore(applicationContext).read().androidAutoTimelineByChapter
+                    },
                     vehicleSkipChaptersProvider = {
                         AppPreferencesStore(applicationContext).read().vehicleSkipButtonsJumpChapters
                     }
@@ -1415,6 +1421,15 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
                         refreshAndroidAutoCustomLayout(engine.player.playbackParameters.speed)
                     }
                 })
+                val session = Session(
+                    book,
+                    launchMode,
+                    engine,
+                    librarySession,
+                    audioFiles,
+                    aggregateDurationMs
+                )
+                mutableSession.value = session
                 librarySessionPlayer = wrappedPlayer
                 librarySession.setPlayer(wrappedPlayer)
                 wrappedPlayer.notifyTimelineAndMetadataChanged()
@@ -1423,15 +1438,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
                 val hasChapters = book.audioChapters.isNotEmpty() || audioFiles.size > 1
                 refreshAndroidAutoCustomLayout(currentSpeed, hasChaptersOverride = hasChapters)
                 grantBookCoverPermissions(this@ReadiumAudioPlaybackService, book)
-                return Session(
-                    book,
-                    launchMode,
-                    engine,
-                    librarySession,
-                    audioFiles,
-                    aggregateDurationMs
-                ).also { session ->
-                    mutableSession.value = session
+                return session.also {
                     refreshAndroidAutoCustomLayout(currentSpeed, hasChaptersOverride = hasChapters)
                     libraryScope.launch {
                         delay(500)

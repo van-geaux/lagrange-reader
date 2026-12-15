@@ -107,6 +107,7 @@ data class AppPreferences(
     val confirmAudiobookSeek: Boolean = true,
     val pauseAudiobookForAudioInterruptions: Boolean = true,
     val scaleProgressByPlaybackSpeed: Boolean = false,
+    val androidAutoTimelineByChapter: Boolean = false, // Added preference field
     val vehicleSkipButtonsJumpChapters: Boolean = false, // Added preference field
     val epubImageMinimumDimensionPx: Int = DEFAULT_EPUB_IMAGE_MINIMUM_DIMENSION_PX,
     val seriesGroupingMode: SeriesGroupingMode = SeriesGroupingMode.LIBRARY,
@@ -180,9 +181,12 @@ internal class AppPreferencesStore(context: Context) {
             preferences.getBoolean(PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY, true)
         ),
         scaleProgressByPlaybackSpeed = preferences.getBoolean(SCALE_PROGRESS_BY_PLAYBACK_SPEED_KEY, false),
+        androidAutoTimelineByChapter = androidAutoTimelineByChapterFromStorage(
+            preferences.getBoolean(ANDROID_AUTO_TIMELINE_BY_CHAPTER_KEY, false)
+        ),
         vehicleSkipButtonsJumpChapters = vehicleSkipButtonsJumpChaptersFromStorage(
             preferences.getBoolean(VEHICLE_SKIP_BUTTONS_JUMP_CHAPTERS_KEY, false)
-        ), // Read preference
+        ),
         epubImageMinimumDimensionPx = normalizeEpubImageMinimumDimensionPx(
             preferences.getInt(
                 EPUB_IMAGE_MINIMUM_DIMENSION_PX_KEY,
@@ -296,9 +300,13 @@ internal class AppPreferencesStore(context: Context) {
             )
             .putBoolean(SCALE_PROGRESS_BY_PLAYBACK_SPEED_KEY, value.scaleProgressByPlaybackSpeed)
             .putBoolean(
+                ANDROID_AUTO_TIMELINE_BY_CHAPTER_KEY,
+                value.androidAutoTimelineByChapter
+            )
+            .putBoolean(
                 VEHICLE_SKIP_BUTTONS_JUMP_CHAPTERS_KEY,
                 value.vehicleSkipButtonsJumpChapters
-            ) // Save preference
+            )
             .putInt(
                 EPUB_IMAGE_MINIMUM_DIMENSION_PX_KEY,
                 normalizeEpubImageMinimumDimensionPx(value.epubImageMinimumDimensionPx)
@@ -502,6 +510,7 @@ internal class AppPreferencesStore(context: Context) {
         const val PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY =
             "pause_audiobook_for_audio_interruptions"
         const val SCALE_PROGRESS_BY_PLAYBACK_SPEED_KEY = "scale_progress_by_playback_speed"
+        const val ANDROID_AUTO_TIMELINE_BY_CHAPTER_KEY = "android_auto_timeline_by_chapter" // Added key constant
         const val VEHICLE_SKIP_BUTTONS_JUMP_CHAPTERS_KEY = "vehicle_skip_buttons_jump_chapters" // Added key constant
         const val EPUB_IMAGE_MINIMUM_DIMENSION_PX_KEY = "epub_image_minimum_dimension_px"
         const val SERIES_GROUPING_MODE_KEY = "series_grouping_mode"
@@ -537,6 +546,7 @@ internal class AppPreferencesStore(context: Context) {
     }
 }
 
+internal fun androidAutoTimelineByChapterFromStorage(value: Boolean?): Boolean = value ?: false
 internal fun vehicleSkipButtonsJumpChaptersFromStorage(value: Boolean?): Boolean = value ?: false
 
 internal fun offlineCacheLibraryIdsStorageValue(values: Set<String>): String = values
