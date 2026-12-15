@@ -122,7 +122,7 @@ Cross-library Home behavior:
 - [ ] Search is shown only when the root Atom feed advertises a supported OpenSearch description and OPDS Atom result template.
 - [ ] An advertised keyword search sends UTF-8-encoded terms with the active profile's authentication, stays within the configured origin, maps publication results, and follows server-provided result pages.
 - [ ] Search is hidden when no supported search advertisement or URL template is available.
-- [ ] OPDS Browse directory navigation shows a root breadcrumb, scopes folders to the active feed, updates the breadcrumb after selection, and places Back before child folders. Prior confirmation covered directory navigation, but the user later reported that opening a root entry from Home does not retain a path back to the configured root; revalidate this route after the issue #496 fix.
+- [x] OPDS Browse directory navigation shows a root breadcrumb, scopes folders to the active feed, updates the breadcrumb after selection, and places Back before child folders. User confirmed the Home-library-to-root breadcrumb and hierarchical Back flow on `Lagrange-debug-202612151103.apk`; server and device identifiers were not supplied.
 - [ ] Offline/cached library behavior is correct.
 - [ ] Series grouping/collapse control is visible where supported.
 - [ ] Expanding a Series shows the correct member books in order.
