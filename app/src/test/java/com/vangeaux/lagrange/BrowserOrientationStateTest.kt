@@ -190,4 +190,16 @@ class BrowserOrientationStateTest {
 
         assertEquals(route, restoreBrowserRoute(saveBrowserRoute(route)))
     }
+
+    @Test
+    fun `opening series from book detail closes search`() {
+        val selection = bookDetailSeriesNavigation(
+            seriesKey = "series-1",
+            seriesName = "Series"
+        )
+
+        assertEquals("series-1", selection.selectedSeriesKey)
+        assertEquals("Series", selection.selectedSeriesName)
+        assertFalse(selection.isSearchOpen)
+    }
 }

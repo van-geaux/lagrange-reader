@@ -2413,8 +2413,13 @@ internal fun NativeLibraryBrowserScreen(
                     },
                     readingStatusOptions = readingStatusOptions,
                     onSeriesSelected = { seriesKey ->
-                        selectedSeriesKey = seriesKey
-                        selectedSeriesName = selectedBook?.seriesName
+                        val seriesNavigation = bookDetailSeriesNavigation(
+                            seriesKey = seriesKey,
+                            seriesName = selectedBook?.seriesName
+                        )
+                        isSearchOpen = seriesNavigation.isSearchOpen
+                        selectedSeriesKey = seriesNavigation.selectedSeriesKey
+                        selectedSeriesName = seriesNavigation.selectedSeriesName
                         selectedBook = null
                     },
                     onAuthorSelected = { authorName ->
