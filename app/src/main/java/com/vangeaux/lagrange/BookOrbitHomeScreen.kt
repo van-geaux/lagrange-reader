@@ -2504,7 +2504,7 @@ internal fun NativeLibraryBrowserScreen(
                     )
                     val subpageBackward = slideInHorizontally(
                         animationSpec = subpageOffsetSpec,
-                        initialOffsetX = { width -> -width }
+                        initialOffsetX = underPageOffset
                     ) togetherWith slideOutHorizontally(
                         animationSpec = subpageOffsetSpec,
                         targetOffsetX = { width -> width }
