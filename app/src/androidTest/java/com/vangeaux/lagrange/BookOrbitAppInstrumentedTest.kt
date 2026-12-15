@@ -1260,7 +1260,7 @@ class BookOrbitAppInstrumentedTest {
 
         openMyPage()
         clickMyPageItem("my-page-collections")
-        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.mainClock.advanceTimeBy(300)
         composeRule.onNodeWithText("Choose a collection").assertIsDisplayed()
         composeRule.onNodeWithText("Select a collection to browse.").assertIsDisplayed()
         composeRule.waitUntil {
@@ -1272,11 +1272,11 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Unread").performScrollTo()
         composeRule.onNodeWithText("Smart scope").performScrollTo()
         composeRule.onNodeWithText("Favorites").performScrollTo().performClick()
-        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.mainClock.advanceTimeBy(300)
         composeRule.onNodeWithText("Collection Test Book").assertIsDisplayed()
         composeRule.onAllNodesWithTag("collections-title-selector").assertCountEquals(0)
         composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
-        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.mainClock.advanceTimeBy(300)
         composeRule.runOnIdle {
             assertEquals(1, dataSource.loadCollectionsCalls)
             assertEquals(1, dataSource.loadSmartScopesCalls)
@@ -1620,7 +1620,7 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithTag("book_card_book-orientation").performClick()
-        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.mainClock.advanceTimeBy(300)
         composeRule.onNodeWithText("Book details").assertIsDisplayed()
 
         restorationTester.emulateSavedInstanceStateRestore()

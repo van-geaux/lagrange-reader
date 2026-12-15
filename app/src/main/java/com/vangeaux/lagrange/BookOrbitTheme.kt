@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalRippleConfiguration
@@ -26,6 +27,21 @@ internal val LocalColorEinkTheme = staticCompositionLocalOf { false }
 internal object HorizontalTabPagerTokens {
     const val SnapDistancePages = 1
     const val SnapPositionalThreshold = 0.15f
+}
+
+/** Main-app page transitions. Primary destinations and nested pages intentionally remain separate. */
+internal object PageTransitionTokens {
+    val Easing = LinearOutSlowInEasing
+
+    object PrimaryNavigation {
+        const val DurationMillis = 200
+    }
+
+    object Subpage {
+        const val DurationMillis = 260
+        const val ExitScale = 0.94f
+        const val SiblingExitScrimAlpha = 0.32f
+    }
 }
 
 internal fun isColorEinkTheme(themeMode: AppThemeMode): Boolean =

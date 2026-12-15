@@ -215,4 +215,12 @@ class PrimaryNavigationAnimationTest {
             optionsNavigationDepth(OptionsCategory.PLAYBACK, subDestination = "android_auto")
         )
     }
+
+    @Test
+    fun `primary and subpage transitions use separate motion tokens`() {
+        assertEquals(200, PageTransitionTokens.PrimaryNavigation.DurationMillis)
+        assertEquals(260, PageTransitionTokens.Subpage.DurationMillis)
+        assertEquals(0.94f, PageTransitionTokens.Subpage.ExitScale, 0f)
+        assertEquals(0.32f, PageTransitionTokens.Subpage.SiblingExitScrimAlpha, 0f)
+    }
 }

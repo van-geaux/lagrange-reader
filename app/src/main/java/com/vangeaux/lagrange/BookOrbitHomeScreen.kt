@@ -26,7 +26,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -365,7 +364,6 @@ private val PrimaryNavigationDestinations = setOf(
     BrowserDestination.LIBRARY,
     BrowserDestination.MY
 )
-private const val PRIMARY_NAVIGATION_ANIMATION_MILLIS = 200
 private const val NAVIGATION_PREFETCH_DELAY_MILLIS = 250L
 
 // Motion follows each layout's menu order:
@@ -2489,14 +2487,24 @@ internal fun NativeLibraryBrowserScreen(
                     if (reduceMotion) {
                         return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
                     }
-                    val offsetSpec = tween<IntOffset>(
-                        durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
-                        easing = LinearOutSlowInEasing
+                    val primaryOffsetSpec = tween<IntOffset>(
+                        durationMillis = PageTransitionTokens.PrimaryNavigation.DurationMillis,
+                        easing = PageTransitionTokens.Easing
                     )
-                    val alphaSpec = tween<Float>(
-                        durationMillis = PRIMARY_NAVIGATION_ANIMATION_MILLIS,
-                        easing = LinearOutSlowInEasing
+                    val subpageOffsetSpec = tween<IntOffset>(
+                        durationMillis = PageTransitionTokens.Subpage.DurationMillis,
+                        easing = PageTransitionTokens.Easing
                     )
+                    val subpageAlphaSpec = tween<Float>(
+                        durationMillis = PageTransitionTokens.Subpage.DurationMillis,
+                        easing = PageTransitionTokens.Easing
+                    )
+                    val subpageExit = fadeOut(subpageAlphaSpec) +
+                        scaleOut(
+                            animationSpec = subpageAlphaSpec,
+                            targetScale = PageTransitionTokens.Subpage.ExitScale,
+                            transformOrigin = TransformOrigin.Center
+                        )
                     val primaryDirection = primaryNavigationDirection(
                         initialState.destination,
                         targetState.destination,
@@ -2506,48 +2514,30 @@ internal fun NativeLibraryBrowserScreen(
                     )
                     when {
                         primaryDirection > 0 ->
-                            slideInHorizontally(offsetSpec) { width -> -width } togetherWith
-                                slideOutHorizontally(offsetSpec) { width -> width }
+                            slideInHorizontally(primaryOffsetSpec) { width -> -width } togetherWith
+                                slideOutHorizontally(primaryOffsetSpec) { width -> width }
                         primaryDirection < 0 ->
-                            slideInHorizontally(offsetSpec) { width -> width } togetherWith
-                                slideOutHorizontally(offsetSpec) { width -> -width }
+                            slideInHorizontally(primaryOffsetSpec) { width -> width } togetherWith
+                                slideOutHorizontally(primaryOffsetSpec) { width -> -width }
                         targetState.depth > initialState.depth ->
-                            slideInHorizontally(offsetSpec) { width -> width } togetherWith
-                                (
-                                    fadeOut(alphaSpec) +
-                                        scaleOut(
-                                            animationSpec = alphaSpec,
-                                            targetScale = 0.94f,
-                                            transformOrigin = TransformOrigin.Center
-                                        )
-                                    )
+                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
+                                subpageExit
                         targetState.depth < initialState.depth ->
-                            slideInHorizontally(offsetSpec) { width -> -width } togetherWith
-                                (
-                                    fadeOut(alphaSpec) +
-                                        scaleOut(
-                                            animationSpec = alphaSpec,
-                                            targetScale = 0.94f,
-                                            transformOrigin = TransformOrigin.Center
-                                        )
-                                    )
+                            slideInHorizontally(subpageOffsetSpec) { width -> -width } togetherWith
+                                subpageExit
                         initialState != targetState ->
-                            slideInHorizontally(offsetSpec) { width -> width } togetherWith
-                                (
-                                    fadeOut(alphaSpec) +
-                                        scaleOut(
-                                            animationSpec = alphaSpec,
-                                            targetScale = 0.94f,
-                                            transformOrigin = TransformOrigin.Center
-                                        )
-                                    )
+                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
+                                subpageExit
                         else -> EnterTransition.None togetherWith ExitTransition.None
                     }
                 },
                 contentKey = { it.navigationKey },
-                label = "browser-navigation"
+                label = "browser-navigation" // i18n-ignore: Compose animation label for tooling only
             ) { activePage ->
                 val activeDestination = activePage.destination
+                val dimExitingSibling = activePage.depth > 0 &&
+                    activePage.depth == browserPageState.depth &&
+                    activePage.navigationKey != browserPageState.navigationKey
                 browserPageStateHolder.SaveableStateProvider(activePage.saveableStateKey) {
                     Box(
                         modifier = Modifier
@@ -3155,6 +3145,17 @@ internal fun NativeLibraryBrowserScreen(
                     onMarkAsUnread = onMarkAsUnread,
                     onMarkAsStatus = onMarkAsStatus
                 )
+                    }
+                    if (dimExitingSibling) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Color.Black.copy(
+                                        alpha = PageTransitionTokens.Subpage.SiblingExitScrimAlpha
+                                    )
+                                )
+                        )
                     }
                 }
             }
