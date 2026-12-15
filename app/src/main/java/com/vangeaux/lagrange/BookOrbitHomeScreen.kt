@@ -2547,25 +2547,28 @@ internal fun NativeLibraryBrowserScreen(
             }
             if (collectionsAvailable || smartScopesAvailable) {
                 add {
-                    val loaded = loadCollectionsCatalogEntries(
-                        collectionsAvailable = collectionsAvailable,
-                        collectionsLoader = collectionsLoader,
-                        smartScopesAvailable = smartScopesAvailable,
-                        smartScopesLoader = smartScopesLoader,
-                        collectionBooksPageLoader = collectionBooksPageLoader,
-                        smartScopeBooksPageLoader = smartScopeBooksPageLoader,
-                        enrichCounts = false
-                    )
-                    if (loaded.errors.isEmpty()) {
-                        collectionsCatalogUiCache.put(
-                            CollectionsCatalogUiCacheKey(cacheWarmupScope, cacheWarmupRevision),
-                            CollectionsCatalogUiCacheValue(
-                                entries = loaded.entries,
-                                fetchedAtElapsedMillis = SystemClock.elapsedRealtime().takeIf {
-                                    loaded.entries.all { entry -> entry.bookCount != null }
-                                } ?: 0L
-                            )
+                    val key = CollectionsCatalogUiCacheKey(cacheWarmupScope, cacheWarmupRevision)
+                    if (collectionsCatalogUiCache.get(key) == null) {
+                        val loaded = loadCollectionsCatalogEntries(
+                            collectionsAvailable = collectionsAvailable,
+                            collectionsLoader = collectionsLoader,
+                            smartScopesAvailable = smartScopesAvailable,
+                            smartScopesLoader = smartScopesLoader,
+                            collectionBooksPageLoader = collectionBooksPageLoader,
+                            smartScopeBooksPageLoader = smartScopeBooksPageLoader,
+                            enrichCounts = false
                         )
+                        if (loaded.errors.isEmpty()) {
+                            collectionsCatalogUiCache.put(
+                                key,
+                                CollectionsCatalogUiCacheValue(
+                                    entries = loaded.entries,
+                                    fetchedAtElapsedMillis = SystemClock.elapsedRealtime().takeIf {
+                                        loaded.entries.all { entry -> entry.bookCount != null }
+                                    } ?: 0L
+                                )
+                            )
+                        }
                     }
                 }
             }
