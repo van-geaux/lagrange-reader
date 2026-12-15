@@ -2103,6 +2103,8 @@ internal fun NativeLibraryBrowserScreen(
     val tabletLayoutEnabled = TabletLayout.state.enabled
     val openHome = {
         browserRootReturnDestination = BrowserDestination.HOME
+        showHomeLibraryPicker = false
+        showLibraryPicker = false
         isSearchOpen = false
         destination = BrowserDestination.HOME
         query = ""
