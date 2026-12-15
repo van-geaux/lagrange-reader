@@ -453,6 +453,37 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun homeButtonClosesSeeAllLibrariesPickerAndReturnsToHome() {
+        val screen = AppScreen.Browser(
+            BrowserState(
+                serverUrl = "https://books.example.test",
+                libraries = (1..5).map { index ->
+                    LibrarySummary(id = "lib-$index", name = "Library $index")
+                },
+                selectedLibraryId = "lib-1",
+                books = emptyList()
+            )
+        )
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = screen,
+                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("home-libraries-see-all").performClick()
+        composeRule.onNodeWithText("Choose a library").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        composeRule.onNodeWithTag("library_tab_browse").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_navigation_home").performClick()
+
+        composeRule.onNodeWithTag("home-libraries-see-all").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Choose a library").assertCountEquals(0)
+    }
+
+    @Test
     fun libraryNavigationButtonOpensBrowseByDefault() {
         val screen = AppScreen.Browser(
             BrowserState(
