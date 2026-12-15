@@ -1369,8 +1369,8 @@ internal fun EpubReaderProgressFooter(
     modifier: Modifier = Modifier,
     customBackgroundColor: Int? = null,
     showBorder: Boolean = false,
-    showTimeAndBattery: Boolean = true,
-    showChapterTitle: Boolean = true
+    showTimeAndBattery: Boolean = false,
+    showChapterTitle: Boolean = false
 ) {
     val footerBackground = customBackgroundColor ?: theme.backgroundColor
     val footerContent = if (customBackgroundColor != null) {
@@ -1418,57 +1418,81 @@ internal fun EpubReaderProgressFooter(
             status.chapterCount
         )
     }
-    Surface(
-        modifier = modifier.height(EPUB_READER_PROGRESS_FOOTER_HEIGHT),
-        color = Color(footerBackground),
-        shadowElevation = 0.dp,
-        tonalElevation = 0.dp
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (showBorder) {
-                HorizontalDivider(
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    color = footerContent.copy(alpha = 0.28f),
-                    thickness = 0.5.dp
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (showTimeAndBattery) {
-                    ReaderDeviceStatus(
-                        contentColor = footerContent,
-                        modifier = Modifier.weight(1.3f)
+    BoxWithConstraints(modifier = modifier) {
+        val availableWidthDp = (maxWidth.value - 16.dp.value).roundToInt().coerceAtLeast(0)
+        val visibleRows = epubReaderStatusRows(
+            availableWidthDp = availableWidthDp,
+            showTimeAndBattery = showTimeAndBattery,
+            showChapterTitle = showChapterTitle
+        )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(
+                    epubReaderProgressFooterHeightDp(
+                        showTimeAndBattery = showTimeAndBattery,
+                        showChapterTitle = showChapterTitle,
+                        availableWidthDp = availableWidthDp
+                    ).dp
+                ),
+            color = Color(footerBackground),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (showBorder) {
+                    HorizontalDivider(
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        color = footerContent.copy(alpha = 0.28f),
+                        thickness = 0.5.dp
                     )
-                } else {
-                    Spacer(modifier = Modifier.weight(1.3f))
                 }
-                Text(
-                    text = centerText,
-                    color = footerContent,
-                    style = EPUB_READER_FOOTER_TEXT_STYLE,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
                     modifier = Modifier
-                        .weight(2.4f)
-                        .semantics { this.contentDescription = accessibilityText }
-                )
-                if (showChapterTitle) {
+                        .fillMaxSize()
+                        .padding(horizontal = 8.dp, vertical = EPUB_READER_STATUS_VERTICAL_PADDING_DP.dp),
+                    verticalArrangement = Arrangement.spacedBy(EPUB_READER_STATUS_ROW_SPACING_DP.dp)
+                ) {
                     Text(
-                        text = status.chapterTitle.orEmpty(),
+                        text = centerText,
                         color = footerContent,
                         style = EPUB_READER_FOOTER_TEXT_STYLE,
-                        textAlign = TextAlign.End,
+                        textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1.3f)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp)
+                            .semantics { this.contentDescription = accessibilityText }
+                            .testTag("epub-reader-status-page-progress")
                     )
-                } else {
-                    Spacer(modifier = Modifier.weight(1.3f))
+                    if (visibleRows.showTimeAndBattery) {
+                        ReaderDeviceStatus(
+                            contentColor = footerContent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp)
+                                .testTag("epub-reader-status-time-battery")
+                        )
+                    }
+                    if (visibleRows.showChapterTitle) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Text(
+                                text = status.chapterTitle.orEmpty(),
+                                color = footerContent,
+                                style = EPUB_READER_FOOTER_TEXT_STYLE,
+                                textAlign = TextAlign.End,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("epub-reader-status-chapter-title")
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1493,20 +1517,25 @@ private fun ReaderDeviceStatus(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Icon(
-            imageVector = readerBatteryIcon(batteryLevel),
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(14.dp)
-        )
-        Text(
-            text = batteryLevel?.let { "$it%" } ?: "--",
-            color = contentColor,
-            style = EPUB_READER_FOOTER_TEXT_STYLE,
-            maxLines = 1
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = readerBatteryIcon(batteryLevel),
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = batteryLevel?.let { "$it%" } ?: "--",
+                color = contentColor,
+                style = EPUB_READER_FOOTER_TEXT_STYLE,
+                maxLines = 1
+            )
+        }
         Text(
             text = clockText,
             color = contentColor,

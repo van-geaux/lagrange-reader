@@ -5584,7 +5584,11 @@ internal fun OptionsScreen(
                 selectedLibraryId = readingLibraryId,
                 preferences = readingLibraryId?.let { libraryId ->
                     readerPreferenceOwner?.let { owner ->
-                        preferences.readerPreferencesFor(owner, libraryId)
+                        preferences.readerPreferencesFor(
+                            owner,
+                            libraryId,
+                            tabletLayoutEnabled = TabletLayout.state.enabled
+                        )
                     }
                 },
                 onLibrarySelected = { readingLibraryId = it },

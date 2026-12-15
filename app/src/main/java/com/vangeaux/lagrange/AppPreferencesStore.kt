@@ -125,7 +125,17 @@ internal class AppPreferencesStore(context: Context) {
         Context.MODE_PRIVATE
     )
 
-    fun read(): AppPreferences = AppPreferences(
+    fun read(): AppPreferences {
+        val tabletLayoutMode = tabletLayoutModeFromStorage(
+            preferences.getString(TABLET_LAYOUT_MODE_KEY, null)
+        )
+        val configuration = appContext.resources.configuration
+        val tabletLayoutEnabled = resolveTabletLayoutEnabled(
+            preference = tabletLayoutMode,
+            widthDp = configuration.screenWidthDp,
+            heightDp = configuration.screenHeightDp
+        )
+        return AppPreferences(
         lockOrientation = preferences.getBoolean(LOCK_ORIENTATION_KEY, false),
         lockedOrientation = lockedOrientationFromStorage(
             preferences.getString(LOCKED_ORIENTATION_KEY, null)
@@ -134,9 +144,7 @@ internal class AppPreferencesStore(context: Context) {
         defaultOpeningScreen = defaultOpeningScreenFromStorage(
             preferences.getString(DEFAULT_OPENING_SCREEN_KEY, null)
         ),
-        tabletLayoutMode = tabletLayoutModeFromStorage(
-            preferences.getString(TABLET_LAYOUT_MODE_KEY, null)
-        ),
+        tabletLayoutMode = tabletLayoutMode,
         paginatedHomeFeeds = preferences.getBoolean(PAGINATED_HOME_FEEDS_KEY, false),
         reduceMotion = preferences.getBoolean(REDUCE_MOTION_KEY, false),
         hideNavigationBarWhileReading = preferences.getBoolean(HIDE_NAVIGATION_BAR_WHILE_READING_KEY, true),
@@ -201,16 +209,24 @@ internal class AppPreferencesStore(context: Context) {
         ),
         showDetailedBookCards = preferences.getBoolean(SHOW_DETAILED_BOOK_CARDS_KEY, true),
         libraryReaderPreferences = libraryReaderPreferencesFromStorage(
-            preferences.getString(LIBRARY_READER_PREFERENCES_KEY, null)
+            preferences.getString(LIBRARY_READER_PREFERENCES_KEY, null),
+            tabletLayoutEnabled = tabletLayoutEnabled
         ),
         lockedBookFilters = stringMapFromStorage(preferences.getString(LOCKED_BOOK_FILTERS_KEY, null)),
         lockedSeriesFilters = stringMapFromStorage(preferences.getString(LOCKED_SERIES_FILTERS_KEY, null))
-    ).let(::migrateConfiguredReaderPreferences)
+        ).let(::migrateConfiguredReaderPreferences)
+    }
 
     private fun migrateConfiguredReaderPreferences(value: AppPreferences): AppPreferences {
         val raw = preferences.getString(LIBRARY_READER_PREFERENCES_KEY, null)
         if (raw.isNullOrBlank()) return value
-        val storage = readerPreferencesStorageFromStorage(raw)
+        val configuration = appContext.resources.configuration
+        val tabletLayoutEnabled = resolveTabletLayoutEnabled(
+            preference = value.tabletLayoutMode,
+            widthDp = configuration.screenWidthDp,
+            heightDp = configuration.screenHeightDp
+        )
+        val storage = readerPreferencesStorageFromStorage(raw, tabletLayoutEnabled)
         if (storage.version >= 5) return value
         val profiles = ServerProfileStore(appContext).readAll()
         if (profiles.isEmpty()) return value

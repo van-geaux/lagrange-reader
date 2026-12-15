@@ -2836,13 +2836,22 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val appPreferences = appPreferencesStore.read()
         showTapZoneTutorialAfterChanges = appPreferences.showEpubTapZoneTutorialAfterChanges
         highContrastTapZoneTutorial = isColorEinkTheme(appPreferences.themeMode)
+        val tabletLayoutEnabled = resolveTabletLayoutEnabled(
+            preference = appPreferences.tabletLayoutMode,
+            widthDp = resources.configuration.screenWidthDp,
+            heightDp = resources.configuration.screenHeightDp
+        )
         val readerOwner = readerPreferenceOwner
         readerPreferences = if (
             readerOwner != null && appPreferences.hasReaderPreferences(readerOwner, libraryId)
         ) {
-            appPreferences.readerPreferencesFor(readerOwner, libraryId)
+            appPreferences.readerPreferencesFor(
+                readerOwner,
+                libraryId,
+                tabletLayoutEnabled = tabletLayoutEnabled
+            )
         } else {
-            LibraryReaderPreferences(
+            defaultReaderStatusPreferences(tabletLayoutEnabled).copy(
                 theme = themeStore.read(),
                 backgroundTheme = themeStore.read(),
                 padding = paddingStore.read(readerKey)
@@ -3285,7 +3294,11 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             footerView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dpToPx(EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP),
+                epubReaderProgressFooterHeightDp(
+                    showTimeAndBattery = readerPreferences.showTimeAndBattery,
+                    showChapterTitle = readerPreferences.showChapterTitle,
+                    availableWidthDp = resources.configuration.screenWidthDp - 16
+                ).let(::dpToPx),
                 Gravity.BOTTOM
             )
         )
@@ -3558,7 +3571,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         setContentView(rootView)
         syncProgressFooter()
         syncReaderHeader()
-        readerViewport.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyReaderPadding() }
+        readerViewport.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateProgressFooterHeight()
+            applyReaderPadding()
+        }
         ViewCompat.requestApplyInsets(readerViewport)
     }
 
@@ -6384,7 +6400,13 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             effectiveReaderTopSpace(baseTopPadding, occupiedBannerBottom, isPreview),
             horizontal(rightPercent),
             vertical(padding.bottom) + if (readerPreferences.showPageProgress) {
-                dpToPx(EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP)
+                dpToPx(
+                    epubReaderProgressFooterHeightDp(
+                        showTimeAndBattery = readerPreferences.showTimeAndBattery,
+                        showChapterTitle = readerPreferences.showChapterTitle,
+                        availableWidthDp = readerStatusAvailableWidthDp()
+                    )
+                )
             } else {
                 0
             }
@@ -6521,8 +6543,34 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         readerMarginPageSwipeStarted = false
     }
 
+    private fun readerStatusAvailableWidthDp(): Int {
+        val viewportWidth = if (::readerViewport.isInitialized && readerViewport.width > 0) {
+            (readerViewport.width / resources.displayMetrics.density).toInt()
+        } else {
+            resources.configuration.screenWidthDp
+        }
+        return (viewportWidth - 16).coerceAtLeast(0)
+    }
+
+    private fun updateProgressFooterHeight() {
+        if (!::footerView.isInitialized) return
+        val params = footerView.layoutParams as? FrameLayout.LayoutParams ?: return
+        val desiredHeight = dpToPx(
+            epubReaderProgressFooterHeightDp(
+                showTimeAndBattery = readerPreferences.showTimeAndBattery,
+                showChapterTitle = readerPreferences.showChapterTitle,
+                availableWidthDp = readerStatusAvailableWidthDp()
+            )
+        )
+        if (params.height != desiredHeight) {
+            params.height = desiredHeight
+            footerView.layoutParams = params
+        }
+    }
+
     private fun syncProgressFooter() {
         if (!::footerView.isInitialized) return
+        updateProgressFooterHeight()
         val controlsVisible = ::chromeView.isInitialized && chromeView.visibility == View.VISIBLE
         val progressReady = confirmedProgressDisplay || restoredDisplayProgress != null
         footerView.visibility = if (progressReady && (readerPreferences.showPageProgress || controlsVisible)) {

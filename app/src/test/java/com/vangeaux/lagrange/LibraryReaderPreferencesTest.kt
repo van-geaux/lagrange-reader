@@ -29,10 +29,10 @@ class LibraryReaderPreferencesTest {
     }
 
     @Test
-    fun `page progress is enabled by default and legacy profiles keep it enabled`() {
+    fun `page progress stays enabled while secondary status items default off`() {
         assertTrue(LibraryReaderPreferences().showPageProgress)
-        assertTrue(LibraryReaderPreferences().showTimeAndBattery)
-        assertTrue(LibraryReaderPreferences().showChapterTitle)
+        assertFalse(LibraryReaderPreferences().showTimeAndBattery)
+        assertFalse(LibraryReaderPreferences().showChapterTitle)
         assertTrue(LibraryReaderPreferences().pageTurnAnimationEnabled)
         assertEquals(
             DEFAULT_READER_MARGIN_TAP_ZONE_EXCLUSION_PERCENT,
@@ -46,15 +46,54 @@ class LibraryReaderPreferencesTest {
         ).getValue("library")
 
         assertTrue(legacy.showPageProgress)
-        assertTrue(legacy.showTimeAndBattery)
-        assertTrue(legacy.showChapterTitle)
+        assertFalse(legacy.showTimeAndBattery)
+        assertFalse(legacy.showChapterTitle)
         assertTrue(legacy.pageTurnAnimationEnabled)
+        val legacyTablet = libraryReaderPreferencesFromStorage(
+            """{"version":2,"profiles":{"library":{"theme":"dark"}}}""",
+            tabletLayoutEnabled = true
+        ).getValue("library")
+        assertTrue(legacyTablet.showTimeAndBattery)
+        assertTrue(legacyTablet.showChapterTitle)
         assertEquals(
             DEFAULT_READER_MARGIN_TAP_ZONE_EXCLUSION_PERCENT,
             legacy.marginTapZoneExclusionPercent
         )
         assertFalse(legacy.showHeader)
         assertFalse(legacy.showHeaderFooterBorders)
+    }
+
+    @Test
+    fun `tablet default status items are enabled without overriding saved library choices`() {
+        val emptyPreferences = AppPreferences()
+        assertFalse(
+            emptyPreferences.readerPreferencesFor(
+                LocalReaderPreferenceOwner,
+                "library",
+                tabletLayoutEnabled = false
+            ).showTimeAndBattery
+        )
+        val tabletDefaults = emptyPreferences.readerPreferencesFor(
+            LocalReaderPreferenceOwner,
+            "library",
+            tabletLayoutEnabled = true
+        )
+        assertTrue(tabletDefaults.showTimeAndBattery)
+        assertTrue(tabletDefaults.showChapterTitle)
+        assertTrue(tabletDefaults.showPageProgress)
+
+        val saved = emptyPreferences.withReaderPreferences(
+            LocalReaderPreferenceOwner,
+            "library",
+            tabletDefaults.copy(showTimeAndBattery = false, showChapterTitle = false)
+        )
+        val restoredOnTablet = saved.readerPreferencesFor(
+            LocalReaderPreferenceOwner,
+            "library",
+            tabletLayoutEnabled = true
+        )
+        assertFalse(restoredOnTablet.showTimeAndBattery)
+        assertFalse(restoredOnTablet.showChapterTitle)
     }
 
     @Test

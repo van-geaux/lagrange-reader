@@ -129,8 +129,8 @@ data class LibraryReaderPreferences(
     val epubLayoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
     val showHeader: Boolean = false,
     val showPageProgress: Boolean = true,
-    val showTimeAndBattery: Boolean = true,
-    val showChapterTitle: Boolean = true,
+    val showTimeAndBattery: Boolean = false,
+    val showChapterTitle: Boolean = false,
     val pageTurnAnimationEnabled: Boolean = true,
     val showHeaderFooterBorders: Boolean = false,
     val pdfLayoutMode: ReaderLayoutMode = ReaderLayoutMode.CONTINUOUS,
@@ -164,6 +164,12 @@ data class LibraryReaderPreferences(
         comicPageGapDp = comicPageGapDp.coerceIn(0f, MAX_READER_PAGE_GAP_DP)
     )
 }
+
+internal fun defaultReaderStatusPreferences(tabletLayoutEnabled: Boolean): LibraryReaderPreferences =
+    LibraryReaderPreferences(
+        showTimeAndBattery = tabletLayoutEnabled,
+        showChapterTitle = tabletLayoutEnabled
+    )
 
 /** Layout-affecting EPUB settings that need a fresh Readium pagination pass. */
 internal fun epubLayoutChangeRequiresRelayout(
@@ -318,11 +324,12 @@ internal fun AppPreferences.hasReaderPreferences(
 
 internal fun AppPreferences.readerPreferencesFor(
     owner: ReaderPreferenceOwner,
-    libraryId: String
+    libraryId: String,
+    tabletLayoutEnabled: Boolean = false
 ): LibraryReaderPreferences = (
     libraryReaderPreferences[readerPreferencesStorageKey(owner, libraryId)]
         ?: libraryReaderPreferences[defaultReaderPreferencesStorageKey(owner)]
-    )?.normalized() ?: LibraryReaderPreferences()
+    )?.normalized() ?: defaultReaderStatusPreferences(tabletLayoutEnabled)
 
 internal fun AppPreferences.withReaderPreferences(
     owner: ReaderPreferenceOwner,
@@ -419,7 +426,8 @@ internal fun AppPreferences.hasReaderPreferences(profileId: String, libraryId: S
 
 internal fun AppPreferences.readerPreferencesFor(
     profileId: String,
-    libraryId: String
+    libraryId: String,
+    tabletLayoutEnabled: Boolean = false
 ): LibraryReaderPreferences {
     val scoped = libraryReaderPreferences[readerPreferencesStorageKey(profileId, libraryId)]
     val scopedFallback = libraryReaderPreferences[defaultReaderPreferencesStorageKey(profileId)]
@@ -432,7 +440,7 @@ internal fun AppPreferences.readerPreferencesFor(
         null
     }
     return (scoped ?: scopedFallback ?: legacy ?: legacyFallback)?.normalized()
-        ?: LibraryReaderPreferences()
+        ?: defaultReaderStatusPreferences(tabletLayoutEnabled)
 }
 
 internal fun AppPreferences.readerPreferencesFor(libraryId: String): LibraryReaderPreferences =
@@ -630,10 +638,16 @@ private fun libraryReaderPreferenceStorageValue(value: LibraryReaderPreferences)
         }
     }
 
-internal fun libraryReaderPreferencesFromStorage(value: String?): Map<String, LibraryReaderPreferences> =
-    readerPreferencesStorageFromStorage(value).preferences
+internal fun libraryReaderPreferencesFromStorage(
+    value: String?,
+    tabletLayoutEnabled: Boolean = false
+): Map<String, LibraryReaderPreferences> =
+    readerPreferencesStorageFromStorage(value, tabletLayoutEnabled).preferences
 
-internal fun readerPreferencesStorageFromStorage(value: String?): ReaderPreferencesStorage {
+internal fun readerPreferencesStorageFromStorage(
+    value: String?,
+    tabletLayoutEnabled: Boolean = false
+): ReaderPreferencesStorage {
     if (value.isNullOrBlank()) return ReaderPreferencesStorage(version = 1, preferences = emptyMap())
     return runCatching {
         val root = JSONObject(value)
@@ -709,8 +723,8 @@ internal fun readerPreferencesStorageFromStorage(value: String?): ReaderPreferen
                         ),
                         showHeader = item.optBoolean("showHeader", false),
                         showPageProgress = item.optBoolean("showPageProgress", true),
-                        showTimeAndBattery = item.optBoolean("showTimeAndBattery", true),
-                        showChapterTitle = item.optBoolean("showChapterTitle", true),
+                        showTimeAndBattery = item.optBoolean("showTimeAndBattery", tabletLayoutEnabled),
+                        showChapterTitle = item.optBoolean("showChapterTitle", tabletLayoutEnabled),
                         pageTurnAnimationEnabled = item.optBoolean("pageTurnAnimationEnabled", true),
                         showHeaderFooterBorders = item.optBoolean("showHeaderFooterBorders", false),
                         pdfLayoutMode = readerLayoutModeFromStorage(
