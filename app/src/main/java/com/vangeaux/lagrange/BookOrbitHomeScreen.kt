@@ -2063,7 +2063,13 @@ internal fun NativeLibraryBrowserScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(stringResource(R.string.browse_new_server)) }
-                    configuredServerProfiles.forEach { profile ->
+                    LazyColumn(
+                        modifier = Modifier
+                            .heightIn(max = 320.dp)
+                            .testTag("change-server-list"),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(configuredServerProfiles, key = { it.id }) { profile ->
                             val isCurrent = profile.id == state.profileId
                             ConfiguredServerCard(
                                 profile = profile,
@@ -2075,6 +2081,7 @@ internal fun NativeLibraryBrowserScreen(
                                 },
                                 onRemove = if (isCurrent) null else { { pendingServerRemoval = profile } }
                             )
+                        }
                     }
                 }
             },
