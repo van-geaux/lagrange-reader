@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
@@ -38,11 +39,27 @@ internal object PageTransitionTokens {
 
     object Subpage {
         const val UnderPageTravel = 0.25f
-        const val SpringDampingRatio = 1f
-        const val SpringStiffness = 400f
-        const val VisibilityThresholdPx = 1
+        const val CompactWidthLimitDp = 600
+        const val MediumWidthLimitDp = 840
+        const val ExpandedWidthLimitDp = 1200
+        const val CompactDurationMillis = 260
+        const val MediumDurationMillis = 320
+        const val ExpandedDurationMillis = 400
+        const val WideDurationMillis = 480
+        val Easing = FastOutSlowInEasing
     }
 }
+
+internal fun resolveSubpageSlideDurationMillis(windowWidthDp: Int): Int =
+    when {
+        windowWidthDp < PageTransitionTokens.Subpage.CompactWidthLimitDp ->
+            PageTransitionTokens.Subpage.CompactDurationMillis
+        windowWidthDp < PageTransitionTokens.Subpage.MediumWidthLimitDp ->
+            PageTransitionTokens.Subpage.MediumDurationMillis
+        windowWidthDp < PageTransitionTokens.Subpage.ExpandedWidthLimitDp ->
+            PageTransitionTokens.Subpage.ExpandedDurationMillis
+        else -> PageTransitionTokens.Subpage.WideDurationMillis
+    }
 
 internal fun isColorEinkTheme(themeMode: AppThemeMode): Boolean =
     themeMode == AppThemeMode.COLOR_EINK

@@ -210,8 +210,16 @@ class PrimaryNavigationAnimationTest {
     fun `primary and subpage transitions use separate motion tokens`() {
         assertEquals(200, PageTransitionTokens.PrimaryNavigation.DurationMillis)
         assertEquals(0.25f, PageTransitionTokens.Subpage.UnderPageTravel, 0f)
-        assertEquals(1f, PageTransitionTokens.Subpage.SpringDampingRatio, 0f)
-        assertEquals(400f, PageTransitionTokens.Subpage.SpringStiffness, 0f)
-        assertEquals(1, PageTransitionTokens.Subpage.VisibilityThresholdPx)
+    }
+
+    @Test
+    fun `subpage slide duration uses window width tiers`() {
+        assertEquals(260, resolveSubpageSlideDurationMillis(360))
+        assertEquals(260, resolveSubpageSlideDurationMillis(599))
+        assertEquals(320, resolveSubpageSlideDurationMillis(600))
+        assertEquals(320, resolveSubpageSlideDurationMillis(839))
+        assertEquals(400, resolveSubpageSlideDurationMillis(840))
+        assertEquals(400, resolveSubpageSlideDurationMillis(1199))
+        assertEquals(480, resolveSubpageSlideDurationMillis(1200))
     }
 }

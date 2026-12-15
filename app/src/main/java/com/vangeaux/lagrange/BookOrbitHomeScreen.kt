@@ -24,7 +24,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -213,6 +212,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
@@ -2259,6 +2259,10 @@ internal fun NativeLibraryBrowserScreen(
     ) {
         downloadActivitySummary(state)
     }
+    val configuration = LocalConfiguration.current
+    val subpageSlideDurationMillis = remember(configuration.screenWidthDp) {
+        resolveSubpageSlideDurationMillis(configuration.screenWidthDp)
+    }
     val tabletLayoutEnabled = TabletLayout.state.enabled
     val openHome = {
         browserRootReturnDestination = BrowserDestination.HOME
@@ -2484,30 +2488,28 @@ internal fun NativeLibraryBrowserScreen(
                         durationMillis = PageTransitionTokens.PrimaryNavigation.DurationMillis,
                         easing = PageTransitionTokens.PrimaryNavigation.Easing
                     )
-                    val subpageMotionSpec = spring<IntOffset>(
-                        dampingRatio = PageTransitionTokens.Subpage.SpringDampingRatio,
-                        stiffness = PageTransitionTokens.Subpage.SpringStiffness,
-                        visibilityThreshold = IntOffset(
-                            PageTransitionTokens.Subpage.VisibilityThresholdPx,
-                            PageTransitionTokens.Subpage.VisibilityThresholdPx
-                        )
+                    val subpageOffsetSpec = tween<IntOffset>(
+                        durationMillis = subpageSlideDurationMillis,
+                        easing = PageTransitionTokens.Subpage.Easing
                     )
                     val underPageOffset: (Int) -> Int = { width ->
                         (-width * PageTransitionTokens.Subpage.UnderPageTravel).roundToInt()
                     }
                     val subpageForward = slideInHorizontally(
-                        animationSpec = subpageMotionSpec,
+                        animationSpec = subpageOffsetSpec,
                         initialOffsetX = { width -> width }
                     ) togetherWith slideOutHorizontally(
-                        animationSpec = subpageMotionSpec,
+                        animationSpec = subpageOffsetSpec,
                         targetOffsetX = underPageOffset
                     )
                     val subpageBackward = slideInHorizontally(
-                        animationSpec = subpageMotionSpec,
-                        initialOffsetX = underPageOffset
+                        animationSpec = subpageOffsetSpec,
+                        initialOffsetX = { width -> -width }
                     ) togetherWith slideOutHorizontally(
-                        animationSpec = subpageMotionSpec,
-                        targetOffsetX = { width -> width }
+                        animationSpec = subpageOffsetSpec,
+                        targetOffsetX = { width ->
+                            (width * PageTransitionTokens.Subpage.UnderPageTravel).roundToInt()
+                        }
                     )
                     val primaryDirection = primaryNavigationDirection(
                         initialState.destination,
