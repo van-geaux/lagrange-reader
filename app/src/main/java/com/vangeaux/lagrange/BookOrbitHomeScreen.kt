@@ -4011,41 +4011,34 @@ private fun SeriesCatalogScreen(
         items(sourceItems.size, key = { "catalog-series-${sourceItems[it].id}" }) { index ->
             val source = sourceItems[index]
             val series = if (hasLocalBooks) projection?.displayItem(index, source) ?: source else source
-            Card(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("series_card_${series.id}")
                     .clickable { onSeriesSelected(series) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SeriesCatalogCover(
-                        url = series.coverUrl,
-                        label = stringResource(R.string.browse_cover_for, series.name),
-                        loader = imageLoader,
-                        aspectRatio = series.coverAspectRatio
-                    )
-                    AvailableFormatsLabel(
-                        series.availableFormats,
-                        "series-format-label-${series.id}"
-                    )
-                    Text(series.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (series.authors.isNotEmpty()) {
-                        Text(series.authors.joinToString(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(
-                        stringResource(
-                            R.string.browse_series_books_read,
-                            series.bookCount,
-                            series.readCount
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                BookCardCoverSlot(
+                    BookSummary(
+                        libraryId = "",
+                        id = series.id,
+                        fileId = null,
+                        title = series.name,
+                        coverUrl = series.coverUrl,
+                        coverAspectRatio = series.coverAspectRatio
+                    ),
+                    coverLoader = { imageLoader(series.coverUrl.orEmpty()) }
+                )
+                AvailableFormatsLabel(series.availableFormats, "series-format-label-${series.id}")
+                Text(series.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (series.authors.isNotEmpty()) {
+                    Text(series.authors.joinToString(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                Text(
+                    stringResource(R.string.browse_series_books_read, series.bookCount, series.readCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
         }
@@ -11429,41 +11422,34 @@ private fun HomeSeriesSectionScreen(
             }
         }
         gridItems(displaySeries, key = { "home-series-${section.name}-${it.id}" }) { item ->
-            Card(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("series_card_${item.id}")
                     .clickable { onSeriesSelected(item) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SeriesCatalogCover(
-                        url = item.coverUrl,
-                        label = stringResource(R.string.browse_cover_for, item.name),
-                        loader = imageLoader,
-                        aspectRatio = item.coverAspectRatio
-                    )
-                    AvailableFormatsLabel(
-                        item.availableFormats,
-                        "series-format-label-${item.id}"
-                    )
-                    Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (item.authors.isNotEmpty()) {
-                        Text(item.authors.joinToString(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(
-                        stringResource(
-                            R.string.browse_series_books_read,
-                            item.bookCount,
-                            item.readCount
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                BookCardCoverSlot(
+                    BookSummary(
+                        libraryId = "",
+                        id = item.id,
+                        fileId = null,
+                        title = item.name,
+                        coverUrl = item.coverUrl,
+                        coverAspectRatio = item.coverAspectRatio
+                    ),
+                    coverLoader = { imageLoader(item.coverUrl.orEmpty()) }
+                )
+                AvailableFormatsLabel(item.availableFormats, "series-format-label-${item.id}")
+                Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (item.authors.isNotEmpty()) {
+                    Text(item.authors.joinToString(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                Text(
+                    stringResource(R.string.browse_series_books_read, item.bookCount, item.readCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
