@@ -61,6 +61,58 @@ class HomeLibraryArtworkInstrumentedTest {
     }
 
     @Test
+    fun reducedMotionOrColourEinkUsesPlaceholderUntilBothAreDisabled() {
+        val library = LibrarySummary("fiction", "Fiction")
+        val reduceMotion = androidx.compose.runtime.mutableStateOf(true)
+        val colorEink = androidx.compose.runtime.mutableStateOf(false)
+        val image = Bitmap.createBitmap(24, 36, Bitmap.Config.ARGB_8888)
+        val bytes = ByteArrayOutputStream().use {
+            check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+            it.toByteArray()
+        }
+        image.recycle()
+        var coverRequests = 0
+        var selectedLibrary: String? = null
+        compose.setContent {
+            BookOrbitTheme {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalReduceMotion provides reduceMotion.value,
+                    LocalColorEinkTheme provides colorEink.value
+                ) {
+                    HomeLibraryShelf(
+                        state = BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(library),
+                            selectedLibraryId = library.id,
+                            books = listOf(BookSummary(library.id, "a", null, "Cover"))
+                        ),
+                        cachedCoverLoader = { coverRequests++; bytes },
+                        onSelect = { selectedLibrary = it },
+                        artworkBooksLoader = { _, _ -> error("Cached artwork should resolve without loading books") },
+                        artworkCoverLoader = { error("Cached artwork should not require a cover request") }
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("home-library-art-fiction", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("home-library-cover-fiction", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("home-library-fiction").performClick()
+        compose.runOnIdle { assertEquals("fiction", selectedLibrary) }
+        compose.runOnIdle {
+            reduceMotion.value = false
+            colorEink.value = true
+        }
+        compose.onNodeWithTag("home-library-art-fiction", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("home-library-cover-fiction", useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle {
+            colorEink.value = false
+        }
+        compose.waitUntil(5_000) { coverRequests > 0 }
+        compose.runOnIdle { assertEquals(1, coverRequests) }
+        compose.onNodeWithTag("home-library-cover-fiction", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
     fun fallbackArtworkFillsTileWithoutACachedCover() {
         val library = LibrarySummary("fiction", "Fiction")
         compose.setContent {

@@ -9386,6 +9386,9 @@ internal class HomeBannerCache {
     }
 }
 
+internal fun homeLibraryArtworkUsesPlaceholder(reduceMotion: Boolean, colorEink: Boolean): Boolean =
+    reduceMotion || colorEink
+
 internal class HomeLibraryArtworkSession {
     val covers = mutableStateMapOf<String, Bitmap?>()
 }
@@ -9454,6 +9457,10 @@ internal fun HomeLibraryShelf(
         HomeLibraryArtworkSession()
     }
 ) {
+    val usePlaceholderArtwork = homeLibraryArtworkUsesPlaceholder(
+        reduceMotion = LocalReduceMotion.current,
+        colorEink = LocalColorEinkTheme.current
+    )
     val preview = homeLibraryPreview(state.libraries)
     val rowState = rememberLazyListState()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -9476,12 +9483,14 @@ internal fun HomeLibraryShelf(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(preview, key = { it.id }) { library ->
-                val artwork = artworkSession.covers[library.id] ?: bannerCache.displayed(library.id)?.second
+                val artwork = if (usePlaceholderArtwork) null else {
+                    artworkSession.covers[library.id] ?: bannerCache.displayed(library.id)?.second
+                }
                 // Every artwork that lands recomposes each tile, and a new image wrapper redraws
                 // a tile whose artwork hasn't changed: a refresh on e-ink. Keep the same one.
                 val artworkImage = remember(artwork) { artwork?.asImageBitmap() }
-                LaunchedEffect(artworkSession, library.id) {
-                    if (!artworkSession.covers.containsKey(library.id)) {
+                LaunchedEffect(artworkSession, library.id, usePlaceholderArtwork) {
+                    if (!usePlaceholderArtwork && !artworkSession.covers.containsKey(library.id)) {
                         val result = resolveHomeLibraryArtwork(
                             library.id, state, bannerCache, allowWarmNetwork,
                             { isHomeScrolling() || rowState.isScrollInProgress },
