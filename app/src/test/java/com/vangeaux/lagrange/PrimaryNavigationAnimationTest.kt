@@ -218,8 +218,8 @@ class PrimaryNavigationAnimationTest {
         assertEquals(260, resolveSubpageSlideDurationMillis(599))
         assertEquals(320, resolveSubpageSlideDurationMillis(600))
         assertEquals(320, resolveSubpageSlideDurationMillis(839))
-        assertEquals(400, resolveSubpageSlideDurationMillis(840))
-        assertEquals(400, resolveSubpageSlideDurationMillis(1199))
-        assertEquals(450, resolveSubpageSlideDurationMillis(1200))
+        assertEquals(360, resolveSubpageSlideDurationMillis(840))
+        assertEquals(360, resolveSubpageSlideDurationMillis(1199))
+        assertEquals(400, resolveSubpageSlideDurationMillis(1200))
     }
 }

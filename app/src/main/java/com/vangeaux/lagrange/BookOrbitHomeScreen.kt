@@ -2396,7 +2396,6 @@ internal fun NativeLibraryBrowserScreen(
                 )
                 destination == BrowserDestination.LIBRARY -> BrowserTopBar(
                     title = stringResource(R.string.browse_library),
-                    compactTitle = true,
                     titleContent = {
                         LibraryTitlePicker(
                             expanded = showLibraryPicker,
@@ -2430,7 +2429,6 @@ internal fun NativeLibraryBrowserScreen(
                         destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
                         else -> stringResource(R.string.browse_home)
                     },
-                    compactTitle = destination == BrowserDestination.HOME,
                     onSearch = openSearch,
                     showSearchAction = !showBrowserBottomNavigation &&
                         destination != BrowserDestination.MY,
@@ -3200,14 +3198,12 @@ private fun BrowserTopBar(
     titleContent: (@Composable () -> Unit)? = null,
     onSearch: () -> Unit,
     showSearchAction: Boolean = true,
-    compactTitle: Boolean = false
 ) {
     BookOrbitTopBar(
         title = title,
         backAction = backAction,
         breadcrumb = breadcrumbParent?.let { parent -> "$parent › $title" },
         titleContent = titleContent,
-        compactTitle = compactTitle,
         modifier = if (TabletLayout.state.enabled) {
             Modifier.padding(top = 12.dp)
         } else {

@@ -378,7 +378,7 @@ class BookOrbitAppInstrumentedTest {
                 Column(
                     modifier = Modifier.requiredWidth(360.dp).fillMaxHeight()
                 ) {
-                    BookOrbitTopBar(title = "Home", compactTitle = true)
+                    BookOrbitTopBar(title = "Home")
                     ReadingHomeScreen(
                         state = screenState,
                         listState = rememberLazyListState(),

@@ -1,6 +1,6 @@
 package com.vangeaux.lagrange
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
@@ -44,9 +44,9 @@ internal object PageTransitionTokens {
         const val ExpandedWidthLimitDp = 1200
         const val CompactDurationMillis = 260
         const val MediumDurationMillis = 320
-        const val ExpandedDurationMillis = 400
-        const val WideDurationMillis = 450
-        val Easing = FastOutSlowInEasing
+        const val ExpandedDurationMillis = 360
+        const val WideDurationMillis = 400
+        val Easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
     }
 }
 
