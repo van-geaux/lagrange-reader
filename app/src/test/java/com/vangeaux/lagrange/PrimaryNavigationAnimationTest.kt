@@ -214,12 +214,9 @@ class PrimaryNavigationAnimationTest {
 
     @Test
     fun `subpage slide duration uses window width tiers`() {
-        assertEquals(260, resolveSubpageSlideDurationMillis(360))
-        assertEquals(260, resolveSubpageSlideDurationMillis(599))
-        assertEquals(320, resolveSubpageSlideDurationMillis(600))
-        assertEquals(320, resolveSubpageSlideDurationMillis(839))
-        assertEquals(360, resolveSubpageSlideDurationMillis(840))
-        assertEquals(360, resolveSubpageSlideDurationMillis(1199))
-        assertEquals(400, resolveSubpageSlideDurationMillis(1200))
+        assertEquals(280, resolveSubpageSlideDurationMillis(360))
+        assertEquals(280, resolveSubpageSlideDurationMillis(839))
+        assertEquals(350, resolveSubpageSlideDurationMillis(840))
+        assertEquals(350, resolveSubpageSlideDurationMillis(1200))
     }
 }

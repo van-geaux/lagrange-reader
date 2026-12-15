@@ -39,26 +39,18 @@ internal object PageTransitionTokens {
 
     object Subpage {
         const val UnderPageTravel = 0.25f
-        const val CompactWidthLimitDp = 600
-        const val MediumWidthLimitDp = 840
-        const val ExpandedWidthLimitDp = 1200
-        const val CompactDurationMillis = 260
-        const val MediumDurationMillis = 320
-        const val ExpandedDurationMillis = 360
-        const val WideDurationMillis = 400
+        const val WideWidthLimitDp = 840
+        const val NarrowDurationMillis = 280
+        const val WideDurationMillis = 350
         val Easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
     }
 }
 
 internal fun resolveSubpageSlideDurationMillis(windowWidthDp: Int): Int =
-    when {
-        windowWidthDp < PageTransitionTokens.Subpage.CompactWidthLimitDp ->
-            PageTransitionTokens.Subpage.CompactDurationMillis
-        windowWidthDp < PageTransitionTokens.Subpage.MediumWidthLimitDp ->
-            PageTransitionTokens.Subpage.MediumDurationMillis
-        windowWidthDp < PageTransitionTokens.Subpage.ExpandedWidthLimitDp ->
-            PageTransitionTokens.Subpage.ExpandedDurationMillis
-        else -> PageTransitionTokens.Subpage.WideDurationMillis
+    if (windowWidthDp < PageTransitionTokens.Subpage.WideWidthLimitDp) {
+        PageTransitionTokens.Subpage.NarrowDurationMillis
+    } else {
+        PageTransitionTokens.Subpage.WideDurationMillis
     }
 
 internal fun isColorEinkTheme(themeMode: AppThemeMode): Boolean =

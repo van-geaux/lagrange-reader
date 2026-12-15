@@ -363,6 +363,31 @@ private val PrimaryNavigationDestinations = setOf(
 )
 private const val NAVIGATION_PREFETCH_DELAY_MILLIS = 250L
 
+private data class SeriesCatalogUiCacheKey(
+    val serverUrl: String,
+    val profileId: String?,
+    val persistenceKey: String,
+    val filter: SeriesCatalogFilter,
+    val loadAllPages: Boolean,
+    val cacheRevision: Long
+)
+
+private object SeriesCatalogUiCache {
+    private const val MAX_ENTRIES = 12
+    private val entries = LinkedHashMap<SeriesCatalogUiCacheKey, SeriesCatalogPage>(MAX_ENTRIES, 0.75f, true)
+
+    @Synchronized
+    fun get(key: SeriesCatalogUiCacheKey): SeriesCatalogPage? = entries[key]
+
+    @Synchronized
+    fun put(key: SeriesCatalogUiCacheKey, page: SeriesCatalogPage) {
+        entries[key] = page
+        while (entries.size > MAX_ENTRIES) {
+            entries.remove(entries.keys.first())
+        }
+    }
+}
+
 // Motion follows each layout's menu order:
 // phone: Home (0), Libraries (1), Search (2), Me (3)
 // tablet: Search (0), Home (1), Libraries (2), Me (3)
@@ -2593,6 +2618,7 @@ internal fun NativeLibraryBrowserScreen(
                     onAppPreferencesChange = onAppPreferencesChange,
                     libraryOptions = state.libraries,
                     books = state.homeBooks,
+                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
                     modifier = Modifier.padding(padding),
                     loader = seriesCatalogLoader,
                     imageLoader = catalogImageLoader,
@@ -2721,6 +2747,7 @@ internal fun NativeLibraryBrowserScreen(
                     libraryOptions = state.libraries,
                     books = state.homeBooks,
                     loadAllPages = false,
+                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
                     modifier = Modifier.padding(padding),
                     loader = seriesCatalogLoader,
                     imageLoader = catalogImageLoader,
@@ -2876,6 +2903,7 @@ internal fun NativeLibraryBrowserScreen(
                         loadAllPages = false,
                         showJumpRail = false,
                         enablePagination = false,
+                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
                         modifier = Modifier.padding(padding),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
@@ -3981,6 +4009,7 @@ private fun SeriesCatalogScreen(
     loadAllPages: Boolean = true,
     showJumpRail: Boolean = true,
     enablePagination: Boolean = true,
+    cacheRevision: Long = 0L,
     modifier: Modifier,
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
@@ -3988,17 +4017,48 @@ private fun SeriesCatalogScreen(
 ): Unit = key(catalogScope, persistenceKey) {
     val lockedFilter = appPreferences.lockedSeriesFilters[persistenceKey]
         ?.let(::seriesCatalogFilterFromStorage)
-    var items by remember(query, initialFilter) { mutableStateOf<List<SeriesSummary>>(emptyList()) }
-    var jumpIndexItems by remember(query, initialFilter) { mutableStateOf<List<SeriesSummary>>(emptyList()) }
-    var hasProviderJumpIndex by remember(query, initialFilter) { mutableStateOf(false) }
-    var total by remember(query, initialFilter) { mutableStateOf(0) }
-    var isLoading by remember(query, initialFilter) { mutableStateOf(false) }
+    val initialActiveFilter = (lockedFilter ?: initialFilter).copy(query = query.takeIf { it.isNotBlank() })
+    val initialCacheKey = SeriesCatalogUiCacheKey(
+        serverUrl = catalogScope.first,
+        profileId = catalogScope.second,
+        persistenceKey = persistenceKey,
+        filter = initialActiveFilter,
+        loadAllPages = loadAllPages,
+        cacheRevision = cacheRevision
+    )
+    val initialCachedCatalog = remember(initialCacheKey) { SeriesCatalogUiCache.get(initialCacheKey) }
+    var items by remember(query, initialFilter, cacheRevision) {
+        mutableStateOf(initialCachedCatalog?.items.orEmpty())
+    }
+    var jumpIndexItems by remember(query, initialFilter, cacheRevision) {
+        mutableStateOf(initialCachedCatalog?.jumpIndex ?: initialCachedCatalog?.items.orEmpty())
+    }
+    var hasProviderJumpIndex by remember(query, initialFilter, cacheRevision) {
+        mutableStateOf(initialCachedCatalog?.jumpIndex != null)
+    }
+    var total by remember(query, initialFilter, cacheRevision) {
+        mutableStateOf(initialCachedCatalog?.total ?: initialCachedCatalog?.items?.size ?: 0)
+    }
+    var isLoading by remember(query, initialFilter, cacheRevision) {
+        mutableStateOf(initialCachedCatalog == null)
+    }
     var isRefreshing by remember(query, initialFilter) { mutableStateOf(false) }
     var loadError by remember(query, initialFilter) { mutableStateOf(false) }
     var reloadKey by remember(query, initialFilter) { mutableIntStateOf(0) }
-    var nextPage by remember(query, initialFilter) { mutableIntStateOf(1) }
-    var seriesPageSize by remember(query, initialFilter) { mutableIntStateOf(20) }
-    var hasMorePages by remember(query, initialFilter) { mutableStateOf(false) }
+    var nextPage by remember(query, initialFilter, cacheRevision) { mutableIntStateOf(1) }
+    var seriesPageSize by remember(query, initialFilter, cacheRevision) {
+        mutableIntStateOf(initialCachedCatalog?.size ?: 20)
+    }
+    var hasMorePages by remember(query, initialFilter, cacheRevision) {
+        mutableStateOf(
+            initialCachedCatalog?.let { cached ->
+                enablePagination &&
+                    !loadAllPages &&
+                    cached.items.isNotEmpty() &&
+                    cached.items.size >= (cached.size ?: 0)
+            } == true
+        )
+    }
     var isLoadingMore by remember(query, initialFilter) { mutableStateOf(false) }
     var filter by remember(query, initialFilter) {
         mutableStateOf(
@@ -4011,15 +4071,38 @@ private fun SeriesCatalogScreen(
     val reduceMotion = LocalReduceMotion.current
 
     LaunchedEffect(query, filter) {
-        isLoading = true
         loadError = false
-        items = emptyList()
-        jumpIndexItems = emptyList()
-        hasProviderJumpIndex = false
-        total = 0
+        val activeFilter = filter.copy(query = query.takeIf { it.isNotBlank() })
+        val cacheKey = SeriesCatalogUiCacheKey(
+            serverUrl = catalogScope.first,
+            profileId = catalogScope.second,
+            persistenceKey = persistenceKey,
+            filter = activeFilter,
+            loadAllPages = loadAllPages,
+            cacheRevision = cacheRevision
+        )
+        val cachedCatalog = SeriesCatalogUiCache.get(cacheKey)
+        if (cachedCatalog != null) {
+            items = cachedCatalog.items
+            jumpIndexItems = cachedCatalog.jumpIndex ?: cachedCatalog.items
+            hasProviderJumpIndex = cachedCatalog.jumpIndex != null
+            total = cachedCatalog.total ?: cachedCatalog.items.size
+            nextPage = 1
+            seriesPageSize = cachedCatalog.size ?: seriesPageSize
+            hasMorePages = enablePagination &&
+                !loadAllPages &&
+                cachedCatalog.items.isNotEmpty() &&
+                cachedCatalog.items.size >= (cachedCatalog.size ?: 0)
+            isLoading = false
+        } else {
+            isLoading = true
+            items = emptyList()
+            jumpIndexItems = emptyList()
+            hasProviderJumpIndex = false
+            total = 0
+        }
         gridState.scrollToItem(0)
         if (query.isNotBlank()) delay(300)
-        val activeFilter = filter.copy(query = query.takeIf { it.isNotBlank() })
         runCatching {
             if (loadAllPages) {
                 loadCompleteSeriesCatalog { page -> loader(activeFilter, page) }
@@ -4034,8 +4117,9 @@ private fun SeriesCatalogScreen(
             nextPage = 1
             seriesPageSize = catalog.size ?: seriesPageSize
             hasMorePages = enablePagination && !loadAllPages && catalog.items.size >= (catalog.size ?: 0) && catalog.items.isNotEmpty()
+            SeriesCatalogUiCache.put(cacheKey, catalog)
         }.onFailure {
-            loadError = true
+            loadError = items.isEmpty()
         }
         isLoading = false
     }
@@ -4057,6 +4141,17 @@ private fun SeriesCatalogScreen(
                 seriesPageSize = catalog.size ?: seriesPageSize
                 hasMorePages = enablePagination && !loadAllPages && catalog.items.size >= (catalog.size ?: 0) && catalog.items.isNotEmpty()
             }
+            SeriesCatalogUiCache.put(
+                SeriesCatalogUiCacheKey(
+                    serverUrl = catalogScope.first,
+                    profileId = catalogScope.second,
+                    persistenceKey = persistenceKey,
+                    filter = activeFilter,
+                    loadAllPages = loadAllPages,
+                    cacheRevision = cacheRevision
+                ),
+                catalog
+            )
         } finally {
             isRefreshing = false
         }
@@ -4230,8 +4325,14 @@ private fun SeriesCatalogScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-        if (isLoading) item(span = { GridItemSpan(maxLineSpan) }) { LoadingFeedRow(stringResource(R.string.browse_loading_series)) }
-        if (!isLoading && items.isEmpty()) {
+        if (isLoading && sourceItems.isEmpty()) {
+            items(8, key = { "catalog-series-skeleton-$it" }) { index ->
+                SeriesCatalogSkeletonCard(
+                    modifier = Modifier.testTag("series_catalog_skeleton_$index")
+                )
+            }
+        }
+        if (!isLoading && sourceItems.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     if (loadError) {
@@ -9900,6 +10001,18 @@ private fun rememberHorizontalTabPagerFlingBehavior(state: PagerState) =
         snapPositionalThreshold = HorizontalTabPagerTokens.SnapPositionalThreshold
     )
 
+private suspend fun scrollHorizontalTabPager(
+    state: PagerState,
+    targetPage: Int,
+    reduceMotion: Boolean
+) {
+    if (reduceMotion) {
+        state.scrollToPage(targetPage)
+    } else {
+        state.animateScrollToPage(targetPage)
+    }
+}
+
 @Composable
 private fun PagedHomeFeed(
     state: BrowserState,
@@ -9943,12 +10056,7 @@ private fun PagedHomeFeed(
             },
             onSelected = { target ->
                 scope.launch {
-                    val targetPage = target.ordinal
-                    if (reduceMotion) {
-                        pagerState.scrollToPage(targetPage)
-                    } else {
-                        pagerState.animateScrollToPage(targetPage)
-                    }
+                    scrollHorizontalTabPager(pagerState, target.ordinal, reduceMotion)
                 }
             }
         )
@@ -11062,6 +11170,7 @@ private fun LibraryContentScreen(
                         libraryOptions = state.libraries,
                         books = state.books,
                         loadAllPages = false,
+                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
                         modifier = Modifier.fillMaxSize(),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
@@ -11134,6 +11243,8 @@ private fun LibraryContentScreen(
                 )
                 val pagerFlingBehavior = rememberHorizontalTabPagerFlingBehavior(pagerState)
                 val reduceMotion = LocalReduceMotion.current
+                val scope = rememberCoroutineScope()
+                var pagerTab by remember { mutableStateOf(tab) }
                 var prefetchAdjacentPage by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     // Recommended and Browse both contain full feeds. Serializing their initial
@@ -11142,25 +11253,32 @@ private fun LibraryContentScreen(
                     prefetchAdjacentPage = true
                 }
                 LaunchedEffect(tab, reduceMotion) {
-                    val targetPage = tab.ordinal
-                    if (pagerState.currentPage != targetPage) {
-                        if (reduceMotion) {
-                            pagerState.scrollToPage(targetPage)
-                        } else {
-                            pagerState.animateScrollToPage(targetPage)
-                        }
+                    if (tab != pagerTab) {
+                        pagerTab = tab
+                        scrollHorizontalTabPager(pagerState, tab.ordinal, reduceMotion)
                     }
                 }
                 LaunchedEffect(pagerState.settledPage) {
                     val settledTab = tabs[pagerState.settledPage]
-                    if (settledTab != tab) onTabChange(settledTab)
+                    if (settledTab != pagerTab) {
+                        pagerTab = settledTab
+                        onTabChange(settledTab)
+                    }
                 }
                 val visibleTab = tabs[pagerState.currentPage]
                 LibraryTabsAndCountRow(
                     selected = visibleTab,
                     bookCount = libraryTabBookCount,
                     seriesCount = libraryTabSeriesCount,
-                    onSelected = onTabChange,
+                    onSelected = { target ->
+                        if (target != pagerTab) {
+                            pagerTab = target
+                            onTabChange(target)
+                            scope.launch {
+                                scrollHorizontalTabPager(pagerState, target.ordinal, reduceMotion)
+                            }
+                        }
+                    },
                     pagePosition = {
                         pagerState.currentPage + pagerState.currentPageOffsetFraction
                     }
@@ -16882,6 +17000,44 @@ private fun formatDetailDuration(seconds: Long): String {
     val hours = seconds / 3600
     val minutes = (seconds % 3600) / 60
     return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+}
+
+@Composable
+private fun SeriesCatalogSkeletonCard(modifier: Modifier = Modifier) {
+    val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(MaterialTheme.shapes.small)
+                .background(placeholderColor)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.78f)
+                .height(18.dp)
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(placeholderColor)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.54f)
+                .height(14.dp)
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(placeholderColor)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.42f)
+                .height(12.dp)
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(placeholderColor)
+        )
+    }
 }
 
 @Composable
