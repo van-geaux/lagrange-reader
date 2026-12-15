@@ -84,7 +84,7 @@ For every provider-exclusive row, manually verify all of the following:
 | Book catalog | Paginated library books | Library book list | S | S | Komga paginated `/api/v1/books`; user-confirmed in Libraries → Browse under issue [#357](https://github.com/van-geaux/lagrange-reader/issues/357) with `Lagrange-debug-202610292305.apk`. |
 | Book catalog | Search | Search screen | S | V | Komga native `POST /api/v1/books/list` search is implemented; live-server/device validation remains pending. |
 | Book catalog | Book filters and sorting | Library/Search/More screens | S | S | User-confirmed on the issue-202 APK; genre, read state, progress, last-read, date, and existing format projections are applied locally after complete Komga paging. |
-| Home shelves | Currently reading | Home | S | S | Komga provider shelf request is implemented and previously checklist-validated. |
+| Home shelves | Currently reading | Home | S | S | Komga provider shelf request is implemented and previously checklist-validated. Van Geaux reported the BookOrbit [issue #521](https://github.com/van-geaux/lagrange-reader/issues/521) Home omission fix works on 2026-12-15 after an R8 handoff; the exact installed APK, device, and server/library were not supplied, so this confirms only the reported Home case and does not expand validation to every status or offline path. |
 | Home shelves | On deck | Home | S | S | Komga `/api/v1/books/ondeck` shelf request is implemented and previously checklist-validated. |
 | Home shelves | Want to read | Home | S | U | Komga does not expose the BookOrbit Want to read capability. |
 | Home shelves | Recently added books | Home | S | S | Komga `/api/v1/books/latest` shelf request is implemented and previously checklist-validated. |

@@ -70,6 +70,10 @@ For every failure or blocked item, record the observed behavior, expected behavi
 
 Validate each visible Home section. Confirm the section label, loading state, empty state, cards, cover/image state, metadata, ordering, and navigation.
 
+### Issue [#521](https://github.com/van-geaux/lagrange-reader/issues/521) manual confirmation
+
+On 2026-12-15, Van Geaux reported that the Home `Also in progress` omission fix works. This confirms only the reported Currently Reading/Home case. The `perfR8` handoff was provided immediately beforehand, but the exact installed APK, device, and server/library were not identified. The report does not establish the raw server read status or validate every status, offline, ordering, or cross-provider path.
+
 - [x] Currently reading
 - [x] On deck
 - [x] Want to read
