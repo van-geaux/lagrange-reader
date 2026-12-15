@@ -966,6 +966,62 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun incrementalLibraryLoadMoreActionSitsBesideAvailabilityLabel() {
+        val book = BookSummary(
+            libraryId = "lib-1",
+            id = "book-1",
+            fileId = "file-1",
+            title = "The Test Book",
+            mediaKind = MediaKind.EPUB
+        )
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = listOf(book),
+                            booksTotal = 1,
+                            isCatalogComplete = false,
+                            catalogFeedTitle = "Recent Books",
+                            activeCatalogTargetId = "https://books.example.test/opds/recent",
+                            catalogNavigationStack = listOf(
+                                CatalogNavigationTarget("https://books.example.test/opds", "Root"),
+                                CatalogNavigationTarget("https://books.example.test/opds/recent", "Recent Books")
+                            )
+                        )
+                    ),
+                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        composeRule.onNodeWithText("Main").performClick()
+        composeRule.onNodeWithTag("library_tab_pager").performTouchInput {
+            swipeLeft(startX = right * 0.7f, endX = right * 0.45f)
+        }
+        val availabilityLabel = composeRule.onNodeWithText(
+            "More books are available. Load more to continue syncing this library."
+        )
+        availabilityLabel.assertIsDisplayed()
+        val labelBounds = availabilityLabel.fetchSemanticsNode().boundsInRoot
+        val loadMoreButton = composeRule.onNodeWithTag("library-load-more")
+        loadMoreButton.assertIsDisplayed()
+        val buttonBounds = loadMoreButton.fetchSemanticsNode().boundsInRoot
+        assertTrue(buttonBounds.left > labelBounds.left)
+        assertTrue(buttonBounds.top < labelBounds.bottom)
+        assertTrue(buttonBounds.bottom > labelBounds.top)
+        val filterToolbarBounds = composeRule.onNodeWithTag("library_books_toolbar")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(buttonBounds.top >= filterToolbarBounds.bottom)
+        composeRule.onNodeWithTag("library-filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-sort").assertIsDisplayed()
+    }
+
+    @Test
     fun liveBrowserShowsLibrariesBooksAndAvailableActions() {
         val book = BookSummary(
             libraryId = "lib-1",

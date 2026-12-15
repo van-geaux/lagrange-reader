@@ -11719,12 +11719,27 @@ internal fun LibraryBrowseScreen(
         },
         headerContent = {
             if (!state.isCatalogComplete && !state.isCatalogSyncing) {
-                Text(
-                    text = stringResource(R.string.browse_incremental_catalog_available),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CATALOG_GRID_PADDING, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.browse_incremental_catalog_available),
+                        modifier = Modifier.weight(1f).testTag("incremental_catalog_available"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(
+                        onClick = onLoadMoreLibraryBooks,
+                        modifier = Modifier.testTag("library-load-more"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(stringResource(R.string.browse_load_more))
+                    }
+                }
             }
             if (catalogRoot != null && libraryCatalogNavigationAvailable) {
                 CatalogDirectoryBreadcrumb(
@@ -12125,10 +12140,14 @@ private fun LibraryBooks(
         }
         }
     }
-    onLoadMore?.let { loadMore ->
+    onLoadMore?.takeIf { headerContent == null }?.let { loadMore ->
         OutlinedButton(
             onClick = loadMore,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = CATALOG_GRID_PADDING)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CATALOG_GRID_PADDING)
+                .testTag("library-load-more"),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         ) { Text(stringResource(R.string.browse_load_more)) }
     }
     pendingLocalDeletes?.let { books ->

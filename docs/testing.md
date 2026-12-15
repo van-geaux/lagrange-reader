@@ -89,6 +89,8 @@ For Downloads & Offline → Download location, first verify the default app-priv
 
 On the Library screen, verify the Library title sits close to the Recommended/Browse tabs and the book/series count sits close to the Browse heading. Keep the count beside the tabs only when their measured widths fit on one row; otherwise place it below. Verify Filter/Sort use icons whenever the full heading and action cluster do not fit, and show text labels only when they do, including with larger system font scales. Confirm Filter and Sort remain immediately before the three-dot trigger. The Download library, Collapse/Expand series, and Delete local books actions must be absent before opening the trigger and available only in its popup. Confirm the heading uses the remaining width and truncates with an ellipsis only when needed.
 
+With an incomplete catalog, navigate to Library → Browse and select a nested feed/path. Verify the `More books are available` notice and `Load more` action share a row below the filter toolbar, with `Load more` aligned to the notice's right. Confirm the Filter and Sort controls remain visible and tappable, the Load more action does not overlap the toolbar at narrow widths or larger text scales, and its callback continues loading the catalog. The notice/action row is hidden while catalog sync is active and after completion.
+
 ### Download and offline lifecycle
 
 On Home, Library, Search, Series, Authors, Genre, and Local books, verify:
