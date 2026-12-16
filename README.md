@@ -164,7 +164,7 @@ More details are in the [Roadmap](docs/roadmap.md)
 
 - Windows, macOS, or Linux with a current Android Studio installation.
 - JDK 17.
-- Android SDK with API 35 installed.
+- Android SDK with API 37 installed.
 - An Android device or emulator running API 26 or newer for manual testing.
 
 Clone the repository, open it in Android Studio, and let it use the included Gradle wrapper. From a terminal at the repository root, the release build is:
