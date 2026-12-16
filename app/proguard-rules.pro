@@ -17,3 +17,7 @@
     private com.shockwave.pdfium.PdfDocument pdfDocument;
     public float getPageOffset(int, float);
 }
+
+# AndroidX FragmentManager restores this Readium fragment by its fully qualified
+# class name. Preserve it and its constructor for PDF reader recreation.
+-keep class org.readium.r2.navigator.pdf.PdfNavigatorFragment { *; }
