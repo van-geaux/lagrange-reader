@@ -9,7 +9,7 @@
 An offline-first Android reader for BookOrbit, Komga, Kavita, Grimmory, and generic OPDS 1 catalogs.
 
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
-[![Version 2.2.0](https://img.shields.io/badge/version-2.2.0-blue)](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.2.0)
+[![Version 2.3.0](https://img.shields.io/badge/version-2.3.0-blue)](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.3.0)
 [![Build](https://img.shields.io/github/actions/workflow/status/van-geaux/lagrange-reader/android-debug.yml?branch=main&label=build)](https://github.com/van-geaux/lagrange-reader/actions/workflows/android-debug.yml)
 [![Downloads](https://img.shields.io/github/downloads/van-geaux/lagrange-reader/total?label=Downloads&logo=github)](https://github.com/van-geaux/lagrange-reader/releases)
 
@@ -33,9 +33,14 @@ The following screenshots show the main reading and library experience.
 
 ![Home, library, and audiobook player](screenshots/combined-image.jpg)
 
+<details>
+<summary>More screenshots</summary>
+
 ![Home, EPUB reading, and downloads](screenshots/combined-image-1.jpg)
 
 ![Profile, EPUB reading, and reader controls](screenshots/combined-image-2.jpg)
+
+</details>
 
 ## Who this is for
 
