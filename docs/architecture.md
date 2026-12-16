@@ -4,22 +4,22 @@ This document describes the current Lagrange Reader architecture. Dated implemen
 
 ## Goal and boundaries
 
-Lagrange is a native Android client for BookOrbit focused on reading, listening, offline use, and synchronization. BookOrbit owns accounts, libraries, catalog metadata, media delivery, server progress, statuses, ratings, statistics, and server-side analytics. Lagrange owns the Android UI, local caches, downloads, reader/player state, exact local audiobook history, and offline behavior.
+Lagrange is a native Android client for reading and listening to content from BookOrbit, Komga, Kavita, Grimmory, and generic OPDS 1 catalogs. The selected source remains authoritative for the catalog and media it exposes and for any server-side account, progress, status, rating, or other supported capability. Lagrange owns the Android UI, local caches, downloads, reader/player state, local audiobook history, and offline behavior.
 
 ## App flow
 
-1. The user enters a BookOrbit server URL.
-2. The app authenticates with native credentials, explicit BookOrbit OIDC in a server-hosted WebView, or the generic server-hosted sign-in WebView fallback.
-3. The coordinator confirms `GET /api/v1/auth/me` and resumes the pending destination.
-4. Libraries and catalog data load into browser state, with cached/offline fallback where allowed.
+1. The user selects a source type and enters its server URL or exact OPDS feed URL.
+2. The selected provider runs its source-specific validation and authentication flow, when required.
+3. The coordinator resumes the pending destination once the selected source is ready; BookOrbit's `/api/v1/auth/me` is provider-specific, not a shared contract.
+4. Libraries or catalog data load into browser state, with cached/offline fallback where allowed.
 5. Readers and the audiobook player open from selected catalog/download identity and preserve format-specific state.
-6. Progress is persisted locally, queued/throttled, and synchronized when the server is reachable.
+6. Progress is persisted locally, queued/throttled, and synchronized only where the selected provider supports it.
 
 ## Main components
 
 - Compose UI and navigation: setup, login, Home, Libraries, Search, Series, Authors, Local books, Book Detail, Statistics, Achievements, Options, and reader/player entry points.
 - `AppCoordinator`: session/bootstrap state, navigation, refresh lifecycle, download actions, active-reader restoration, progress orchestration, and user-facing state reconciliation.
-- Repository/data layer: authenticated BookOrbit requests, parsing, server switching, cache fallback, progress/status/rating operations, download reconciliation, and reader preparation.
+- Repository/data layer: provider-owned requests, parsing, server switching, cache fallback, progress/status/rating operations, download reconciliation, and reader preparation; BookOrbit's existing repository remains as a compatibility seam while module extraction continues.
 - Provider modules: the first modular boundary is now defined in `core/ProviderModuleContracts.kt`. Server selection/detection, login, libraries, catalogs, home shelves, Smart Scopes, collections, authors, book details/covers, readers, downloads, local books, reading status/progress/sessions, annotations, achievements, statistics, and cache operations are separate feature contracts. `bookorbit/BookOrbitModules.kt` composes BookOrbit implementations around the existing repository during the incremental extraction; the legacy repository surface remains only as a compatibility seam until callers migrate module by module.
 - Server profiles: `ServerProfileStore` persists configured server identities and the active profile separately from credentials. Each saved profile has a generated stable ID, so multiple named accounts may use the same provider and normalized server URL. The active profile is switched through `AppCoordinator`; configured servers appear in the Change server dialog, and selecting one immediately replaces the browser with a switching state, clears the current runtime session, validates the server, switches the repository URL, and requires authentication for the selected profile. Browser composition and local-book projections are keyed by the active profile so stale provider content cannot remain mounted during the switch. Downloads, retry attempts, queues, browser snapshots, and account-owned catalog/progress state use the same profile boundary. Provider-dependent audiobook streaming, authentication recovery, session-history storage, and open/close callbacks are rebound to the replacement repository during the switch, so BookOrbit audiobook playback does not require an app restart. Providers without audiobook support explicitly clear those callbacks. Existing URL-keyed profiles migrate on bootstrap without losing their stored session or local data. Optional remembered usernames/passwords are stored in a separate Keystore-encrypted preference scope keyed by profile ID, never in `ServerProfileStore`; they are used only when the provider session is unauthenticated, and are cleared on explicit sign-out, profile removal, or rejection by the server.
 - Room/local persistence: profile-scoped catalog/download state, active-reader metadata, queued progress, and local audiobook session history.
@@ -109,4 +109,4 @@ Lagrange is a native Android client for BookOrbit focused on reading, listening,
 
 ## Current validation status
 
-The current release and recent cleanup gates are recorded in [`docs/testing.md`](testing.md) and the local ignored `docs/handover.md`. Issue #411's focused notification dispatch contract is covered by instrumentation, and the corrected audiobook notification behavior was user-confirmed on Samsung SM-S931B during the reported backgrounded outgoing-WhatsApp-call scenario; this does not revalidate every call or audio-focus state. BOOX/Android e-ink physical validation remains deferred pending access to the device; the download, reader, media, navigation, server-session, and issue #47 repeated orientation/fold behavior described in the current testing matrix have been user-confirmed. Historical test counts and dated device results are in [`docs/architecture-archive.md`](architecture-archive.md).
+Current implementation and active validation status are tracked in [`CHECKLIST.md`](../CHECKLIST.md) and [`docs/testing.md`](testing.md). Issue #411's focused notification dispatch contract is covered by instrumentation, and the corrected audiobook notification behavior was user-confirmed on Samsung SM-S931B during the reported backgrounded outgoing-WhatsApp-call scenario; this does not revalidate every call or audio-focus state. BOOX/Android e-ink physical validation remains deferred pending access to the device; the download, reader, media, navigation, server-session, and issue #47 repeated orientation/fold behavior described in the current testing matrix have been user-confirmed. Historical test counts and dated device results are in [`docs/architecture-archive.md`](architecture-archive.md).

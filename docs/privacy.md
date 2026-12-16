@@ -1,10 +1,10 @@
 # Privacy Notes
 
-`Lagrange Reader` stores a limited amount of user and configured server data locally so the app can reconnect, reopen content, and recover progress. The latest published release supports BookOrbit, Komga, and Kavita. The issue #422 branch adds a distinct Grimmory native `/api/v1` integration; its live token refresh and device behavior remain unverified. The provider determines which server requests, authentication/session data, catalog fields, and synchronization operations are available; the Android app applies the same local storage and offline-reader policies to all supported providers.
+`Lagrange Reader` stores a limited amount of user and configured source data locally so the app can reconnect, reopen content, and recover progress. It supports native integrations for BookOrbit, Komga, Kavita, and Grimmory, plus generic OPDS 1 catalog feeds. Grimmory device behavior and successful live token refresh remain unverified. The selected source determines which requests, authentication data, catalog fields, and synchronization operations are available; the Android app applies the same local storage and offline-reader policies across supported sources.
 
 ## Local data currently stored
 
-- configured BookOrbit, Komga, Kavita, or Grimmory server URL and provider selection
+- configured source URL (server or OPDS feed) and provider selection
 - selected library id
 - provider authentication state, including WebView cookies or HTTP session data where the selected server requires it
 - Grimmory access/refresh tokens, encrypted with an Android Keystore-backed AES-GCM key; the stable `/api/v1/users/me` identifier is converted to a derived local account scope, and the raw identifier is not stored by that scope record
@@ -25,10 +25,10 @@
 ## Current behavior
 
 - local data is scoped to the current Android app sandbox and is not shared with other apps
-- explicit HTTP URLs for configured BookOrbit, Komga, Kavita, or Grimmory servers are supported, but cleartext transport can expose credentials, session tokens, metadata, progress, and content to other parties on the network; HTTPS is strongly recommended
-- the app sends functional requests to the configured server, including authentication, catalog metadata, cover and media requests, downloads, reading/listening progress, statuses, and other provider-supported synchronization; the exact endpoints and fields depend on the selected provider
-- the app trusts both Android's system CA store and user-installed CAs for all HTTPS connections; this is app-wide because the configured server URL is chosen by the user at runtime, so it lets self-hosted servers using a private/internal CA work over HTTPS without extra configuration, but it also means the app will trust any CA the user (or someone with access to the device) has installed, which is a broader trust surface than the system-only default
-- changing or clearing the configured server resets session state, but server-scoped cached browser and progress data may remain on disk
+- HTTP URLs for configured server and catalog-feed sources are supported, but cleartext transport can expose credentials, session tokens, metadata, progress, and content to other parties on the network; HTTPS is strongly recommended
+- the app sends functional requests to the configured source, including authentication, catalog metadata, cover and media requests, downloads, reading/listening progress, statuses, and other provider-supported synchronization; the exact endpoints and fields depend on the selected provider
+- the app trusts both Android's system CA store and user-installed CAs for all HTTPS connections; this is app-wide because the configured source URL is chosen by the user at runtime, so it lets self-hosted servers using a private/internal CA work over HTTPS without extra configuration, but it also means the app will trust any CA the user (or someone with access to the device) has installed, which is a broader trust surface than the system-only default
+- changing or clearing the configured source resets session state, but source-scoped cached browser and progress data may remain on disk
 - sign-out clears account-owned progress, reading-session events, annotations, catalog/detail/browser/reader state, and queued account-owned progress; downloaded media is preserved on-device as device-shared Local books and remains available to any account on the same device
 - downloaded files remain on disk until the user removes them from the browser UI
 - queued progress may remain on disk until it is successfully synced or superseded

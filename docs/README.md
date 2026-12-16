@@ -31,8 +31,4 @@ The session handover and historical operator archives (`docs/checklist-archive.m
 
 ## Current status
 
-Lagrange 2.1.0 is the current release target. The application supports authenticated BookOrbit, Komga, and Kavita browsing, provider-scoped offline caching and downloads, EPUB/PDF/comic reading, EPUB annotations and narration, Preview mode, audiobook playback where supported, progress synchronization where the provider supports it, account isolation on logout, server-missing catalog state, pull-to-refresh, reader font selection, server reading sessions, indexed book navigation, Smart Scopes where available, grouped download notifications, and server-hosted sign-in WebViews. Kavita support is capability-gated and does not expose unsupported authors, annotations, statistics, achievements, Smart Scopes, audiobook downloads, or server reading-session history.
-
-The Grimmory native integration is implemented in issue #422's branch; successful live token refresh and device behavior remain unverified. Keep it out of published-release support claims until those checks are complete.
-
-Use `CHECKLIST.md` for active completion and validation items and `docs/roadmap.md` for the next user-directed work. Session-specific worktree state belongs in the local-only `docs/handover.md`; do not use historical archives as current status without re-verification.
+For current user-facing capabilities, supported sources, and setup, see the [top-level README](../README.md). Active implementation and validation status is tracked in [`CHECKLIST.md`](../CHECKLIST.md) and the [roadmap](roadmap.md).
