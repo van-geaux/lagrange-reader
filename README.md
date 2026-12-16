@@ -6,7 +6,7 @@
 
 # Lagrange Reader
 
-An offline-first Android reader for BookOrbit, Komga, Kavita, and Grimmory.
+An offline-first Android reader for BookOrbit, Komga, Kavita, Grimmory, and generic OPDS 1 catalogs.
 
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
 [![Version 2.2.0](https://img.shields.io/badge/version-2.2.0-blue)](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.2.0)
@@ -15,13 +15,13 @@ An offline-first Android reader for BookOrbit, Komga, Kavita, and Grimmory.
 
 </div>
 
-Lagrange Reader is an independent Android app for reading and listening to books hosted on [BookOrbit](https://github.com/BookOrbit), [Komga](https://komga.org/), [Kavita](https://www.kavitareader.com/), and [Grimmory](https://grimmory.org). It began with a personal need: I wanted an app that lets me take my library with me and read offline.
+Lagrange Reader is an independent Android app for reading and listening to books from [BookOrbit](https://github.com/BookOrbit), [Komga](https://komga.org/), [Kavita](https://www.kavitareader.com/), and [Grimmory](https://grimmory.org/) servers, plus generic OPDS 1 catalogs. It began with a personal need: I wanted an app that lets me take my library with me and read offline.
 
-It is now for anyone who already uses a BookOrbit, Komga, Kavita, or Grimmory server, whether they run it themselves or received an account from someone else, and wants a native Android experience for their library.
+It is now for anyone who wants a native Android experience for a library available from one of these servers or an OPDS 1 catalog, whether they operate the server themselves or access it through an account or catalog URL.
 
-Your configured server remains the source of truth for its library. Lagrange is the Android client: it lets you browse, download, read, listen where supported, and keep working when your connection is unavailable. When you reconnect, queued progress and other supported changes synchronize back to the active provider.
+Your configured library source remains the source of truth for its catalog. Lagrange is the Android client: it lets you browse, download, read, listen where supported, and keep working when your connection is unavailable. When you reconnect, queued progress and other supported changes synchronize back to the active source.
 
-This is a community project, not an official BookOrbit application. Development was AI-assisted, with the implementation, testing, and product decisions reviewed by the project owner.
+Development was AI-assisted, with the implementation, testing, and product decisions reviewed by the project owner.
 
 ## Contributing
 
@@ -29,55 +29,32 @@ Contributions are welcome. Start with an issue or feature discussion, then follo
 
 ## Screenshots
 
-The following screenshots show the main reading and library experience. More screenshots are available below.
+The following screenshots show the main reading and library experience.
 
+![Home, library, and audiobook player](screenshots/combined-image.jpg)
 
-![home, reader, and audiobook player](screenshots/03-05-09-combined.jpg)
-<!-- <p align="center">
-  <img src="screenshots/03-home-screen.jpg" alt="Lagrange Reader home screen" width="220">
-  <img src="screenshots/05-reader-options.jpg" alt="Reader options" width="220">
-  <img src="screenshots/09-audiobook-player.jpg" alt="Audiobook player" width="220">
-</p> -->
+![Home, EPUB reading, and downloads](screenshots/combined-image-1.jpg)
 
-<details>
-<summary>More screenshots</summary>
-
-![server, detail, option, achievement](screenshots/01-04-06-07-combined.jpg)
-![download, player, read along, big](screenshots/08-09-10-12-combined.jpg)
-<!-- <p align="center">
-  <img src="screenshots/01-server-input.jpg" alt="Image 1" width="200">
-  <img src="screenshots/02-login-screen.jpg" alt="Image 2" width="200">
-  <img src="screenshots/04-book-detail.jpg" alt="Image 3" width="200">
-  <img src="screenshots/08-download-local.jpg" alt="Image 4" width="200">
-</p>
-
-<p align="center">
-  <img src="screenshots/06-app-options.jpg" alt="Image 5" width="200">
-  <img src="screenshots/07-achievements.jpg" alt="Image 6" width="200">
-  <img src="screenshots/10-audiobook-read-along.jpg" alt="Image 7" width="200">
-  <img src="screenshots/11-light-mode-library.jpg" alt="Image 7" width="200">
-</p> -->
-
-</details>
+![Profile, EPUB reading, and reader controls](screenshots/combined-image-2.jpg)
 
 ## Who this is for
 
 Use Lagrange if you have:
 
-- access to a BookOrbit, Komga, or Kavita server and an account on that server;
+- access to a supported library source and any account or credentials it requires;
 - an Android phone or tablet running Android 8.0 (API 26) or newer;
 - books, comics, PDFs, or audiobooks that you want available away from the server.
 
-Lagrange is not a standalone ebook reader and does not provide a BookOrbit, Komga, or Kavita server. If you do not already have server access, start with the [BookOrbit project](https://github.com/BookOrbit), [Komga](https://komga.org/), or [Kavita](https://www.kavitareader.com/).
+Lagrange is not a standalone ebook reader and does not host a library server or catalog. You need access to one of the supported sources listed below.
 
 ## Get started
 
 1. Install the latest [Lagrange release](https://github.com/van-geaux/lagrange-reader/releases).
-2. Open the app and choose BookOrbit, Komga, or Kavita, then enter your server URL. Prefer HTTPS, especially outside your home network.
-3. Sign in with the account provided by your server administrator.
+2. Open the app, choose a supported library source, and enter its server or catalog URL. Prefer HTTPS, especially outside your home network.
+3. Sign in if the selected source requires authentication.
 4. Browse your libraries, open a book, or download content from Book Detail for offline use.
 
-The current sign-in flow supports BookOrbit username/password and server-hosted OIDC sign-in in a WebView, Komga Basic Auth and server-hosted OAuth2/OIDC sign-in in a WebView, and Kavita username/password plus server-hosted OIDC sign-in in a WebView. Native OIDC/AppAuth is not implemented. See [BookOrbit OIDC / SSO Authentication](docs/providers/bookorbit/oidc-authentication.md), [Komga integration](docs/providers/komga/integration.md), and [Kavita integration](docs/providers/kavita/integration.md).
+Authentication options vary by source. See the supported servers and catalogs section below for the available integrations and their documentation. Native OIDC/AppAuth is not implemented.
 
 ## How the client works
 
@@ -87,15 +64,26 @@ The important boundary is simple: the configured provider stays authoritative, w
 
 ## Features
 
-- **Offline-first library:** browse cached books and reopen downloaded EPUB, PDF, CBZ, and supported audiobook files without a connection.
-- **Two-way sync:** send supported local reading/listening progress to the configured provider, receive supported server-side progress and status changes, and replay queued offline progress after reconnecting.
-- **EPUB reading:** paginated chapters plus an experimental continuous vertical stream across reflowable spine resources, themes, text size, independent margins, chapter/page navigation, exact resume, keep-awake mode, per-library font selection through grouped normal/accessibility menus, one imported custom `.ttf`/`.otf` font, read-along narration for local EPUB 3 media overlays, and service-owned Android text to speech with sentence highlighting, preset or custom 0.5×–2× speed and pitch, optional speed-scaled punctuation pauses, uninterrupted rotation/screen-lock playback, media controls, background progress persistence, and separate **Listen from here**/**Keep listening** actions. Fixed-layout EPUBs and EPUB narration/TTS remain on the existing paginated route.
-- **EPUB bookmarks:** BookOrbit CFI bookmarks support list/add/open/edit/delete; Kavita PToC text bookmarks support list/add/open/delete with structural location mapping and no title/note editing. Komga does not expose this capability.
-- **PDF and comic reading:** Readium-powered PDF and image readers with fullscreen controls, page navigation, Preview isolation, CBZ/online CBR support, and an optional continuous comic stream across adjacent same-series books.
-- **Audiobook playback:** compact and full players with seeking, chapter selection, previous/next chapter controls, playback speed, sleep timer, resume, responsive portrait/landscape layouts, session history, read-along support, and optional pausing/resuming when Android reports competing audio focus (enabled by default).
-- **Library discovery:** Home, libraries, series, authors, search, achievements, local books, filters, sorting, and series navigation.
-- **Reliable offline downloads:** progress, cancellation, retry/update flows, cache validation, and safe local replacement. Release updates can be downloaded in-app and handed to Android's package installer.
-- **Personalized controls:** five app themes, reader themes, orientation lock, reduce motion, cellular download policy, cache management, and background-network controls.
+- **Offline-first library:** Browse cached books and reopen downloaded EPUB, PDF, CBZ, and supported audiobook files without a connection.
+- **Two-way sync:** Sync supported reading/listening progress and status, queuing changes while offline.
+- **EPUB reading:** Paginated or experimental continuous reading, themes, fonts, bookmarks where supported, publisher narration, and Android text-to-speech.
+- **PDF and comic reading:** Read PDFs and image comics, including CBZ and online CBR/CB7, with optional continuous reading across adjacent volumes.
+- **Audiobook playback:** Chapter navigation, seeking, speed control, resume, read-along, and background playback where supported.
+- **Library discovery:** Home, libraries, authors, series, search, achievements, local books, filters, and sorting. Home's **Currently Reading** shelf includes unfinished books with progress even when a provider omits reading status.
+- **Reliable offline downloads:** Track progress, cancel or retry downloads, validate and safely replace cached files; in-app updates use Android's installer.
+- **Personalized controls:** App and reader themes, orientation, motion, cellular download, cache, and background-network settings.
+
+## Supported servers and catalogs
+
+Supported sources include native server integrations for BookOrbit, Komga, Kavita, and Grimmory, plus generic OPDS 1 catalog feeds. OPDS is a catalog/feed, not a server product; capabilities and authentication vary by source.
+
+- [BookOrbit](docs/providers/bookorbit/)
+- [Komga](docs/providers/komga/)
+- [Kavita](docs/providers/kavita/)
+- [Grimmory](docs/providers/grimmory/) — native `/api/v1` integration; refresh-token rotation and authenticated status/progress read-after-write remain unverified. See the [integration status](docs/providers/grimmory/integration.md).
+- [OPDS 1 catalogs](docs/providers/opds/integration.md) — generic Atom-feed browsing, acquisition downloads, paging, and optional Basic Auth. Bearer/cookie auth and server-specific extensions are unsupported; existing Calibre-Web Automated profiles remain compatible, but new CWA setup is not offered.
+
+See the linked integration guides for authentication details. Provider-specific validation is tracked in the [provider function matrix](docs/provider-checklists/module-function-matrix.md).
 
 ## Supported formats
 
@@ -108,21 +96,6 @@ The important boundary is simple: the configured provider stays authoritative, w
 | Audiobooks supported by BookOrbit | Yes | Yes | Readium audio playback with chapters, speed control, seeking, and resume. |
 
 The following ebook formats are intentionally not supported at this time: MOBI, AZW, AZW3, and FB2. Conversion may be considered later. Audiobook and unusual comic files still benefit from broader device testing.
-
-## Supported providers
-
-The latest published release ([`v2.2.0`](docs/release-notes/v2.2.0.md)) supports BookOrbit, Komga, Kavita, and Grimmory. Each provider has different capabilities, authentication methods, and offline behavior. See the provider documentation for details:
-
-- [BookOrbit](docs/providers/bookorbit/)
-- [Komga](docs/providers/komga/)
-- [Kavita](docs/providers/kavita/)
-- [Grimmory](docs/providers/grimmory/)
-
-Grimmory is included as a native `/api/v1` provider. Some live validation remains incomplete: successful refresh-token rotation and authenticated status/progress read-after-write have not yet been verified. See the [integration status](docs/providers/grimmory/integration.md).
-
-The current development branch also includes a selectable generic OPDS 1 adapter for Atom feeds under issue [#406](https://github.com/van-geaux/lagrange-reader/issues/406), with exact-feed URL setup, catalog navigation, acquisition downloads, server-linked paging, and optional HTTP Basic authentication using OPDS-account credentials. Calibre-Web Automated is not offered for new server setup; existing legacy CWA profiles retain compatibility. Bearer tokens, cookies, and server-specific authentication extensions are unsupported. The Home-entry-to-configured-root breadcrumb and hierarchical Back flow were user-confirmed on `Lagrange-debug-202612151103.apk`; other live/device validation remains pending. See the [OPDS integration status](docs/providers/opds/integration.md).
-
-Provider-specific validation is tracked in the [provider function matrix](docs/provider-checklists/module-function-matrix.md).
 
 ## Sync accuracy by format
 
@@ -137,13 +110,7 @@ Provider-specific validation is tracked in the [provider function matrix](docs/p
 
 Progress uploads are queued and throttled rather than sent immediately, and can be delayed by connectivity; a clean reader/player close attempts a best-effort flush of the pending queue but is not guaranteed to complete before the app fully closes offline.
 
-For BookOrbit, Currently Reading uses locally recorded reading-activity ordering values for books read on this device to keep shelf order stable after refreshes, restarts, and switching between server profiles. A local read is ordered ahead of activity already visible on the shelf even if the device clock is behind. Equal timestamps retain the previously established order; both activity and tie order are isolated by profile and authenticated account. When available, the catalog's explicit `lastReadAt` takes precedence over progress or status update times.
-
-BookOrbit's existing progress-write response does not identify the resulting last-read value, so the app cannot safely treat a refresh as an acknowledgment. For Currently Reading books, it uses the catalog's explicit last-read value or reads the server's file progress records. When that value is at least one minute newer than the stored local ordering value and no progress is pending, it updates the ordering value; this heuristic is not an acknowledgment and cannot account for clock skew greater than one minute or distinguish a delayed local write from a remote read. If the server omits or cannot provide last-read activity, the local value is retained. Server progress and reading status still sync independently. Explicit local status changes, progress resets, and signing out clear the affected local ordering values.
-
 ## Server reading sessions
-
-Lagrange separately records active reading/listening intervals through BookOrbit's file-scoped `POST /api/v1/books/files/{fileId}/sessions` endpoint. Sessions are authenticated, stored in a durable offline queue, retried in the background, and deduplicated with a stable session ID. The server source is `web`, which BookOrbit reports in its native `BookOrbit` source bucket.
 
 | Format | Session starts | Pause/close behavior | Progress and timing |
 | --- | --- | --- | --- |
