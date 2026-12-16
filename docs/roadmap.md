@@ -5,7 +5,6 @@ This document contains current project direction only. Historical work orders an
 ## Current status
 
 - Release: Lagrange 2.2.0 was published as [`v2.2.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.2.0). See [`release-notes/v2.2.0.md`](release-notes/v2.2.0.md).
-- Version marker: `versionName 2.2.0`, `versionCode 32` in `app/build.gradle.kts`.
 - Product direction: maintain Lagrange while expanding provider support beyond BookOrbit. BookOrbit, Komga, Kavita, and Grimmory are the published integration surfaces. Grimmory device behavior and successful live refresh remain unverified; additional providers require a focused contract and validation plan.
 - Current release capabilities include EPUB 3 read-along narration, BookOrbit OIDC WebView sign-in, immersive reader controls, audiobook speed/progress controls, grouped physical-file downloads, and client-side offline CBR/CB7 extraction.
 - Series and library bulk-download selection now use context-specific `Download series`/`Download library` actions, `Continue` confirmation actions, reachable bounded sheets, and expected aggregate download-size feedback ([#375](https://github.com/van-geaux/lagrange-reader/issues/375)); the user confirmed the final behavior.

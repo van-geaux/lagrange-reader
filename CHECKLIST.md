@@ -5,7 +5,6 @@ This is the active completion and validation checklist. Historical work orders a
 ## Current release
 
 - [x] Lagrange 2.2.0 is published as [`v2.2.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.2.0), with combined and ABI-specific APK assets.
-- [x] `app/build.gradle.kts` records `versionName 2.2.0` and `versionCode 32`.
 - [x] Release workflow [run 45755847866](https://github.com/van-geaux/lagrange-reader/actions/runs/45755847866) succeeded and published the signed combined and ABI-specific APK assets.
 
 ## Current implementation status
