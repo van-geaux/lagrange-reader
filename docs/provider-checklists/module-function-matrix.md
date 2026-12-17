@@ -213,6 +213,27 @@ Generic OPDS 1 support is implemented in the issue #406 worktree. `V` means sour
 
 Manual validation remains pending for corrected-build Book Detail → Series title/member-book rendering and pagination in the app, advertised and unadvertised OpenSearch behavior on live feeds, authentication and same-origin requests, search-result pagination, broader Android-device behavior, and OPDS cover performance. One supported acquisition download and directory navigation were user-confirmed and are recorded in [`opds.md`](opds.md); the 2026-11-30 cover report only establishes that covers eventually appear and load slowly, with no validated cause or performance result. The combined navigation/pagination function remains `V` because linked pagination has not been manually confirmed.
 
+## Audiobookshelf implementation checkpoint
+
+Audiobookshelf is integrated as a distinct provider backed by its own server contract. `V` means implementation and automated/source evidence exist; it does not mean authenticated live-server or user-device validation. The Audiobookshelf server repository is authoritative; Dexxicon is an integration example only. See the [integration notes](../providers/audiobookshelf/integration.md) and [manual checklist](audiobookshelf.md).
+
+| Function | Audiobookshelf status | Endpoint/source evidence | UI/capability note |
+|---|---:|---|---|
+| Provider selection and profile routing | V | Distinct `audiobookshelf` profile ID and provider/module resolver branches | Provider switching, session restoration, and account isolation need live/device validation. |
+| Server recognition and username/password auth | V | `GET /status`; root `POST /login` with `x-return-tokens: true` | Mock-server contracts exist; live sign-in remains pending. |
+| Token refresh | V | Root `POST /auth/refresh`, `x-refresh-token` request header and token rotation | Automated auth coverage only; expired-session live recovery is pending. |
+| Library discovery and book catalog | V | `GET /api/libraries`; `GET /api/libraries/{libraryId}/items` | Zero-based paging and audiobook/ebook metadata projection; live pagination pending. |
+| Search, general Series/Author catalogs, Home shelves | N | No provider module implementation | Keep those surfaces hidden/unavailable; do not report a successful empty result as support. |
+| Book detail, file metadata, and covers | V | `GET /api/items/{itemId}?expanded=1&include=progress`; upstream expanded `media.metadata` and file identities | Automated mapping/contracts exist; complete live metadata/cover behavior pending. |
+| Audio online playback | V | `GET /api/items/{itemId}/file/{fileId}` | Authenticated native stream route; live streaming/device behavior pending. |
+| EPUB/PDF online reader and progress | N | No Audiobookshelf ebook ReaderState/progress integration | The ebook transport/download route exists, but this adapter does not open EPUB/PDF or synchronize ebook locators. |
+| Audiobook online progress and read status | V | `GET`/`PATCH`/`DELETE /api/me/progress/...` | Empty HTTP 200 is a successful write; `READ`/`UNREAD` map to finish/delete; live server read-back and player validation pending. |
+| Selected media downloads | V | Audio `/api/items/{itemId}/file/{fileId}`; ebook `/api/items/{itemId}/ebook/{fileId?}` | Shared staged/profile-scoped download transfer is implemented; transfer/storage behavior remains live/device-unverified. |
+| Local Books and offline reading/playback | N | Local-books resolver explicitly rejects Audiobookshelf downloads; local-only reader state is unavailable | Do not claim offline reopen or Local Books support. |
+| Sessions, annotations, bookmarks, ratings, achievements, statistics, provider cache management | N | No provider module implementation | Keep unavailable; do not fall through to BookOrbit. |
+
+Automated focused JVM contracts and the API 35 composition instrumentation test pass. Full verification and APK build are tracked in the checklist and final handoff; no live-server/device result is claimed.
+
 ## Blank target-server column template
 
 When adding a target server, copy this column and replace `[TARGET]` with its provider name. Do not reuse another provider's status without verifying the new provider's contract.

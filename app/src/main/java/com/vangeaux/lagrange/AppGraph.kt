@@ -5,6 +5,7 @@ import com.vangeaux.lagrange.provider.komga.KomgaRepository
 import com.vangeaux.lagrange.provider.kavita.KavitaRepository
 import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
 import com.vangeaux.lagrange.provider.opds.OpdsRepository
+import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfRepository
 import com.vangeaux.lagrange.core.DownloadModule
 import com.vangeaux.lagrange.provider.bookorbit.BookOrbitModuleSet
 
@@ -44,16 +45,18 @@ class AppGraph private constructor(
             )
             if (bookOrbitRepository == null) {
                 coordinator.setAudioSessionHistoryOpener(null)
-                if (source is GrimmoryRepository) {
+                if (source is GrimmoryRepository || source is AudiobookshelfRepository) {
                     val authenticatedMedia = resolveProviderAuthenticatedMediaModule(source)
                     controller.setStreamingAuthentication(
                         headersProvider = { url -> authenticatedMedia.requestHeaders(url.toString()) },
                         recoverAuthentication = authenticatedMedia::recoverAuthentication
                     )
-                    controller.setSessionHistoryStore(
-                        store = sessionHistoryStore,
-                        serverUrlProvider = source::getServerUrl
-                    )
+                    if (source is GrimmoryRepository) {
+                        controller.setSessionHistoryStore(
+                            store = sessionHistoryStore,
+                            serverUrlProvider = source::getServerUrl
+                        )
+                    }
                 }
             } else {
                 controller.setStreamingAuthentication(
@@ -94,6 +97,7 @@ class AppGraph private constructor(
                 PROVIDER_KOMGA -> KomgaRepository(context)
                 PROVIDER_KAVITA -> KavitaRepository(context)
                 PROVIDER_GRIMMORY -> GrimmoryRepository(context)
+                PROVIDER_AUDIOBOOKSHELF -> AudiobookshelfRepository(context)
                 PROVIDER_OPDS -> OpdsRepository(context, activeProfile.serverUrl)
                 PROVIDER_CALIBRE_WEB_AUTOMATED -> OpdsRepository(
                     context, activeProfile.serverUrl, legacyCwaProfileId = activeProfile.id
@@ -174,6 +178,7 @@ internal fun audioPlaybackOpenerForRepositoryType(
 ): (suspend (ReaderState, Boolean) -> Boolean)? {
     val supportsAudiobookPlayback =
         BookOrbitRepository::class.java.isAssignableFrom(repositoryType) ||
-            GrimmoryRepository::class.java.isAssignableFrom(repositoryType)
+            GrimmoryRepository::class.java.isAssignableFrom(repositoryType) ||
+            AudiobookshelfRepository::class.java.isAssignableFrom(repositoryType)
     return opener.takeIf { supportsAudiobookPlayback }
 }

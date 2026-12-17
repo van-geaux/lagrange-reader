@@ -26,4 +26,8 @@ Provider-specific contracts and implementation notes live under this directory. 
 
 - [Integration](./grimmory/integration.md) — native `/api/v1` authentication, account identity, catalog/content/download routes, capability limits, and current verification state.
 
+## Audiobookshelf
+
+- [Integration](./audiobookshelf/integration.md) — native authentication, library/catalog, media/progress routes, capability limits, and verification state.
+
 Cross-provider manual validation remains in [`../provider-checklists/`](../provider-checklists/), including the provider function matrix and copyable checklist template.

@@ -1,0 +1,77 @@
+package com.vangeaux.lagrange.provider.audiobookshelf
+
+import com.vangeaux.lagrange.MediaKind
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AudiobookshelfMappersTest {
+    @Test
+    fun mapsMinifiedBookDtoAndRejectsNonBookMedia() {
+        val row = JSONObject(
+            """{"id":"item-7","mediaType":"book","addedAt":1234,"media":{"id":"media-7","metadata":{"title":"The Book","authorName":"A. Author","seriesName":"Saga","genres":["Fantasy"]},"numTracks":2,"numAudioFiles":2,"duration":900,"size":12345}}"""
+        )
+        val mapped = audiobookshelfBookSummary("lib-1", row, "https://abs.example/proxy/")!!
+        assertEquals("lib-1", mapped.libraryId)
+        assertEquals("item-7", mapped.id)
+        assertEquals("The Book", mapped.title)
+        assertEquals("A. Author", mapped.author)
+        assertEquals("Saga", mapped.seriesName)
+        assertEquals(MediaKind.AUDIO, mapped.mediaKind)
+        assertEquals("https://abs.example/proxy/api/items/item-7/cover", mapped.coverUrl)
+        assertNull(mapped.streamUrl)
+
+        assertNull(audiobookshelfBookSummary("lib-1", JSONObject("""{"id":"pod","mediaType":"podcast","media":{}}"""), "https://abs.example/"))
+    }
+
+    @Test
+    fun rejectsInvalidCatalogEntriesRatherThanDroppingThem() {
+        val error = runCatching {
+            audiobookshelfBookSummary("lib-1", JSONObject("""{"mediaType":"book","media":{}}"""), "https://abs.example/")
+        }.exceptionOrNull()
+        assertTrue(error is AudiobookshelfContractException)
+    }
+
+    @Test
+    fun detailKeepsProviderFileIdentityForAudioTrackAndEbook() {
+        val detail = audiobookshelfDetailInfo(
+            "lib-1",
+            JSONObject("""{
+                "id":"item-7","mediaType":"book",
+                "media":{"metadata":{"title":"The Book"},
+                    "tracks":[{"ino":"track-ino","metadata":{"filename":"part.m4b","format":"m4b"}}],
+                    "ebookFile":{"ino":"ebook-ino","ebookFormat":"epub","metadata":{"filename":"book.epub"}}}
+            }"""),
+            "https://abs.example/proxy/"
+        )
+        assertEquals(listOf("track-ino", "ebook-ino"), detail.availableFiles.mapNotNull { it.fileId })
+        assertEquals("https://abs.example/proxy/api/items/item-7/file/track-ino", detail.availableFiles[0].book.downloadUrl)
+        assertEquals("https://abs.example/proxy/api/items/item-7/ebook/ebook-ino", detail.availableFiles[1].book.downloadUrl)
+    }
+
+    @Test
+    fun optionalEbookIdentityRemainsAbsentInsteadOfUsingItemId() {
+        val baseUrl = "https://abs.example/proxy/"
+        val summary = audiobookshelfBookSummary(
+            "lib-1",
+            JSONObject("""{"id":"item-8","mediaType":"book","media":{"metadata":{"title":"EPUB"},"ebookFile":{"ebookFormat":"epub"}}}"""),
+            baseUrl
+        )!!
+        assertNull(summary.fileId)
+        assertEquals("https://abs.example/proxy/api/items/item-8/ebook", summary.downloadUrl)
+        assertEquals(
+            "https://abs.example/proxy/api/items/item-8/ebook",
+            audiobookshelfDownloadEndpoint(baseUrl, summary.id, summary.fileId, MediaKind.EPUB)
+        )
+
+        val detail = audiobookshelfDetailInfo(
+            "lib-1",
+            JSONObject("""{"id":"item-8","mediaType":"book","media":{"metadata":{"title":"EPUB"},"ebookFile":{"ebookFormat":"epub"}}}"""),
+            baseUrl
+        )
+        assertNull(detail.availableFiles.single().fileId)
+        assertEquals("https://abs.example/proxy/api/items/item-8/ebook", detail.availableFiles.single().book.downloadUrl)
+    }
+}

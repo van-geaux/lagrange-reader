@@ -8,6 +8,7 @@ import com.vangeaux.lagrange.core.ReadingProgressModule
 import com.vangeaux.lagrange.core.ReaderModule
 import com.vangeaux.lagrange.provider.resolveProviderHomeShelfModule
 import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
+import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfRepository
 import com.vangeaux.lagrange.provider.kavita.KavitaRepository
 import com.vangeaux.lagrange.provider.komga.KomgaRepository
 
@@ -288,6 +289,7 @@ class AppCoordinatorTest {
         assertEquals("M4B", openedState?.book?.format)
         assertEquals(streamUrl, openedState?.streamUrl)
         assertNotNull(audioPlaybackOpenerForRepositoryType(BookOrbitRepository::class.java) { _, _ -> true })
+        assertNotNull(audioPlaybackOpenerForRepositoryType(AudiobookshelfRepository::class.java) { _, _ -> true })
         assertNull(audioPlaybackOpenerForRepositoryType(KomgaRepository::class.java) { _, _ -> true })
         assertNull(audioPlaybackOpenerForRepositoryType(KavitaRepository::class.java) { _, _ -> true })
 

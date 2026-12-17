@@ -8,6 +8,7 @@ import com.vangeaux.lagrange.provider.komga.KomgaRepository
 import com.vangeaux.lagrange.provider.kavita.KavitaRepository
 import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
 import com.vangeaux.lagrange.provider.opds.OpdsRepository
+import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfRepository
 
 
 class ProviderRepositoryResolver(private val context: Context) {
@@ -21,6 +22,7 @@ class ProviderRepositoryResolver(private val context: Context) {
             PROVIDER_KOMGA -> KomgaRepository(context)
             PROVIDER_KAVITA -> KavitaRepository(context)
             PROVIDER_GRIMMORY -> GrimmoryRepository(context)
+            PROVIDER_AUDIOBOOKSHELF -> AudiobookshelfRepository(context)
             PROVIDER_OPDS -> OpdsRepository(context, _serverUrl)
             PROVIDER_CALIBRE_WEB_AUTOMATED -> {
                 val profiles = ServerProfileStore(context)

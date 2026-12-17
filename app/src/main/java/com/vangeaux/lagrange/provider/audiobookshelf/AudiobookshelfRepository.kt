@@ -1,0 +1,271 @@
+package com.vangeaux.lagrange.provider.audiobookshelf
+
+import android.content.Context
+import androidx.core.content.edit
+import com.vangeaux.lagrange.*
+import okhttp3.OkHttpClient
+import org.json.JSONObject
+
+class AudiobookshelfRepository(
+    context: Context,
+    httpClient: OkHttpClient = OkHttpClient()
+) : BookOrbitDataSource {
+    internal val appContext = context.applicationContext
+    internal val profiles = ServerProfileStore(appContext)
+    internal val authModule = AudiobookshelfAuthModuleImpl(appContext, httpClient)
+    internal val api = AudiobookshelfApi(
+        client = httpClient,
+        requestHeaders = { url -> authModule.requestHeaders(url) },
+        serverUrl = { getServerUrl() }
+    )
+    private val preferences = appContext.getSharedPreferences("audiobookshelf_reader", Context.MODE_PRIVATE)
+
+    override suspend fun getServerUrl(): String? = profiles.active()
+        ?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF }
+        ?.serverUrl
+
+    override suspend fun setServerUrl(serverUrl: String) {
+        val normalized = normalizeServerUrl(serverUrl)
+            ?: throw UserFacingException("Enter a valid Audiobookshelf server URL.")
+        val matching = profiles.readAll().firstOrNull {
+            it.providerId == PROVIDER_AUDIOBOOKSHELF && serverUrlsMatch(it.serverUrl, normalized)
+        }
+        val profile = matching?.copy(
+            serverUrl = normalized,
+            providerId = PROVIDER_AUDIOBOOKSHELF,
+            displayName = "Audiobookshelf"
+        ) ?: ServerProfile(
+            id = serverProfileId(normalized),
+            serverUrl = normalized,
+            providerId = PROVIDER_AUDIOBOOKSHELF,
+            displayName = "Audiobookshelf"
+        )
+        profiles.upsert(profile)
+    }
+
+    override suspend fun clearServer() {
+        val active = profiles.active()?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF } ?: return
+        authModule.clearSession()
+        clearActiveReader()
+        profiles.remove(active.id)
+    }
+
+    override suspend fun clearSession() = authModule.clearSession()
+
+    override suspend fun getSelectedLibraryId(): String? = profiles.active()
+        ?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF }
+        ?.selectedLibraryId
+
+    override suspend fun setSelectedLibraryId(libraryId: String) {
+        profiles.active()?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF }
+            ?.let { profiles.updateSelectedLibrary(it.id, libraryId) }
+    }
+
+    override suspend fun getSessionState() = authModule.getSessionState()
+    override suspend fun login(username: String, password: String) = authModule.login(username, password)
+    override suspend fun canReachServer(serverUrl: String) = authModule.canReachServer(serverUrl)
+    override suspend fun checkServer(serverUrl: String) = authModule.checkServer(serverUrl)
+
+    override suspend fun loadLibraries(): List<LibrarySummary> = api.libraries()
+        .filterNot { it.mediaType.equals("podcast", ignoreCase = true) }
+        .map { LibrarySummary(it.id, it.name) }
+
+    override suspend fun loadBooks(libraryId: String): List<BookSummary> {
+        val first = api.items(libraryId, page = 0)
+        val pages = mutableListOf(first)
+        val limit = first.limit.takeIf { it > 0 } ?: 40
+        var page = first.page + 1
+        while (pages.sumOf { it.items.size } < first.total && page < 10000) {
+            pages += api.items(libraryId, page = page, pageSize = limit)
+            page++
+        }
+        val baseUrl = getServerUrl() ?: throw AuthenticationRequiredException()
+        return pages.flatMap { it.items }.mapNotNull { audiobookshelfBookSummary(libraryId, it, baseUrl) }
+    }
+
+    override suspend fun loadBooksPage(libraryId: String, page: Int): LibraryBooksPage =
+        loadBooksPage(libraryId, page, BookBrowseFilter())
+
+    override suspend fun loadBooksPage(libraryId: String, page: Int, filter: BookBrowseFilter): LibraryBooksPage {
+        require(page >= 0)
+        if (filter.isActive) throw UserFacingException("Audiobookshelf does not support these catalog filters yet.")
+        val serverUrl = getServerUrl() ?: throw AuthenticationRequiredException()
+        val response = api.items(libraryId, page)
+        val items = response.items.mapNotNull { audiobookshelfBookSummary(libraryId, it, serverUrl) }
+        val total = response.total.takeIf { it > 0 || response.items.isEmpty() }
+        return LibraryBooksPage(
+            items = items,
+            total = total,
+            page = response.page,
+            size = response.limit,
+            isComplete = total != null && (response.page + 1) * response.limit >= total
+        )
+    }
+
+    override suspend fun loadRecentBooksPage(libraryId: String, section: HomeSection, page: Int): LibraryBooksPage {
+        if (section != HomeSection.RECENTLY_ADDED_BOOKS) return LibraryBooksPage(page = page)
+        val serverUrl = getServerUrl() ?: throw AuthenticationRequiredException()
+        val response = api.items(libraryId, page, sort = "addedAt", descending = true)
+        val items = response.items.mapNotNull { audiobookshelfBookSummary(libraryId, it, serverUrl) }
+        return LibraryBooksPage(
+            items = items,
+            total = response.total.takeIf { it > 0 || response.items.isEmpty() },
+            page = response.page,
+            size = response.limit,
+            isComplete = (response.page + 1) * response.limit >= response.total
+        )
+    }
+
+    override suspend fun refreshLibraryCatalog(libraryId: String, firstPage: LibraryBooksPage?): LibraryBooksPage {
+        val head = firstPage ?: loadBooksPage(libraryId, 0)
+        val total = head.total ?: return head.copy(isComplete = false)
+        val size = head.size?.takeIf { it > 0 } ?: 40
+        val result = head.items.toMutableList()
+        var page = (head.page ?: 0) + 1
+        while (result.size < total && page < 10000) {
+            result += loadBooksPage(libraryId, page).items
+            page++
+        }
+        return head.copy(items = result.distinctBy { it.id }, isComplete = result.size >= total)
+    }
+
+    override suspend fun searchBooks(query: String): List<BookSummary> =
+        throw UnsupportedOperationException("Audiobookshelf search is not implemented in this integration.")
+
+    override suspend fun loadCachedBrowserState(libraryId: String?): BrowserState? = null
+
+    override suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? {
+        val baseUrl = getServerUrl() ?: throw AuthenticationRequiredException()
+        return audiobookshelfDetailInfo(book.libraryId, api.item(book.id), baseUrl)
+    }
+
+    override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = null
+
+    override suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption>): BookSummary {
+        val progress = api.progress(book.id) ?: return book.copy(
+            progressPercent = null,
+            progressPositionMs = null,
+            serverProgressPercent = null,
+            isRead = false,
+            readStatus = BookReadStatus.UNREAD
+        )
+        val percent = progress.progress?.let { (it * 100.0).toFloat().coerceIn(0f, 100f) }
+        val positionMs = ((progress.currentTimeSeconds ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+        return book.copy(
+            progressPercent = percent,
+            progressPositionMs = positionMs,
+            serverProgressPercent = percent,
+            isRead = progress.isFinished,
+            readStatus = if (progress.isFinished) BookReadStatus.READ else BookReadStatus.UNREAD,
+            lastReadAtMillis = progress.lastUpdateMillis
+        )
+    }
+
+    override suspend fun loadBookCover(book: BookSummary): ByteArray? = api.coverBytes(book.id)
+    override suspend fun loadCatalogImage(url: String): ByteArray? = api.imageBytes(url)
+
+    override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState {
+        if (localOnly) throw UserFacingException("Audiobookshelf offline reading and playback are not available in this integration.")
+        val detail = loadBookDetail(book) ?: throw UserFacingException("Audiobookshelf could not load this item's details.")
+        val resolved = detail.book
+        if (resolved.mediaKind != MediaKind.AUDIO) {
+            throw UserFacingException("Audiobookshelf EPUB/PDF reading is not available in this integration.")
+        }
+        val updated = loadReaderProgress(resolved, detail.availableFiles)
+        val audioFiles = detail.availableFiles.filter { it.mediaKind == MediaKind.AUDIO }
+        return ReaderState(
+            book = updated,
+            streamUrl = audioFiles.firstOrNull()?.book?.streamUrl,
+            audioFiles = audioFiles,
+            audioTotalDurationMs = detail.durationSeconds?.times(1000L),
+            lastKnownPosition = updated.progressPositionMs ?: 0L,
+            progressPercent = updated.progressPercent,
+            serverProgressAuthoritative = true
+        )
+    }
+
+    override suspend fun saveActiveReader(book: BookSummary, launchMode: ReaderLaunchMode) {
+        val prefix = activeReaderPrefix()
+        preferences.edit {
+            putString("${prefix}book", book.id)
+            putString("${prefix}library", book.libraryId)
+            putString("${prefix}title", book.title)
+        }
+    }
+
+    override suspend fun clearActiveReader() {
+        val prefix = activeReaderPrefix()
+        preferences.edit {
+            remove("${prefix}book")
+            remove("${prefix}library")
+            remove("${prefix}title")
+        }
+    }
+
+    override suspend fun restoreActiveReaderState(localOnly: Boolean): ReaderState? {
+        val prefix = activeReaderPrefix()
+        val id = preferences.getString("${prefix}book", null) ?: return null
+        val library = preferences.getString("${prefix}library", null) ?: return null
+        val baseUrl = getServerUrl() ?: return null
+        val row = JSONObject().put("id", id).put("mediaType", "book")
+            .put("media", JSONObject().put("metadata", JSONObject().put("title", preferences.getString("${prefix}title", id))))
+        val book = audiobookshelfBookSummary(library, row, baseUrl) ?: return null
+        return buildReaderState(book, localOnly)
+    }
+
+    override suspend fun downloadBook(
+        book: BookSummary,
+        storageScopeId: String?,
+        onProgress: (Float?) -> Unit
+    ): DownloadedBookFile = throw UnsupportedOperationException("Audiobookshelf downloads are not wired to durable storage yet.")
+
+    override suspend fun deleteLocalCopy(book: BookSummary): Unit =
+        throw UnsupportedOperationException("Audiobookshelf downloads are not wired to durable storage yet.")
+
+    override suspend fun queueProgress(book: BookSummary, position: Long, pageIndex: Int, progressPercent: Float?) {
+        val percent = progressPercent?.coerceIn(0f, 100f)?.div(100f)
+        val body = JSONObject()
+            .put("progress", percent ?: JSONObject.NULL)
+            .put("isFinished", (progressPercent ?: 0f) >= 99.5f)
+            .put("lastUpdate", System.currentTimeMillis())
+        when (book.mediaKind) {
+            MediaKind.AUDIO -> {
+                val duration = loadBookDetail(book)?.durationSeconds?.toDouble()
+                body.put("currentTime", position.coerceAtLeast(0L) / 1000.0)
+                duration?.let { body.put("duration", it) }
+            }
+            MediaKind.EPUB, MediaKind.PDF -> {
+                val locator = book.readerLocatorJson ?: throw UserFacingException("Audiobookshelf requires an ebook locator to sync reading progress.")
+                body.put("ebookLocation", locator)
+                percent?.let { body.put("ebookProgress", it) }
+            }
+            else -> throw UserFacingException("Audiobookshelf progress sync is unavailable for this media type.")
+        }
+        api.saveProgress(book.id, body)
+    }
+
+    override suspend fun pendingProgressCount(): Int = 0
+    override suspend fun syncPendingProgress(): SyncAttemptResult = SyncAttemptResult.Unsupported
+
+    override suspend fun setBookReadingStatus(book: BookSummary, status: BookReadStatus) {
+        when (status) {
+            BookReadStatus.READ -> markBookAsRead(book)
+            BookReadStatus.UNREAD -> resetBookReadingState(book)
+            else -> throw UserFacingException("Audiobookshelf supports only read and unread status for books.")
+        }
+    }
+
+    override suspend fun markBookAsRead(book: BookSummary) {
+        val detail = loadBookDetail(book) ?: throw UserFacingException("Audiobookshelf could not load this item's details.")
+        val duration = detail.durationSeconds?.toDouble() ?: 0.0
+        api.saveProgress(book.id, JSONObject().put("duration", duration).put("currentTime", duration)
+            .put("progress", 1.0).put("isFinished", true).put("lastUpdate", System.currentTimeMillis()))
+    }
+
+    override suspend fun resetBookReadingState(book: BookSummary) {
+        api.progress(book.id)?.id?.let { api.deleteProgress(it) }
+    }
+
+    private fun activeReaderPrefix(): String =
+        "${profiles.activeId().orEmpty()}_"
+}

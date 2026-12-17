@@ -1,0 +1,31 @@
+package com.vangeaux.lagrange.provider.audiobookshelf
+
+import com.vangeaux.lagrange.MediaKind
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AudiobookshelfDetailMapperTest {
+    @Test
+    fun expandedDetailMapsTrackInodesDurationsChaptersAndEbookFileIdentity() {
+        val detail = JSONObject(
+            """{"id":"item-1","mediaType":"book","media":{"duration":120,"size":7000,"metadata":{"title":"Title","authors":[{"id":"author-1","name":"Author"}],"series":[{"id":"series-1","name":"Saga","sequence":"2"}],"narrators":["Narrator"],"description":"Synopsis","genres":["Fantasy"]},"audioFiles":[{"ino":"track-1","metadata":{"filename":"01.mp3","format":"mp3","size":3000}},{"ino":"track-2","metadata":{"filename":"02.mp3","format":"mp3","size":3000}}],"tracks":[{"ino":"track-1","title":"01.mp3","duration":70,"startOffset":0,"metadata":{"filename":"01.mp3","format":"mp3","size":3000}},{"ino":"track-2","title":"02.mp3","duration":50,"startOffset":70,"metadata":{"filename":"02.mp3","format":"mp3","size":3000}}],"chapters":[{"title":"Start","start":0},{"title":"Next","start":60}],"ebookFile":{"ino":"ebook-9","ebookFormat":"epub","metadata":{"filename":"book.epub","size":1000}}}}"""
+        )
+        val mapped = audiobookshelfDetailInfo("lib", detail, "https://abs.example/base/")
+        assertEquals(MediaKind.AUDIO, mapped.book.mediaKind)
+        assertEquals("series-1", mapped.book.seriesId)
+        assertEquals("Saga", mapped.book.seriesName)
+        assertEquals(2, mapped.audioChapters.size)
+        assertEquals(60_000L, mapped.audioChapters[1].startMs)
+        assertEquals(3, mapped.availableFiles.size)
+        val tracks = mapped.availableFiles.filter { it.mediaKind == MediaKind.AUDIO }
+        assertEquals(listOf("track-1", "track-2"), tracks.map { it.fileId })
+        assertEquals(listOf(70_000L, 50_000L), tracks.map { it.durationMs })
+        assertEquals(listOf(0L, 70_000L), tracks.map { it.audioCumulativeStartMs })
+        assertTrue(tracks.all { it.book.streamUrl!!.contains("/base/api/items/item-1/file/") })
+        val ebook = mapped.availableFiles.single { it.mediaKind == MediaKind.EPUB }
+        assertEquals("ebook-9", ebook.fileId)
+        assertTrue(ebook.book.downloadUrl!!.endsWith("/api/items/item-1/ebook/ebook-9"))
+    }
+}
