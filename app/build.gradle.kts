@@ -109,22 +109,29 @@ android {
 
 }
 
-val copyDebugApkWithTimestamp by tasks.registering {
-    dependsOn("packageDebug")
+val copyPerfR8ApkWithTimestamp = tasks.register("copyPerfR8ApkWithTimestamp") {
+    dependsOn("packagePerfR8")
+    mustRunAfter("packageDebug", "assembleDebug", "assembleDebugAndroidTest")
 
     doLast {
-        val sourceApk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
-        check(sourceApk.isFile) { "Expected debug APK was not produced: ${sourceApk.absolutePath}" }
+        val sourceApk = layout.buildDirectory.file("outputs/apk/perfR8/app-perfR8.apk").get().asFile
+        check(sourceApk.isFile) { "Expected R8 handoff APK was not produced: ${sourceApk.absolutePath}" }
+        val mappingFile = layout.buildDirectory.file("outputs/mapping/perfR8/mapping.txt").get().asFile
+        check(mappingFile.isFile && mappingFile.length() > 0L) {
+            "Expected nonempty R8 mapping was not produced: ${mappingFile.absolutePath}"
+        }
 
         val timestamp = SimpleDateFormat("yyyyMMddHHmm", Locale.ROOT).format(Date())
-        val timestampedApk = sourceApk.parentFile.resolve("Lagrange-debug-$timestamp.apk")
+        val handoffDirectory = layout.buildDirectory.dir("outputs/apk/debug").get().asFile
+        handoffDirectory.mkdirs()
+        val timestampedApk = handoffDirectory.resolve("Lagrange-debug-$timestamp.apk")
         sourceApk.copyTo(timestampedApk, overwrite = true)
-        logger.lifecycle("Timestamped debug APK: ${timestampedApk.absolutePath}")
+        logger.lifecycle("Timestamped R8 debug handoff APK: ${timestampedApk.absolutePath}")
     }
 }
 
-tasks.matching { it.name == "assembleDebug" }.configureEach {
-    finalizedBy(copyDebugApkWithTimestamp)
+tasks.matching { it.name == "assemblePerfR8" }.configureEach {
+    finalizedBy(copyPerfR8ApkWithTimestamp)
 }
 
 dependencies {

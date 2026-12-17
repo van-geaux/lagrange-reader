@@ -514,12 +514,15 @@ internal fun primaryNavigationDirection(
     }
 }
 
+internal fun seriesBookTransitionDirection(isPrevious: Boolean): Int = if (isPrevious) -1 else 1
+
 private data class BrowserPageState(
     val destination: BrowserDestination,
     val searchOpen: Boolean,
     val activeBookGenre: String?,
     val activeSeriesGenre: String?,
     val selectedBook: BookSummary?,
+    val selectedBookTransitionDirection: Int,
     val selectedSeriesKey: String?,
     val selectedSeriesName: String?,
     val selectedAuthor: AuthorSummary?,
@@ -1836,11 +1839,13 @@ internal fun NativeLibraryBrowserScreen(
         }
     }
     var openSessionHistoryRequest by rememberSaveable { mutableStateOf(false) }
+    var selectedBookTransitionDirection by remember { mutableIntStateOf(1) }
     val selectedBookProperty = object : ReadWriteProperty<Any?, BookSummary?> {
         override fun getValue(thisRef: Any?, property: KProperty<*>): BookSummary? =
             resolveSelectedBook(listOf(state.books, state.homeBooks, filteredBooks), browserRoute.selectedBook)
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: BookSummary?) {
             openSessionHistoryRequest = false
+            selectedBookTransitionDirection = 1
             browserRoute = browserRoute.copy(selectedBook = value?.let(::bookSelectionSnapshot))
         }
     }
@@ -2426,6 +2431,7 @@ internal fun NativeLibraryBrowserScreen(
         activeBookGenre = activeBookGenre,
         activeSeriesGenre = activeSeriesGenre,
         selectedBook = selectedBook,
+        selectedBookTransitionDirection = selectedBookTransitionDirection,
         selectedSeriesKey = selectedSeriesKey,
         selectedSeriesName = selectedSeriesName,
         selectedAuthor = selectedAuthor,
@@ -2760,6 +2766,13 @@ internal fun NativeLibraryBrowserScreen(
                         animationSpec = subpageOffsetSpec,
                         targetOffsetX = underPageOffset
                     )
+                    val subpageReverse = slideInHorizontally(
+                        animationSpec = subpageOffsetSpec,
+                        initialOffsetX = { width -> -width }
+                    ) togetherWith slideOutHorizontally(
+                        animationSpec = subpageOffsetSpec,
+                        targetOffsetX = { width -> -underPageOffset(width) }
+                    )
                     val subpageBackward = slideInHorizontally(
                         animationSpec = subpageOffsetSpec,
                         initialOffsetX = underPageOffset
@@ -2785,6 +2798,11 @@ internal fun NativeLibraryBrowserScreen(
                         primaryDirection < 0 ->
                             slideInHorizontally(primaryOffsetSpec) { width -> -width } togetherWith
                                 slideOutHorizontally(primaryOffsetSpec) { width -> width }
+                        initialState.navigationKey.bookId != null &&
+                            targetState.navigationKey.bookId != null &&
+                            initialState.navigationKey.bookId != targetState.navigationKey.bookId &&
+                            targetState.selectedBookTransitionDirection < 0 ->
+                            subpageReverse
                         targetState.depth > initialState.depth ->
                             subpageForward
                         targetState.depth < initialState.depth ->
@@ -2923,6 +2941,10 @@ internal fun NativeLibraryBrowserScreen(
                         }
                     },
                     onBookSelected = { selectedBook = it },
+                    onSeriesNeighborSelected = { book, isPrevious ->
+                        selectedBook = book
+                        selectedBookTransitionDirection = seriesBookTransitionDirection(isPrevious)
+                    },
                     onGenreSelected = { genre ->
                         genreSourceBook = activePage.selectedBook
                         selectedBook = null
@@ -14259,6 +14281,7 @@ internal fun BookDetails(
     onSeriesSelected: (String) -> Unit,
     onAuthorSelected: (String) -> Unit,
     onBookSelected: (BookSummary) -> Unit,
+    onSeriesNeighborSelected: (BookSummary, Boolean) -> Unit = { book, _ -> onBookSelected(book) },
     onGenreSelected: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -14869,7 +14892,7 @@ internal fun BookDetails(
                     seriesName = displayBook.seriesName
                         ?: stringResource(R.string.browse_series),
                     neighbors = seriesNeighbors,
-                    onBookSelected = onBookSelected
+                    onBookSelected = onSeriesNeighborSelected
                 )
             }
         }
@@ -16039,7 +16062,7 @@ private enum class SeriesNeighborDirection(
 private fun SeriesNeighborNavigation(
     seriesName: String,
     neighbors: SeriesBookNeighbors,
-    onBookSelected: (BookSummary) -> Unit
+    onBookSelected: (BookSummary, Boolean) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -16079,7 +16102,7 @@ private fun SeriesNeighborButton(
     seriesName: String,
     icon: ImageVector,
     modifier: Modifier,
-    onClick: (BookSummary) -> Unit
+    onClick: (BookSummary, Boolean) -> Unit
 ) {
     val bookLabel = book?.let { neighbor ->
         listOfNotNull(
@@ -16100,7 +16123,7 @@ private fun SeriesNeighborButton(
         stringResource(R.string.browse_neighbor_none_cd, directionLabel, seriesName)
     }
     Card(
-        onClick = { book?.let(onClick) },
+        onClick = { book?.let { onClick(it, direction == SeriesNeighborDirection.PREVIOUS) } },
         enabled = book != null,
         modifier = modifier
             .height(46.dp)

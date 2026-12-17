@@ -7,7 +7,7 @@ This document contains current verification gates and reusable procedures. Histo
 - Report source/compile checks, JVM tests, lint, APK assembly, and connected-device execution as separate evidence.
 - Compiled Android instrumentation is not executed instrumentation. If `adb devices -l` has no usable target, report device tests as unexecuted.
 - Record exact test counts, lint findings, APK paths, freshness, device status, and remaining manual validation from the command output. Do not infer them from older reports.
-- Use a timestamped debug APK for manual handoff: `app/build/outputs/apk/debug/Lagrange-debug-yyyymmddhhmm.apk`. The standard `app-debug.apk` is the Gradle source artifact.
+- Use `assemblePerfR8` for every device-test handoff. It runs R8 and copies the minified `app-perfR8.apk` to `app/build/outputs/apk/debug/Lagrange-debug-yyyymmddhhmm.apk`. The `perfR8` variant is debug-signed but non-debuggable; use unminified `assembleDebug` for IDE breakpoints. Verify the R8 task and nonempty `app/build/outputs/mapping/perfR8/mapping.txt` when preparing a handoff.
 
 ## Automated verification
 
@@ -15,7 +15,7 @@ Run the narrowest relevant checks first, then the complete gate for the approved
 
 ```text
 ./gradlew compileDebugKotlin compileDebugUnitTestKotlin compileDebugAndroidTestKotlin
-./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest assemblePerfR8
 ```
 
 Provider collection contract tests use MockWebServer fixtures rather than live provider accounts. They verify Komga collection/Read List discovery and book routes, and Kavita collection/Want To Read resolution into series books. Run them with:
@@ -56,7 +56,7 @@ For release work, also verify the approved release assembly/workflow and the rel
 
 ## Issue #411 manual regression procedure
 
-1. Build and install the timestamped debug APK from the final worktree.
+1. Build and install the timestamped R8-enabled debug handoff APK from the final worktree using `assemblePerfR8`.
 2. Start audiobook playback and leave Lagrange backgrounded.
 3. Place an outgoing WhatsApp call while playback/notification updates are active.
 4. Confirm the audiobook notification update does not trigger a foreground-service-start exception and that the reported playback/notification behavior remains usable.
@@ -66,7 +66,7 @@ The verified issue #411 handoff used `app/build/outputs/apk/debug/Lagrange-debug
 
 ## Debug APK handoff
 
-1. Run `assembleDebug` from the final worktree.
+1. Run `assemblePerfR8` from the final worktree; do not hand off the unminified `assembleDebug` artifact.
 2. Report the exact generated timestamped path and filename.
 3. Copy the same verified handoff APK to the main checkout when an issue worktree is used, then compare SHA-256 hashes before reporting both paths.
 4. Use the applicable manual procedure below and distinguish user confirmation from assistant-side execution.
