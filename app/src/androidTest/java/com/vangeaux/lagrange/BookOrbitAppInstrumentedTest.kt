@@ -323,7 +323,8 @@ class BookOrbitAppInstrumentedTest {
     private fun setBookDetailsContent(
         book: BookSummary,
         cachedDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
-        detailLoader: suspend (BookSummary) -> BookDetailInfo?
+        detailLoader: suspend (BookSummary) -> BookDetailInfo?,
+        activeDownloadProgress: Float? = null
     ) {
         composeRule.setContent {
             BookOrbitTheme {
@@ -334,7 +335,17 @@ class BookOrbitAppInstrumentedTest {
                         serverUrl = "https://books.example.test",
                         libraries = listOf(LibrarySummary("library", "Library")),
                         selectedLibraryId = "library",
-                        books = listOf(book)
+                        books = listOf(book),
+                        downloadingFileIds = if (activeDownloadProgress != null) {
+                            setOfNotNull(book.fileId)
+                        } else {
+                            emptySet()
+                        },
+                        downloadProgressByFileId = if (activeDownloadProgress != null) {
+                            book.fileId?.let { mapOf(it to activeDownloadProgress) }.orEmpty()
+                        } else {
+                            emptyMap()
+                        }
                     ),
                     modifier = Modifier.fillMaxSize(),
                     coverLoader = { null },
@@ -1726,13 +1737,29 @@ class BookOrbitAppInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue(progressBounds.bottom <= actionBounds.top)
         composeRule.onNodeWithTag("book-detail-actions").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-action-row").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-primary-action").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-download").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-mark-as").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Read").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Preview").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Download").assertIsEnabled()
+        composeRule.onNodeWithContentDescription("Mark as...").assertIsEnabled()
+        val actionRowBounds = composeRule.onNodeWithTag("book-detail-action-row").fetchSemanticsNode().boundsInRoot
+        val primaryActionBounds = composeRule.onNodeWithTag("book-detail-primary-action").fetchSemanticsNode().boundsInRoot
+        val previewActionBounds = composeRule.onNodeWithTag("book-detail-preview").fetchSemanticsNode().boundsInRoot
+        val downloadActionBounds = composeRule.onNodeWithTag("book-detail-download").fetchSemanticsNode().boundsInRoot
+        val markActionBounds = composeRule.onNodeWithTag("book-detail-mark-as").fetchSemanticsNode().boundsInRoot
+        assertTrue(primaryActionBounds.top >= actionRowBounds.top && primaryActionBounds.bottom <= actionRowBounds.bottom)
+        assertTrue(previewActionBounds.top >= actionRowBounds.top && previewActionBounds.bottom <= actionRowBounds.bottom)
+        assertTrue(downloadActionBounds.top >= actionRowBounds.top && downloadActionBounds.bottom <= actionRowBounds.bottom)
+        assertTrue(markActionBounds.top >= actionRowBounds.top && markActionBounds.bottom <= actionRowBounds.bottom)
         composeRule.onNodeWithText("Read").assertIsDisplayed()
-        composeRule.onNodeWithText("Preview").assertIsDisplayed()
+        composeRule.onNodeWithText("Preview").assertDoesNotExist()
+        composeRule.onNodeWithText("Mark as...").assertDoesNotExist()
         composeRule.onAllNodesWithText("Download").assertCountEquals(0)
-        composeRule.onNodeWithContentDescription("Mark as...").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("Mark as...").performClick()
         listOf("unread", "want_to_read", "reading", "rereading", "on_hold", "abandoned", "read", "skimmed")
             .forEach { status -> composeRule.onNodeWithTag("book-detail-status-$status").assertIsDisplayed() }
         composeRule.onNodeWithTag("book-detail-status-on_hold").performClick()
@@ -2155,6 +2182,42 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("book-detail-available-file-unavailable").assertIsDisplayed()
         composeRule.onNodeWithText("File details unavailable. Pull to refresh.").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-actions").assertIsDisplayed()
+    }
+
+    @Test
+    fun bookDetailDownloadProgressAppearsDirectlyBelowPrimaryActionRow() {
+        val book = BookSummary(
+            libraryId = "library",
+            id = "progress-detail-book",
+            fileId = "progress-detail-file",
+            title = "Progress detail book",
+            format = "epub",
+            mediaKind = MediaKind.EPUB
+        )
+        val detail = BookDetailInfo(
+            book = book,
+            availableFiles = listOf(BookFileOption(book = book, filename = "progress.epub"))
+        )
+
+        setBookDetailsContent(
+            book = book,
+            cachedDetailLoader = { detail },
+            detailLoader = { detail },
+            activeDownloadProgress = 0.42f
+        )
+
+        composeRule.onNodeWithTag("book-detail-action-row").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-download-status").assertIsDisplayed()
+        val actionRowBounds = composeRule.onNodeWithTag("book-detail-action-row")
+            .fetchSemanticsNode().boundsInRoot
+        val downloadStatusBounds = composeRule.onNodeWithTag("book-download-status")
+            .fetchSemanticsNode().boundsInRoot
+        val gap = downloadStatusBounds.top - actionRowBounds.bottom
+        assertTrue("Download progress should follow the action row, gap=$gap px", gap >= 0f)
+        assertTrue(
+            "Download progress gap should stay within the action group",
+            gap <= with(composeRule.density) { 8.dp.toPx() }
+        )
     }
 
     @Test
