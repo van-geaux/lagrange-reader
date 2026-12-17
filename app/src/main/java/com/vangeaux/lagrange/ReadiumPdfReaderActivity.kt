@@ -175,7 +175,6 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private lateinit var rootView: FrameLayout
     private lateinit var readerViewport: FrameLayout
     private lateinit var readerContainer: FrameLayout
-    private lateinit var viewOnlyBannerView: ComposeView
     private lateinit var chromeView: ComposeView
     private lateinit var optionsView: ComposeView
     private lateinit var footerView: ComposeView
@@ -188,7 +187,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private lateinit var displayTitle: String
     private lateinit var displayAuthor: String
     private lateinit var readingSessionReporter: ReadingSessionReporter
-    private var isPreview: Boolean = false
+    private var isPreview by mutableStateOf(false)
     private var readingDirection by mutableStateOf(LibraryReadingDirection.LEFT_TO_RIGHT)
     private var readerPreferences by mutableStateOf(LibraryReaderPreferences())
     private var showTapZoneTutorialAfterChanges by mutableStateOf(true)
@@ -322,61 +321,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        viewOnlyBannerView = ComposeView(this).apply {
-            visibility = if (isPreview) View.VISIBLE else View.GONE
-            setContent {
-                BookOrbitTheme(themeMode = appThemeMode) {
-                    ViewOnlyModeBanner(
-                        onConfirmReadMode = ::enableReadMode,
-                        progressPercent = currentProgressPercent(),
-                        pageIndex = currentPage,
-                        pageCount = currentPageCount
-                    )
-                }
-            }
-            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                val topMargin = (view.layoutParams as? FrameLayout.LayoutParams)?.topMargin ?: 0
-                readerContainer.setPadding(
-                    readerContainer.paddingLeft,
-                    effectiveReaderTopSpace(
-                        0,
-                        occupiedPreviewBannerBottom(topMargin, view.height),
-                        view.visibility == View.VISIBLE && isPreview
-                    ),
-                    readerContainer.paddingRight,
-                    readerContainer.paddingBottom
-                )
-                if (::headerView.isInitialized) syncReaderHeader()
-            }
-            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val decorLocation = IntArray(2)
-                val viewportLocation = IntArray(2)
-                window.decorView.getLocationOnScreen(decorLocation)
-                readerViewport.getLocationOnScreen(viewportLocation)
-                val visibleFrame = Rect()
-                window.decorView.getWindowVisibleDisplayFrame(visibleFrame)
-                val statusBarTop = readerHeaderTopMargin(
-                    viewportTopOnScreen = viewportLocation[1],
-                    decorTopOnScreen = decorLocation[1],
-                    statusBarTopInset = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top,
-                    statusBarHeight = readerStatusBarHeight(this@ReadiumPdfReaderActivity),
-                    visibleDisplayFrameTop = visibleFrame.top,
-                    statusBarVisible = !AppPreferencesStore(this@ReadiumPdfReaderActivity).read().hideStatusBarWhileReading
-                )
-                (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                    if (params.topMargin != statusBarTop) {
-                        params.topMargin = statusBarTop
-                        view.layoutParams = params
-                    }
-                }
-                insets
-            }
-        }
-        readerViewport.addView(viewOnlyBannerView, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP
-        ))
+
         progressView = ProgressBar(this).also { progress ->
             readerViewport.addView(
                 progress,
@@ -390,12 +335,26 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         footerView = ComposeView(this).apply {
             setContent {
                 BookOrbitTheme(themeMode = appThemeMode) {
-                    ComicReaderProgressFooter(
-                        currentPage = currentPage,
-                        pageCount = currentPageCount,
-                        modifier = Modifier.fillMaxSize(),
-                        showBorder = readerPreferences.showHeaderFooterBorders
-                    )
+                    if (isPreview) {
+                        ViewOnlyModeBanner(
+                            onConfirmReadMode = ::enableReadMode,
+                            progressPercent = currentProgressPercent(),
+                            pageIndex = currentPage,
+                            pageCount = currentPageCount,
+                            compactFooter = true,
+                            showBorder = readerPreferences.showHeaderFooterBorders,
+                            bannerColor = androidx.compose.ui.graphics.Color.Black,
+                            bannerContentColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        ComicReaderProgressFooter(
+                            currentPage = currentPage,
+                            pageCount = currentPageCount,
+                            modifier = Modifier.fillMaxSize(),
+                            showBorder = readerPreferences.showHeaderFooterBorders
+                        )
+                    }
                 }
             }
         }
@@ -522,10 +481,6 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     }
 
     private fun updateReaderHeaderTopMargin(view: View, insets: WindowInsetsCompat) {
-        val bannerBottom = if (isPreview && viewOnlyBannerView.visibility == View.VISIBLE) {
-            val bannerParams = viewOnlyBannerView.layoutParams as? FrameLayout.LayoutParams
-            occupiedPreviewBannerBottom(bannerParams?.topMargin ?: 0, viewOnlyBannerView.height)
-        } else 0
         val decorLocation = IntArray(2)
         val viewportLocation = IntArray(2)
         window.decorView.getLocationOnScreen(decorLocation)
@@ -543,35 +498,30 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             statusBarVisible = !AppPreferencesStore(this).read().hideStatusBarWhileReading
         )
         (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-            val topMargin = maxOf(topInset, bannerBottom)
+            val topMargin = topInset
             if (params.topMargin != topMargin) {
                 params.topMargin = topMargin
                 view.layoutParams = params
             }
-            updateReaderContainerTopPadding(bannerBottom, topMargin)
+            updateReaderContainerTopPadding(topMargin)
         }
     }
 
     private fun syncReaderHeader() {
         if (!::headerView.isInitialized) return
         headerView.visibility = if (readerPreferences.showHeader) View.VISIBLE else View.GONE
-        val bannerBottom = if (isPreview && viewOnlyBannerView.visibility == View.VISIBLE) {
-            val bannerParams = viewOnlyBannerView.layoutParams as? FrameLayout.LayoutParams
-            occupiedPreviewBannerBottom(bannerParams?.topMargin ?: 0, viewOnlyBannerView.height)
-        } else 0
         val headerTopMargin =
             (headerView.layoutParams as? FrameLayout.LayoutParams)?.topMargin ?: 0
-        updateReaderContainerTopPadding(bannerBottom, headerTopMargin)
+        updateReaderContainerTopPadding(headerTopMargin)
         ViewCompat.getRootWindowInsets(window.decorView)?.let { insets ->
             updateReaderHeaderTopMargin(headerView, insets)
         }
     }
 
-    private fun updateReaderContainerTopPadding(bannerBottom: Int, headerTopMargin: Int) {
+    private fun updateReaderContainerTopPadding(headerTopMargin: Int) {
         val topPadding = readerHeaderReservedTopSpace(
             headerTopMargin = headerTopMargin,
             headerHeight = dpToPx(EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP),
-            previewBannerBottom = bannerBottom,
             showHeader = readerPreferences.showHeader
         )
         if (readerContainer.paddingTop != topPadding) {
@@ -866,13 +816,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         if (!isPreview) return
         isPreview = false
         readingSessionReporter.enable(currentProgressPercent())
-        viewOnlyBannerView.visibility = View.GONE
-        readerContainer.setPadding(
-            readerContainer.paddingLeft,
-            0,
-            readerContainer.paddingRight,
-            readerContainer.paddingBottom
-        )
+        syncReaderHeader()
     }
 
     private fun showTapZoneTutorial() {

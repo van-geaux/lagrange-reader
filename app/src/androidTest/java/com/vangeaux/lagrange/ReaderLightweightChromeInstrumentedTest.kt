@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -237,6 +239,39 @@ class ReaderLightweightChromeInstrumentedTest {
         assertEquals(rootBounds.left, bannerBounds.left, 1f)
         assertEquals(rootBounds.right, bannerBounds.right, 1f)
         assertTrue(bannerBounds.height > 0f)
+    }
+
+    @Test
+    fun previewBannerFitsTheReservedBottomFooterSlot() {
+        composeRule.setContent {
+            Box(Modifier.fillMaxSize().testTag("preview-footer-root")) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .testTag("preview-footer-slot")
+                ) {
+                    ViewOnlyModeBanner(
+                        onConfirmReadMode = {},
+                        progressPercent = 16f,
+                        pageIndex = 2,
+                        pageCount = 4,
+                        compactFooter = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("view-only-mode-banner").assertIsDisplayed()
+        val root = composeRule.onNodeWithTag("preview-footer-root").fetchSemanticsNode().boundsInRoot
+        val slot = composeRule.onNodeWithTag("preview-footer-slot").fetchSemanticsNode().boundsInRoot
+        val banner = composeRule.onNodeWithTag("view-only-mode-banner").fetchSemanticsNode().boundsInRoot
+        val expectedFooterHeight = with(composeRule.density) { 30.dp.toPx() }
+        assertEquals(root.bottom, slot.bottom, 1f)
+        assertEquals(slot.bottom, banner.bottom, 1f)
+        assertEquals(expectedFooterHeight, banner.height, 1f)
     }
 
     @Test

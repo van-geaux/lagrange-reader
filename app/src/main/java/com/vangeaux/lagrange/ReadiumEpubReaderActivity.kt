@@ -1675,15 +1675,6 @@ internal suspend fun awaitEpubPositionCloseFlush(
     flush: suspend () -> Boolean
 ): Boolean = withContext(NonCancellable) { flush() }
 
-internal fun effectiveReaderTopSpace(
-    normalTopPadding: Int,
-    bannerHeight: Int,
-    isPreview: Boolean
-): Int = if (isPreview) maxOf(normalTopPadding, bannerHeight) else normalTopPadding
-
-internal fun occupiedPreviewBannerBottom(statusBarTop: Int, bannerHeight: Int): Int =
-    statusBarTop.coerceAtLeast(0) + bannerHeight.coerceAtLeast(0)
-
 internal data class ReadiumEpubProgressResult(
     val chapterIndex: Int,
     val pageIndex: Int,
@@ -2561,7 +2552,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private lateinit var rootView: FrameLayout
     private lateinit var readerViewport: FrameLayout
     private lateinit var readerContainer: FrameLayout
-    private lateinit var viewOnlyBannerView: ComposeView
     private lateinit var publisherScriptNoticeView: ComposeView
     private lateinit var chromeView: ComposeView
     private lateinit var optionsView: ComposeView
@@ -2583,7 +2573,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private lateinit var displayTitle: String
     private lateinit var displayAuthor: String
     private lateinit var readingSessionReporter: ReadingSessionReporter
-    private var isPreview: Boolean = false
+    private var isPreview by mutableStateOf(false)
     private var bookmarkGeometryTraceActive = false
     private var bookId: String? = null
     private val annotationRepository by lazy { resolveProviderAnnotationModule(
@@ -3173,52 +3163,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        viewOnlyBannerView = ComposeView(this).apply {
-            visibility = if (isPreview) View.VISIBLE else View.GONE
-            setContent {
-                EpubReaderMaterialTheme(selectedTheme) {
-                    ViewOnlyModeBanner(
-                        onConfirmReadMode = ::enableReadMode,
-                        progressPercent = currentPercent,
-                        pageIndex = currentPage,
-                        pageCount = currentPageCount
-                    )
-                }
-            }
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                applyReaderPadding()
-                if (::headerView.isInitialized) syncReaderHeader()
-            }
-            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val decorLocation = IntArray(2)
-                val viewportLocation = IntArray(2)
-                window.decorView.getLocationOnScreen(decorLocation)
-                readerViewport.getLocationOnScreen(viewportLocation)
-                val visibleFrame = Rect()
-                window.decorView.getWindowVisibleDisplayFrame(visibleFrame)
-                val statusBarTop = readerHeaderTopMargin(
-                    viewportTopOnScreen = viewportLocation[1],
-                    decorTopOnScreen = decorLocation[1],
-                    statusBarTopInset = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top,
-                    statusBarHeight = readerStatusBarHeight(this@ReadiumEpubReaderActivity),
-                    visibleDisplayFrameTop = visibleFrame.top,
-                    statusBarVisible = !appPreferencesStore.read().hideStatusBarWhileReading
-                )
-                (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                    if (params.topMargin != statusBarTop) {
-                        params.topMargin = statusBarTop
-                        view.layoutParams = params
-                    }
-                }
-                applyReaderPadding()
-                insets
-            }
-        }
-        readerViewport.addView(viewOnlyBannerView, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP
-        ))
+
         publisherScriptNoticeView = ComposeView(this).apply {
             visibility = View.GONE
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -3292,7 +3237,20 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             setContent {
                 EpubReaderMaterialTheme(selectedTheme) {
                     key(footerRefreshTick) {
-                        if (confirmedProgressDisplay || restoredDisplayProgress != null) {
+                        if (isPreview) {
+                            val bannerBackground = readerContentBackgroundColor(readerPreferences)
+                            ViewOnlyModeBanner(
+                                onConfirmReadMode = ::enableReadMode,
+                                progressPercent = currentPercent,
+                                pageIndex = currentPage,
+                                pageCount = currentPageCount,
+                                compactFooter = true,
+                                showBorder = readerPreferences.showHeaderFooterBorders,
+                                bannerColor = ComposeColor(bannerBackground),
+                                bannerContentColor = ComposeColor(readerOverlayTextColor(bannerBackground)).copy(alpha = 0.78f),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (confirmedProgressDisplay || restoredDisplayProgress != null) {
                             EpubReaderProgressFooter(
                                 status = currentProgressStatus(),
                                 theme = selectedBackgroundTheme,
@@ -3316,11 +3274,13 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             footerView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                epubReaderProgressFooterHeightDp(
-                    showTimeAndBattery = readerPreferences.showTimeAndBattery,
-                    showChapterTitle = readerPreferences.showChapterTitle,
-                    availableWidthDp = resources.configuration.screenWidthDp - 16
-                ).let(::dpToPx),
+                if (isPreview) EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP else {
+                    epubReaderProgressFooterHeightDp(
+                        showTimeAndBattery = readerPreferences.showTimeAndBattery,
+                        showChapterTitle = readerPreferences.showChapterTitle,
+                        availableWidthDp = resources.configuration.screenWidthDp - 16
+                    )
+                }.let(::dpToPx),
                 Gravity.BOTTOM
             )
         )
@@ -6372,7 +6332,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         Log.i(
             "EpubBookmarkGeometry",
             "$stage preview=$isPreview pageProgress=${readerPreferences.showPageProgress} " +
-                "paddingPreference=$padding bannerVisible=${::viewOnlyBannerView.isInitialized && viewOnlyBannerView.visibility == View.VISIBLE} " +
+                "paddingPreference=$padding " +
+                "footerVisible=${::footerView.isInitialized && footerView.visibility == View.VISIBLE} " +
                 "spread=$twoPageSpreadActive fixedLayout=$fixedLayoutPublication " +
                 "viewport=${readerViewport.width}x${readerViewport.height} " +
                 "container=${readerContainer.width}x${readerContainer.height} " +
@@ -6389,12 +6350,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         fun vertical(value: Float): Int =
             (readerViewport.height * value.coerceIn(0f, 100f) / 400f).toInt()
         val normalTopPadding = vertical(padding.top)
-        val occupiedBannerBottom = if (
-            ::viewOnlyBannerView.isInitialized && viewOnlyBannerView.visibility == View.VISIBLE
-        ) {
-            val topMargin = (viewOnlyBannerView.layoutParams as? FrameLayout.LayoutParams)?.topMargin ?: 0
-            occupiedPreviewBannerBottom(topMargin, viewOnlyBannerView.height)
-        } else 0
         val headerTopMargin = if (::headerView.isInitialized) {
             (headerView.layoutParams as? FrameLayout.LayoutParams)?.topMargin ?: 0
         } else {
@@ -6404,7 +6359,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             readerHeaderReservedTopSpace(
                 headerTopMargin = headerTopMargin,
                 headerHeight = dpToPx(EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP),
-                previewBannerBottom = occupiedBannerBottom,
                 showHeader = readerPreferences.showHeader
             )
         } else {
@@ -6419,15 +6373,17 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         )
         readerContainer.setPadding(
             horizontal(leftPercent),
-            effectiveReaderTopSpace(baseTopPadding, occupiedBannerBottom, isPreview),
+            baseTopPadding,
             horizontal(rightPercent),
-            vertical(padding.bottom) + if (readerPreferences.showPageProgress) {
+            vertical(padding.bottom) + if (readerPreferences.showPageProgress || isPreview) {
                 dpToPx(
-                    epubReaderProgressFooterHeightDp(
-                        showTimeAndBattery = readerPreferences.showTimeAndBattery,
-                        showChapterTitle = readerPreferences.showChapterTitle,
-                        availableWidthDp = readerStatusAvailableWidthDp()
-                    )
+                    if (isPreview) EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP else {
+                        epubReaderProgressFooterHeightDp(
+                            showTimeAndBattery = readerPreferences.showTimeAndBattery,
+                            showChapterTitle = readerPreferences.showChapterTitle,
+                            availableWidthDp = readerStatusAvailableWidthDp()
+                        )
+                    }
                 )
             } else {
                 0
@@ -6578,11 +6534,13 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         if (!::footerView.isInitialized) return
         val params = footerView.layoutParams as? FrameLayout.LayoutParams ?: return
         val desiredHeight = dpToPx(
-            epubReaderProgressFooterHeightDp(
-                showTimeAndBattery = readerPreferences.showTimeAndBattery,
-                showChapterTitle = readerPreferences.showChapterTitle,
-                availableWidthDp = readerStatusAvailableWidthDp()
-            )
+            if (isPreview) EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP else {
+                epubReaderProgressFooterHeightDp(
+                    showTimeAndBattery = readerPreferences.showTimeAndBattery,
+                    showChapterTitle = readerPreferences.showChapterTitle,
+                    availableWidthDp = readerStatusAvailableWidthDp()
+                )
+            }
         )
         if (params.height != desiredHeight) {
             params.height = desiredHeight
@@ -6595,10 +6553,16 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         updateProgressFooterHeight()
         val controlsVisible = ::chromeView.isInitialized && chromeView.visibility == View.VISIBLE
         val progressReady = confirmedProgressDisplay || restoredDisplayProgress != null
-        footerView.visibility = if (progressReady && (readerPreferences.showPageProgress || controlsVisible)) {
-            View.VISIBLE
-        } else {
+        val presentation = readerFooterPresentation(
+            isPreview = isPreview,
+            progressReady = progressReady,
+            showPageProgress = readerPreferences.showPageProgress,
+            controlsVisible = controlsVisible
+        )
+        footerView.visibility = if (presentation == ReaderFooterPresentation.HIDDEN) {
             View.GONE
+        } else {
+            View.VISIBLE
         }
         if (controlsVisible) footerView.bringToFront()
         applyReaderPadding()
@@ -6606,10 +6570,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     }
 
     private fun updateReaderHeaderTopMargin(view: View, insets: WindowInsetsCompat) {
-        val bannerBottom = if (isPreview && viewOnlyBannerView.visibility == View.VISIBLE) {
-            val bannerParams = viewOnlyBannerView.layoutParams as? FrameLayout.LayoutParams
-            occupiedPreviewBannerBottom(bannerParams?.topMargin ?: 0, viewOnlyBannerView.height)
-        } else 0
         val decorLocation = IntArray(2)
         val viewportLocation = IntArray(2)
         window.decorView.getLocationOnScreen(decorLocation)
@@ -6627,7 +6587,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             statusBarVisible = !appPreferencesStore.read().hideStatusBarWhileReading
         )
         (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-            val topMargin = maxOf(topInset, bannerBottom)
+            val topMargin = topInset
             if (params.topMargin != topMargin) {
                 params.topMargin = topMargin
                 view.layoutParams = params
@@ -7050,8 +7010,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         if (!isPreview) return
         isPreview = false
         readingSessionReporter.enable(currentPercent)
-        viewOnlyBannerView.visibility = View.GONE
-        applyReaderPadding()
+        syncProgressFooter()
         pendingAnnotationReanchor = previewAnnotationLocator
         readerContainer.post {
             navigator?.currentLocator?.value?.let { locator ->

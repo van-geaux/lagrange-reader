@@ -1823,6 +1823,10 @@ internal fun ViewOnlyModeBanner(
     progressPercent: Float? = null,
     pageIndex: Int? = null,
     pageCount: Int? = null,
+    compactFooter: Boolean = false,
+    showBorder: Boolean = false,
+    bannerColor: Color? = null,
+    bannerContentColor: Color? = null,
     dialogText: String = stringResource(R.string.preview_dialog_text),
     confirmText: String = stringResource(R.string.preview_switch_to_reading)
 ) {
@@ -1836,7 +1840,12 @@ internal fun ViewOnlyModeBanner(
         stringResource(R.string.preview_banner_page_progress, pageIndex.coerceIn(0, pageCount - 1) + 1, pageCount)
     } else null
     val primaryText = listOfNotNull(bannerText, percentText).joinToString(" · ")
-    val textStyle = MaterialTheme.typography.labelLarge
+    val resolvedBannerContentColor = bannerContentColor ?: MaterialTheme.colorScheme.onPrimaryContainer
+    val textStyle = if (compactFooter) {
+        MaterialTheme.typography.labelSmall
+    } else {
+        MaterialTheme.typography.labelLarge
+    }
     val textMeasurer = rememberTextMeasurer()
     Surface(
         modifier = modifier
@@ -1846,27 +1855,41 @@ internal fun ViewOnlyModeBanner(
                 onPrepareConfirmation()
                 showConfirmation = true
             },
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = bannerColor ?: MaterialTheme.colorScheme.primaryContainer,
+        contentColor = resolvedBannerContentColor,
         shape = shape,
-        tonalElevation = 2.dp
+        tonalElevation = if (compactFooter) 0.dp else 2.dp
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .then(if (compactFooter) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .semantics {
                     this.contentDescription = listOfNotNull(contentDescription, percentText, pageText)
                         .joinToString(". ")
-                }
+                },
+            contentAlignment = Alignment.Center
         ) {
             val primaryWidth = textMeasurer.measure(primaryText, style = textStyle).size.width
             val pageWidth = pageText?.let { textMeasurer.measure(it, style = textStyle).size.width }
-            val availableWidth = with(LocalDensity.current) { maxWidth.roundToPx() }
-            val spacingAndPadding = with(LocalDensity.current) { 8.dp.roundToPx() }
+            val density = LocalDensity.current
+            val horizontalPadding = with(density) { if (compactFooter) 16.dp.toPx() else 24.dp.toPx() }
+            val availableWidth = with(density) { maxWidth.toPx().roundToInt() } - horizontalPadding.roundToInt()
+            val spacingAndPadding = with(density) { 8.dp.roundToPx() }
             val showPage = pageWidth != null && primaryWidth + pageWidth + spacingAndPadding <= availableWidth
+            if (showBorder) {
+                HorizontalDivider(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    color = resolvedBannerContentColor.copy(alpha = 0.28f),
+                    thickness = 0.5.dp
+                )
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = if (compactFooter) 8.dp else 12.dp,
+                        vertical = if (compactFooter) 2.dp else 10.dp
+                    ),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
