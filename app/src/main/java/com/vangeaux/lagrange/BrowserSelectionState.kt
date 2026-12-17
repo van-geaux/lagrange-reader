@@ -219,57 +219,32 @@ internal val AuthorSelectionSaver: Saver<AuthorSummary?, Any> = listSaver(
     restore = { saved -> restoreAuthorSelection(saved) }
 )
 
-internal data class BookDetailSeriesNavigation(
-    val selectedSeriesKey: String,
-    val selectedSeriesName: String?,
-    val isSearchOpen: Boolean
+internal fun saveBookCollection(collection: BookCollection?): List<Any?> = listOf(
+    collection?.id,
+    collection?.name,
+    collection?.bookCount,
+    collection?.description,
+    collection?.kind?.name
 )
 
-internal fun bookDetailSeriesNavigation(
-    seriesKey: String,
-    seriesName: String?
-): BookDetailSeriesNavigation = BookDetailSeriesNavigation(
-    selectedSeriesKey = seriesKey,
-    selectedSeriesName = seriesName,
-    isSearchOpen = false
-)
+internal fun restoreBookCollection(saved: List<Any?>): BookCollection? {
+    val id = saved.getOrNull(0) as? String ?: return null
+    val name = saved.getOrNull(1) as? String ?: return null
+    val kind = (saved.getOrNull(4) as? String)
+        ?.let { nameValue ->
+            BookCollectionKind.entries.firstOrNull { it.name == nameValue }
+        }
+        ?: BookCollectionKind.COLLECTION
+    return BookCollection(
+        id = id,
+        name = name,
+        bookCount = saved.getOrNull(2) as? Int,
+        description = saved.getOrNull(3) as? String,
+        kind = kind
+    )
+}
 
-internal data class BrowserRouteSnapshot(
-    val selectedBook: BookSelectionSnapshot? = null,
-    val selectedSeriesKey: String? = null,
-    val selectedAuthor: AuthorSummary? = null,
-    val activeBookGenre: String? = null,
-    val activeSeriesGenre: String? = null,
-    val genreSourceBook: BookSelectionSnapshot? = null,
-    val genreSourceSeriesKey: String? = null,
-    val detailReturnDestination: BrowserDestination = BrowserDestination.HOME
-)
-
-internal fun saveBrowserRoute(route: BrowserRouteSnapshot): List<Any?> = listOf(
-    saveBookSelection(route.selectedBook),
-    route.selectedSeriesKey,
-    saveAuthorSelection(route.selectedAuthor),
-    route.activeBookGenre,
-    route.activeSeriesGenre,
-    saveBookSelection(route.genreSourceBook),
-    route.genreSourceSeriesKey,
-    route.detailReturnDestination.name
-)
-
-internal fun restoreBrowserRoute(values: List<Any?>): BrowserRouteSnapshot = BrowserRouteSnapshot(
-    selectedBook = (values.getOrNull(0) as? List<*>)?.let(::restoreBookSelection),
-    selectedSeriesKey = values.getOrNull(1) as? String,
-    selectedAuthor = (values.getOrNull(2) as? List<*>)?.let(::restoreAuthorSelection),
-    activeBookGenre = values.getOrNull(3) as? String,
-    activeSeriesGenre = values.getOrNull(4) as? String,
-    genreSourceBook = (values.getOrNull(5) as? List<*>)?.let(::restoreBookSelection),
-    genreSourceSeriesKey = values.getOrNull(6) as? String,
-    detailReturnDestination = (values.getOrNull(7) as? String)
-        ?.let { saved -> BrowserDestination.entries.firstOrNull { it.name == saved && it != BrowserDestination.DISCOVER } }
-        ?: BrowserDestination.HOME
-)
-
-internal val BrowserRouteSaver: Saver<BrowserRouteSnapshot, Any> = listSaver(
-    save = { route -> saveBrowserRoute(route) },
-    restore = { saved -> restoreBrowserRoute(saved) }
+internal val BookCollectionSaver: Saver<BookCollection?, Any> = listSaver(
+    save = { collection -> saveBookCollection(collection) },
+    restore = { saved -> restoreBookCollection(saved) }
 )

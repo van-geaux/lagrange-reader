@@ -1,9 +1,7 @@
 package com.vangeaux.lagrange
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrowserOrientationStateTest {
@@ -42,68 +40,6 @@ class BrowserOrientationStateTest {
         coverAspectRatio = CoverAspectRatio.SQUARE,
         isServerMissing = false
     )
-
-    @Test
-    fun `Android Back is routed to the nested catalog path but not root search or detail`() {
-        val nestedPath = listOf(CatalogNavigationTarget("https://books.example.test/opds/child", "Child"))
-
-        assertTrue(
-            shouldNavigateBackWithinCatalog(
-                destination = BrowserDestination.LIBRARY,
-                navigationStack = nestedPath,
-                isSearchOpen = false,
-                hasDetail = false
-            )
-        )
-        assertFalse(
-            shouldNavigateBackWithinCatalog(
-                destination = BrowserDestination.LIBRARY,
-                navigationStack = emptyList(),
-                isSearchOpen = false,
-                hasDetail = false
-            )
-        )
-        assertFalse(
-            shouldNavigateBackWithinCatalog(
-                destination = BrowserDestination.LIBRARY,
-                navigationStack = nestedPath,
-                isSearchOpen = true,
-                hasDetail = false
-            )
-        )
-        assertFalse(
-            shouldNavigateBackWithinCatalog(
-                destination = BrowserDestination.LIBRARY,
-                navigationStack = nestedPath,
-                isSearchOpen = false,
-                hasDetail = true
-            )
-        )
-    }
-
-    @Test
-    fun `back from peer root destinations returns to Home while Home and nested states fall through`() {
-        BrowserDestination.entries
-            .filter { destination ->
-                destination !in setOf(
-                    BrowserDestination.HOME,
-                    BrowserDestination.CURRENTLY_READING,
-                    BrowserDestination.ON_DECK,
-                    BrowserDestination.WANT_TO_READ,
-                    BrowserDestination.RECENTLY_ADDED_BOOKS,
-                    BrowserDestination.RECENTLY_RELEASED_BOOKS,
-                    BrowserDestination.RECENTLY_ADDED_SERIES,
-                    BrowserDestination.RECENTLY_UPDATED_SERIES,
-                    BrowserDestination.RECENTLY_READ
-                )
-            }
-            .forEach { destination ->
-                assertEquals(BrowserDestination.HOME, browserRootBackDestination(destination))
-            }
-
-        assertNull(browserRootBackDestination(BrowserDestination.HOME))
-        assertNull(browserRootBackDestination(BrowserDestination.RECENTLY_ADDED_BOOKS))
-    }
 
     @Test
     fun `selection identity distinguishes files for the same book`() {
@@ -169,37 +105,16 @@ class BrowserOrientationStateTest {
     }
 
     @Test
-    fun `complete browser drill down route round trips atomically`() {
-        val selected = book("lib-1", "book-1", "file-1", "Selected Book")
-        val genreSource = book("lib-2", "book-2", "file-2", "Genre Source")
-        val route = BrowserRouteSnapshot(
-            selectedBook = bookSelectionSnapshot(selected),
-            selectedSeriesKey = "series-1",
-            selectedAuthor = AuthorSummary(
-                id = "author-1",
-                name = "Jane Doe",
-                bookCount = 3,
-                photoUrl = "https://books.example.test/author.jpg"
-            ),
-            activeBookGenre = "Science fiction",
-            activeSeriesGenre = "Space opera",
-            genreSourceBook = bookSelectionSnapshot(genreSource),
-            genreSourceSeriesKey = "series-2",
-            detailReturnDestination = BrowserDestination.LIBRARY
+    fun `collection selection round trips through bounded saveable fields`() {
+        val original = BookCollection(
+            id = "favorites",
+            name = "Favorites",
+            bookCount = 4,
+            description = "Saved books",
+            kind = BookCollectionKind.COLLECTION
         )
 
-        assertEquals(route, restoreBrowserRoute(saveBrowserRoute(route)))
-    }
-
-    @Test
-    fun `opening series from book detail closes search`() {
-        val selection = bookDetailSeriesNavigation(
-            seriesKey = "series-1",
-            seriesName = "Series"
-        )
-
-        assertEquals("series-1", selection.selectedSeriesKey)
-        assertEquals("Series", selection.selectedSeriesName)
-        assertFalse(selection.isSearchOpen)
+        assertEquals(original, restoreBookCollection(saveBookCollection(original)))
+        assertNull(restoreBookCollection(saveBookCollection(null)))
     }
 }

@@ -6,6 +6,9 @@ import com.vangeaux.lagrange.core.HomeShelfModule
 import com.vangeaux.lagrange.provider.kavita.kavitaFeatureAvailability
 import com.vangeaux.lagrange.provider.opds.opdsFeatureAvailability
 import com.vangeaux.lagrange.provider.opds.opdsUsesLocalBooksAsHome
+import com.vangeaux.lagrange.navigation.DownloadsDestination
+import com.vangeaux.lagrange.navigation.MeDestination
+import com.vangeaux.lagrange.navigation.PrimaryRoot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -74,19 +77,23 @@ class ProviderModuleContractTest {
 
     @Test
     fun genericOpdsHomeUsesHomeFeedAndLocalBooksRemainsADedicatedDestination() {
-        assertFalse(usesLocalBooksScreen(BrowserDestination.HOME))
-        assertTrue(usesLocalBooksScreen(BrowserDestination.LOCAL_BOOKS))
+        assertEquals(PrimaryRoot.HOME, initialNavigationFor(DefaultOpeningScreen.HOME).activePrimary)
+        assertTrue(
+            DownloadsDestination() in
+                initialNavigationFor(DefaultOpeningScreen.LOCAL_BOOKS).currentStack.map { it.destination }
+        )
     }
 
     @Test
     fun opdsHonorsSavedLocalBooksStartDestination() {
         assertEquals(
-            BrowserDestination.LOCAL_BOOKS,
-            initialBrowserDestination(DefaultOpeningScreen.LOCAL_BOOKS)
+            listOf(MeDestination, DownloadsDestination()),
+            initialNavigationFor(DefaultOpeningScreen.LOCAL_BOOKS)
+                .currentStack.map { it.destination }
         )
         assertEquals(
-            BrowserDestination.HOME,
-            initialBrowserDestination(DefaultOpeningScreen.HOME)
+            PrimaryRoot.HOME,
+            initialNavigationFor(DefaultOpeningScreen.HOME).activePrimary
         )
     }
 

@@ -26,13 +26,19 @@ Provider collection contract tests use MockWebServer fixtures rather than live p
 
 These tests verify the client-side endpoint and projection contract; they do not establish that a live provider server currently returns the fixture shapes.
 
-Generic OPDS projection and navigation regressions use `OpdsCatalogModuleTest` and `AppCoordinatorTest`; `BrowserOrientationStateTest` verifies that Android Back is routed to an active nested catalog path while root, search, and detail states retain their own behavior. Run the focused unit coverage with:
+Generic OPDS projection and navigation regressions use `OpdsCatalogModuleTest` and `AppCoordinatorTest`. The main-App navigation contract uses pure `NavigationState`, sitemap, modal-relation, breadcrumb, saver, and primary-direction tests, plus connected `BookOrbitAppInstrumentedTest` cases for breadcrumb nesting, repeated history entries, and shared header/system Back behavior. Run the focused JVM coverage with:
 
 ```text
-./gradlew :app:testDebugUnitTest --tests com.vangeaux.lagrange.provider.opds.OpdsCatalogModuleTest --tests com.vangeaux.lagrange.AppCoordinatorTest --tests com.vangeaux.lagrange.BrowserOrientationStateTest
+./gradlew :app:testDebugUnitTest --tests com.vangeaux.lagrange.provider.opds.OpdsCatalogModuleTest --tests com.vangeaux.lagrange.AppCoordinatorTest --tests "com.vangeaux.lagrange.navigation.*" --tests com.vangeaux.lagrange.PrimaryNavigationAnimationTest
 ```
 
-These JVM tests do not replace Android system-Back validation on a device or emulator.
+These JVM tests do not replace Android system-Back validation on a device or emulator. The relevant connected tests are:
+
+```text
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.vangeaux.lagrange.BookOrbitAppInstrumentedTest#seriesDetailBreadcrumbUsesCatalogParentAndBothBackPathsReturnToSeriesList,com.vangeaux.lagrange.BookOrbitAppInstrumentedTest#modalRelationBreaksAtBookToAuthorButBackUnwindsTheExactHistory,com.vangeaux.lagrange.BookOrbitAppInstrumentedTest#repeatedSeriesAndBookVisitsKeepDistinctHistoryEntries
+```
+
+Run those connected tests on an emulator unless the user explicitly authorizes a physical device.
 
 For issue #411's audiobook notification regression, run the focused connected test `AudiobookMediaNotificationInstrumentedTest#notificationPublisherRequestsManagerUpdate`. It verifies that the notification publisher forwards the notification unchanged with `DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID`; it covers the dispatch seam, not WhatsApp/call/audio-focus lifecycle simulation.
 
@@ -84,6 +90,15 @@ Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/
 With a generic OPDS server and its exact feed URL, choose OPDS during server setup; verify Calibre-Web Automated is not offered as a new provider. On Home, confirm My Libraries lists the configured root feed's navigation entries and that selecting one opens its linked feed with a path back to the configured root. Tap the Root breadcrumb and verify the configured root feed opens, then enter the same Home entry again and press Android system Back: it should return to the configured root. From the root, Android Back returns Home. If the root feed advertises no navigation entries, verify the root catalog remains selectable. Open nested navigation entries and press Android system Back repeatedly: each press returns exactly one feed level. Verify a legacy saved CWA profile remains available without appearing as a new setup choice, and confirm other providers' library selection and Back behavior are unchanged. Record the server/provider, device/build, and each exercised route; JVM tests do not establish physical system-Back behavior.
 
 ### Reading Home and library shortcuts
+
+Main-App navigation regression procedure:
+
+1. Open Book → Series → Book and a repeated Book → Author → Book → Author chain where the provider exposes those links. Confirm each visit changes Back behavior and that repeated visits do not overwrite the previous entry's scroll/query/content state.
+2. Verify the top-left arrow and Android gesture/Back both return to the exact previous visit. At Home, Libraries, Search, and Me roots with no overlay or nested catalog path, Back is not intercepted by the browser.
+3. Confirm breadcrumbs show the real page path, first modal type tag, and content names. Legal chains (`Author → Series → Book`, `Series → Book`, `Collection → Series → Book`) omit later type tags. From `Author → Book → Series` or `Collection → Book → Series`, confirm the preceding Author/Collection survives while the invalid Book parent is omitted. An unsupported chain with no legal ancestor, or an extension that would repeat a modal kind, starts a fresh chain without changing Back order.
+4. Confirm clicking any primary navigation button starts a fresh root entry: nested paths, search text, scroll positions, and transient page/modal state from the previous visit are not restored. Confirm switching server/profile/session removes every account-scoped modal while keeping page entries.
+5. On tablet, confirm the rail stays visible outside the modal content surface and does not participate in the Back stack.
+6. Open `Me → Options → Playback → Android Auto` and confirm the breadcrumb contains every canonical page segment. Press Back or the header arrow repeatedly, including during an unfinished transition, and confirm every pop keeps its return animation and restores the preceding path one level at a time.
 
 With an active book and populated shelves, open Home from the bottom bar. Check that Now Reading and Also in progress appear above My Libraries, with no recommendation shelves on Home. Tap a book to open Book Detail, then press Back to return to the same scroll position. Confirm the Home title sits close to “Your reading room” while later shelf spacing remains unchanged. For My Libraries artwork, verify that enabling Reduce Motion alone or selecting the Colour e-ink theme alone shows the bookshelf placeholder without rotating/loading cover artwork; with both settings off, verify cover artwork can load and the existing rotation behavior remains. Tap a tile in each mode and confirm it still opens the selected library. In Libraries, confirm the title/library row is closer to the Recommended/Browse tabs; select Recommended, then tap Libraries in the bottom navigation or rail and verify Browse is selected by default. Confirm Recommended remains selectable and scoped to the selected library. Swipe across the wide library cards and tap a different library to verify it opens that library’s Browse tab. Verify More does not list Discover and the library tiles are available with no reading progress. With Reduce Motion off, select Colour e-ink and confirm bottom/rail page changes, subpage entry/return, tab switches, and jump-rail jumps update immediately without slide, parallax, or scroll animations; switch to another theme and verify navigation animations return.
 
