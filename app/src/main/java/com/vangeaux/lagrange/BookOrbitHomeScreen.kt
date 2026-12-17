@@ -14873,7 +14873,18 @@ internal fun BookDetails(
                             )
                         }
                     }
-                    if (actionState.hasFixedOverflow || showSessionHistoryButton) Box {
+                    if (showSessionHistoryButton) {
+                        IconButton(
+                            onClick = { showSessionHistory = true },
+                            modifier = Modifier.testTag("book-detail-session-history")
+                        ) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = stringResource(R.string.browse_cd_audiobook_history)
+                            )
+                        }
+                    }
+                    if (actionState.hasFixedOverflow) Box {
                         IconButton(onClick = { showActionMenu = true }, modifier = Modifier.testTag("book-detail-more")) {
                             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.browse_more_book_actions))
                         }
@@ -14889,13 +14900,6 @@ internal fun BookDetails(
                                     showActionMenu = false
                                     onDeleteLocalCopy(displayBook)
                                 })
-                            }
-                            if (showSessionHistoryButton) {
-                                DropdownMenuItem(
-                                    modifier = Modifier.testTag("book-detail-session-history"),
-                                    text = { Text(stringResource(R.string.browse_cd_audiobook_history)) },
-                                    onClick = { showActionMenu = false; showSessionHistory = true }
-                                )
                             }
                         }
                     }

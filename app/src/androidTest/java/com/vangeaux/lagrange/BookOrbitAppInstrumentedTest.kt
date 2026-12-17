@@ -2186,6 +2186,36 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun audiobookSessionHistoryIsIconActionOutsideMoreMenu() {
+        val book = BookSummary(
+            libraryId = "library",
+            id = "history-detail-book",
+            fileId = "history-detail-file",
+            title = "History detail book",
+            format = "m4b",
+            mediaKind = MediaKind.AUDIO,
+            readStatus = BookReadStatus.READING
+        )
+        val detail = BookDetailInfo(book)
+
+        setBookDetailsContent(
+            book = book,
+            cachedDetailLoader = { detail },
+            detailLoader = { detail }
+        )
+
+        composeRule.onNodeWithTag("book-detail-session-history").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Open audiobook session history").assertIsDisplayed()
+        composeRule.onNodeWithText("Open audiobook session history").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("book-detail-more").assertCountEquals(0)
+        val actionRowBounds = composeRule.onNodeWithTag("book-detail-action-row")
+            .fetchSemanticsNode().boundsInRoot
+        val historyBounds = composeRule.onNodeWithTag("book-detail-session-history")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(historyBounds.top >= actionRowBounds.top && historyBounds.bottom <= actionRowBounds.bottom)
+    }
+
+    @Test
     fun bookDetailDownloadProgressAppearsDirectlyBelowPrimaryActionRow() {
         val book = BookSummary(
             libraryId = "library",
