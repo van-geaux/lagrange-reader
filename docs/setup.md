@@ -27,13 +27,23 @@ The standard Gradle debug APK is written to:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`assembleDebug` also copies that same binary to a timestamped testing handoff file using the actual build datetime:
+`assembleDebug` remains unminified for IDE development. For device testing, build the R8-enabled `perfR8` variant:
+
+```text
+# macOS/Linux
+./gradlew assemblePerfR8
+
+# Windows PowerShell
+.\gradlew.bat assemblePerfR8
+```
+
+The Gradle task runs R8 and copies the minified `app-perfR8.apk` to a timestamped device-test handoff file:
 
 ```text
 app/build/outputs/apk/debug/Lagrange-debug-yyyymmddhhmm.apk
 ```
 
-This is one build and one binary with two filenames. Use the timestamped filename reported by the build when installing for testing.
+Use the timestamped filename reported by `assemblePerfR8` when installing for device testing. The `perfR8` variant is debug-signed but non-debuggable; use the unminified `app-debug.apk` for IDE breakpoints.
 
 ## Local SDK configuration
 

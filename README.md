@@ -194,13 +194,13 @@ Useful verification commands are:
 
 ```text
 # macOS/Linux
-./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest assemblePerfR8
 
 # Windows PowerShell
-.\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+.\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest assemblePerfR8
 ```
 
-Debug APKs are built for 64-bit ARM devices only (`arm64-v8a`); use the timestamped debug APK produced by `assembleDebug` for device handoff testing.
+The standard `assembleDebug` APK is unminified for IDE development. Device-test handoffs use the R8-enabled `perfR8` variant, built with `assemblePerfR8`; it produces the timestamped APK under `app/build/outputs/apk/debug/`. Both variants are built for 64-bit ARM devices only (`arm64-v8a`).
 
 For machine setup details and the manual test matrix, see [`docs/setup.md`](docs/setup.md) and [`docs/testing.md`](docs/testing.md).
 

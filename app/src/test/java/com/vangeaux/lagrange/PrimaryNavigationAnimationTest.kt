@@ -215,6 +215,12 @@ class PrimaryNavigationAnimationTest {
     }
 
     @Test
+    fun `series previous transition is opposite to next transition`() {
+        assertEquals(1, seriesBookTransitionDirection(isPrevious = false))
+        assertEquals(-1, seriesBookTransitionDirection(isPrevious = true))
+    }
+
+    @Test
     fun `subpage slide duration uses window width tiers`() {
         assertEquals(280, resolveSubpageSlideDurationMillis(360))
         assertEquals(280, resolveSubpageSlideDurationMillis(839))

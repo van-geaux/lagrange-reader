@@ -44,7 +44,7 @@ This is the active completion and validation checklist. Historical work orders a
 
 Before asking for manual testing:
 
-1. Build the debug APK with `assembleDebug`.
+1. Build the R8-enabled device-test APK with `assemblePerfR8`; keep `assembleDebug` unminified for IDE development.
 2. Report the exact timestamped handoff APK path and filename.
 3. Use the applicable procedure in [`docs/testing.md`](docs/testing.md).
 4. Distinguish compiled Android instrumentation from instrumentation executed on a connected device.
