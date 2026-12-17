@@ -3238,7 +3238,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 EpubReaderMaterialTheme(selectedTheme) {
                     key(footerRefreshTick) {
                         if (isPreview) {
-                            val bannerBackground = readerContentBackgroundColor(readerPreferences)
                             ViewOnlyModeBanner(
                                 onConfirmReadMode = ::enableReadMode,
                                 progressPercent = currentPercent,
@@ -3246,8 +3245,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                                 pageCount = currentPageCount,
                                 compactFooter = true,
                                 showBorder = readerPreferences.showHeaderFooterBorders,
-                                bannerColor = ComposeColor(bannerBackground),
-                                bannerContentColor = ComposeColor(readerOverlayTextColor(bannerBackground)).copy(alpha = 0.78f),
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else if (confirmedProgressDisplay || restoredDisplayProgress != null) {

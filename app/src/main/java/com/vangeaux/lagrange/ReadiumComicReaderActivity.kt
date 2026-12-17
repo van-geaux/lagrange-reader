@@ -595,8 +595,6 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                             pageCount = currentPageCount,
                             compactFooter = true,
                             showBorder = readerPreferences.showHeaderFooterBorders,
-                            bannerColor = androidx.compose.ui.graphics.Color.Black,
-                            bannerContentColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {

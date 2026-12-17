@@ -8,14 +8,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -272,6 +277,60 @@ class ReaderLightweightChromeInstrumentedTest {
         assertEquals(root.bottom, slot.bottom, 1f)
         assertEquals(slot.bottom, banner.bottom, 1f)
         assertEquals(expectedFooterHeight, banner.height, 1f)
+    }
+
+    @Test
+    fun compactPreviewBannerGroupsLabelPercentAndPageTogether() {
+        composeRule.setContent {
+            Box(Modifier.width(360.dp).height(30.dp).testTag("preview-footer-group-root")) {
+                ViewOnlyModeBanner(
+                    onConfirmReadMode = {},
+                    progressPercent = 16f,
+                    pageIndex = 2,
+                    pageCount = 4,
+                    compactFooter = true,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val labelBounds = composeRule
+            .onNodeWithText(targetContext.getString(R.string.preview_banner_label))
+            .fetchSemanticsNode().boundsInRoot
+        val percentBounds = composeRule.onNodeWithText("16%").fetchSemanticsNode().boundsInRoot
+        val pageBounds = composeRule.onNodeWithTag("view-only-page-progress").fetchSemanticsNode().boundsInRoot
+        val rootBounds = composeRule.onNodeWithTag("preview-footer-group-root").fetchSemanticsNode().boundsInRoot
+        val maxLabelWidth = with(composeRule.density) { 180.dp.toPx() }
+        val maxGap = with(composeRule.density) { 12.dp.toPx() }
+        val centerTolerance = with(composeRule.density) { 1.dp.toPx() }
+
+        assertTrue("Preview label should remain intrinsic-width, not span the footer", labelBounds.width < maxLabelWidth)
+        assertTrue("Percentage should sit close to the label", percentBounds.left - labelBounds.right in 0f..maxGap)
+        assertTrue("Page progress should sit close to the percentage", pageBounds.left - percentBounds.right in 0f..maxGap)
+        assertEquals(rootBounds.center.x, (labelBounds.left + pageBounds.right) / 2f, centerTolerance)
+    }
+
+    @Test
+    fun compactPreviewBannerUsesThemeContainerColorInsteadOfReaderSurfaceColor() {
+        val expectedColor = mutableStateOf(Color.Unspecified)
+        composeRule.setContent {
+            MaterialTheme {
+                expectedColor.value = MaterialTheme.colorScheme.primaryContainer
+                Box(Modifier.width(360.dp).height(30.dp)) {
+                    ViewOnlyModeBanner(
+                        onConfirmReadMode = {},
+                        compactFooter = true,
+                        bannerColor = Color.Black,
+                        bannerContentColor = Color.White,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+
+        val pixels = composeRule.onNodeWithTag("view-only-mode-banner").captureToImage().toPixelMap()
+        assertEquals(expectedColor.value.toArgb(), pixels[1, 1].toArgb())
     }
 
     @Test

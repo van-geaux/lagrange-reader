@@ -1840,7 +1840,16 @@ internal fun ViewOnlyModeBanner(
         stringResource(R.string.preview_banner_page_progress, pageIndex.coerceIn(0, pageCount - 1) + 1, pageCount)
     } else null
     val primaryText = listOfNotNull(bannerText, percentText).joinToString(" · ")
-    val resolvedBannerContentColor = bannerContentColor ?: MaterialTheme.colorScheme.onPrimaryContainer
+    val resolvedBannerBackgroundColor = if (compactFooter) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        bannerColor ?: MaterialTheme.colorScheme.primaryContainer
+    }
+    val resolvedBannerContentColor = if (compactFooter) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        bannerContentColor ?: MaterialTheme.colorScheme.onPrimaryContainer
+    }
     val textStyle = if (compactFooter) {
         MaterialTheme.typography.labelSmall
     } else {
@@ -1855,7 +1864,7 @@ internal fun ViewOnlyModeBanner(
                 onPrepareConfirmation()
                 showConfirmation = true
             },
-        color = bannerColor ?: MaterialTheme.colorScheme.primaryContainer,
+        color = resolvedBannerBackgroundColor,
         contentColor = resolvedBannerContentColor,
         shape = shape,
         tonalElevation = if (compactFooter) 0.dp else 2.dp
@@ -1899,7 +1908,11 @@ internal fun ViewOnlyModeBanner(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     style = textStyle,
-                    modifier = if (percentText != null) Modifier.weight(1f) else Modifier.fillMaxWidth()
+                    modifier = when {
+                        compactFooter && percentText != null -> Modifier
+                        percentText != null -> Modifier.weight(1f)
+                        else -> Modifier.fillMaxWidth()
+                    }
                 )
                 if (percentText != null) {
                     Spacer(Modifier.width(8.dp))
