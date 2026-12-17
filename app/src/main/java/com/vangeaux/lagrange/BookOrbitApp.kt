@@ -148,6 +148,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1819,10 +1820,24 @@ internal fun ViewOnlyModeBanner(
     onPrepareConfirmation: () -> Unit = {},
     bannerText: String = stringResource(R.string.preview_banner_label),
     contentDescription: String = stringResource(R.string.preview_banner_content_description),
+    progressPercent: Float? = null,
+    pageIndex: Int? = null,
+    pageCount: Int? = null,
     dialogText: String = stringResource(R.string.preview_dialog_text),
     confirmText: String = stringResource(R.string.preview_switch_to_reading)
 ) {
     var showConfirmation by remember { mutableStateOf(false) }
+    val percentText = progressPercent
+        ?.takeIf { it.isFinite() }
+        ?.coerceIn(0f, 100f)
+        ?.roundToInt()
+        ?.let { stringResource(R.string.preview_banner_percent, it) }
+    val pageText = if (pageIndex != null && pageCount != null && pageCount > 0) {
+        stringResource(R.string.preview_banner_page_progress, pageIndex.coerceIn(0, pageCount - 1) + 1, pageCount)
+    } else null
+    val primaryText = listOfNotNull(bannerText, percentText).joinToString(" · ")
+    val textStyle = MaterialTheme.typography.labelLarge
+    val textMeasurer = rememberTextMeasurer()
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -1836,15 +1851,48 @@ internal fun ViewOnlyModeBanner(
         shape = shape,
         tonalElevation = 2.dp
     ) {
-        Text(
-            text = bannerText,
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .semantics { this.contentDescription = contentDescription },
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelLarge
-        )
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .semantics {
+                    this.contentDescription = listOfNotNull(contentDescription, percentText, pageText)
+                        .joinToString(". ")
+                }
+        ) {
+            val primaryWidth = textMeasurer.measure(primaryText, style = textStyle).size.width
+            val pageWidth = pageText?.let { textMeasurer.measure(it, style = textStyle).size.width }
+            val availableWidth = with(LocalDensity.current) { maxWidth.roundToPx() }
+            val spacingAndPadding = with(LocalDensity.current) { 8.dp.roundToPx() }
+            val showPage = pageWidth != null && primaryWidth + pageWidth + spacingAndPadding <= availableWidth
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = bannerText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    style = textStyle,
+                    modifier = if (percentText != null) Modifier.weight(1f) else Modifier.fillMaxWidth()
+                )
+                if (percentText != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(text = percentText, maxLines = 1, style = textStyle)
+                }
+                if (showPage) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = pageText.orEmpty(),
+                        maxLines = 1,
+                        style = textStyle,
+                        modifier = Modifier.testTag("view-only-page-progress")
+                    )
+                }
+            }
+        }
     }
     if (showConfirmation) {
         AlertDialog(

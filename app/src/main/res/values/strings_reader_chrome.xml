@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Preview mode -->
-    <string name="preview_banner_label">Preview mode · Tap to enable reading progress</string>
+    <string name="preview_banner_label">Preview · Tap to read</string>
     <string name="preview_banner_content_description">Preview mode. Tap to enable reading progress.</string>
+    <string name="preview_banner_percent">%1$d%%</string>
+    <string name="preview_banner_page_progress">Page %1$d/%2$d</string>
     <string name="preview_dialog_text">You’ll switch to reading mode, remain on this page, and start saving reading progress.</string>
     <string name="preview_switch_to_reading">Switch to reading mode</string>
     <string name="preview_leave_title">Leave preview mode?</string>

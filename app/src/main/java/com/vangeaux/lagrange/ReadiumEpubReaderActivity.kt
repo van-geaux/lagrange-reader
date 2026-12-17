@@ -3175,13 +3175,35 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         )
         viewOnlyBannerView = ComposeView(this).apply {
             visibility = if (isPreview) View.VISIBLE else View.GONE
-            setContent { EpubReaderMaterialTheme(selectedTheme) { ViewOnlyModeBanner(onConfirmReadMode = ::enableReadMode) } }
+            setContent {
+                EpubReaderMaterialTheme(selectedTheme) {
+                    ViewOnlyModeBanner(
+                        onConfirmReadMode = ::enableReadMode,
+                        progressPercent = currentPercent,
+                        pageIndex = currentPage,
+                        pageCount = currentPageCount
+                    )
+                }
+            }
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 applyReaderPadding()
                 if (::headerView.isInitialized) syncReaderHeader()
             }
             ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val statusBarTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                val decorLocation = IntArray(2)
+                val viewportLocation = IntArray(2)
+                window.decorView.getLocationOnScreen(decorLocation)
+                readerViewport.getLocationOnScreen(viewportLocation)
+                val visibleFrame = Rect()
+                window.decorView.getWindowVisibleDisplayFrame(visibleFrame)
+                val statusBarTop = readerHeaderTopMargin(
+                    viewportTopOnScreen = viewportLocation[1],
+                    decorTopOnScreen = decorLocation[1],
+                    statusBarTopInset = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top,
+                    statusBarHeight = readerStatusBarHeight(this@ReadiumEpubReaderActivity),
+                    visibleDisplayFrameTop = visibleFrame.top,
+                    statusBarVisible = !appPreferencesStore.read().hideStatusBarWhileReading
+                )
                 (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
                     if (params.topMargin != statusBarTop) {
                         params.topMargin = statusBarTop

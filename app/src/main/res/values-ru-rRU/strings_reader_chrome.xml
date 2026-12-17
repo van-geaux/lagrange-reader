@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Preview mode -->
-    <string name="preview_banner_label">Предпросмотр · нажмите, чтобы сохранять прогресс чтения</string>
+    <string name="preview_banner_label">Предпросмотр · нажмите, чтобы читать</string>
     <string name="preview_banner_content_description">Предпросмотр. Нажмите, чтобы сохранять прогресс чтения.</string>
+    <string name="preview_banner_percent">%1$d%%</string>
+    <string name="preview_banner_page_progress">Страница %1$d/%2$d</string>
     <string name="preview_dialog_text">Вы перейдёте в режим чтения и останетесь на этой странице. С этого момента прогресс чтения будет сохраняться.</string>
     <string name="preview_switch_to_reading">Перейти в режим чтения</string>
     <string name="preview_leave_title">Выйти из предпросмотра?</string>

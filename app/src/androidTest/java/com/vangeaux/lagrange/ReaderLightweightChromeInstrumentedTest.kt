@@ -207,12 +207,20 @@ class ReaderLightweightChromeInstrumentedTest {
         val confirmCount = mutableIntStateOf(0)
         composeRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("view-only-root")) {
-                ViewOnlyModeBanner(onConfirmReadMode = { confirmCount.intValue++ })
+                ViewOnlyModeBanner(
+                    onConfirmReadMode = { confirmCount.intValue++ },
+                    progressPercent = 42f,
+                    pageIndex = 2,
+                    pageCount = 10
+                )
             }
         }
 
         val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
         composeRule.onNodeWithText(targetContext.getString(R.string.preview_banner_label))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("42%").assertIsDisplayed()
+        composeRule.onNodeWithText(targetContext.getString(R.string.preview_banner_page_progress, 3, 10))
             .assertIsDisplayed()
         composeRule.onNodeWithTag("view-only-mode-banner").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("view-only-confirmation-dialog").assertIsDisplayed()
@@ -229,6 +237,35 @@ class ReaderLightweightChromeInstrumentedTest {
         assertEquals(rootBounds.left, bannerBounds.left, 1f)
         assertEquals(rootBounds.right, bannerBounds.right, 1f)
         assertTrue(bannerBounds.height > 0f)
+    }
+
+    @Test
+    fun viewOnlyBannerOmitsPageProgressWhenItDoesNotFit() {
+        composeRule.setContent {
+            Column {
+                Box(Modifier.width(360.dp)) {
+                    ViewOnlyModeBanner(
+                        onConfirmReadMode = {},
+                        progressPercent = 16f,
+                        pageIndex = 2,
+                        pageCount = 4
+                    )
+                }
+                Box(Modifier.width(150.dp)) {
+                    ViewOnlyModeBanner(
+                        onConfirmReadMode = {},
+                        progressPercent = 16f,
+                        pageIndex = 2,
+                        pageCount = 4
+                    )
+                }
+            }
+        }
+
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        composeRule.onAllNodesWithTag("view-only-page-progress", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithText("16%").assertCountEquals(2)
+        composeRule.onAllNodesWithText(targetContext.getString(R.string.preview_banner_label)).assertCountEquals(2)
     }
 
     @Test

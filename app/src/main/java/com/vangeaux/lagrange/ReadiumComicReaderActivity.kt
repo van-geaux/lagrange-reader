@@ -577,7 +577,14 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             visibility = if (isPreview) View.VISIBLE else View.GONE
             setContent {
                 BookOrbitTheme(themeMode = appThemeMode) {
-                    ViewOnlyModeBanner(onConfirmReadMode = ::enableReadMode)
+                    ViewOnlyModeBanner(
+                        onConfirmReadMode = ::enableReadMode,
+                        progressPercent = if (currentPageCount <= 1) 100f else {
+                            currentPage.toFloat() / (currentPageCount - 1).toFloat() * 100f
+                        },
+                        pageIndex = currentPage,
+                        pageCount = currentPageCount
+                    )
                 }
             }
             addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
@@ -595,7 +602,20 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                 if (::headerView.isInitialized) syncReaderHeader()
             }
             ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val statusBarTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+                val decorLocation = IntArray(2)
+                val viewportLocation = IntArray(2)
+                window.decorView.getLocationOnScreen(decorLocation)
+                readerViewport.getLocationOnScreen(viewportLocation)
+                val visibleFrame = Rect()
+                window.decorView.getWindowVisibleDisplayFrame(visibleFrame)
+                val statusBarTop = readerHeaderTopMargin(
+                    viewportTopOnScreen = viewportLocation[1],
+                    decorTopOnScreen = decorLocation[1],
+                    statusBarTopInset = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top,
+                    statusBarHeight = readerStatusBarHeight(this@ReadiumComicReaderActivity),
+                    visibleDisplayFrameTop = visibleFrame.top,
+                    statusBarVisible = !AppPreferencesStore(this@ReadiumComicReaderActivity).read().hideStatusBarWhileReading
+                )
                 (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
                     if (params.topMargin != statusBarTop) {
                         params.topMargin = statusBarTop
