@@ -1628,6 +1628,19 @@ class BookOrbitPayloadParserTest {
     }
 
     @Test
+    fun `parseAuthorBooksPage does not fabricate an author name when the response omits it`() {
+        val page = BookOrbitPayloadParser.parseAuthorBooksPage(
+            authorId = "author-unknown-name",
+            payload = """{"items":[],"total":0}""",
+            downloads = emptyMap(),
+            serverBase = "https://example.test"
+        )
+
+        assertEquals("author-unknown-name", page.author.id)
+        assertEquals("", page.author.name)
+    }
+
+    @Test
     fun `parseSeriesCatalogPage uses the representative book thumbnail from current server payloads`() {
         val series = BookOrbitPayloadParser.parseSeriesCatalogPage(
             payload = """

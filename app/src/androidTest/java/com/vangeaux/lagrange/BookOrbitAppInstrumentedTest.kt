@@ -499,7 +499,7 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun libraryNavigationButtonOpensBrowseByDefault() {
+    fun libraryNavigationButtonOpensBrowseAtAFreshRoot() {
         val screen = AppScreen.Browser(
             BrowserState(
                 serverUrl = "https://books.example.test",
@@ -3200,6 +3200,12 @@ class BookOrbitAppInstrumentedTest {
                 page = 0,
                 size = 1
             )
+            authorBooksResult = AuthorBooksPage(
+                author = AuthorSummary(id = "author-test", name = ""),
+                total = 1,
+                page = 0,
+                size = 1
+            )
         }
 
         composeRule.setContent {
@@ -3247,8 +3253,9 @@ class BookOrbitAppInstrumentedTest {
 
         composeRule.onNodeWithTag("browser_navigation_search").performClick()
         composeRule.onNodeWithText("Search your library").assertIsDisplayed()
-        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
-        composeRule.onAllNodesWithText("a BookOrbit reader").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("book_orbit_top_bar_back").assertCountEquals(0)
+        composeRule.onNodeWithTag("browser_navigation_home").performClick()
+        composeRule.onAllNodesWithText("Search your library").assertCountEquals(0)
         openMyPage()
         composeRule.onNodeWithTag("my-page-section-activity").assertIsDisplayed()
         scrollMyPageTo("my-page-achievements")
@@ -3588,6 +3595,75 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun settingsSubpageKeepsCanonicalPathAndConsecutiveBacksAnimate() {
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+                )
+            }
+        }
+
+        openMyPage()
+        clickMyPageItem("my-page-options")
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithText("Playback").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("options-playback-android-auto").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Options › Playback › Android Auto")
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            pressBack()
+            composeRule.mainClock.advanceTimeBy(100)
+            val firstBackBounds = composeRule.onAllNodesWithTag("browser_page_options")
+                .fetchSemanticsNodes().map { it.boundsInRoot }
+            assertTrue(
+                firstBackBounds.size >= 2 &&
+                    firstBackBounds.any { kotlin.math.abs(it.left) > 1f }
+            )
+
+            pressBack()
+            composeRule.mainClock.advanceTimeBy(100)
+            val secondBackBounds = composeRule.onAllNodesWithTag("browser_page_options")
+                .fetchSemanticsNodes().map { it.boundsInRoot }
+            assertTrue(
+                secondBackBounds.size >= 2 &&
+                    secondBackBounds.any { kotlin.math.abs(it.left) > 1f }
+            )
+            composeRule.mainClock.advanceTimeBy(500)
+            composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+                .assertTextEquals("Me › Options")
+
+            pressBack()
+            composeRule.mainClock.advanceTimeBy(100)
+            val thirdBackBounds =
+                composeRule.onAllNodesWithTag("browser_page_options")
+                    .fetchSemanticsNodes().map { it.boundsInRoot } +
+                    composeRule.onAllNodesWithTag("my-page")
+                        .fetchSemanticsNodes().map { it.boundsInRoot }
+            assertTrue(
+                thirdBackBounds.size >= 2 &&
+                    thirdBackBounds.any { kotlin.math.abs(it.left) > 1f }
+            )
+            composeRule.mainClock.advanceTimeBy(500)
+            composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
     fun optionsExposePersistableInterfaceControls() {
         val preferences = mutableStateOf(AppPreferences())
         composeRule.setContent {
@@ -3801,6 +3877,247 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Mark as...").performClick()
         composeRule.onNodeWithTag("book-detail-status-unread").performClick()
         composeRule.waitUntil { dataSource.resetReadingStateBooks == listOf(searchBook) }
+    }
+
+    @Test
+    fun seriesDetailBreadcrumbUsesCatalogParentAndBothBackPathsReturnToSeriesList() {
+        val dataSource = InstrumentedFakeDataSource().apply {
+            seriesCatalogPages[0] = SeriesCatalogPage(
+                items = listOf(SeriesSummary(id = "series-a", name = "Alpha Series")),
+                total = 1,
+                page = 0,
+                size = 100
+            )
+            seriesDetailResult = SeriesDetailInfo(
+                id = "series-a",
+                name = "Alpha Series",
+                bookCount = 0,
+                readCount = 0
+            )
+        }
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+
+        openMyPage()
+        clickMyPageItem("my-page-series")
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("series_card_series-a").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series › Alpha Series")
+        composeRule.onAllNodesWithTag("series_card_series-a").assertCountEquals(0)
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("series_card_series-a").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series")
+
+        composeRule.onNodeWithTag("series_card_series-a").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        pressBack()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("series_card_series-a").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series")
+    }
+
+    @Test
+    fun modalRelationBreaksAtBookToAuthorButBackUnwindsTheExactHistory() {
+        val book = BookSummary(
+            libraryId = "lib-1",
+            id = "book-author",
+            fileId = "file-author",
+            title = "Author's Book",
+            author = "Test Author",
+            seriesId = "series-a",
+            seriesName = "Alpha Series",
+            seriesIndex = 1.0,
+            mediaKind = MediaKind.EPUB
+        )
+        val dataSource = InstrumentedFakeDataSource().apply {
+            seriesCatalogPages[0] = SeriesCatalogPage(
+                items = listOf(SeriesSummary(id = "series-a", name = "Alpha Series")),
+                total = 1,
+                page = 0,
+                size = 100
+            )
+            seriesDetailResult = SeriesDetailInfo(
+                id = "series-a",
+                name = "Alpha Series",
+                bookCount = 1,
+                readCount = 0,
+                books = listOf(book)
+            )
+            bookDetailResult = BookDetailInfo(book = book, libraryName = "Main")
+            authorCatalogPages[0] = AuthorCatalogPage(
+                items = listOf(AuthorSummary(id = "author-test", name = "Test Author")),
+                total = 1,
+                page = 0,
+                size = 1
+            )
+            authorBooksResult = AuthorBooksPage(
+                author = AuthorSummary(id = "author-test", name = ""),
+                total = 1,
+                page = 0,
+                size = 1
+            )
+        }
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = listOf(book)
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+
+        openMyPage()
+        clickMyPageItem("my-page-series")
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("series_card_series-a").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_card_book-author").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series › Alpha Series › Author's Book")
+        composeRule.onNodeWithContentDescription("Open author Test Author").performClick()
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithTag("browser_page_author_details")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithText("Test Author").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series › Author › Test Author")
+
+        pressBack()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series › Alpha Series › Author's Book")
+        pressBack()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series › Alpha Series")
+        pressBack()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("series_card_series-a").assertIsDisplayed()
+    }
+
+    @Test
+    fun repeatedSeriesAndBookVisitsKeepDistinctHistoryEntries() {
+        val firstBook = BookSummary(
+            libraryId = "lib-1",
+            id = "book-repeat-1",
+            fileId = "file-repeat-1",
+            title = "First Repeat",
+            author = "Test Author",
+            seriesId = "series-repeat",
+            seriesName = "Repeat Series",
+            seriesIndex = 1.0,
+            mediaKind = MediaKind.EPUB
+        )
+        val secondBook = firstBook.copy(
+            id = "book-repeat-2",
+            fileId = "file-repeat-2",
+            title = "Second Repeat",
+            seriesIndex = 2.0
+        )
+        val dataSource = InstrumentedFakeDataSource().apply {
+            seriesCatalogPages[0] = SeriesCatalogPage(
+                items = listOf(SeriesSummary(id = "series-repeat", name = "Repeat Series")),
+                total = 1,
+                page = 0,
+                size = 100
+            )
+            seriesDetailResult = SeriesDetailInfo(
+                id = "series-repeat",
+                name = "Repeat Series",
+                bookCount = 2,
+                readCount = 0,
+                books = listOf(firstBook, secondBook)
+            )
+            bookDetailResultsByBookId = mapOf(
+                firstBook.id to BookDetailInfo(book = firstBook, libraryName = "Main"),
+                secondBook.id to BookDetailInfo(book = secondBook, libraryName = "Main")
+            )
+        }
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+
+        openMyPage()
+        clickMyPageItem("my-page-series")
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("series_card_series-repeat").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_card_book-repeat-1").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series › Repeat Series › First Repeat")
+
+        composeRule.onNodeWithContentDescription("Open series Repeat Series").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_card_book-repeat-2").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series › Repeat Series › Second Repeat")
+
+        composeRule.onNodeWithContentDescription("Open series Repeat Series").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Series › Repeat Series")
+
+        val expectedBreadcrumbsAfterBack = listOf(
+            "Me › Series › Repeat Series › Second Repeat",
+            "Me › Series › Repeat Series",
+            "Me › Series › Repeat Series › First Repeat",
+            "Me › Series › Repeat Series",
+            "Me › Series"
+        )
+        expectedBreadcrumbsAfterBack.forEach { expected ->
+            composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
+            composeRule.mainClock.advanceTimeBy(550)
+            composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+                .assertTextEquals(expected)
+        }
+        composeRule.onNodeWithTag("series_card_series-repeat").assertIsDisplayed()
     }
 
     @Test
@@ -4404,6 +4721,7 @@ internal class InstrumentedFakeDataSource : BookOrbitDataSource {
     var searchBooksResult: List<BookSummary> = emptyList()
     var bookDetailResult: BookDetailInfo? = null
     var bookDetailResultsByBookId: Map<String, BookDetailInfo> = emptyMap()
+    var authorBooksResult: AuthorBooksPage? = null
     var seriesDetailResult: SeriesDetailInfo? = null
     var seriesDetailLoadCalls = 0
     var achievementsResult: AchievementCatalogue = AchievementCatalogue(
@@ -4486,6 +4804,8 @@ internal class InstrumentedFakeDataSource : BookOrbitDataSource {
         loadedAuthorCatalogPages += page
         return authorCatalogPages[page] ?: AuthorCatalogPage(page = page)
     }
+    override suspend fun loadAuthorBooks(authorId: String, page: Int): AuthorBooksPage? =
+        authorBooksResult
     override suspend fun loadLocalBooks(): List<BookSummary> = localBooksResult
     override suspend fun loadCachedBrowserState(libraryId: String?): BrowserState? = null
     override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState = ReaderState(book)

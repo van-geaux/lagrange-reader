@@ -1,5 +1,9 @@
 package com.vangeaux.lagrange
 
+import com.vangeaux.lagrange.navigation.CollectionDetailDestination
+import com.vangeaux.lagrange.navigation.NavigationState
+import com.vangeaux.lagrange.navigation.PrimaryRoot
+import com.vangeaux.lagrange.navigation.primaryNavigationDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -7,205 +11,92 @@ import org.junit.Test
 
 class PrimaryNavigationAnimationTest {
     @Test
-    fun `slide direction follows primary navigation order`() {
+    fun `slide direction follows phone primary navigation order`() {
         assertEquals(
             1,
             primaryNavigationDirection(
-                BrowserDestination.HOME,
-                BrowserDestination.LIBRARY,
+                PrimaryRoot.HOME,
+                PrimaryRoot.LIBRARIES,
                 tabletLayoutEnabled = false
             )
         )
         assertEquals(
             1,
             primaryNavigationDirection(
-                BrowserDestination.HOME,
-                BrowserDestination.MY,
+                PrimaryRoot.LIBRARIES,
+                PrimaryRoot.SEARCH,
+                tabletLayoutEnabled = false
+            )
+        )
+        assertEquals(
+            1,
+            primaryNavigationDirection(
+                PrimaryRoot.HOME,
+                PrimaryRoot.ME,
                 tabletLayoutEnabled = false
             )
         )
         assertEquals(
             -1,
             primaryNavigationDirection(
-                BrowserDestination.MY,
-                BrowserDestination.LIBRARY,
+                PrimaryRoot.ME,
+                PrimaryRoot.SEARCH,
                 tabletLayoutEnabled = false
             )
         )
         assertEquals(
             -1,
             primaryNavigationDirection(
-                BrowserDestination.LIBRARY,
-                BrowserDestination.HOME,
-                tabletLayoutEnabled = false
-            )
-        )
-    }
-
-    @Test
-    fun `primary navigation direction uses the current destination group`() {
-        assertEquals(
-            1,
-            primaryNavigationDirection(
-                BrowserDestination.HOME,
-                BrowserDestination.COLLECTIONS,
-                tabletLayoutEnabled = false
-            )
-        )
-        assertEquals(
-            -1,
-            primaryNavigationDirection(
-                BrowserDestination.OPTIONS,
-                BrowserDestination.HOME,
-                tabletLayoutEnabled = false
-            )
-        )
-        assertEquals(
-            0,
-            primaryNavigationDirection(
-                BrowserDestination.MY,
-                BrowserDestination.MY,
+                PrimaryRoot.SEARCH,
+                PrimaryRoot.HOME,
                 tabletLayoutEnabled = false
             )
         )
     }
 
     @Test
-    fun `subpage depth separates forward and return transitions`() {
-        assertEquals(0, BrowserDestination.HOME.browserPageDepth())
-        assertEquals(0, BrowserDestination.LIBRARY.browserPageDepth())
-        assertEquals(0, BrowserDestination.MY.browserPageDepth())
-        assertEquals(1, BrowserDestination.OPTIONS.browserPageDepth())
-        assertEquals(1, BrowserDestination.COLLECTIONS.browserPageDepth())
-        assertEquals(1, BrowserDestination.RECENTLY_ADDED_BOOKS.browserPageDepth())
-    }
-
-    @Test
-    fun `search direction follows phone navigation order`() {
+    fun `slide direction follows tablet primary navigation order`() {
         assertEquals(
-            1,
+            -1,
             primaryNavigationDirection(
-                initial = BrowserDestination.HOME,
-                target = BrowserDestination.HOME,
-                tabletLayoutEnabled = false,
-                initialSearchOpen = false,
-                targetSearchOpen = true
+                PrimaryRoot.HOME,
+                PrimaryRoot.SEARCH,
+                tabletLayoutEnabled = true
             )
         )
         assertEquals(
             1,
             primaryNavigationDirection(
-                initial = BrowserDestination.LIBRARY,
-                target = BrowserDestination.LIBRARY,
-                tabletLayoutEnabled = false,
-                initialSearchOpen = false,
-                targetSearchOpen = true
-            )
-        )
-        assertEquals(
-            -1,
-            primaryNavigationDirection(
-                initial = BrowserDestination.MY,
-                target = BrowserDestination.MY,
-                tabletLayoutEnabled = false,
-                initialSearchOpen = false,
-                targetSearchOpen = true
-            )
-        )
-        assertEquals(
-            -1,
-            primaryNavigationDirection(
-                initial = BrowserDestination.HOME,
-                target = BrowserDestination.HOME,
-                tabletLayoutEnabled = false,
-                initialSearchOpen = true,
-                targetSearchOpen = false
-            )
-        )
-        assertEquals(
-            -1,
-            primaryNavigationDirection(
-                initial = BrowserDestination.LIBRARY,
-                target = BrowserDestination.LIBRARY,
-                tabletLayoutEnabled = false,
-                initialSearchOpen = true,
-                targetSearchOpen = false
+                PrimaryRoot.SEARCH,
+                PrimaryRoot.HOME,
+                tabletLayoutEnabled = true
             )
         )
         assertEquals(
             1,
             primaryNavigationDirection(
-                initial = BrowserDestination.MY,
-                target = BrowserDestination.MY,
-                tabletLayoutEnabled = false,
-                initialSearchOpen = true,
-                targetSearchOpen = false
+                PrimaryRoot.HOME,
+                PrimaryRoot.LIBRARIES,
+                tabletLayoutEnabled = true
+            )
+        )
+        assertEquals(
+            1,
+            primaryNavigationDirection(
+                PrimaryRoot.LIBRARIES,
+                PrimaryRoot.ME,
+                tabletLayoutEnabled = true
             )
         )
     }
 
     @Test
-    fun `search direction follows tablet navigation order`() {
-        assertEquals(
-            -1,
-            primaryNavigationDirection(
-                initial = BrowserDestination.HOME,
-                target = BrowserDestination.HOME,
-                tabletLayoutEnabled = true,
-                initialSearchOpen = false,
-                targetSearchOpen = true
-            )
-        )
-        assertEquals(
-            -1,
-            primaryNavigationDirection(
-                initial = BrowserDestination.LIBRARY,
-                target = BrowserDestination.LIBRARY,
-                tabletLayoutEnabled = true,
-                initialSearchOpen = false,
-                targetSearchOpen = true
-            )
-        )
-        assertEquals(
-            -1,
-            primaryNavigationDirection(
-                initial = BrowserDestination.MY,
-                target = BrowserDestination.MY,
-                tabletLayoutEnabled = true,
-                initialSearchOpen = false,
-                targetSearchOpen = true
-            )
-        )
-        assertEquals(
-            1,
-            primaryNavigationDirection(
-                initial = BrowserDestination.HOME,
-                target = BrowserDestination.HOME,
-                tabletLayoutEnabled = true,
-                initialSearchOpen = true,
-                targetSearchOpen = false
-            )
-        )
-        assertEquals(
-            1,
-            primaryNavigationDirection(
-                initial = BrowserDestination.LIBRARY,
-                target = BrowserDestination.LIBRARY,
-                tabletLayoutEnabled = true,
-                initialSearchOpen = true,
-                targetSearchOpen = false
-            )
-        )
-        assertEquals(
-            1,
-            primaryNavigationDirection(
-                initial = BrowserDestination.MY,
-                target = BrowserDestination.MY,
-                tabletLayoutEnabled = true,
-                initialSearchOpen = true,
-                targetSearchOpen = false
-            )
-        )
+    fun `child navigation does not change the active primary`() {
+        val state = NavigationState.initial(PrimaryRoot.HOME)
+            .navigate(CollectionDetailDestination(BookCollectionKind.COLLECTION, "favorites"))
+
+        assertEquals(PrimaryRoot.HOME, state.activePrimary)
+        assertEquals(2, state.currentStack.size)
     }
 
     @Test
@@ -226,6 +117,63 @@ class PrimaryNavigationAnimationTest {
         assertEquals(280, resolveSubpageSlideDurationMillis(839))
         assertEquals(350, resolveSubpageSlideDurationMillis(840))
         assertEquals(350, resolveSubpageSlideDurationMillis(1200))
+    }
+
+    @Test
+    fun `return transition keeps the exiting page above and faster than the parent`() {
+        val halfway = 0.5f
+
+        assertEquals(1f, browserOutgoingZIndex(BrowserTransitionMotion.BACK))
+        assertEquals(0f, browserOutgoingZIndex(BrowserTransitionMotion.FORWARD))
+        assertEquals(
+            halfway,
+            browserOutgoingTranslationFraction(
+                BrowserTransitionMotion.BACK,
+                primaryDirection = 0,
+                progress = halfway
+            ),
+            0.0001f
+        )
+        assertEquals(
+            -PageTransitionTokens.Subpage.UnderPageTravel * halfway,
+            browserIncomingTranslationFraction(
+                BrowserTransitionMotion.BACK,
+                primaryDirection = 0,
+                progress = halfway
+            ),
+            0.0001f
+        )
+    }
+
+    @Test
+    fun `primary and forward fractions preserve their original directions`() {
+        assertEquals(
+            0.5f,
+            browserIncomingTranslationFraction(
+                BrowserTransitionMotion.PRIMARY,
+                primaryDirection = 1,
+                progress = 0.5f
+            ),
+            0.0001f
+        )
+        assertEquals(
+            -0.5f,
+            browserOutgoingTranslationFraction(
+                BrowserTransitionMotion.PRIMARY,
+                primaryDirection = 1,
+                progress = 0.5f
+            ),
+            0.0001f
+        )
+        assertEquals(
+            -0.125f,
+            browserOutgoingTranslationFraction(
+                BrowserTransitionMotion.FORWARD,
+                primaryDirection = 0,
+                progress = 0.5f
+            ),
+            0.0001f
+        )
     }
 
     @Test
