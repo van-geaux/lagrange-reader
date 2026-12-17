@@ -66,6 +66,30 @@ class BreadcrumbPathBuilderTest {
     }
 
     @Test
+    fun `settings subpage keeps every canonical page segment`() {
+        val state = NavigationState.initial(PrimaryRoot.ME)
+            .navigate(OptionsDestination)
+            .navigate(SettingsCategoryDestination(OptionsCategory.PLAYBACK))
+            .navigate(SettingsSubpageDestination(OptionsCategory.PLAYBACK, "android_auto"))
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.ME, "me"),
+                BreadcrumbNode.Page(OptionsDestination, "options"),
+                BreadcrumbNode.Page(
+                    SettingsCategoryDestination(OptionsCategory.PLAYBACK),
+                    "settings_category"
+                ),
+                BreadcrumbNode.Page(
+                    SettingsSubpageDestination(OptionsCategory.PLAYBACK, "android_auto"),
+                    "settings_subpage"
+                )
+            ),
+            builder.build(state, labels).nodes
+        )
+    }
+
+    @Test
     fun `a modal detour is not promoted into the page path after a later page opens`() {
         val genrePage = GenreBooksDestination("science")
         val state = NavigationState.initial()
@@ -313,6 +337,97 @@ class BreadcrumbPathBuilderTest {
                 )
             ),
             atBookA.nodes
+        )
+    }
+
+    @Test
+    fun `author book series retains author while dropping the invalid book parent`() {
+        val state = NavigationState.initial()
+            .navigate(author1)
+            .navigate(harry)
+            .navigate(series)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.AUTHOR_DETAIL, "author"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[1].id,
+                    author1,
+                    "Author One",
+                    "author"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[3].id,
+                    series,
+                    "Harry Potter Series",
+                    "series"
+                )
+            ),
+            builder.build(state, labels).nodes
+        )
+    }
+
+    @Test
+    fun `author book series book continues the recovered author chain`() {
+        val state = NavigationState.initial()
+            .navigate(author1)
+            .navigate(harry)
+            .navigate(series)
+            .navigate(bookB)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.ModalTag(ModalKind.AUTHOR_DETAIL, "author"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[1].id,
+                    author1,
+                    "Author One",
+                    "author"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[3].id,
+                    series,
+                    "Harry Potter Series",
+                    "series"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[4].id,
+                    bookB,
+                    "Book B",
+                    "book_details"
+                )
+            ),
+            builder.build(state, labels).nodes.drop(1)
+        )
+    }
+
+    @Test
+    fun `collection book series retains collection without treating book as parent`() {
+        val state = NavigationState.initial()
+            .navigate(CollectionsDestination)
+            .navigate(collection)
+            .navigate(bookA)
+            .navigate(series)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.Page(CollectionsDestination, "collections"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[2].id,
+                    collection,
+                    "Favorites",
+                    "collection_detail"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[4].id,
+                    series,
+                    "Harry Potter Series",
+                    "series"
+                )
+            ),
+            builder.build(state, labels).nodes
         )
     }
 

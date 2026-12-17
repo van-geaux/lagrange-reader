@@ -3595,6 +3595,75 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun settingsSubpageKeepsCanonicalPathAndConsecutiveBacksAnimate() {
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(InstrumentedFakeDataSource(), Dispatchers.Main)
+                )
+            }
+        }
+
+        openMyPage()
+        clickMyPageItem("my-page-options")
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithText("Playback").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("options-playback-android-auto").performClick()
+        composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+            .assertTextEquals("Me › Options › Playback › Android Auto")
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            pressBack()
+            composeRule.mainClock.advanceTimeBy(100)
+            val firstBackBounds = composeRule.onAllNodesWithTag("browser_page_options")
+                .fetchSemanticsNodes().map { it.boundsInRoot }
+            assertTrue(
+                firstBackBounds.size >= 2 &&
+                    firstBackBounds.any { kotlin.math.abs(it.left) > 1f }
+            )
+
+            pressBack()
+            composeRule.mainClock.advanceTimeBy(100)
+            val secondBackBounds = composeRule.onAllNodesWithTag("browser_page_options")
+                .fetchSemanticsNodes().map { it.boundsInRoot }
+            assertTrue(
+                secondBackBounds.size >= 2 &&
+                    secondBackBounds.any { kotlin.math.abs(it.left) > 1f }
+            )
+            composeRule.mainClock.advanceTimeBy(500)
+            composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
+                .assertTextEquals("Me › Options")
+
+            pressBack()
+            composeRule.mainClock.advanceTimeBy(100)
+            val thirdBackBounds =
+                composeRule.onAllNodesWithTag("browser_page_options")
+                    .fetchSemanticsNodes().map { it.boundsInRoot } +
+                    composeRule.onAllNodesWithTag("my-page")
+                        .fetchSemanticsNodes().map { it.boundsInRoot }
+            assertTrue(
+                thirdBackBounds.size >= 2 &&
+                    thirdBackBounds.any { kotlin.math.abs(it.left) > 1f }
+            )
+            composeRule.mainClock.advanceTimeBy(500)
+            composeRule.onNodeWithTag("my-page").assertIsDisplayed()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
     fun optionsExposePersistableInterfaceControls() {
         val preferences = mutableStateOf(AppPreferences())
         composeRule.setContent {

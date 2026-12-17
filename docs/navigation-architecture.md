@@ -91,18 +91,21 @@ detours that occurred before a later page are not treated as page parents. A pri
 root by itself has no breadcrumb; nested pages such as `Me -> Options -> General` keep
 their normal page path.
 
-The remaining items come from the consecutive modal suffix at the top of the active
-stack.
+The remaining items come from the modal suffix at the top of the active stack.
 
-Every pair in that suffix is checked against `ModalRelationTable`. The longest valid
-suffix is rendered:
+For each new modal, the builder first checks whether the previous modal can parent it.
+If not, it walks backward through the existing legal chain to the nearest ancestor that
+can parent the new kind without repeating a modal kind. This keeps an earlier valid
+ancestor (for example, `Author`) while dropping an intervening modal (`Book`) when
+`Book -> Series` is not a valid semantic edge. The resulting chain is rendered as:
 
 1. the first modal normally emits its semantic tag and its content label;
 2. the first tag is omitted when the current page already carries the same semantic
    attribute, so `Me -> Series catalog -> Series` becomes `Me > Series > series name`
    instead of `Me > Series > Series > series name`;
 3. each subsequent legally nested modal emits only its content label;
-4. an invalid edge, or a repeated `ModalKind`, starts a new chain at the current modal.
+4. if no earlier ancestor can legally parent the new modal, or the extension would
+   repeat a `ModalKind`, a new chain starts at the current modal.
 
 The initial relation table is:
 
@@ -128,6 +131,9 @@ Home > Book details > Harry Potter
 
 Home -> Author "J. K. Rowling" -> Series "Harry Potter" -> Book "Philosopher's Stone"
 Home > Author > J. K. Rowling > Harry Potter > Philosopher's Stone
+
+Home -> Author "J. K. Rowling" -> Book "Harry Potter" -> Series "Harry Potter"
+Home > Author > J. K. Rowling > Harry Potter Series
 
 Home -> Book "Harry Potter" -> Series "Harry Potter"
 Home > Series > Harry Potter

@@ -3,9 +3,10 @@ package com.vangeaux.lagrange.navigation
 /**
  * Directed modal-to-modal relations used for breadcrumb nesting.
  *
- * The table does not restrict navigation. It only decides whether a new modal may extend the
- * current semantic chain. Each adjacent pair is checked, which naturally supports multi-level
- * chains such as author -> series -> book.
+ * The table does not restrict navigation. It decides whether a new modal may extend the current
+ * semantic chain or reconnect to an earlier legal ancestor when intervening history entries
+ * cannot parent it. Each resulting adjacent pair is legal, supporting chains such as
+ * author -> series -> book.
  */
 internal class ModalRelationTable(
     allowedChildren: Map<ModalKind, Set<ModalKind>>

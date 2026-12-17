@@ -43,18 +43,21 @@ internal fun interface ModalContentLabelProvider {
 }
 
 /**
- * Builds breadcrumbs from the current page chain and the consecutive modal suffix of the Back
- * Stack.
+ * Builds breadcrumbs from the current page chain and the modal suffix of the Back Stack.
  *
  * Rules:
  * 1. A primary root alone has no breadcrumb.
  * 2. Nested pages contribute their real page titles, excluding modal detours.
- * 3. While a modal is open, every adjacent pair in the modal suffix is checked against
- *    [ModalRelationTable].
+ * 3. While a modal is open, its modal suffix is reduced to a legal semantic chain using
+ *    [ModalRelationTable]; an invalid intervening modal may be dropped so an earlier legal
+ *    ancestor is retained.
  * 4. The first modal normally contributes its semantic tag; later nested modals contribute
  *    content labels only. The first tag is omitted when the current page already carries the
  *    same semantic attribute (for example, Authors -> AuthorDetail).
- * 5. An invalid edge or repeated modal kind starts a fresh chain at the current modal.
+ * 5. When the immediate predecessor cannot parent the new modal, the chain walks backward to
+ *    the nearest legal ancestor that does not already contain that modal kind. This preserves a
+ *    surviving semantic ancestor such as Author while dropping an invalid intermediate Book.
+ * 6. If no ancestor can parent the new modal, a fresh chain starts at the current modal.
  */
 internal class BreadcrumbPathBuilder(
     private val sitemap: DestinationSitemap,
@@ -149,31 +152,28 @@ internal class BreadcrumbPathBuilder(
 
     internal fun longestValidModalChain(entries: List<NavEntry>): List<NavEntry> {
         var chain = emptyList<NavEntry>()
-        var usedKinds = emptySet<ModalKind>()
 
         for (entry in entries) {
             val spec = sitemap.specFor(entry.destination)
             val kind = spec.modalKind
             if (spec.kind != PresentationKind.MODAL || kind == null) {
                 chain = emptyList()
-                usedKinds = emptySet()
                 continue
             }
 
-            val previousKind = chain.lastOrNull()?.let { previous ->
-                sitemap.specFor(previous.destination).modalKind
+            val parentIndex = chain.indices.reversed().firstOrNull { index ->
+                val parentKind = sitemap.specFor(chain[index].destination).modalKind
+                val prefix = chain.subList(0, index + 1)
+                parentKind != null &&
+                    modalRelations.canNest(parentKind, kind) &&
+                    prefix.none { ancestor ->
+                        sitemap.specFor(ancestor.destination).modalKind == kind
+                    }
             }
-            val canAppend = chain.isNotEmpty() &&
-                previousKind != null &&
-                modalRelations.canNest(previousKind, kind) &&
-                kind !in usedKinds
-
-            if (canAppend) {
-                chain = chain + entry
-                usedKinds = usedKinds + kind
+            if (parentIndex != null) {
+                chain = chain.take(parentIndex + 1) + entry
             } else {
                 chain = listOf(entry)
-                usedKinds = setOf(kind)
             }
         }
         return chain

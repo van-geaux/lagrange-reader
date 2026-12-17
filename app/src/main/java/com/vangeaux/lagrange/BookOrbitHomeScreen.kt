@@ -503,7 +503,8 @@ private enum class BrowserTransitionMotion {
 private data class BrowserTransitionTarget(
     val primary: PrimaryRoot,
     val entry: NavEntry,
-    val motion: BrowserTransitionMotion
+    val motion: BrowserTransitionMotion,
+    val sequence: Int
 )
 
 private fun entrySaveableKey(entryId: NavEntryId): String = "browser-entry-${entryId.value}"
@@ -1654,6 +1655,7 @@ internal fun NativeLibraryBrowserScreen(
     val browserPageStateHolder = rememberSaveableStateHolder()
     val browserScope = rememberCoroutineScope()
     var transitionMotion by remember { mutableStateOf(BrowserTransitionMotion.NONE) }
+    var transitionSequence by remember { mutableIntStateOf(0) }
 
     fun releaseRemovedEntryStates(removedIds: Set<Long>) {
         removedIds.forEach { removedId ->
@@ -1679,6 +1681,7 @@ internal fun NativeLibraryBrowserScreen(
         }
         val removedIds = previousIds - remainingIds
         if (removedIds.isNotEmpty()) releaseRemovedEntryStates(removedIds)
+        transitionSequence += 1
         navigation = next
         transitionMotion = motion
     }
@@ -3277,7 +3280,8 @@ internal fun NativeLibraryBrowserScreen(
                 targetState = BrowserTransitionTarget(
                     primary = navigation.activePrimary,
                     entry = currentEntry,
-                    motion = transitionMotion
+                    motion = transitionMotion,
+                    sequence = transitionSequence
                 ),
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
