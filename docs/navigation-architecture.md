@@ -73,21 +73,28 @@ Validation checks that:
 
 ## Modal nesting and breadcrumbs
 
-Breadcrumbs are not a rendering of the Back Stack. They answer:
+Breadcrumbs combine the current real page path with the current modal chain. They answer:
 
 > At which primary page context are we viewing this modal, and which legal modal chain
 > led to it?
 
-The first breadcrumb item is the active primary context. Intermediate pages are not
-expanded into the breadcrumb. The remaining items come from the consecutive modal
-suffix at the top of the active stack.
+Real primary/page entries up to the current page contribute their page titles. Modal
+detours that occurred before a later page are not treated as page parents. A primary
+root by itself has no breadcrumb; nested pages such as `Me -> Options -> General` keep
+their normal page path.
+
+The remaining items come from the consecutive modal suffix at the top of the active
+stack.
 
 Every pair in that suffix is checked against `ModalRelationTable`. The longest valid
 suffix is rendered:
 
-1. the first modal emits its semantic tag and its content label;
-2. each subsequent legally nested modal emits only its content label;
-3. an invalid edge, or a repeated `ModalKind`, starts a new chain at the current modal.
+1. the first modal normally emits its semantic tag and its content label;
+2. the first tag is omitted when the current page already carries the same semantic
+   attribute, so `Me -> Series catalog -> Series` becomes `Me > Series > series name`
+   instead of `Me > Series > Series > series name`;
+3. each subsequent legally nested modal emits only its content label;
+4. an invalid edge, or a repeated `ModalKind`, starts a new chain at the current modal.
 
 The initial relation table is:
 
@@ -116,6 +123,9 @@ Home > Author > J. K. Rowling > Harry Potter > Philosopher's Stone
 
 Home -> Book "Harry Potter" -> Series "Harry Potter"
 Home > Series > Harry Potter
+
+Me -> Series catalog -> Series "Harry Potter"
+Me > Series > Harry Potter
 ```
 
 The last example still keeps `Home -> Book -> Series` in history. Back restores the

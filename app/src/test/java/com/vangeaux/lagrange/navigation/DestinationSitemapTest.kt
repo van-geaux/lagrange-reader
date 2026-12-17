@@ -115,7 +115,7 @@ class DestinationSitemapTest {
             CollectionDetailDestination(BookCollectionKind.COLLECTION, "favorites")
         )
         assertEquals(ModalKind.COLLECTION_DETAIL, collection.modalKind)
-        assertEquals("collection_detail", collection.modalTagKey)
+        assertEquals("collection", collection.modalTagKey)
     }
 
     @Test
@@ -231,6 +231,15 @@ class DestinationSitemapTest {
             "book_details",
             sitemap.titleKeyFor(BookDetailDestination("lib-1", "book-1"))
         )
+    }
+
+    @Test
+    fun `catalog pages expose semantic attributes that suppress duplicate modal tags`() {
+        val sitemap = MainDestinationCatalog.sitemap
+
+        assertEquals("series", sitemap.specFor(SeriesCatalogDestination("series:all")).attributeKey)
+        assertEquals("author", sitemap.specFor(AuthorsCatalogDestination).attributeKey)
+        assertEquals("collection", sitemap.specFor(CollectionsDestination).attributeKey)
     }
 
     private data object UnregisteredDestination : AppDestination

@@ -32,18 +32,20 @@ internal object MainDestinationCatalog {
             registerDestination<CollectionsDestination>(
                 key = "collections",
                 kind = PresentationKind.PAGE,
+                attributeKey = "collection",
                 titleKey = { "collections" }
             ),
             registerDestination<CollectionDetailDestination>(
                 key = "collection_detail",
                 kind = PresentationKind.MODAL,
                 modalKind = ModalKind.COLLECTION_DETAIL,
-                modalTagKey = "collection_detail",
+                modalTagKey = "collection",
                 titleKey = { "collection_detail" }
             ),
             registerDestination<SeriesCatalogDestination>(
                 key = "series_catalog",
                 kind = PresentationKind.PAGE,
+                attributeKey = "series",
                 titleKey = { "series" }
             ),
             registerDestination<SeriesGenreListDestination>(
@@ -61,6 +63,7 @@ internal object MainDestinationCatalog {
             registerDestination<AuthorsCatalogDestination>(
                 key = "authors_catalog",
                 kind = PresentationKind.PAGE,
+                attributeKey = "author",
                 titleKey = { "authors" }
             ),
             registerDestination<AuthorDetailDestination>(

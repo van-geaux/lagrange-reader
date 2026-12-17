@@ -8,6 +8,7 @@ internal interface RegisteredDestinationSpec {
     val kind: PresentationKind
     val modalKind: ModalKind?
     val modalTagKey: String?
+    val attributeKey: String
 
     fun titleKeyFor(destination: AppDestination): String
 }
@@ -23,7 +24,8 @@ internal data class DestinationSpec<D : AppDestination>(
     override val kind: PresentationKind,
     val titleKey: (D) -> String,
     override val modalKind: ModalKind? = null,
-    override val modalTagKey: String? = null
+    override val modalTagKey: String? = null,
+    override val attributeKey: String = key
 ) : RegisteredDestinationSpec {
     @Suppress("UNCHECKED_CAST")
     override fun titleKeyFor(destination: AppDestination): String =
@@ -40,6 +42,7 @@ internal inline fun <reified D : AppDestination> registerDestination(
     kind: PresentationKind,
     modalKind: ModalKind? = null,
     modalTagKey: String? = null,
+    attributeKey: String? = null,
     noinline titleKey: (D) -> String
 ): DestinationRegistration = DestinationRegistration(
     destinationType = D::class,
@@ -48,7 +51,8 @@ internal inline fun <reified D : AppDestination> registerDestination(
         kind = kind,
         titleKey = titleKey,
         modalKind = modalKind,
-        modalTagKey = modalTagKey
+        modalTagKey = modalTagKey,
+        attributeKey = attributeKey ?: key
     )
 )
 
@@ -157,6 +161,7 @@ internal class DestinationSitemap(
         override val kind = PresentationKind.PAGE
         override val modalKind: ModalKind? = null
         override val modalTagKey: String? = null
+        override val attributeKey = "unknown"
         override fun titleKeyFor(destination: AppDestination) = "unknown"
     }
 }

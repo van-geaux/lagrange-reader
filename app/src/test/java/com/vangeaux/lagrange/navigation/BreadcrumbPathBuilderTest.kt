@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange.navigation
 
 import com.vangeaux.lagrange.BookCollectionKind
+import com.vangeaux.lagrange.OptionsCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -37,10 +38,31 @@ class BreadcrumbPathBuilderTest {
     }
 
     @Test
-    fun `ordinary page has no breadcrumb`() {
-        val state = NavigationState.initial().navigate(CollectionsDestination)
+    fun `primary root alone has no breadcrumb`() {
+        val state = NavigationState.initial()
 
         assertTrue(builder.build(state, labels).isEmpty)
+    }
+
+    @Test
+    fun `nested pages show their real page path without a modal tag`() {
+        val state = NavigationState.initial()
+            .navigate(CollectionsDestination)
+            .navigate(OptionsDestination)
+            .navigate(SettingsCategoryDestination(OptionsCategory.GENERAL))
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.Page(CollectionsDestination, "collections"),
+                BreadcrumbNode.Page(OptionsDestination, "options"),
+                BreadcrumbNode.Page(
+                    SettingsCategoryDestination(OptionsCategory.GENERAL),
+                    "settings_category"
+                )
+            ),
+            builder.build(state, labels).nodes
+        )
     }
 
     @Test
@@ -111,7 +133,7 @@ class BreadcrumbPathBuilderTest {
         assertEquals(
             listOf(
                 BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
-                BreadcrumbNode.ModalTag(ModalKind.COLLECTION_DETAIL, "collection_detail"),
+                BreadcrumbNode.Page(CollectionsDestination, "collections"),
                 BreadcrumbNode.ModalContent(
                     state.currentStack[2].id,
                     collection,
@@ -132,6 +154,48 @@ class BreadcrumbPathBuilderTest {
                 )
             ),
             path.nodes
+        )
+    }
+
+    @Test
+    fun `series catalog suppresses duplicate series tag before series detail`() {
+        val state = NavigationState.initial(PrimaryRoot.ME)
+            .navigate(SeriesCatalogDestination("series:all"))
+            .navigate(series)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.ME, "me"),
+                BreadcrumbNode.Page(SeriesCatalogDestination("series:all"), "series"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack.last().id,
+                    series,
+                    "Harry Potter Series",
+                    "series"
+                )
+            ),
+            builder.build(state, labels).nodes
+        )
+    }
+
+    @Test
+    fun `authors catalog suppresses duplicate author attribute tag`() {
+        val state = NavigationState.initial(PrimaryRoot.ME)
+            .navigate(AuthorsCatalogDestination)
+            .navigate(author1)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.ME, "me"),
+                BreadcrumbNode.Page(AuthorsCatalogDestination, "authors"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack.last().id,
+                    author1,
+                    "Author One",
+                    "author"
+                )
+            ),
+            builder.build(state, labels).nodes
         )
     }
 
@@ -342,6 +406,14 @@ class BreadcrumbPathBuilderTest {
         assertEquals(
             BreadcrumbNode.Primary(PrimaryRoot.SEARCH, "search"),
             nodes.first()
+        )
+        assertEquals(
+            BreadcrumbNode.Page(CollectionsDestination, "collections"),
+            nodes[1]
+        )
+        assertEquals(
+            BreadcrumbNode.ModalTag(ModalKind.BOOK_DETAIL, "book_details"),
+            nodes[2]
         )
     }
 }

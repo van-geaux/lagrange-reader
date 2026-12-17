@@ -6,6 +6,11 @@ internal sealed interface BreadcrumbNode {
         val titleKey: String
     ) : BreadcrumbNode
 
+    data class Page(
+        val destination: AppDestination,
+        val titleKey: String
+    ) : BreadcrumbNode
+
     data class ModalTag(
         val modalKind: ModalKind,
         val tagKey: String
@@ -38,14 +43,17 @@ internal fun interface ModalContentLabelProvider {
 }
 
 /**
- * Builds breadcrumbs from the active primary destination and the consecutive modal suffix of
- * the Back Stack.
+ * Builds breadcrumbs from the current page chain and the consecutive modal suffix of the Back
+ * Stack.
  *
  * Rules:
- * 1. Breadcrumbs exist only while the current entry is a modal.
- * 2. The first node is always the active primary context; intermediate pages are omitted.
- * 3. Every adjacent pair in the modal suffix is checked against [ModalRelationTable].
- * 4. The first modal contributes its tag; legally nested modals contribute content labels only.
+ * 1. A primary root alone has no breadcrumb.
+ * 2. Nested pages contribute their real page titles, excluding modal detours.
+ * 3. While a modal is open, every adjacent pair in the modal suffix is checked against
+ *    [ModalRelationTable].
+ * 4. The first modal normally contributes its semantic tag; later nested modals contribute
+ *    content labels only. The first tag is omitted when the current page already carries the
+ *    same semantic attribute (for example, Authors -> AuthorDetail).
  * 5. An invalid edge or repeated modal kind starts a fresh chain at the current modal.
  */
 internal class BreadcrumbPathBuilder(
@@ -58,35 +66,72 @@ internal class BreadcrumbPathBuilder(
     ): BreadcrumbPath {
         val activeStack = state.currentStack
         val currentSpec = sitemap.specFor(state.currentEntry.destination)
-        if (currentSpec.kind != PresentationKind.MODAL) {
+        if (currentSpec.kind == PresentationKind.FLOW) {
             return BreadcrumbPath.Empty
         }
 
-        val modalSuffix = activeStack.takeLastWhile { entry ->
-            sitemap.specFor(entry.destination).kind == PresentationKind.MODAL
+        val lastPageIndex = activeStack.indexOfLast { entry ->
+            val kind = sitemap.specFor(entry.destination).kind
+            kind == PresentationKind.PRIMARY || kind == PresentationKind.PAGE
         }
+        if (lastPageIndex < 0) return BreadcrumbPath.Empty
+        val pageEntries = activeStack
+            .take(lastPageIndex + 1)
+            .filter { entry ->
+                val kind = sitemap.specFor(entry.destination).kind
+                kind == PresentationKind.PRIMARY || kind == PresentationKind.PAGE
+            }
+        val pageNodes = buildList {
+            pageEntries.forEachIndexed { index, entry ->
+                val spec = sitemap.specFor(entry.destination)
+                if (index == 0) {
+                    val primary = entry.destination.primaryRootOrNull()
+                        ?: return@forEachIndexed
+                    add(
+                        BreadcrumbNode.Primary(
+                            primary = primary,
+                            titleKey = spec.titleKeyFor(entry.destination)
+                        )
+                    )
+                } else {
+                    add(
+                        BreadcrumbNode.Page(
+                            destination = entry.destination,
+                            titleKey = spec.titleKeyFor(entry.destination)
+                        )
+                    )
+                }
+            }
+        }
+
+        if (currentSpec.kind != PresentationKind.MODAL) {
+            return if (pageNodes.size <= 1) {
+                BreadcrumbPath.Empty
+            } else {
+                BreadcrumbPath(pageNodes)
+            }
+        }
+
+        val modalSuffix = activeStack.drop(lastPageIndex + 1)
         val chain = longestValidModalChain(modalSuffix)
         if (chain.isEmpty()) return BreadcrumbPath.Empty
 
-        val rootDestination = state.activePrimary.destination()
-        val rootTitleKey = sitemap.titleKeyFor(rootDestination)
         val firstSpec = sitemap.specFor(chain.first().destination)
         val firstKind = firstSpec.modalKind ?: return BreadcrumbPath.Empty
+        val lastPageSpec = sitemap.specFor(pageEntries.last().destination)
+        val showFirstTag = lastPageSpec.attributeKey != firstSpec.modalTagKey
 
         return BreadcrumbPath(
             buildList {
-                add(
-                    BreadcrumbNode.Primary(
-                        primary = state.activePrimary,
-                        titleKey = rootTitleKey
+                addAll(pageNodes)
+                if (showFirstTag) {
+                    add(
+                        BreadcrumbNode.ModalTag(
+                            modalKind = firstKind,
+                            tagKey = firstSpec.modalTagKey ?: firstSpec.key
+                        )
                     )
-                )
-                add(
-                    BreadcrumbNode.ModalTag(
-                        modalKind = firstKind,
-                        tagKey = firstSpec.modalTagKey ?: firstSpec.key
-                    )
-                )
+                }
                 chain.forEach { entry ->
                     val spec = sitemap.specFor(entry.destination)
                     add(
