@@ -220,7 +220,7 @@ Audiobookshelf is integrated as a distinct provider backed by its own server con
 | Function | Audiobookshelf status | Endpoint/source evidence | UI/capability note |
 |---|---:|---|---|
 | Provider selection and profile routing | V | Distinct `audiobookshelf` profile ID and provider/module resolver branches | Provider switching, session restoration, and account isolation need live/device validation. |
-| Server recognition and username/password auth | V | `GET /status`; root `POST /login` with `x-return-tokens: true` | Mock-server contracts exist; live sign-in remains pending. |
+| Server recognition and username/password auth | V | `GET /status`; root `POST /login` with `x-return-tokens: true`; authenticated `GET /api/me` returns stable user `id` used to derive profile account scope | API 35 composition tests cover login/scope persistence, identity-probe failure and cancellation cleanup, and profile-switch isolation; live sign-in remains pending. |
 | Token refresh | V | Root `POST /auth/refresh`, `x-refresh-token` request header and token rotation | Automated auth coverage only; expired-session live recovery is pending. |
 | Library discovery and book catalog | V | `GET /api/libraries`; `GET /api/libraries/{libraryId}/items` | Zero-based paging and audiobook/ebook metadata projection; live pagination pending. |
 | Search, general Series/Author catalogs, Home shelves | N | No provider module implementation | Keep those surfaces hidden/unavailable; do not report a successful empty result as support. |
@@ -228,11 +228,11 @@ Audiobookshelf is integrated as a distinct provider backed by its own server con
 | Audio online playback | V | `GET /api/items/{itemId}/file/{fileId}` | Authenticated native stream route; live streaming/device behavior pending. |
 | EPUB/PDF online reader and progress | N | No Audiobookshelf ebook ReaderState/progress integration | The ebook transport/download route exists, but this adapter does not open EPUB/PDF or synchronize ebook locators. |
 | Audiobook online progress and read status | V | `GET`/`PATCH`/`DELETE /api/me/progress/...` | Empty HTTP 200 is a successful write; `READ`/`UNREAD` map to finish/delete; live server read-back and player validation pending. |
-| Selected media downloads | V | Audio `/api/items/{itemId}/file/{fileId}`; ebook `/api/items/{itemId}/ebook/{fileId?}` | Shared staged/profile-scoped download transfer is implemented; transfer/storage behavior remains live/device-unverified. |
+| Selected media downloads | V | Audio `/api/items/{itemId}/file/{fileId}`; ebook `/api/items/{itemId}/ebook/{fileId?}`; authenticated account scope derives from `/api/me` stable `id` | Shared staged/profile-scoped transfer is implemented; API 35 tests verify scope and transport reachability, while transfer/storage behavior remains live/device-unverified. |
 | Local Books and offline reading/playback | N | Local-books resolver explicitly rejects Audiobookshelf downloads; local-only reader state is unavailable | Do not claim offline reopen or Local Books support. |
 | Sessions, annotations, bookmarks, ratings, achievements, statistics, provider cache management | N | No provider module implementation | Keep unavailable; do not fall through to BookOrbit. |
 
-Automated focused JVM contracts and the API 35 composition instrumentation test pass. Full verification and APK build are tracked in the checklist and final handoff; no live-server/device result is claimed.
+Final JVM, focused composition instrumentation, lint, R8 build, and APK hash evidence is recorded in the [Audiobookshelf integration guide](../providers/audiobookshelf/integration.md); no authenticated live-server or physical-device download result is claimed.
 
 ## Blank target-server column template
 

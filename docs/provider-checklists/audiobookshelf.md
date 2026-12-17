@@ -4,12 +4,12 @@
 
 - Provider type: `Audiobookshelf`
 - Server URL/account/catalog: `Not used; no live server credentials or fixture supplied`
-- App build/APK: `R8 debug APK, Lagrange-debug-202612171612.apk`
+- App build/APK: `app/build/outputs/apk/debug/Lagrange-debug-202612172204.apk` (fresh R8 handoff build; SHA-256 is recorded in the integration guide)
 - Device: `emulator-5554, sdk_gphone64_x86_64, Android 15 / API 35`
 - Maintainer/requester: `Van Geaux`
 - Manual validation: `Not performed`
 - Result key: `[x] Pass  [!] Fail  [-] Blocked / unavailable  [ ] Not tested`
-- [x] Automated evidence: full JVM suite passed (2,004 tests, 0 failures); the Audiobookshelf composition instrumentation class passed on API 35 (3 tests, 0 failures); lint and R8 debug APK assembly succeeded. No authenticated live-server or user-device validation has been performed.
+- [x] Automated verification: the current full JVM, focused API 35 composition, lint, R8 build, APK path, and SHA-256 are recorded in the [Audiobookshelf integration guide](../providers/audiobookshelf/integration.md). No authenticated live-server or physical-device download validation has been performed.
 
 Do not mark an item passed from source inspection, compilation, or a MockWebServer test alone. Record the exact build, server label, device, media kind, and observed result when manually validating.
 
@@ -18,7 +18,7 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 - [ ] Audiobookshelf is selectable as a distinct provider and remains distinct after profile restoration/provider switching.
 - [ ] `GET /status` accepts only a successful Audiobookshelf-marked response; an unrelated server or generic 401/403 is rejected.
 - [ ] Login sends root-level `POST /login` with username/password and `x-return-tokens: true`; reverse-proxy path prefixes are preserved.
-- [ ] Valid credentials establish the profile's Audiobookshelf session; invalid credentials do not reuse another provider's session or expose credentials in logs/profile fields.
+- [ ] Valid credentials establish the profile's Audiobookshelf session and authenticated account scope from the stable `id` returned by `GET /api/me`; mutable username/email fields must not be used as identity fallbacks. Invalid credentials or identity-probe failures do not reuse another provider's session or expose credentials in logs/profile fields.
 - [ ] Expired access-token recovery calls root-level `POST /auth/refresh` with the refresh token, rotates both tokens, and retries the failed API call once.
 - [ ] Logout, process restart, provider switching, and multiple profiles preserve session isolation. Tokens do not appear in ordinary profile metadata.
 
@@ -33,7 +33,7 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 ## 3. Media, downloads, and offline files
 
 - [ ] Audio playback requests the selected file using `GET /api/items/{itemId}/file/{fileId}` with bearer auth, preserving the configured proxy prefix.
-- [ ] Ebook downloads use the selected ebook route and its exact file identity; a selected file never silently falls back to a different attachment.
+- [ ] Ebook downloads use the selected ebook route and its exact file identity; a selected file never silently falls back to a different attachment. The active profile must resolve an authenticated account scope before a media request is sent.
 - [ ] 401/403 on media routes enter the provider's established session-recovery flow; a public cover response is not used to infer public media access.
 - [ ] Selected media streams to app-private or portable storage with progress/cancellation/error handling and provider/profile/file identity. Preserve an existing completed copy after a failed or cancelled transfer. Local Books/offline reopening is unavailable in this integration.
 - [ ] Local deletion removes only the selected Audiobookshelf download record/file and does not affect another profile/provider.
@@ -52,6 +52,6 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 - Audiobookshelf upstream server source is the contract authority; Dexxicon is only an integration example.
 - JVM contract tests cover auth/API requests, catalog/detail parsing, progress behavior, selected audio/ebook routes, streaming download auth/recovery, and explicit HTTP failures.
 - The provider currently opens audiobooks online; EPUB/PDF reader/progress and Local Books/offline open are not integrated, even though the download module can transfer media.
-- Android composition instrumentation verifies the composed Audiobookshelf modules on API 35 (3 tests, 0 failures).
-- The full Android instrumentation suite timed out after 10 minutes while the 359-test run was in progress; activity, notification, and catalog UI instrumented tests failed. The Audiobookshelf class passed when run in isolation.
-- The full JVM suite passed and a fresh R8 debug APK was built: `app/build/outputs/apk/debug/Lagrange-debug-202612171612.apk`. Authenticated live-server and user-device validation remain pending.
+- Android composition instrumentation verifies the composed Audiobookshelf modules on API 35 (12 tests, 0 failures), including cancellation-safe session cleanup and profile-switch isolation.
+- The full Android instrumentation suite has not been rerun after the account-scope correction; an earlier 359-test run timed out after 10 minutes at 42 tests, with activity, notification, and catalog UI test failures. The focused Audiobookshelf class passed separately.
+- Final-tree full JVM, lint, R8 build, and timestamped APK/hash evidence is recorded in `docs/providers/audiobookshelf/integration.md`. Authenticated live-server and user-device validation remain pending.

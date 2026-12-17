@@ -19,7 +19,7 @@ The configured base URL may include a reverse-proxy path prefix. Keep that prefi
 - Refresh: root-level `POST /auth/refresh`, with `x-refresh-token: <refresh token>`; refresh does not require the expired access token and rotates the token pair.
 - These auth routes are root-relative to the configured Audiobookshelf mount, while library, item, file, and progress routes are under `/api`.
 
-Tokens are provider-session state, not profile-list metadata. Do not log or persist token values in ordinary profile fields.
+Tokens are provider-session state, not profile-list metadata. Do not log or persist token values in ordinary profile fields. The authenticated `GET /api/me` response includes Audiobookshelf's stable `id`; the Android adapter reads only that identifier and derives the profile's account scope from it. Mutable usernames and email addresses are not account-scope fallbacks. A successful login is rejected if no stable ID is present. Session restoration probes `/api/me` only when an older profile has no account scope. Failure cleanup is bound to the profile that initiated the operation, remains safe when the coroutine is cancelled, and cannot clear a newly active profile's session or scope.
 
 ## Library, catalog, and detail
 
@@ -31,7 +31,7 @@ Tokens are provider-session state, not profile-list metadata. Do not log or pers
 ## Media and progress
 
 - Audio playback bytes: `GET /api/items/{itemId}/file/{fileId}`.
-- Ebook download bytes: `GET /api/items/{itemId}/ebook/{fileId?}`; the file ID is optional in Audiobookshelf's route.
+- Ebook download bytes: `GET /api/items/{itemId}/ebook/{fileId?}`; the file ID is optional in Audiobookshelf's route. Before the shared download store schedules a transfer, the active profile must resolve its authenticated account scope from `/api/me`; if that scope is missing, the adapter fails locally without sending a media request.
 - Media requests are authenticated. A public cover route does not imply that audio or ebook bytes are public.
 - The adapter currently builds an online reader state only for audiobooks. The ebook endpoint and download mapping do not imply EPUB/PDF reader support: this integration does not yet open EPUB/PDF or restore local-only media.
 - Progress read: `GET /api/me/progress/{itemId}`; no progress record may be represented by HTTP 404.
@@ -46,4 +46,4 @@ Only capabilities with a provider-owned module and verified contract coverage ar
 
 ## Verification evidence
 
-Focused Audiobookshelf JVM contract tests passed, the full JVM suite passed (2,004 tests, 0 failures), and the provider composition instrumentation class passed on `emulator-5554` (Android 15/API 35, three tests, 0 failures). `:app:lintDebug` and `:app:assemblePerfR8` succeeded; lint reported 365 warnings and 28 hints, with 32 baseline errors filtered. The timestamped R8 debug APK is `app/build/outputs/apk/debug/Lagrange-debug-202612171612.apk`. These are automated/source-build results only; authenticated live-server and user-device validation remain pending.
+Final verification for the account-scope correction: the full JVM suite passed (2,047 tests, 0 failures, 0 errors, 0 skipped); the Audiobookshelf composition instrumentation class passed on `emulator-5554` (Android 15/API 35, 12 tests, 0 failures, 0 errors, 0 skipped), including cancellation-safe cleanup and profile-switch isolation; `:app:lintDebug` and `:app:assemblePerfR8` succeeded. Lint reported 365 warnings and 28 hints, with 32 baseline errors filtered. The fresh R8 debug APK is `app/build/outputs/apk/debug/Lagrange-debug-202612172204.apk` (SHA-256 `cc9547f527295366125acad7d68450fe5a363ea1cd684a3bb1bacc12199c3e7e`, 16,391,772 bytes). The exact APK was installed and hash-verified on Samsung SM-S931B (API 37); one EPUB from the current library opened and advanced, but its provider was not identified, so it does not validate Audiobookshelf or the reported cross-format issue. No authenticated live Audiobookshelf request or post-fix Audiobookshelf download was performed.

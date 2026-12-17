@@ -64,23 +64,35 @@ internal class AudiobookshelfAuthClient(
         }
     }
 
-    suspend fun requestHeaders(url: String, serverUrl: String): Map<String, String> = withContext(Dispatchers.IO) {
+    suspend fun requestHeaders(
+        url: String,
+        serverUrl: String,
+        expectedProfileId: String? = profileId()
+    ): Map<String, String> = withContext(Dispatchers.IO) {
         if (!sameHttpOrigin(url, serverUrl)) return@withContext emptyMap()
-        val tokens = mutex.withLock { currentTokens() } ?: throw AuthenticationRequiredException()
-        val usable = if (isExpired(tokens)) refresh(serverUrl, tokens) ?: throw AuthenticationRequiredException() else tokens
+        val id = expectedProfileId ?: throw AuthenticationRequiredException()
+        val tokens = mutex.withLock {
+            if (profileId() != id) throw AuthenticationRequiredException()
+            currentTokens(id)
+        } ?: throw AuthenticationRequiredException()
+        val usable = if (isExpired(tokens)) refresh(serverUrl, tokens, id) ?: throw AuthenticationRequiredException() else tokens
+        if (profileId() != id) throw AuthenticationRequiredException()
         mapOf("Authorization" to "Bearer ${usable.accessToken}")
     }
 
     suspend fun recover(serverUrl: String): Boolean = withContext(Dispatchers.IO) {
-        val prior = mutex.withLock { currentTokens() } ?: return@withContext false
-        refresh(serverUrl, prior) != null
+        val id = profileId() ?: return@withContext false
+        val prior = mutex.withLock { currentTokens(id) } ?: return@withContext false
+        refresh(serverUrl, prior, id) != null
     }
 
-    suspend fun clear() = withContext(Dispatchers.IO) {
+    suspend fun clear(profileIdToClear: String? = profileId()) = withContext(Dispatchers.IO) {
         mutex.withLock {
-            profileId()?.let(tokenStore::clear)
-            current = null
-            loadedProfile = profileId()
+            profileIdToClear?.let(tokenStore::clear)
+            if (profileIdToClear == null || loadedProfile == profileIdToClear) {
+                current = null
+                loadedProfile = profileIdToClear
+            }
         }
     }
 
@@ -93,10 +105,15 @@ internal class AudiobookshelfAuthClient(
         }
     }
 
-    private suspend fun refresh(serverUrl: String, prior: AudiobookshelfTokens): AudiobookshelfTokens? = mutex.withLock {
-        val id = profileId() ?: return@withLock null
-        val latest = currentTokens() ?: return@withLock null
-        if (latest != prior) return@withLock latest
+    private suspend fun refresh(
+        serverUrl: String,
+        prior: AudiobookshelfTokens,
+        expectedProfileId: String?
+    ): AudiobookshelfTokens? = mutex.withLock {
+        val id = expectedProfileId ?: return@withLock null
+        if (profileId() != id) return@withLock null
+        val latest = currentTokens(id) ?: return@withLock null
+        if (latest != prior) return@withLock latest.takeIf { profileId() == id }
         val request = Request.Builder().url(audiobookshelfRefreshUrl(serverUrl))
             .header("Accept", "application/json")
             .header("X-Refresh-Token", prior.refreshToken)
@@ -106,8 +123,10 @@ internal class AudiobookshelfAuthClient(
         if (profileId() != id || result.first !in 200..299) {
             if (result.first == 401 || result.first == 403) {
                 tokenStore.clear(id)
-                current = null
-                loadedProfile = id
+                if (loadedProfile == id) {
+                    current = null
+                    loadedProfile = id
+                }
             }
             return@withLock null
         }
@@ -121,8 +140,9 @@ internal class AudiobookshelfAuthClient(
         return expiryMillis != null && expiryMillis <= nowMillis() + REFRESH_SKEW_MS
     }
 
-    private fun currentTokens(): AudiobookshelfTokens? {
-        val id = profileId() ?: return null
+    private fun currentTokens(expectedProfileId: String? = profileId()): AudiobookshelfTokens? {
+        val id = expectedProfileId ?: return null
+        if (profileId() != id) return null
         if (id != loadedProfile) {
             current = tokenStore.read(id)
             loadedProfile = id

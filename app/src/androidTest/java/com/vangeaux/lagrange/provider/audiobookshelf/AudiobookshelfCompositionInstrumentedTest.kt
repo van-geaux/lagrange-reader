@@ -2,18 +2,39 @@ package com.vangeaux.lagrange.provider.audiobookshelf
 
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.vangeaux.lagrange.AuthenticatedAccountScopeStore
+import com.vangeaux.lagrange.AuthenticationRequiredException
+import com.vangeaux.lagrange.BookSummary
+import com.vangeaux.lagrange.HttpRequestException
+import com.vangeaux.lagrange.MediaKind
+import com.vangeaux.lagrange.PROVIDER_AUDIOBOOKSHELF
+import com.vangeaux.lagrange.PROVIDER_GRIMMORY
 import com.vangeaux.lagrange.ServerCheckResult
+import com.vangeaux.lagrange.ServerProfile
+import com.vangeaux.lagrange.ServerProfileStore
+import com.vangeaux.lagrange.SessionState
+import com.vangeaux.lagrange.UserFacingException
+import com.vangeaux.lagrange.authenticatedAccountScope
+import com.vangeaux.lagrange.downloadStorageScopeId
 import com.vangeaux.lagrange.provider.resolveProviderAuthorModule
 import com.vangeaux.lagrange.provider.resolveProviderCollectionCatalogModule
+import com.vangeaux.lagrange.provider.resolveProviderDownloadModule
 import com.vangeaux.lagrange.provider.resolveProviderLibraryModule
 import com.vangeaux.lagrange.provider.resolveProviderLocalBooksModule
 import com.vangeaux.lagrange.provider.resolveProviderSeriesCatalogModule
 import com.vangeaux.lagrange.provider.resolveProviderSmartScopeModule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +71,393 @@ class AudiobookshelfCompositionInstrumentedTest {
             assertEquals("/mount/api/libraries", librariesRequest.path)
             assertEquals("Bearer access-token", librariesRequest.getHeader("Authorization"))
         } finally {
+            server.shutdown()
+        }
+    }
+
+
+    @Test
+    fun loginStoresStableScopeSoDownloadReachesProviderTransport() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-token","refreshToken":"refresh-token"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"user-1","username":"reader","email":"reader@example.test"}"""))
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/mount/${java.util.UUID.randomUUID()}"
+        val base = server.url("$mount/").toString()
+        try {
+            repository.setServerUrl(base)
+            repository.login("reader", "password")
+
+            val profile = requireNotNull(ServerProfileStore(context).active())
+            assertEquals(
+                authenticatedAccountScope(PROVIDER_AUDIOBOOKSHELF, "id:user-1"),
+                AuthenticatedAccountScopeStore(context).read(profile.id)
+            )
+            assertTrue(
+                "Authenticated login must establish a download account scope.",
+                downloadStorageScopeId(context, base, profile.id) != null
+            )
+
+            val book = BookSummary(
+                libraryId = "lib-1",
+                id = "item-1",
+                fileId = "ebook-1",
+                title = "Ebook",
+                filename = "book.epub",
+                format = "epub",
+                mediaKind = MediaKind.EPUB
+            )
+            val error = runCatching {
+                resolveProviderDownloadModule(repository).downloadBook(
+                    book,
+                    storageScopeId = null,
+                    onProgress = {}
+                )
+            }.exceptionOrNull()
+            assertTrue(error is HttpRequestException)
+            assertEquals(500, (error as HttpRequestException).code)
+
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+            val downloadRequest = server.takeRequest()
+            assertEquals("GET", downloadRequest.method)
+            assertEquals("$mount/api/items/item-1/ebook/ebook-1", downloadRequest.path)
+            assertEquals("Bearer access-token", downloadRequest.getHeader("Authorization"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun restoreFillsMissingAccountScopeFromAuthenticatedIdentity() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-token","refreshToken":"refresh-token"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"user-1"}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"user-1"}"""))
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/restore/${java.util.UUID.randomUUID()}"
+        val base = server.url("$mount/").toString()
+        try {
+            repository.setServerUrl(base)
+            repository.login("reader", "password")
+            val profile = requireNotNull(ServerProfileStore(context).active())
+            AuthenticatedAccountScopeStore(context).clear(profile.id)
+
+            assertTrue(repository.authModule.restoreCurrentProfileSession())
+            assertEquals(
+                authenticatedAccountScope(PROVIDER_AUDIOBOOKSHELF, "id:user-1"),
+                AuthenticatedAccountScopeStore(context).read(profile.id)
+            )
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun sessionCheckWithoutStableIdentityClearsStoredTokensAndScope() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-token","refreshToken":"refresh-token"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"user-1"}"""))
+        server.enqueue(MockResponse().setBody("""{"username":"reader"}"""))
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/session-missing-id/${java.util.UUID.randomUUID()}"
+        try {
+            repository.setServerUrl(server.url("$mount/").toString())
+            repository.login("reader", "password")
+            val profile = requireNotNull(ServerProfileStore(context).active())
+            val scopes = AuthenticatedAccountScopeStore(context)
+            val tokens = EncryptedAudiobookshelfTokenStore(context)
+            assertTrue(scopes.read(profile.id) != null)
+            assertTrue(tokens.read(profile.id) != null)
+
+            assertEquals(SessionState.Unauthenticated, repository.getSessionState())
+
+            assertNull(scopes.read(profile.id))
+            assertNull(tokens.read(profile.id))
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun clearingSessionDeactivatesStableAccountScope() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-token","refreshToken":"refresh-token"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"user-1"}"""))
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/clear/${java.util.UUID.randomUUID()}"
+        try {
+            repository.setServerUrl(server.url("$mount/").toString())
+            repository.login("reader", "password")
+            val profile = requireNotNull(ServerProfileStore(context).active())
+            assertTrue(AuthenticatedAccountScopeStore(context).read(profile.id) != null)
+
+            repository.authModule.clearSession()
+
+            assertNull(AuthenticatedAccountScopeStore(context).read(profile.id))
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun loginWithoutStableIdentityDoesNotKeepPreviousAccountScope() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-one","refreshToken":"refresh-one"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"user-1"}"""))
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-two","refreshToken":"refresh-two"}}"""))
+        server.enqueue(MockResponse().setBody("""{"username":"reader"}"""))
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/missing-id/${java.util.UUID.randomUUID()}"
+        try {
+            repository.setServerUrl(server.url("$mount/").toString())
+            repository.login("reader", "password")
+            val profile = requireNotNull(ServerProfileStore(context).active())
+
+            val error = runCatching { repository.login("reader", "password") }.exceptionOrNull()
+
+            assertTrue(error is UserFacingException)
+            assertNull(AuthenticatedAccountScopeStore(context).read(profile.id))
+            val tokenStore = EncryptedAudiobookshelfTokenStore(context)
+            assertNull(tokenStore.read(profile.id))
+            val requestsAfterFailure = server.requestCount
+            assertEquals(SessionState.Unauthenticated, repository.getSessionState())
+            assertEquals(requestsAfterFailure, server.requestCount)
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun cancellationAfterTokenPersistenceClearsStoredTokensAndOldScope() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-new","refreshToken":"refresh-new"}}"""))
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/cancel-after-login/${java.util.UUID.randomUUID()}"
+        val profiles = ServerProfileStore(context)
+        var loginJob: kotlinx.coroutines.Job? = null
+        var activeProfile: ServerProfile? = null
+        val storedTokens = mutableMapOf<String, AudiobookshelfTokens>()
+        val tokenStore = object : AudiobookshelfTokenStore {
+            override fun read(profileId: String) = synchronized(storedTokens) { storedTokens[profileId] }
+            override fun write(profileId: String, tokens: AudiobookshelfTokens): Boolean {
+                synchronized(storedTokens) { storedTokens[profileId] = tokens }
+                loginJob?.cancel()
+                return true
+            }
+            override fun clear(profileId: String) {
+                synchronized(storedTokens) { storedTokens.remove(profileId) }
+            }
+        }
+        try {
+            repository.setServerUrl(server.url("$mount/").toString())
+            val profile = requireNotNull(profiles.active())
+            activeProfile = profile
+            val scopes = AuthenticatedAccountScopeStore(context)
+            scopes.writeAuthoritative(
+                profileId = profile.id,
+                providerId = PROVIDER_AUDIOBOOKSHELF,
+                principal = "id:previous-user"
+            )
+            val authModule = AudiobookshelfAuthModuleImpl(context, OkHttpClient(), tokenStore)
+            val job = launch(Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                authModule.login("reader", "password")
+            }
+            loginJob = job
+            job.start()
+            job.join()
+
+            assertTrue(job.isCancelled)
+            assertNull(tokenStore.read(profile.id))
+            assertNull(scopes.read(profile.id))
+            assertEquals(1, server.requestCount)
+            assertEquals(
+                "$mount/login",
+                server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)?.path
+            )
+        } finally {
+            loginJob?.cancelAndJoin()
+            activeProfile?.let {
+                tokenStore.clear(it.id)
+                AuthenticatedAccountScopeStore(context).deactivate(it.id)
+            }
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun failedIdentityProbeClearsSessionAndDeactivatesPreviousAccountScope() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-one","refreshToken":"refresh-one"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"user-1"}"""))
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-two","refreshToken":"refresh-two"}}"""))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/probe-disconnect/${java.util.UUID.randomUUID()}"
+        try {
+            repository.setServerUrl(server.url("$mount/").toString())
+            repository.login("reader", "password")
+            val profile = requireNotNull(ServerProfileStore(context).active())
+
+            val error = runCatching { repository.login("reader", "password") }.exceptionOrNull()
+
+            assertTrue(error != null)
+            assertNull(AuthenticatedAccountScopeStore(context).read(profile.id))
+            assertTrue("Login and identity probe requests must reach the test server.", server.requestCount >= 4)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun cancelledIdentityProbeClearsStoredTokensAndDeactivatesScope() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-one","refreshToken":"refresh-one"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"user-1"}"""))
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/cancel-probe/${java.util.UUID.randomUUID()}"
+        val probeEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseProbe = java.util.concurrent.CountDownLatch(1)
+        var loginJob: kotlinx.coroutines.Job? = null
+        try {
+            repository.setServerUrl(server.url("$mount/").toString())
+            repository.login("reader", "password")
+            val profile = requireNotNull(ServerProfileStore(context).active())
+            val scopes = AuthenticatedAccountScopeStore(context)
+            val tokenStore = EncryptedAudiobookshelfTokenStore(context)
+            assertTrue(scopes.read(profile.id) != null)
+            assertTrue(tokenStore.read(profile.id) != null)
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                    "$mount/login" -> MockResponse().setBody(
+                        """{"user":{"accessToken":"access-two","refreshToken":"refresh-two"}}"""
+                    )
+                    "$mount/api/me" -> {
+                        probeEntered.countDown()
+                        releaseProbe.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                        MockResponse().setBody("""{"id":"user-2"}""")
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+            loginJob = launch(Dispatchers.IO) { repository.login("reader", "password") }
+            assertTrue(probeEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+            loginJob.cancel()
+            releaseProbe.countDown()
+            loginJob.join()
+
+            assertTrue(loginJob.isCancelled)
+            assertNull(scopes.read(profile.id))
+            assertNull(tokenStore.read(profile.id))
+        } finally {
+            releaseProbe.countDown()
+            loginJob?.cancelAndJoin()
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun failedIdentityProbeAfterProfileSwitchOnlyCleansInitiatingProfile() = runBlocking {
+        val server = MockWebServer()
+        val mount = "/profile-switch/${java.util.UUID.randomUUID()}"
+        val profileSwitchProbeEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseProfileSwitchProbe = java.util.concurrent.CountDownLatch(1)
+        val loginRequests = java.util.concurrent.atomic.AtomicInteger()
+        val identityRequests = java.util.concurrent.atomic.AtomicInteger()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "$mount/login" -> {
+                    val access = if (loginRequests.incrementAndGet() == 1) "access-one" else "access-two"
+                    MockResponse().setBody("""{"user":{"accessToken":"$access","refreshToken":"refresh-$access"}}""")
+                }
+                "$mount/api/me" -> if (identityRequests.incrementAndGet() == 1) {
+                    MockResponse().setBody("""{"id":"user-one"}""")
+                } else {
+                    profileSwitchProbeEntered.countDown()
+                    releaseProfileSwitchProbe.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                    MockResponse().setBody("""{"id":"user-two"}""")
+                }
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        var loginError: Throwable? = null
+        var loginJob: kotlinx.coroutines.Job? = null
+        try {
+            repository.setServerUrl(server.url("$mount/").toString())
+            repository.login("reader", "password")
+            val initiatingProfile = requireNotNull(ServerProfileStore(context).active())
+            val otherProfile = ServerProfile(
+                id = "other-${java.util.UUID.randomUUID()}",
+                serverUrl = "https://grimmory.example",
+                providerId = PROVIDER_GRIMMORY,
+                displayName = "Grimmory"
+            )
+            val profiles = ServerProfileStore(context)
+            profiles.upsert(otherProfile, makeActive = false)
+            val scopes = AuthenticatedAccountScopeStore(context)
+            val otherScope = scopes.writeAuthoritative(
+                profileId = otherProfile.id,
+                providerId = PROVIDER_GRIMMORY,
+                principal = "id:grimmory-user"
+            )
+
+            loginJob = launch(Dispatchers.IO) {
+                try {
+                    repository.login("reader", "password")
+                } catch (error: Throwable) {
+                    loginError = error
+                }
+            }
+            assertTrue(profileSwitchProbeEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("$mount/login", server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)?.path)
+            assertEquals("$mount/api/me", server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)?.path)
+            profiles.markActive(otherProfile.id)
+            releaseProfileSwitchProbe.countDown()
+            loginJob.join()
+
+            assertTrue(loginError is AuthenticationRequiredException)
+            assertNull(scopes.read(initiatingProfile.id))
+            assertEquals(otherScope, scopes.read(otherProfile.id))
+            assertNull(EncryptedAudiobookshelfTokenStore(context).read(initiatingProfile.id))
+        } finally {
+            releaseProfileSwitchProbe.countDown()
+            loginJob?.cancelAndJoin()
             server.shutdown()
         }
     }
