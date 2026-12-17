@@ -164,9 +164,14 @@ Stage 1 added:
 Stage 2 adds:
 
 - entry-scoped page state, cached seed data, and guarded content-label updates;
-- one browser `AnimatedContent` keyed by `NavEntryId`; the transition choice depends
-  only on whether this is a primary-navigation movement, forward subpage movement,
-  return movement, or the series previous-book reverse movement;
+- one browser transition driver keyed by `NavEntryId`; at rest only the active entry is
+  composed, and during a transition one progress value drives the outgoing and incoming
+  layers. The transition choice depends only on whether this is a primary-navigation
+  movement, forward subpage movement, return movement, or the series previous-book
+  reverse movement;
+- return transitions explicitly place the exiting layer above the entering parent
+  (`zIndex = 1f`) and animate it through the full viewport while the parent moves from
+  the left quarter position underneath;
 - the original primary/subpage motion tokens and paired transitions, with no separate
   Modal animation, no depth-based branching, and no permanently composed page beneath
   a modal;

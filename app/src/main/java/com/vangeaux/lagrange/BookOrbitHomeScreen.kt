@@ -18,12 +18,7 @@ import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -241,6 +236,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
@@ -492,7 +488,7 @@ private sealed interface BrowserEntrySeed {
     data class Collection(val collection: BookCollection) : BrowserEntrySeed
 }
 
-private enum class BrowserTransitionMotion {
+internal enum class BrowserTransitionMotion {
     NONE,
     PRIMARY,
     FORWARD,
@@ -500,12 +496,140 @@ private enum class BrowserTransitionMotion {
     REVERSE
 }
 
-private data class BrowserTransitionTarget(
+internal data class BrowserTransitionTarget(
     val primary: PrimaryRoot,
     val entry: NavEntry,
     val motion: BrowserTransitionMotion,
     val sequence: Int
 )
+
+internal fun browserOutgoingTranslationFraction(
+    motion: BrowserTransitionMotion,
+    primaryDirection: Int,
+    progress: Float
+): Float = when (motion) {
+    BrowserTransitionMotion.PRIMARY -> when {
+        primaryDirection > 0 -> -progress
+        primaryDirection < 0 -> progress
+        else -> 0f
+    }
+    BrowserTransitionMotion.FORWARD -> -PageTransitionTokens.Subpage.UnderPageTravel * progress
+    BrowserTransitionMotion.BACK -> progress
+    BrowserTransitionMotion.REVERSE -> PageTransitionTokens.Subpage.UnderPageTravel * progress
+    BrowserTransitionMotion.NONE -> 0f
+}
+
+internal fun browserIncomingTranslationFraction(
+    motion: BrowserTransitionMotion,
+    primaryDirection: Int,
+    progress: Float
+): Float {
+    val remaining = 1f - progress
+    return when (motion) {
+        BrowserTransitionMotion.PRIMARY -> when {
+            primaryDirection > 0 -> remaining
+            primaryDirection < 0 -> -remaining
+            else -> 0f
+        }
+        BrowserTransitionMotion.FORWARD -> remaining
+        BrowserTransitionMotion.BACK -> -PageTransitionTokens.Subpage.UnderPageTravel * remaining
+        BrowserTransitionMotion.REVERSE -> -remaining
+        BrowserTransitionMotion.NONE -> 0f
+    }
+}
+
+internal fun browserOutgoingZIndex(motion: BrowserTransitionMotion): Float =
+    if (motion == BrowserTransitionMotion.BACK) 1f else 0f
+
+@Composable
+internal fun BrowserTransitionHost(
+    target: BrowserTransitionTarget,
+    outgoing: BrowserTransitionTarget?,
+    navigationMotionDisabled: Boolean,
+    subpageSlideDurationMillis: Int,
+    tabletLayoutEnabled: Boolean,
+    onFinished: (Int) -> Unit,
+    content: @Composable (NavEntry) -> Unit
+) {
+    val animationEnabled =
+        !navigationMotionDisabled &&
+            target.motion != BrowserTransitionMotion.NONE &&
+            outgoing != null
+    val progress = remember(target.sequence) {
+        Animatable(if (animationEnabled) 0f else 1f)
+    }
+    LaunchedEffect(target.sequence) {
+        if (outgoing == null) return@LaunchedEffect
+        if (!animationEnabled) {
+            onFinished(target.sequence)
+            return@LaunchedEffect
+        }
+        val primaryTransition = target.motion == BrowserTransitionMotion.PRIMARY
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = if (primaryTransition) {
+                    PageTransitionTokens.PrimaryNavigation.DurationMillis
+                } else {
+                    subpageSlideDurationMillis
+                },
+                easing = if (primaryTransition) {
+                    PageTransitionTokens.PrimaryNavigation.Easing
+                } else {
+                    PageTransitionTokens.Subpage.Easing
+                }
+            )
+        )
+        onFinished(target.sequence)
+    }
+    val primaryDirection = remember(outgoing?.primary, target.primary, tabletLayoutEnabled) {
+        if (outgoing == null) {
+            0
+        } else {
+            primaryNavigationDirection(
+                initial = outgoing.primary,
+                target = target.primary,
+                tabletLayoutEnabled = tabletLayoutEnabled
+            )
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        outgoing?.let { initial ->
+            key(initial.entry.id.value) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(browserOutgoingZIndex(target.motion))
+                        .graphicsLayer {
+                            translationX = size.width * browserOutgoingTranslationFraction(
+                                motion = target.motion,
+                                primaryDirection = primaryDirection,
+                                progress = progress.value
+                            )
+                        }
+                ) {
+                    content(initial.entry)
+                }
+            }
+        }
+        key(target.entry.id.value) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = size.width * browserIncomingTranslationFraction(
+                            motion = target.motion,
+                            primaryDirection = primaryDirection,
+                            progress = progress.value
+                        )
+                    }
+            ) {
+                content(target.entry)
+            }
+        }
+    }
+}
 
 private fun entrySaveableKey(entryId: NavEntryId): String = "browser-entry-${entryId.value}"
 
@@ -1654,8 +1778,18 @@ internal fun NativeLibraryBrowserScreen(
     }
     val browserPageStateHolder = rememberSaveableStateHolder()
     val browserScope = rememberCoroutineScope()
-    var transitionMotion by remember { mutableStateOf(BrowserTransitionMotion.NONE) }
-    var transitionSequence by remember { mutableIntStateOf(0) }
+    var presentedTransitionTarget by remember {
+        mutableStateOf(
+            BrowserTransitionTarget(
+                primary = navigation.activePrimary,
+                entry = currentEntry,
+                motion = BrowserTransitionMotion.NONE,
+                sequence = 0
+            )
+        )
+    }
+    var outgoingTransitionTarget by remember { mutableStateOf<BrowserTransitionTarget?>(null) }
+    var nextTransitionSequence by remember { mutableIntStateOf(0) }
 
     fun releaseRemovedEntryStates(removedIds: Set<Long>) {
         removedIds.forEach { removedId ->
@@ -1681,9 +1815,25 @@ internal fun NativeLibraryBrowserScreen(
         }
         val removedIds = previousIds - remainingIds
         if (removedIds.isNotEmpty()) releaseRemovedEntryStates(removedIds)
-        transitionSequence += 1
+        val nextSequence = nextTransitionSequence + 1
+        val nextTarget = BrowserTransitionTarget(
+            primary = next.activePrimary,
+            entry = next.currentEntry,
+            motion = motion,
+            sequence = nextSequence
+        )
+        val previousTarget = presentedTransitionTarget
+        nextTransitionSequence = nextSequence
+        outgoingTransitionTarget =
+            if (motion == BrowserTransitionMotion.NONE ||
+                previousTarget.entry.id == nextTarget.entry.id
+            ) {
+                null
+            } else {
+                previousTarget
+            }
+        presentedTransitionTarget = nextTarget
         navigation = next
-        transitionMotion = motion
     }
 
     LaunchedEffect(
@@ -3276,82 +3426,19 @@ internal fun NativeLibraryBrowserScreen(
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
-            AnimatedContent(
-                targetState = BrowserTransitionTarget(
-                    primary = navigation.activePrimary,
-                    entry = currentEntry,
-                    motion = transitionMotion,
-                    sequence = transitionSequence
-                ),
-                modifier = Modifier.fillMaxSize(),
-                transitionSpec = {
-                    val motion = targetState.motion
-                    if (navigationMotionDisabled || motion == BrowserTransitionMotion.NONE) {
-                        return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
+            BrowserTransitionHost(
+                target = presentedTransitionTarget,
+                outgoing = outgoingTransitionTarget,
+                navigationMotionDisabled = navigationMotionDisabled,
+                subpageSlideDurationMillis = subpageSlideDurationMillis,
+                tabletLayoutEnabled = tabletLayoutEnabled,
+                onFinished = { finishedSequence ->
+                    if (presentedTransitionTarget.sequence == finishedSequence) {
+                        outgoingTransitionTarget = null
                     }
-                    val subpageOffsetSpec = tween<IntOffset>(
-                        durationMillis = subpageSlideDurationMillis,
-                        easing = PageTransitionTokens.Subpage.Easing
-                    )
-                    val underPageOffset: (Int) -> Int = { width ->
-                        (-width * PageTransitionTokens.Subpage.UnderPageTravel).roundToInt()
-                    }
-                    val subpageForward = slideInHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        initialOffsetX = { width -> width }
-                    ) togetherWith slideOutHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        targetOffsetX = underPageOffset
-                    )
-                    val subpageReverse = slideInHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        initialOffsetX = { width -> -width }
-                    ) togetherWith slideOutHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        targetOffsetX = { width -> -underPageOffset(width) }
-                    )
-                    val subpageBackward = slideInHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        initialOffsetX = underPageOffset
-                    ) togetherWith slideOutHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        targetOffsetX = { width -> width }
-                    )
-                    val subpageReturn = subpageBackward.apply {
-                        // The exiting child remains above the parent and slides fully off as a cover.
-                        targetContentZIndex = -1f
-                    }
-                    when (motion) {
-                        BrowserTransitionMotion.PRIMARY -> {
-                            val primaryOffsetSpec = tween<IntOffset>(
-                                durationMillis = PageTransitionTokens.PrimaryNavigation.DurationMillis,
-                                easing = PageTransitionTokens.PrimaryNavigation.Easing
-                            )
-                            when (
-                                primaryNavigationDirection(
-                                    initialState.primary,
-                                    targetState.primary,
-                                    tabletLayoutEnabled = tabletLayoutEnabled
-                                )
-                            ) {
-                                1 -> slideInHorizontally(primaryOffsetSpec) { width -> width } togetherWith
-                                    slideOutHorizontally(primaryOffsetSpec) { width -> -width }
-                                -1 -> slideInHorizontally(primaryOffsetSpec) { width -> -width } togetherWith
-                                    slideOutHorizontally(primaryOffsetSpec) { width -> width }
-                                else -> EnterTransition.None togetherWith ExitTransition.None
-                            }
-                        }
-                        BrowserTransitionMotion.FORWARD -> subpageForward
-                        BrowserTransitionMotion.BACK -> subpageReturn
-                        BrowserTransitionMotion.REVERSE -> subpageReverse
-                        BrowserTransitionMotion.NONE ->
-                            EnterTransition.None togetherWith ExitTransition.None
-                    }
-                },
-                contentKey = { it.entry.id.value },
-                label = "browser-navigation" // i18n-ignore: Compose animation label for tooling only
-            ) { target ->
-                RenderBrowserEntry(target.entry, padding)
+                }
+            ) { entry ->
+                RenderBrowserEntry(entry, padding)
             }
             state.message?.let { message ->
                 OrbitMessage(

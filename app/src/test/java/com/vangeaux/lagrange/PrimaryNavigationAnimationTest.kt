@@ -120,6 +120,63 @@ class PrimaryNavigationAnimationTest {
     }
 
     @Test
+    fun `return transition keeps the exiting page above and faster than the parent`() {
+        val halfway = 0.5f
+
+        assertEquals(1f, browserOutgoingZIndex(BrowserTransitionMotion.BACK))
+        assertEquals(0f, browserOutgoingZIndex(BrowserTransitionMotion.FORWARD))
+        assertEquals(
+            halfway,
+            browserOutgoingTranslationFraction(
+                BrowserTransitionMotion.BACK,
+                primaryDirection = 0,
+                progress = halfway
+            ),
+            0.0001f
+        )
+        assertEquals(
+            -PageTransitionTokens.Subpage.UnderPageTravel * halfway,
+            browserIncomingTranslationFraction(
+                BrowserTransitionMotion.BACK,
+                primaryDirection = 0,
+                progress = halfway
+            ),
+            0.0001f
+        )
+    }
+
+    @Test
+    fun `primary and forward fractions preserve their original directions`() {
+        assertEquals(
+            0.5f,
+            browserIncomingTranslationFraction(
+                BrowserTransitionMotion.PRIMARY,
+                primaryDirection = 1,
+                progress = 0.5f
+            ),
+            0.0001f
+        )
+        assertEquals(
+            -0.5f,
+            browserOutgoingTranslationFraction(
+                BrowserTransitionMotion.PRIMARY,
+                primaryDirection = 1,
+                progress = 0.5f
+            ),
+            0.0001f
+        )
+        assertEquals(
+            -0.125f,
+            browserOutgoingTranslationFraction(
+                BrowserTransitionMotion.FORWARD,
+                primaryDirection = 0,
+                progress = 0.5f
+            ),
+            0.0001f
+        )
+    }
+
+    @Test
     fun `colour e ink disables navigation motion regardless of reduce motion`() {
         assertFalse(navigationMotionDisabled(reduceMotion = false, colorEinkTheme = false))
         assertTrue(navigationMotionDisabled(reduceMotion = true, colorEinkTheme = false))
