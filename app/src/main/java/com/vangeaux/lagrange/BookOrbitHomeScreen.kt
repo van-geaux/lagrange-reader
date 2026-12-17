@@ -99,6 +99,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -14817,31 +14818,73 @@ internal fun BookDetails(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val primaryLabel = stringResource(bookDetailPrimaryActionLabelRes(displayBook))
-                Button(
-                    onClick = { onRead(displayBook) }, enabled = canOpen,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .testTag("book-detail-primary-action")
+                Row(
+                    modifier = Modifier.fillMaxWidth().testTag("book-detail-action-row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(primaryLabel)
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onPreview(displayBook) }, enabled = canOpen,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.browse_preview))
-                        }
-                        actionState.inlineTransfer?.let { transfer ->
-                            val cancel = transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD
-                            TextButton(
-                                onClick = { if (cancel) cancelSelectedGroupDownloads() else onDownload(displayBook) },
-                                enabled = cancel || (fileId != null && !state.isOfflineSnapshot),
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                            ) { Text(stringResource(transfer.descriptionRes), textAlign = TextAlign.Center) }
+                    Button(
+                        onClick = { onRead(displayBook) }, enabled = canOpen,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .testTag("book-detail-primary-action")
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(primaryLabel, maxLines = 1)
+                    }
+                    IconButton(
+                        onClick = { onPreview(displayBook) },
+                        enabled = canOpen,
+                        modifier = Modifier.testTag("book-detail-preview")
+                    ) {
+                        Icon(Icons.Default.Visibility, contentDescription = stringResource(R.string.browse_preview))
+                    }
+                    actionState.inlineTransfer?.let { transfer ->
+                        val cancel = transfer == BookDetailInlineTransfer.CANCEL_DOWNLOAD
+                        IconButton(
+                            onClick = { if (cancel) cancelSelectedGroupDownloads() else onDownload(displayBook) },
+                            enabled = cancel || (fileId != null && !state.isOfflineSnapshot),
+                            modifier = Modifier.testTag("book-detail-download")
+                        ) {
+                            Icon(
+                                if (cancel) Icons.Default.Close else Icons.Default.Download,
+                                contentDescription = stringResource(transfer.descriptionRes)
+                            )
                         }
                     }
-                    Box {
+                    if (readingStatusOptions.isNotEmpty()) {
+                        Box {
+                            IconButton(
+                                onClick = { showStatusMenu = true },
+                                enabled = !state.isOfflineSnapshot,
+                                modifier = Modifier.testTag("book-detail-mark-as")
+                            ) {
+                                Icon(Icons.Default.DoneAll, contentDescription = stringResource(R.string.browse_mark_as))
+                            }
+                            BookDetailReadingStatusMenu(
+                                expanded = showStatusMenu,
+                                currentStatus = displayBook.readStatus,
+                                options = readingStatusOptions,
+                                onDismissRequest = { showStatusMenu = false },
+                                onStatusSelected = { status ->
+                                    showStatusMenu = false
+                                    onMarkAsStatus?.invoke(displayBook, status)
+                                }
+                            )
+                        }
+                    }
+                    if (showSessionHistoryButton) {
+                        IconButton(
+                            onClick = { showSessionHistory = true },
+                            modifier = Modifier.testTag("book-detail-session-history")
+                        ) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = stringResource(R.string.browse_cd_audiobook_history)
+                            )
+                        }
+                    }
+                    if (actionState.hasFixedOverflow) Box {
                         IconButton(onClick = { showActionMenu = true }, modifier = Modifier.testTag("book-detail-more")) {
                             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.browse_more_book_actions))
                         }
@@ -14858,30 +14901,26 @@ internal fun BookDetails(
                                     onDeleteLocalCopy(displayBook)
                                 })
                             }
-                            if (showSessionHistoryButton) {
-                                DropdownMenuItem(
-                                    modifier = Modifier.testTag("book-detail-session-history"),
-                                    text = { Text(stringResource(R.string.browse_cd_audiobook_history)) },
-                                    onClick = { showActionMenu = false; showSessionHistory = true }
-                                )
-                            }
-                            if (readingStatusOptions.isNotEmpty()) DropdownMenuItem(
-                                text = { Text(stringResource(R.string.browse_mark_as)) },
-                                enabled = !state.isOfflineSnapshot,
-                                onClick = { showActionMenu = false; showStatusMenu = true }
-                            )
                         }
-                        BookDetailReadingStatusMenu(
-                            expanded = showStatusMenu,
-                            currentStatus = displayBook.readStatus,
-                            options = readingStatusOptions,
-                            onDismissRequest = { showStatusMenu = false },
-                            onStatusSelected = { status ->
-                                showStatusMenu = false
-                                onMarkAsStatus?.invoke(displayBook, status)
-                            }
-                        )
                     }
+                }
+                if (isDownloading) {
+                    BookDetailDownloadProgress(
+                        displayBook = displayBook,
+                        downloadProgress = downloadProgress,
+                        selectedGroupIsMultipart = selectedGroupIsMultipart
+                    )
+                } else if (downloadFailed) {
+                    Text(
+                        if (displayBook.isDownloaded) {
+                            stringResource(R.string.browse_update_failed)
+                        } else {
+                            stringResource(R.string.browse_download_failed_hint)
+                        },
+                        modifier = Modifier.testTag("book-download-status"),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             }
         }
@@ -14896,58 +14935,7 @@ internal fun BookDetails(
                 )
             }
         }
-        if (isDownloading) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("book-download-status"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val transferVerb = if (displayBook.isDownloaded && !selectedGroupIsMultipart) {
-                        stringResource(R.string.browse_updating_local)
-                    } else {
-                        stringResource(R.string.browse_downloading)
-                    }
-                    Text(
-                        downloadProgress?.let { progressValue ->
-                            stringResource(
-                                R.string.browse_progress_percent,
-                                transferVerb,
-                                (progressValue * 100).toInt()
-                            )
-                        } ?: stringResource(R.string.browse_progress_ellipsis, transferVerb),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (downloadProgress != null) {
-                        LinearProgressIndicator(
-                            progress = { downloadProgress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                    Text(
-                        stringResource(R.string.browse_cancel_hint),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        } else if (downloadFailed) {
-            item {
-                Text(
-                    if (displayBook.isDownloaded) {
-                        stringResource(R.string.browse_update_failed)
-                    } else {
-                        stringResource(R.string.browse_download_failed_hint)
-                    },
-                    modifier = Modifier.testTag("book-download-status"),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
+
         detail.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
             item {
                 ExpandableDescription(
@@ -16198,6 +16186,49 @@ private fun BookDetailReadingStatusMenu(
 }
 
 internal fun bookDetailReadingStatusActionLabel(): String = "Mark as..."
+
+@Composable
+private fun BookDetailDownloadProgress(
+    displayBook: BookSummary,
+    downloadProgress: Float?,
+    selectedGroupIsMultipart: Boolean
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("book-download-status"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val transferVerb = if (displayBook.isDownloaded && !selectedGroupIsMultipart) {
+            stringResource(R.string.browse_updating_local)
+        } else {
+            stringResource(R.string.browse_downloading)
+        }
+        Text(
+            downloadProgress?.let { progressValue ->
+                stringResource(
+                    R.string.browse_progress_percent,
+                    transferVerb,
+                    (progressValue * 100).toInt()
+                )
+            } ?: stringResource(R.string.browse_progress_ellipsis, transferVerb),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (downloadProgress != null) {
+            LinearProgressIndicator(
+                progress = { downloadProgress },
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        Text(
+            stringResource(R.string.browse_cancel_hint),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
 
 internal fun showAudiobookSessionHistoryButton(book: BookSummary): Boolean =
     book.mediaKind == MediaKind.AUDIO &&
