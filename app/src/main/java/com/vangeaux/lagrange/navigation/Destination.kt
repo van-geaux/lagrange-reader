@@ -104,10 +104,6 @@ internal data class GenreBooksDestination(
     val genre: String
 ) : AppDestination
 
-internal data class LibraryCatalogDestination(
-    val targetId: String
-) : AppDestination
-
 internal data class BookDetailDestination(
     val libraryId: String,
     val bookId: String,

@@ -118,11 +118,6 @@ internal object MainDestinationCatalog {
                 kind = PresentationKind.PAGE,
                 titleKey = { "genre_books" }
             ),
-            registerDestination<LibraryCatalogDestination>(
-                key = "library_catalog",
-                kind = PresentationKind.PAGE,
-                titleKey = { "library_catalog" }
-            ),
             registerDestination<BookDetailDestination>(
                 key = "book_detail",
                 kind = PresentationKind.MODAL,

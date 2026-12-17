@@ -24,6 +24,8 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -190,6 +192,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
@@ -220,6 +223,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.disabled
@@ -252,8 +256,6 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.properties.ReadWriteProperty
-import kotlin.reflect.KProperty
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
@@ -276,30 +278,41 @@ import java.util.Date
 import java.util.Locale
 import java.math.BigDecimal
 import java.math.RoundingMode
+import com.vangeaux.lagrange.navigation.AboutDestination
+import com.vangeaux.lagrange.navigation.AchievementsDestination
+import com.vangeaux.lagrange.navigation.AnnotationsDestination
+import com.vangeaux.lagrange.navigation.AppDestination
+import com.vangeaux.lagrange.navigation.AuthorDetailDestination
+import com.vangeaux.lagrange.navigation.AuthorsCatalogDestination
+import com.vangeaux.lagrange.navigation.BookDetailDestination
+import com.vangeaux.lagrange.navigation.BreadcrumbNode
+import com.vangeaux.lagrange.navigation.BreadcrumbPathBuilder
+import com.vangeaux.lagrange.navigation.CollectionDetailDestination
+import com.vangeaux.lagrange.navigation.CollectionsDestination
+import com.vangeaux.lagrange.navigation.DownloadsDestination
+import com.vangeaux.lagrange.navigation.GenreBooksDestination
+import com.vangeaux.lagrange.navigation.HomeDestination
+import com.vangeaux.lagrange.navigation.HomeSectionDestination
+import com.vangeaux.lagrange.navigation.LibrariesDestination
+import com.vangeaux.lagrange.navigation.MainDestinationCatalog
+import com.vangeaux.lagrange.navigation.MeDestination
+import com.vangeaux.lagrange.navigation.ModalContentLabelProvider
+import com.vangeaux.lagrange.navigation.NavEntry
+import com.vangeaux.lagrange.navigation.NavEntryId
+import com.vangeaux.lagrange.navigation.NavigationState
+import com.vangeaux.lagrange.navigation.NavigationStateSaver
+import com.vangeaux.lagrange.navigation.OptionsDestination
+import com.vangeaux.lagrange.navigation.PresentationKind
+import com.vangeaux.lagrange.navigation.PrimaryRoot
+import com.vangeaux.lagrange.navigation.SearchDestination
+import com.vangeaux.lagrange.navigation.SeriesCatalogDestination
+import com.vangeaux.lagrange.navigation.SeriesDetailDestination
+import com.vangeaux.lagrange.navigation.SeriesGenreListDestination
+import com.vangeaux.lagrange.navigation.SettingsCategoryDestination
+import com.vangeaux.lagrange.navigation.SettingsSubpageDestination
+import com.vangeaux.lagrange.navigation.StatisticsDestination
+import com.vangeaux.lagrange.navigation.primaryNavigationDirection
 
-internal enum class BrowserDestination {
-    HOME,
-    DISCOVER, // Legacy saved-state value; restored into Home.
-    LIBRARY,
-    COLLECTIONS,
-    SERIES,
-    AUTHORS,
-    ANNOTATIONS,
-    LOCAL_BOOKS,
-    CURRENTLY_READING,
-    ON_DECK,
-    WANT_TO_READ,
-    RECENTLY_ADDED_BOOKS,
-    RECENTLY_RELEASED_BOOKS,
-    RECENTLY_ADDED_SERIES,
-    RECENTLY_UPDATED_SERIES,
-    RECENTLY_READ,
-    STATISTICS,
-    ACHIEVEMENTS,
-    MY,
-    OPTIONS,
-    ABOUT
-}
 enum class HomeSection(val title: String, @StringRes val titleRes: Int) {
     CURRENTLY_READING("Currently reading", R.string.browse_currently_reading),
     ON_DECK("On deck", R.string.browse_on_deck),
@@ -338,9 +351,6 @@ internal fun libraryTabForAvailability(
     recommendationsAvailable: Boolean
 ): LibraryTab = if (recommendationsAvailable) tab else LibraryTab.BROWSE
 
-internal fun usesLocalBooksScreen(destination: BrowserDestination): Boolean =
-    destination == BrowserDestination.LOCAL_BOOKS
-
 internal data class DownloadActivitySummary(
     val activeCount: Int,
     val waitingCount: Int,
@@ -361,11 +371,6 @@ internal fun downloadActivitySummary(state: BrowserState): DownloadActivitySumma
     )
 
 
-private val PrimaryNavigationDestinations = setOf(
-    BrowserDestination.HOME,
-    BrowserDestination.LIBRARY,
-    BrowserDestination.MY
-)
 private const val NAVIGATION_PREFETCH_DELAY_MILLIS = 250L
 
 private data class SeriesCatalogUiCacheKey(
@@ -475,118 +480,64 @@ internal fun CatalogLoadingPlaceholder(modifier: Modifier = Modifier) {
     }
 }
 
-// Motion follows each layout's menu order:
-// phone: Home (0), Libraries (1), Search (2), Me (3)
-// tablet: Search (0), Home (1), Libraries (2), Me (3)
-private fun BrowserDestination.primaryNavigationOrdinal(
-    searchOpen: Boolean,
-    tabletLayoutEnabled: Boolean
-): Int? = when {
-    searchOpen -> if (tabletLayoutEnabled) 0 else 2
-    this == BrowserDestination.HOME || toHomeSection() != null ->
-        if (tabletLayoutEnabled) 1 else 0
-    this == BrowserDestination.LIBRARY -> if (tabletLayoutEnabled) 2 else 1
-    isMyNavigationDestination() -> 3
-    else -> null
-}
-
-internal fun BrowserDestination.browserPageDepth(): Int =
-    if (this in PrimaryNavigationDestinations) 0 else 1
-
-internal fun primaryNavigationDirection(
-    initial: BrowserDestination,
-    target: BrowserDestination,
-    tabletLayoutEnabled: Boolean,
-    initialSearchOpen: Boolean = false,
-    targetSearchOpen: Boolean = false
-): Int {
-    val initialOrdinal = initial.primaryNavigationOrdinal(
-        searchOpen = initialSearchOpen,
-        tabletLayoutEnabled = tabletLayoutEnabled
-    ) ?: return 0
-    val targetOrdinal = target.primaryNavigationOrdinal(
-        searchOpen = targetSearchOpen,
-        tabletLayoutEnabled = tabletLayoutEnabled
-    ) ?: return 0
-    return when {
-        targetOrdinal > initialOrdinal -> 1
-        targetOrdinal < initialOrdinal -> -1
-        else -> 0
-    }
-}
-
 internal fun seriesBookTransitionDirection(isPrevious: Boolean): Int = if (isPrevious) -1 else 1
 
-private data class BrowserPageState(
-    val destination: BrowserDestination,
-    val searchOpen: Boolean,
-    val activeBookGenre: String?,
-    val activeSeriesGenre: String?,
-    val selectedBook: BookSummary?,
-    val selectedBookTransitionDirection: Int,
-    val selectedSeriesKey: String?,
-    val selectedSeriesName: String?,
-    val selectedAuthor: AuthorSummary?,
-    val selectedCollection: BookCollection?,
-    val optionsCategory: OptionsCategory?,
-    val optionsSubDestination: String?
-) {
-    // Navigation identity deliberately excludes mutable book metadata and display hints. Progress,
-    // covers, or detail refreshes must update the current page without replaying the page transition.
-    val navigationKey: BrowserPageKey
-        get() = BrowserPageKey(
-            destination = destination,
-            searchOpen = searchOpen,
-            activeBookGenre = activeBookGenre,
-            activeSeriesGenre = activeSeriesGenre,
-            bookId = selectedBook?.let { "${it.libraryId}:${it.id}:${it.fileId.orEmpty()}" },
-            selectedSeriesKey = selectedSeriesKey,
-            selectedAuthorId = selectedAuthor?.id,
-            collectionKey = selectedCollection?.key,
-            optionsCategory = optionsCategory,
-            optionsSubDestination = optionsSubDestination
-        )
+private sealed interface BrowserEntrySeed {
+    data class Book(
+        val snapshot: BookSelectionSnapshot,
+        val openSessionHistory: Boolean = false
+    ) : BrowserEntrySeed
 
-    val saveableStateKey: String
-        get() = navigationKey.toString()
+    data class Series(val name: String?) : BrowserEntrySeed
 
-    val depth: Int
-        get() {
-            if (destination == BrowserDestination.OPTIONS) {
-                return destination.browserPageDepth() +
-                    optionsNavigationDepth(optionsCategory, optionsSubDestination)
-            }
-            var level = destination.browserPageDepth()
-            if (searchOpen || activeBookGenre != null || activeSeriesGenre != null) level += 1
-            if (selectedCollection != null) level += 1
-            if (selectedBook != null || selectedSeriesKey != null || selectedAuthor != null) {
-                level += 1
-            }
-            return level
-        }
+    data class Author(val author: AuthorSummary) : BrowserEntrySeed
+
+    data class Collection(val collection: BookCollection) : BrowserEntrySeed
 }
 
-internal fun optionsNavigationDepth(
-    category: OptionsCategory?,
-    subDestination: String?
-): Int = when {
-    subDestination != null -> 2
-    category != null -> 1
-    else -> 0
-}
-
-private data class BrowserPageKey(
-    val destination: BrowserDestination,
-    val searchOpen: Boolean,
-    val activeBookGenre: String?,
-    val activeSeriesGenre: String?,
-    val bookId: String?,
-    val selectedSeriesKey: String?,
-    val selectedAuthorId: String?,
-    val collectionKey: String?,
-    val optionsCategory: OptionsCategory?,
-    val optionsSubDestination: String?
+private data class PrimaryPresentation(
+    val primary: PrimaryRoot,
+    val stack: List<NavEntry>
 )
+
+private data class PagePresentation(
+    val entry: NavEntry,
+    val depth: Int
+)
+
+private data class ModalPresentation(
+    val entry: NavEntry?,
+    val depth: Int
+)
+
+private fun entrySaveableKey(entryId: NavEntryId): String = "browser-entry-${entryId.value}"
+
+// The widest subpage transition is 350 ms. Keep the exiting entry's saved state through that
+// transition, then release it with enough margin for the final frame to commit.
+private const val ENTRY_STATE_RELEASE_DELAY_MILLIS = 450L
+
+private val EntryContentLabelsSaver = listSaver<Map<Long, String>, Any>(
+    save = { labels -> labels.flatMap { (id, label) -> listOf(id, label) } },
+    restore = { saved ->
+        buildMap {
+            var index = 0
+            while (index + 1 < saved.size) {
+                val id = saved[index] as? Long ?: break
+                val label = saved[index + 1] as? String ?: break
+                put(id, label)
+                index += 2
+            }
+        }
+    }
+)
+
+internal fun initialNavigationFor(openingScreen: DefaultOpeningScreen): NavigationState =
+    when (openingScreen) {
+        DefaultOpeningScreen.HOME -> NavigationState.initial(PrimaryRoot.HOME)
+        DefaultOpeningScreen.LIBRARY -> NavigationState.initial(PrimaryRoot.LIBRARIES)
+        DefaultOpeningScreen.LOCAL_BOOKS -> NavigationState.initial(PrimaryRoot.ME)
+            .navigate(DownloadsDestination())
+    }
 
 private const val HOME_PREVIEW_LIMIT = 8
 private const val HOME_BOOK_SHELF = "home-book-shelf"
@@ -647,74 +598,6 @@ private fun KeepHomeFeedAtTop(listState: LazyListState, topRowKey: String?) {
 }
 
 private const val COLLECTION_CATALOG_CACHE_TTL_MILLIS = 5 * 60 * 1000L
-
-private fun HomeSection.toBrowserDestination(): BrowserDestination = when (this) {
-    HomeSection.CURRENTLY_READING -> BrowserDestination.CURRENTLY_READING
-    HomeSection.ON_DECK -> BrowserDestination.ON_DECK
-    HomeSection.WANT_TO_READ -> BrowserDestination.WANT_TO_READ
-    HomeSection.RECENTLY_ADDED_BOOKS -> BrowserDestination.RECENTLY_ADDED_BOOKS
-    HomeSection.RECENTLY_RELEASED_BOOKS -> BrowserDestination.RECENTLY_RELEASED_BOOKS
-    HomeSection.RECENTLY_ADDED_SERIES -> BrowserDestination.RECENTLY_ADDED_SERIES
-    HomeSection.RECENTLY_UPDATED_SERIES -> BrowserDestination.RECENTLY_UPDATED_SERIES
-    HomeSection.RECENTLY_READ -> BrowserDestination.RECENTLY_READ
-}
-
-private fun BrowserDestination.toHomeSection(): HomeSection? = when (this) {
-    BrowserDestination.CURRENTLY_READING -> HomeSection.CURRENTLY_READING
-    BrowserDestination.ON_DECK -> HomeSection.ON_DECK
-    BrowserDestination.WANT_TO_READ -> HomeSection.WANT_TO_READ
-    BrowserDestination.RECENTLY_ADDED_BOOKS -> HomeSection.RECENTLY_ADDED_BOOKS
-    BrowserDestination.RECENTLY_RELEASED_BOOKS -> HomeSection.RECENTLY_RELEASED_BOOKS
-    BrowserDestination.RECENTLY_ADDED_SERIES -> HomeSection.RECENTLY_ADDED_SERIES
-    BrowserDestination.RECENTLY_UPDATED_SERIES -> HomeSection.RECENTLY_UPDATED_SERIES
-    BrowserDestination.RECENTLY_READ -> HomeSection.RECENTLY_READ
-    else -> null
-}
-
-internal fun browserRootBackDestination(destination: BrowserDestination): BrowserDestination? = when (destination) {
-    BrowserDestination.HOME,
-    BrowserDestination.CURRENTLY_READING,
-    BrowserDestination.ON_DECK,
-    BrowserDestination.WANT_TO_READ,
-    BrowserDestination.RECENTLY_ADDED_BOOKS,
-    BrowserDestination.RECENTLY_RELEASED_BOOKS,
-    BrowserDestination.RECENTLY_ADDED_SERIES,
-    BrowserDestination.RECENTLY_UPDATED_SERIES,
-    BrowserDestination.RECENTLY_READ -> null
-    BrowserDestination.LIBRARY,
-    BrowserDestination.COLLECTIONS,
-    BrowserDestination.SERIES,
-    BrowserDestination.AUTHORS,
-    BrowserDestination.ANNOTATIONS,
-    BrowserDestination.LOCAL_BOOKS,
-    BrowserDestination.STATISTICS,
-    BrowserDestination.ACHIEVEMENTS,
-    BrowserDestination.MY,
-    BrowserDestination.OPTIONS,
-    BrowserDestination.ABOUT,
-    BrowserDestination.DISCOVER -> BrowserDestination.HOME
-}
-
-internal fun shouldNavigateBackWithinCatalog(
-    destination: BrowserDestination,
-    navigationStack: List<CatalogNavigationTarget>,
-    isSearchOpen: Boolean,
-    hasDetail: Boolean
-): Boolean = destination == BrowserDestination.LIBRARY &&
-    navigationStack.isNotEmpty() &&
-    !isSearchOpen &&
-    !hasDetail
-
-private fun <T> browserRouteProperty(
-    value: () -> T,
-    update: (T) -> Unit
-): ReadWriteProperty<Any?, T> = object : ReadWriteProperty<Any?, T> {
-    override fun getValue(thisRef: Any?, property: KProperty<*>): T = value()
-
-    override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) {
-        update(value)
-    }
-}
 
 private enum class OptionsDialog {
     THEME,
@@ -877,18 +760,8 @@ internal fun BrowserState.libraryCardDownloadState(book: BookSummary): CardDownl
     )
 }
 
-internal fun initialBrowserDestination(
-    defaultOpeningScreen: DefaultOpeningScreen
-): BrowserDestination = defaultOpeningScreen.toBrowserDestination()
-
 internal fun moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx: Int): Int =
     hostNavigationBarInsetPx.coerceAtLeast(0)
-
-private fun DefaultOpeningScreen.toBrowserDestination(): BrowserDestination = when (this) {
-    DefaultOpeningScreen.HOME -> BrowserDestination.HOME
-    DefaultOpeningScreen.LIBRARY -> BrowserDestination.LIBRARY
-    DefaultOpeningScreen.LOCAL_BOOKS -> BrowserDestination.LOCAL_BOOKS
-}
 
 private val LIBRARY_JUMP_LABELS = listOf('#') + ('A'..'Z').toList()
 
@@ -1768,152 +1641,233 @@ internal fun NativeLibraryBrowserScreen(
     bottomOverlay: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
-    var destination by rememberSaveable {
-        mutableStateOf(appPreferences.defaultOpeningScreen.toBrowserDestination())
+    var navigation by rememberSaveable(stateSaver = NavigationStateSaver) {
+        mutableStateOf(initialNavigationFor(appPreferences.defaultOpeningScreen))
     }
-    var browserRootReturnDestination by rememberSaveable {
-        mutableStateOf(BrowserDestination.HOME)
+    val activeStack = navigation.currentStack
+    val currentEntry = navigation.currentEntry
+    val currentDestination = currentEntry.destination
+    val sitemap = MainDestinationCatalog.sitemap
+    val currentSpec = sitemap.specFor(currentDestination)
+    val breadcrumbBuilder = remember(sitemap) {
+        BreadcrumbPathBuilder(sitemap, MainDestinationCatalog.modalRelations)
     }
-    var optionsCategory by rememberSaveable {
-        mutableStateOf<OptionsCategory?>(null)
+    val pendingEntrySeeds = remember { mutableMapOf<Long, BrowserEntrySeed>() }
+    var entryContentLabels by rememberSaveable(stateSaver = EntryContentLabelsSaver) {
+        mutableStateOf(emptyMap<Long, String>())
     }
-    var optionsSubDestination by rememberSaveable {
-        mutableStateOf<String?>(null)
-    }
-    LaunchedEffect(seriesCatalogAvailable, destination) {
-        if (!seriesCatalogAvailable && destination == BrowserDestination.SERIES) {
-            destination = BrowserDestination.LIBRARY
+    val browserPageStateHolder = rememberSaveableStateHolder()
+    val browserScope = rememberCoroutineScope()
+
+    fun releaseRemovedEntryStates(removedIds: Set<Long>) {
+        removedIds.forEach { removedId ->
+            browserScope.launch {
+                delay(ENTRY_STATE_RELEASE_DELAY_MILLIS)
+                browserPageStateHolder.removeState(entrySaveableKey(NavEntryId(removedId)))
+            }
         }
     }
-    LaunchedEffect(achievementsAvailable) {
-        if (!achievementsAvailable && destination == BrowserDestination.ACHIEVEMENTS) {
-            destination = BrowserDestination.HOME
+
+    fun installNavigation(next: NavigationState) {
+        val previousIds = navigation.stacks.values.flatten().map { it.id.value }.toSet()
+        val remainingIds = next.stacks.values.flatten().map { it.id.value }.toSet()
+        val orphanedSeedIds = pendingEntrySeeds.keys - remainingIds
+        orphanedSeedIds.forEach(pendingEntrySeeds::remove)
+        val orphanedLabelIds = entryContentLabels.keys - remainingIds
+        if (orphanedLabelIds.isNotEmpty()) {
+            entryContentLabels = entryContentLabels - orphanedLabelIds
         }
+        val removedIds = previousIds - remainingIds
+        if (removedIds.isNotEmpty()) releaseRemovedEntryStates(removedIds)
+        navigation = next
     }
-    LaunchedEffect(statisticsAvailable) {
-        if (!statisticsAvailable && destination == BrowserDestination.STATISTICS) {
-            destination = BrowserDestination.HOME
-        }
+
+    LaunchedEffect(
+        seriesCatalogAvailable,
+        authorsAvailable,
+        annotationsAvailable,
+        statisticsAvailable,
+        achievementsAvailable,
+        navigation
+    ) {
+        installNavigation(
+            navigation.sanitizedForCapabilities(
+                seriesCatalogAvailable = seriesCatalogAvailable,
+                authorsAvailable = authorsAvailable,
+                annotationsAvailable = annotationsAvailable,
+                statisticsAvailable = statisticsAvailable,
+                achievementsAvailable = achievementsAvailable
+            )
+        )
     }
-    LaunchedEffect(authorsAvailable) {
-        if (!authorsAvailable && destination == BrowserDestination.AUTHORS) {
-            destination = BrowserDestination.HOME
-        }
-    }
-    LaunchedEffect(annotationsAvailable) {
-        if (!annotationsAvailable && destination == BrowserDestination.ANNOTATIONS) {
-            destination = BrowserDestination.HOME
-        }
-    }
-    var query by rememberSaveable { mutableStateOf("") }
-    val remoteSearchResults by produceState<List<BookSummary>?>(initialValue = null, query) {
-        value = null
-        if (query.isNotBlank()) {
-            delay(300)
-            value = searchBooks(query)
-        }
-    }
-    val filteredBooks = remoteSearchResults.orEmpty()
-    val homeListState = rememberLazyListState()
+
     val homeBannerCache = remember(state.serverUrl, state.profileId) { HomeBannerCache() }
     var showHomeLibraryPicker by rememberSaveable { mutableStateOf(false) }
     var showLibraryPicker by rememberSaveable { mutableStateOf(false) }
-    var isSearchOpen by rememberSaveable { mutableStateOf(false) }
-    var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.BROWSE) }
-    var selectedCollection by remember(state.serverUrl, state.profileId) {
-        mutableStateOf<BookCollection?>(null)
-    }
     var collectionEntries by remember(state.serverUrl, state.profileId) {
         mutableStateOf<List<BookCollection>>(emptyList())
     }
     var collectionEntriesFetchedAtMillis by remember(state.serverUrl, state.profileId) {
         mutableStateOf(0L)
     }
-    var browserRoute by rememberSaveable(stateSaver = BrowserRouteSaver) {
-        mutableStateOf(BrowserRouteSnapshot())
-    }
-    var homeSectionReturnDestination by rememberSaveable { mutableStateOf(BrowserDestination.HOME) }
-    LaunchedEffect(Unit) {
-        if (destination == BrowserDestination.DISCOVER) destination = BrowserDestination.HOME
-        if (homeSectionReturnDestination == BrowserDestination.DISCOVER) {
-            homeSectionReturnDestination = BrowserDestination.HOME
+    val navigationScope =
+        "${state.serverUrl}\u0000${state.profileId.orEmpty()}\u0000${state.sessionGeneration}"
+    var navigationScopeKey by rememberSaveable { mutableStateOf(navigationScope) }
+    LaunchedEffect(navigationScope) {
+        if (navigationScopeKey != navigationScope) {
+            navigationScopeKey = navigationScope
+            val nextNavigation = navigation.closeModals(sitemap)
+            pendingEntrySeeds.clear()
+            entryContentLabels = emptyMap()
+            installNavigation(nextNavigation)
+            showHomeLibraryPicker = false
+            showLibraryPicker = false
         }
     }
-    var openSessionHistoryRequest by rememberSaveable { mutableStateOf(false) }
     var selectedBookTransitionDirection by remember { mutableIntStateOf(1) }
-    val selectedBookProperty = object : ReadWriteProperty<Any?, BookSummary?> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>): BookSummary? =
-            resolveSelectedBook(listOf(state.books, state.homeBooks, filteredBooks), browserRoute.selectedBook)
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: BookSummary?) {
-            openSessionHistoryRequest = false
-            selectedBookTransitionDirection = 1
-            browserRoute = browserRoute.copy(selectedBook = value?.let(::bookSelectionSnapshot))
-        }
-    }
-    var selectedBook by selectedBookProperty
-    val selectedSeriesKeyProperty = browserRouteProperty(
-        value = { browserRoute.selectedSeriesKey },
-        update = { browserRoute = browserRoute.copy(selectedSeriesKey = it) }
-    )
-    var selectedSeriesKey by selectedSeriesKeyProperty
-    var selectedSeriesName by remember { mutableStateOf<String?>(null) }
-    val selectedAuthorProperty = browserRouteProperty(
-        value = { browserRoute.selectedAuthor },
-        update = { browserRoute = browserRoute.copy(selectedAuthor = it) }
-    )
-    var selectedAuthor by selectedAuthorProperty
-    val activeBookGenreProperty = browserRouteProperty(
-        value = { browserRoute.activeBookGenre },
-        update = { browserRoute = browserRoute.copy(activeBookGenre = it) }
-    )
-    var activeBookGenre by activeBookGenreProperty
-    val activeSeriesGenreProperty = browserRouteProperty(
-        value = { browserRoute.activeSeriesGenre },
-        update = { browserRoute = browserRoute.copy(activeSeriesGenre = it) }
-    )
-    var activeSeriesGenre by activeSeriesGenreProperty
-    val genreSourceBookProperty = object : ReadWriteProperty<Any?, BookSummary?> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>): BookSummary? =
-            resolveSelectedBook(listOf(state.books, state.homeBooks, filteredBooks), browserRoute.genreSourceBook)
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: BookSummary?) {
-            browserRoute = browserRoute.copy(genreSourceBook = value?.let(::bookSelectionSnapshot))
-        }
-    }
-    var genreSourceBook by genreSourceBookProperty
-    val genreSourceSeriesKeyProperty = browserRouteProperty(
-        value = { browserRoute.genreSourceSeriesKey },
-        update = { browserRoute = browserRoute.copy(genreSourceSeriesKey = it) }
-    )
-    var genreSourceSeriesKey by genreSourceSeriesKeyProperty
-    val detailReturnDestinationProperty = browserRouteProperty(
-        value = { browserRoute.detailReturnDestination },
-        update = { browserRoute = browserRoute.copy(detailReturnDestination = it) }
-    )
-    var detailReturnDestination by detailReturnDestinationProperty
     var pendingCellularDownload by remember { mutableStateOf<PendingCellularDownload?>(null) }
     var pendingCellularBulkDownload by remember { mutableStateOf<PendingBulkDownload?>(null) }
     var showCellularDownloadBlocked by remember { mutableStateOf(false) }
     var pendingLocalDelete by remember { mutableStateOf<BookSummary?>(null) }
     var pendingSingleLocalDelete by remember { mutableStateOf(false) }
-    var localBooksLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
     var showChangeServerEditor by rememberSaveable { mutableStateOf(false) }
 
     var serverProfilesRevision by rememberSaveable { mutableIntStateOf(0) }
     var pendingServerRemoval by remember { mutableStateOf<ServerProfile?>(null) }
     val configuredServerProfiles = remember(state.serverUrl, serverProfilesRevision) { serverProfilesLoader() }
-    val browserScope = rememberCoroutineScope()
+
+    fun setEntryContentLabel(entryId: NavEntryId, label: String) {
+        if (label.isBlank()) return
+        val stillInHistory = navigation.stacks.values.any { entries ->
+            entries.any { entry -> entry.id == entryId }
+        }
+        // An exiting entry stays composed during its transition. Do not let a late loader callback
+        // restore a label after the entry has already been removed from navigation history.
+        if (stillInHistory) {
+            entryContentLabels = entryContentLabels + (entryId.value to label)
+        }
+    }
+
+    fun contentLabelFor(entry: NavEntry): String? {
+        entryContentLabels[entry.id.value]?.takeIf(String::isNotBlank)?.let { return it }
+        val seed = pendingEntrySeeds[entry.id.value]
+        return when (val destination = entry.destination) {
+            is BookDetailDestination -> {
+                val snapshot = (seed as? BrowserEntrySeed.Book)?.snapshot
+                resolveSelectedBook(listOf(state.books, state.homeBooks), snapshot)?.title
+                    ?.takeIf(String::isNotBlank)
+                    ?: (state.books + state.homeBooks).firstOrNull { book ->
+                        book.libraryId == destination.libraryId &&
+                            book.id == destination.bookId &&
+                            (destination.fileId == null || book.fileId == destination.fileId)
+                    }?.title?.takeIf(String::isNotBlank)
+            }
+            is SeriesDetailDestination -> (seed as? BrowserEntrySeed.Series)?.name
+                ?.takeIf(String::isNotBlank)
+                ?: (state.books + state.homeBooks).firstOrNull { book ->
+                    book.seriesId == destination.seriesKey || book.seriesName == destination.seriesKey
+                }?.seriesName?.takeIf(String::isNotBlank)
+            is AuthorDetailDestination -> (seed as? BrowserEntrySeed.Author)?.author?.name
+                ?.takeIf(String::isNotBlank)
+            is CollectionDetailDestination -> (seed as? BrowserEntrySeed.Collection)?.collection?.name
+                ?.takeIf(String::isNotBlank)
+                ?: collectionEntries.firstOrNull { collection ->
+                    collection.kind == destination.collectionKind &&
+                        collection.id == destination.collectionId
+                }?.name?.takeIf(String::isNotBlank)
+            else -> null
+        }
+    }
+
+    fun navigateTo(destination: AppDestination, seed: BrowserEntrySeed? = null): NavEntryId {
+        val next = navigation.navigate(destination)
+        if (seed != null) pendingEntrySeeds[next.currentEntry.id.value] = seed
+        selectedBookTransitionDirection = 1
+        installNavigation(next)
+        return next.currentEntry.id
+    }
+
+    fun replaceTop(
+        destination: AppDestination,
+        seed: BrowserEntrySeed? = null,
+        direction: Int = 1
+    ): NavEntryId {
+        val next = if (navigation.canPop) {
+            navigation.replaceTop(destination)
+        } else {
+            navigation.navigate(destination)
+        }
+        if (seed != null) pendingEntrySeeds[next.currentEntry.id.value] = seed
+        selectedBookTransitionDirection = direction
+        installNavigation(next)
+        return next.currentEntry.id
+    }
+
+    fun selectPrimary(root: PrimaryRoot) {
+        val next = navigation.selectPrimary(root)
+        selectedBookTransitionDirection = 1
+        installNavigation(next)
+    }
+
+    fun openBook(
+        book: BookSummary,
+        replaceCurrent: Boolean = false,
+        direction: Int = 1,
+        openSessionHistory: Boolean = false
+    ) {
+        val destination = BookDetailDestination(
+            libraryId = book.libraryId,
+            bookId = book.id,
+            fileId = book.fileId
+        )
+        val seed = BrowserEntrySeed.Book(
+            snapshot = bookSelectionSnapshot(book),
+            openSessionHistory = openSessionHistory
+        )
+        if (replaceCurrent) {
+            replaceTop(destination, seed, direction)
+        } else {
+            navigateTo(destination, seed)
+        }
+    }
+
+    fun openSeries(seriesKey: String, seriesName: String? = null) {
+        navigateTo(SeriesDetailDestination(seriesKey), BrowserEntrySeed.Series(seriesName))
+    }
+
+    fun openSeriesByKey(seriesKey: String) {
+        val fallbackName = seriesKey.removePrefix("name:").takeIf {
+            seriesKey.startsWith("name:")
+        }
+        val name = (state.books + state.homeBooks + state.homeShelves.booksBySection.values.flatten())
+            .firstOrNull { book ->
+                book.seriesId == seriesKey ||
+                    book.seriesName == seriesKey ||
+                    book.seriesName == fallbackName
+            }
+            ?.seriesName
+            ?: fallbackName
+        openSeries(seriesKey, name)
+    }
+
+    fun openAuthor(author: AuthorSummary) {
+        navigateTo(AuthorDetailDestination(author.id), BrowserEntrySeed.Author(author))
+    }
+
+    fun openCollection(collection: BookCollection) {
+        navigateTo(
+            CollectionDetailDestination(collection.kind, collection.id),
+            BrowserEntrySeed.Collection(collection)
+        )
+    }
+
+    fun openHomeSection(section: HomeSection, libraryId: String? = null) {
+        navigateTo(HomeSectionDestination(section, libraryId))
+    }
 
     LaunchedEffect(bookDetailRequest?.sequence) {
         val request = bookDetailRequest ?: return@LaunchedEffect
-        detailReturnDestination = destination
-        isSearchOpen = false
-        query = ""
-        activeBookGenre = null
-        activeSeriesGenre = null
-        selectedSeriesKey = null
-        selectedAuthor = null
-        selectedBook = request.book
-        openSessionHistoryRequest = request.openSessionHistory
+        openBook(request.book, openSessionHistory = request.openSessionHistory)
         onBookDetailRequestConsumed(request.sequence)
     }
     val requestDownload: (BookSummary) -> Unit = { book ->
@@ -1979,51 +1933,20 @@ internal fun NativeLibraryBrowserScreen(
             onDeleteSingleLocalCopy(book)
         }
     }
-    val openHomeSection: (HomeSection, BrowserDestination) -> Unit = { section, returnDestination ->
-        homeSectionReturnDestination = returnDestination
-        destination = section.toBrowserDestination()
-        selectedBook = null
-        selectedSeriesKey = null
-        selectedAuthor = null
-    }
     val sessionActionLabel = if (state.isOfflineSnapshot) {
         stringResource(R.string.common_sign_in)
     } else {
         stringResource(R.string.browse_log_out)
     }
-    val openBrowserRoot: (BrowserDestination) -> Unit = { nextDestination ->
-        browserRootReturnDestination = when {
-            nextDestination == BrowserDestination.MY -> BrowserDestination.HOME
-            destination == BrowserDestination.MY -> BrowserDestination.MY
-            else -> BrowserDestination.HOME
-        }
-        isSearchOpen = false
-        destination = nextDestination
-        query = ""
-        selectedCollection = null
-        selectedAuthor = null
-        selectedSeriesKey = null
-        activeBookGenre = null
-        activeSeriesGenre = null
-        genreSourceBook = null
-        genreSourceSeriesKey = null
-        selectedBook = null
-        optionsCategory = null
-        optionsSubDestination = null
-    }
-    val openCollections = { openBrowserRoot(BrowserDestination.COLLECTIONS) }
-    val openSeries = { openBrowserRoot(BrowserDestination.SERIES) }
-    val openAuthors = { openBrowserRoot(BrowserDestination.AUTHORS) }
-    val openAnnotations = { openBrowserRoot(BrowserDestination.ANNOTATIONS) }
-    val openLocalBooks = {
-        localBooksLibraryId = null
-        openBrowserRoot(BrowserDestination.LOCAL_BOOKS)
-    }
-    val openStatistics = { openBrowserRoot(BrowserDestination.STATISTICS) }
-    val openAchievements = { openBrowserRoot(BrowserDestination.ACHIEVEMENTS) }
-    val openMy = { openBrowserRoot(BrowserDestination.MY) }
-    val openOptions = { openBrowserRoot(BrowserDestination.OPTIONS) }
-    val openAbout = { openBrowserRoot(BrowserDestination.ABOUT) }
+    val openCollections: () -> Unit = { navigateTo(CollectionsDestination) }
+    val openSeriesCatalog: () -> Unit = { navigateTo(SeriesCatalogDestination("series:all")) }
+    val openAuthorsCatalog: () -> Unit = { navigateTo(AuthorsCatalogDestination) }
+    val openAnnotations: () -> Unit = { navigateTo(AnnotationsDestination) }
+    val openLocalBooks: () -> Unit = { navigateTo(DownloadsDestination()) }
+    val openStatistics: () -> Unit = { navigateTo(StatisticsDestination) }
+    val openAchievements: () -> Unit = { navigateTo(AchievementsDestination) }
+    val openOptions: () -> Unit = { navigateTo(OptionsDestination) }
+    val openAbout: () -> Unit = { navigateTo(AboutDestination) }
     val openFaq = {
         context.startActivity(
             Intent(
@@ -2040,156 +1963,99 @@ internal fun NativeLibraryBrowserScreen(
     }
     // Server loss-friendly mode keeps the account while offline; this is the deliberate sign-out.
     val offlineSignOut: (() -> Unit)? = if (state.offersSignOutWhileOffline()) onSignOut else null
-    val browserBackAction: (() -> Unit)? = when {
-        isSearchOpen -> {
-            {
-                isSearchOpen = false
-                query = ""
-            }
-        }
-        activeBookGenre != null -> {
-            {
-                activeBookGenre = null
-                selectedBook = genreSourceBook
-                genreSourceBook = null
-            }
-        }
-        activeSeriesGenre != null -> {
-            {
-                activeSeriesGenre = null
-                selectedSeriesKey = genreSourceSeriesKey
-                genreSourceSeriesKey = null
-            }
-        }
-        selectedBook == null && destination.toHomeSection() != null -> {
-            { destination = homeSectionReturnDestination }
-        }
-        selectedBook != null -> {
-            { selectedBook = null }
-        }
-        selectedSeriesKey != null -> {
-            { selectedSeriesKey = null }
-        }
-        selectedAuthor != null -> {
-            {
-                selectedAuthor = null
-                destination = BrowserDestination.AUTHORS
-            }
-        }
-        destination == BrowserDestination.COLLECTIONS && selectedCollection != null -> {
-            { selectedCollection = null }
-        }
-        destination == BrowserDestination.OPTIONS && optionsSubDestination != null -> {
-            { optionsSubDestination = null }
-        }
-        destination == BrowserDestination.OPTIONS && optionsCategory != null -> {
-            { optionsCategory = null }
-        }
-        destination.isMyNavigationDestination() && destination != BrowserDestination.MY -> {
-            { destination = browserRootReturnDestination }
-        }
-        else -> null
-    }
-    val optionsCategoryTitle = optionsCategory?.let { stringResource(it.titleRes) }
-    val optionsSubDestinationTitle = if (optionsSubDestination == "android_auto") {
-        "Android Auto"
-    } else {
-        null
-    }
     val selectedLibraryName = state.libraries
         .firstOrNull { it.id == state.selectedLibraryId }
         ?.name
         ?: stringResource(R.string.browse_library)
-    val browserBreadcrumbParent = when {
-        isSearchOpen -> browserDestinationBreadcrumbTitle(destination)
-        activeBookGenre != null -> stringResource(R.string.browse_book_details)
-        activeSeriesGenre != null -> stringResource(R.string.browse_series)
-        selectedBook == null && destination.toHomeSection() != null ->
-            browserDestinationBreadcrumbTitle(homeSectionReturnDestination)
-        selectedBook != null -> browserDestinationBreadcrumbTitle(detailReturnDestination)
-        selectedSeriesKey != null -> browserDestinationBreadcrumbTitle(detailReturnDestination)
-        selectedAuthor != null -> stringResource(R.string.browse_authors)
-        destination == BrowserDestination.COLLECTIONS && selectedCollection != null ->
-            stringResource(R.string.browse_collections)
-        destination == BrowserDestination.OPTIONS && optionsSubDestination != null ->
-            listOfNotNull(
-                stringResource(R.string.browse_my),
-                stringResource(R.string.browse_options),
-                optionsCategoryTitle
-            ).joinToString(" › ")
-        destination == BrowserDestination.OPTIONS && optionsCategory != null ->
-            "${stringResource(R.string.browse_my)} › ${stringResource(R.string.browse_options)}"
-        destination.isMyNavigationDestination() && destination != BrowserDestination.MY ->
-            stringResource(R.string.browse_my)
-        else -> null
-    }
-    val collectionDetailBackEnabled = destination == BrowserDestination.COLLECTIONS &&
-        selectedCollection != null &&
-        selectedBook == null &&
-        selectedSeriesKey == null &&
-        selectedAuthor == null &&
-        activeBookGenre == null &&
-        activeSeriesGenre == null &&
-        !isSearchOpen
+    val catalogPathBackAvailable =
+        currentDestination is LibrariesDestination && state.catalogNavigationStack.isNotEmpty()
+    val canNavigateBack = navigation.canPop || catalogPathBackAvailable
 
-    val catalogPathBackEnabled = shouldNavigateBackWithinCatalog(
-        destination = destination,
-        navigationStack = state.catalogNavigationStack,
-        isSearchOpen = isSearchOpen,
-        hasDetail = selectedBook != null ||
-            selectedSeriesKey != null ||
-            selectedAuthor != null ||
-            activeBookGenre != null ||
-            activeSeriesGenre != null
-    )
-
-    BackHandler(enabled = (showHomeLibraryPicker && destination == BrowserDestination.HOME) || showLibraryPicker || collectionDetailBackEnabled ||
-        catalogPathBackEnabled ||
-        browserRootBackDestination(destination) != null ||
-        destination.toHomeSection() != null || destination in setOf(
-            BrowserDestination.CURRENTLY_READING,
-            BrowserDestination.ON_DECK,
-            BrowserDestination.WANT_TO_READ
-        ) || isSearchOpen || activeBookGenre != null || activeSeriesGenre != null || selectedBook != null || selectedSeriesKey != null || selectedAuthor != null) {
-        if (isSearchOpen && selectedBook != null) {
-            selectedBook = null
-        } else if (isSearchOpen) {
-            isSearchOpen = false
-            query = ""
-        } else if (showHomeLibraryPicker && destination == BrowserDestination.HOME) {
-            showHomeLibraryPicker = false
-        } else if (showLibraryPicker) {
-            showLibraryPicker = false
-        } else if (collectionDetailBackEnabled) {
-            selectedCollection = null
-        } else if (activeBookGenre != null) {
-            activeBookGenre = null
-            selectedBook = genreSourceBook
-            genreSourceBook = null
-        } else if (activeSeriesGenre != null) {
-            activeSeriesGenre = null
-            selectedSeriesKey = genreSourceSeriesKey
-            genreSourceSeriesKey = null
-        } else if (selectedBook != null) {
-            selectedBook = null
-        } else if (destination.toHomeSection() != null || destination in setOf(
-                BrowserDestination.CURRENTLY_READING,
-                BrowserDestination.ON_DECK,
-                BrowserDestination.WANT_TO_READ
-            )) {
-            destination = homeSectionReturnDestination
-        } else if (selectedAuthor != null) {
-            selectedAuthor = null
-            destination = BrowserDestination.AUTHORS
-        } else if (catalogPathBackEnabled) {
-            onNavigateCatalogBack()
-        } else if (browserRootBackDestination(destination) != null) {
-            destination = browserRootReturnDestination
-        } else {
-            selectedSeriesKey = null
-            destination = detailReturnDestination
+    fun navigateBack() {
+        when {
+            showHomeLibraryPicker -> showHomeLibraryPicker = false
+            showLibraryPicker -> showLibraryPicker = false
+            navigation.canPop -> {
+                val popped = navigation.pop() ?: navigation
+                selectedBookTransitionDirection = 1
+                installNavigation(popped)
+            }
+            catalogPathBackAvailable -> onNavigateCatalogBack()
         }
     }
+    val browserBackAction: (() -> Unit)? = if (canNavigateBack) {
+        { navigateBack() }
+    } else {
+        null
+    }
+    BackHandler(enabled = showHomeLibraryPicker || showLibraryPicker || canNavigateBack) {
+        navigateBack()
+    }
+
+    val contentLabelProvider = ModalContentLabelProvider(::contentLabelFor)
+    val breadcrumbPath = breadcrumbBuilder.build(navigation, contentLabelProvider)
+    val pageChainNodes = breadcrumbPath.nodes.takeWhile {
+        it is BreadcrumbNode.Primary || it is BreadcrumbNode.Page
+    }
+    val lastPageIsLibraries = when (val lastPage = pageChainNodes.lastOrNull()) {
+        is BreadcrumbNode.Primary -> lastPage.primary == PrimaryRoot.LIBRARIES
+        is BreadcrumbNode.Page -> lastPage.destination is LibrariesDestination
+        else -> currentDestination is LibrariesDestination
+    }
+    val includeCatalogPath =
+        lastPageIsLibraries && state.catalogNavigationStack.isNotEmpty()
+    val breadcrumbTexts = buildList {
+        if (breadcrumbPath.nodes.isEmpty() && includeCatalogPath) {
+            add(navigationText("library"))
+            state.catalogNavigationStack.forEach { target -> add(target.title) }
+        } else {
+            breadcrumbPath.nodes.forEach { node ->
+                val text = when (node) {
+                    is BreadcrumbNode.Primary -> navigationText(node.titleKey)
+                    is BreadcrumbNode.Page -> navigationText(
+                        key = node.titleKey,
+                        destination = node.destination
+                    )
+                    is BreadcrumbNode.ModalTag -> navigationText(node.tagKey)
+                    is BreadcrumbNode.ModalContent -> node.label ?: navigationText(
+                        key = node.fallbackTitleKey,
+                        destination = node.destination
+                    )
+                }
+                add(text)
+                val isLibraryPageNode =
+                    (node is BreadcrumbNode.Primary &&
+                        node.primary == PrimaryRoot.LIBRARIES) ||
+                        (node is BreadcrumbNode.Page &&
+                            node.destination is LibrariesDestination)
+                if (includeCatalogPath && isLibraryPageNode) {
+                    state.catalogNavigationStack.forEach { target -> add(target.title) }
+                }
+            }
+        }
+    }.fold(mutableListOf<String>()) { result, text ->
+        if (result.lastOrNull() != text) result += text
+        result
+    }
+    val currentPageTitle = if (catalogPathBackAvailable) {
+        state.catalogNavigationStack.last().title
+    } else if (currentSpec.kind == PresentationKind.MODAL) {
+        contentLabelFor(currentEntry) ?: navigationText(
+            key = currentSpec.titleKeyFor(currentDestination),
+            destination = currentDestination
+        )
+    } else {
+        navigationText(
+            key = currentSpec.titleKeyFor(currentDestination),
+            destination = currentDestination
+        )
+    }
+    val browserBreadcrumbParent = breadcrumbTexts
+        .let { labels ->
+            if (labels.lastOrNull() == currentPageTitle) labels.dropLast(1) else labels
+        }
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" › ")
 
     pendingCellularDownload?.let { pending ->
         val book = pending.book
@@ -2374,9 +2240,9 @@ internal fun NativeLibraryBrowserScreen(
     }
 
     val showBrowserBottomNavigation =
-        activeBookGenre == null &&
-            activeSeriesGenre == null &&
-            selectedAuthor == null
+        currentDestination !is AuthorDetailDestination &&
+            currentDestination !is GenreBooksDestination &&
+            currentDestination !is SeriesGenreListDestination
     val downloadActivity = remember(
         state.downloadingFileIds,
         state.queuedDownloadFileIds,
@@ -2391,57 +2257,26 @@ internal fun NativeLibraryBrowserScreen(
     }
     val tabletLayoutEnabled = TabletLayout.state.enabled
     val openHome = {
-        browserRootReturnDestination = BrowserDestination.HOME
         showHomeLibraryPicker = false
         showLibraryPicker = false
-        isSearchOpen = false
-        destination = BrowserDestination.HOME
-        query = ""
-        selectedCollection = null
-        selectedBook = null
-        selectedAuthor = null
-        selectedSeriesKey = null
+        selectPrimary(PrimaryRoot.HOME)
     }
     val openLibraries = {
-        browserRootReturnDestination = BrowserDestination.HOME
-        isSearchOpen = false
-        destination = BrowserDestination.LIBRARY
+        showHomeLibraryPicker = false
         showLibraryPicker = state.selectedLibraryId == null
-        libraryTab = LibraryTab.BROWSE
-        selectedCollection = null
-        query = ""
-        selectedBook = null
-        selectedAuthor = null
-        selectedSeriesKey = null
+        selectPrimary(PrimaryRoot.LIBRARIES)
     }
     val openSearch = {
-        isSearchOpen = true
-        query = ""
-        selectedCollection = null
-        selectedBook = null
-        selectedAuthor = null
-        selectedSeriesKey = null
-        activeBookGenre = null
-        activeSeriesGenre = null
-        genreSourceBook = null
-        genreSourceSeriesKey = null
+        showHomeLibraryPicker = false
+        showLibraryPicker = false
+        selectPrimary(PrimaryRoot.SEARCH)
     }
-    val browserPageState = BrowserPageState(
-        destination = destination,
-        searchOpen = isSearchOpen,
-        activeBookGenre = activeBookGenre,
-        activeSeriesGenre = activeSeriesGenre,
-        selectedBook = selectedBook,
-        selectedBookTransitionDirection = selectedBookTransitionDirection,
-        selectedSeriesKey = selectedSeriesKey,
-        selectedSeriesName = selectedSeriesName,
-        selectedAuthor = selectedAuthor,
-        selectedCollection = selectedCollection,
-        optionsCategory = optionsCategory,
-        optionsSubDestination = optionsSubDestination
-    )
+    val openMy = {
+        showHomeLibraryPicker = false
+        showLibraryPicker = false
+        selectPrimary(PrimaryRoot.ME)
+    }
     val navigationMotionDisabled = LocalNavigationMotionDisabled.current
-    val browserPageStateHolder = rememberSaveableStateHolder()
     val cacheWarmupScope = "${state.serverUrl}\u0000${state.profileId.orEmpty()}\u0000${state.sessionGeneration}"
     val cacheWarmupRevision = state.catalogRefreshedAtMillis ?: 0L
     val loadSeriesForCache: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage? =
@@ -2582,6 +2417,897 @@ internal fun NativeLibraryBrowserScreen(
         }
         runUiCacheWarmup(tasks)
     }
+
+    @Composable
+    fun RenderBrowserEntry(entry: NavEntry, contentPadding: PaddingValues) {
+        val destination = entry.destination
+        val seed = pendingEntrySeeds[entry.id.value]
+        browserPageStateHolder.SaveableStateProvider(entrySaveableKey(entry.id)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .testTag("browser_page_${browserDestinationTestId(destination)}")
+            ) {
+                when (destination) {
+                    HomeDestination -> {
+                        val homeListState = rememberLazyListState()
+                        if (showHomeLibraryPicker) {
+                            LibraryPickerScreen(
+                                state = state,
+                                modifier = Modifier.padding(contentPadding),
+                                onLibrarySelected = { id ->
+                                    showHomeLibraryPicker = false
+                                    showLibraryPicker = false
+                                    selectPrimary(PrimaryRoot.LIBRARIES)
+                                    if (id != state.selectedLibraryId) onLibrarySelected(id)
+                                }
+                            )
+                        } else if (
+                            appPreferences.paginatedHomeFeeds &&
+                            !homeUsesLocalBooksAsHome
+                        ) {
+                            PagedHomeFeed(
+                                state = state,
+                                modifier = Modifier.padding(contentPadding),
+                                appPreferences = appPreferences,
+                                recentBooksPageLoader = recentBooksPageLoader,
+                                seriesCatalogLoader = seriesCatalogLoader,
+                                catalogImageLoader = catalogImageLoader,
+                                coverLoader = coverLoader,
+                                onBookSelected = { book -> openBook(book) },
+                                onSeriesSelected = { seriesKey -> openSeriesByKey(seriesKey) },
+                                onDownload = requestDownload,
+                                onCancelDownload = onCancelDownload,
+                                onClearFailedDownload = onClearFailedDownload,
+                                onDeleteLocalCopy = requestLocalDelete,
+                                onMarkAsRead = onMarkAsRead,
+                                onMarkAsUnread = onMarkAsUnread,
+                                onMarkAsStatus = onMarkAsStatus
+                            )
+                        } else {
+                            ReadingHomeScreen(
+                                state = state,
+                                listState = homeListState,
+                                modifier = Modifier.padding(contentPadding),
+                                onRefresh = onRefresh,
+                                cachedCoverLoader = cachedHomeCoverLoader,
+                                artworkBooksLoader = homeArtworkBooksLoader,
+                                artworkCoverLoader = homeArtworkCoverLoader,
+                                bannerCache = homeBannerCache,
+                                onSeeAllLibraries = { showHomeLibraryPicker = true },
+                                coverLoader = coverLoader,
+                                onOpenLibrary = {
+                                    showLibraryPicker = state.selectedLibraryId == null
+                                    selectPrimary(PrimaryRoot.LIBRARIES)
+                                },
+                                onLibraryTileSelected = { libraryId ->
+                                    showLibraryPicker = false
+                                    selectPrimary(PrimaryRoot.LIBRARIES)
+                                    if (libraryId != state.selectedLibraryId) onLibrarySelected(libraryId)
+                                },
+                                onBookSelected = { book -> openBook(book) },
+                                onContinueBook = onContinueBook,
+                                localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
+                                onHomeSectionSelected = { section -> openHomeSection(section, null) },
+                                onSeriesSelected = { seriesKey -> openSeriesByKey(seriesKey) },
+                                onDownload = requestDownload,
+                                onCancelDownload = onCancelDownload,
+                                onClearFailedDownload = onClearFailedDownload,
+                                onDeleteLocalCopy = requestLocalDelete,
+                                onMarkAsRead = onMarkAsRead,
+                                onMarkAsUnread = onMarkAsUnread,
+                                onMarkAsStatus = onMarkAsStatus,
+                                onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading
+                            )
+                        }
+                    }
+
+                    LibrariesDestination -> {
+                        var libraryTab by rememberSaveable(entry.id.value) {
+                            mutableStateOf(LibraryTab.BROWSE)
+                        }
+                        LibraryContentScreen(
+                            state = state,
+                            tab = libraryTabForAvailability(libraryTab, libraryRecommendationsAvailable),
+                            onTabChange = { libraryTab = it },
+                            libraryRecommendationsAvailable = libraryRecommendationsAvailable,
+                            modifier = Modifier.padding(contentPadding),
+                            isRefreshing = state.isRefreshing,
+                            onRefresh = onRefresh,
+                            onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
+                            onNavigateCatalogFeed = onNavigateCatalogFeed,
+                            onNavigateCatalogBack = ::navigateBack,
+                            libraryBookCatalogAvailable = libraryBookCatalogAvailable,
+                            libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
+                            seriesCatalogLoader = seriesCatalogLoader,
+                            catalogImageLoader = catalogImageLoader,
+                            localBooksLoader = localBooksLoader,
+                            coverLoader = coverLoader,
+                            onBookSelected = { book -> openBook(book) },
+                            onSeriesSelected = { seriesKey, seriesName ->
+                                if (seriesName == null) {
+                                    openSeriesByKey(seriesKey)
+                                } else {
+                                    openSeries(seriesKey, seriesName)
+                                }
+                            },
+                            onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
+                            onDownload = requestDownload,
+                            onBulkDownload = requestBulkDownload,
+                            onCancelDownload = onCancelDownload,
+                            onClearFailedDownload = onClearFailedDownload,
+                            onDeleteLocalCopy = requestLocalDelete,
+                            onDeleteLocalCopies = onDeleteLocalCopies,
+                            onMarkAsRead = onMarkAsRead,
+                            onMarkAsUnread = onMarkAsUnread,
+                            onMarkAsStatus = onMarkAsStatus,
+                            appPreferences = appPreferences,
+                            onAppPreferencesChange = onAppPreferencesChange,
+                            onLocalBooksSelected = {
+                                navigateTo(DownloadsDestination(state.selectedLibraryId))
+                            },
+                            onHomeSectionSelected = { section ->
+                                openHomeSection(section, state.selectedLibraryId)
+                            }
+                        )
+                    }
+
+                    SearchDestination -> {
+                        var query by rememberSaveable(entry.id.value) { mutableStateOf("") }
+                        val remoteSearchResults by produceState<List<BookSummary>?>(
+                            initialValue = null,
+                            query
+                        ) {
+                            value = null
+                            if (query.isNotBlank()) {
+                                delay(300)
+                                value = searchBooks(query)
+                            }
+                        }
+                        SearchLayerContent(
+                            query = query,
+                            onQueryChange = { query = it },
+                            books = remoteSearchResults.orEmpty(),
+                            isSearching = query.isNotBlank() && remoteSearchResults == null,
+                            state = state,
+                            modifier = Modifier.padding(contentPadding),
+                            coverLoader = coverLoader,
+                            onBookSelected = { book -> openBook(book) },
+                            onDownload = requestDownload,
+                            onCancelDownload = onCancelDownload,
+                            onDeleteLocalCopy = requestLocalDelete,
+                            onMarkAsRead = onMarkAsRead,
+                            onMarkAsUnread = onMarkAsUnread,
+                            onMarkAsStatus = onMarkAsStatus
+                        )
+                    }
+
+                    MeDestination -> MyPageScreen(
+                        modifier = Modifier.padding(contentPadding),
+                        downloadActivity = downloadActivity,
+                        seriesAvailable = seriesCatalogAvailable,
+                        authorsAvailable = authorsAvailable,
+                        annotationsAvailable = annotationsAvailable,
+                        statisticsAvailable = statisticsAvailable,
+                        achievementsAvailable = achievementsAvailable,
+                        sessionActionLabel = sessionActionLabel,
+                        onCollections = openCollections,
+                        onSeries = openSeriesCatalog,
+                        onAuthors = openAuthorsCatalog,
+                        onAnnotations = openAnnotations,
+                        onLocalBooks = openLocalBooks,
+                        onStatistics = openStatistics,
+                        onAchievements = openAchievements,
+                        onOptions = openOptions,
+                        onFaq = openFaq,
+                        onAbout = openAbout,
+                        onChangeServer = openChangeServerEditor,
+                        onForgetSavedLoginCredentials = onForgetSavedLoginCredentials,
+                        onSessionAction = performSessionAction,
+                        onOfflineSignOut = offlineSignOut
+                    )
+
+                    is DownloadsDestination -> LocalBooksScreen(
+                        state = state,
+                        modifier = Modifier.padding(contentPadding),
+                        loader = localBooksLoader,
+                        onBrowse = {
+                            showLibraryPicker = state.selectedLibraryId == null
+                            selectPrimary(PrimaryRoot.LIBRARIES)
+                        },
+                        libraryId = destination.libraryId.takeUnless { homeUsesLocalBooksAsHome },
+                        coverLoader = coverLoader,
+                        onBookSelected = { book -> openBook(book) },
+                        onDeleteLocalCopy = requestLocalDelete,
+                        onDownload = requestDownload,
+                        onCancelDownload = onCancelDownload,
+                        onClearFailedDownload = onClearFailedDownload,
+                        onClearAllFailedDownloads = onClearAllFailedDownloads,
+                        confirmDeleteLocalCopy = appPreferences.confirmDeleteLocalCopy,
+                        onDeleteLocalCopies = onDeleteLocalCopies,
+                        onMarkAsRead = onMarkAsRead,
+                        onMarkAsUnread = onMarkAsUnread,
+                        appPreferences = appPreferences,
+                        onAppPreferencesChange = onAppPreferencesChange
+                    )
+
+                    CollectionsDestination -> CollectionsCatalogScreen(
+                        serverUrl = state.serverUrl,
+                        profileId = state.profileId,
+                        collectionsLoader = collectionsLoader,
+                        collectionsAvailable = collectionsAvailable,
+                        smartScopesLoader = smartScopesLoader,
+                        smartScopesAvailable = smartScopesAvailable,
+                        collectionBooksPageLoader = collectionBooksPageLoader,
+                        smartScopeBooksPageLoader = smartScopeBooksPageLoader,
+                        cachedCollections = collectionEntries,
+                        cachedAtMillis = collectionEntriesFetchedAtMillis,
+                        cacheKey = cacheWarmupScope,
+                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                        onCollectionsLoaded = { entries, fetchedAtMillis ->
+                            collectionEntries = entries
+                            if (fetchedAtMillis != null) {
+                                collectionEntriesFetchedAtMillis = fetchedAtMillis
+                            }
+                        },
+                        onCollectionSelected = ::openCollection,
+                        modifier = Modifier.padding(contentPadding)
+                    )
+
+                    is CollectionDetailDestination -> {
+                        val collectionSeed = (seed as? BrowserEntrySeed.Collection)?.collection
+                        var savedCollection by rememberSaveable(
+                            entry.id.value,
+                            stateSaver = BookCollectionSaver
+                        ) {
+                            mutableStateOf(collectionSeed)
+                        }
+                        val resolvedCollection = savedCollection ?: collectionEntries.firstOrNull {
+                            it.kind == destination.collectionKind && it.id == destination.collectionId
+                        }
+                        LaunchedEffect(resolvedCollection) {
+                            if (resolvedCollection != null) {
+                                if (savedCollection == null) savedCollection = resolvedCollection
+                                setEntryContentLabel(entry.id, resolvedCollection.name)
+                            }
+                        }
+                        val collection = resolvedCollection ?: BookCollection(
+                            id = destination.collectionId,
+                            name = stringResource(R.string.browse_collections),
+                            kind = destination.collectionKind
+                        )
+                        CollectionBooksScreen(
+                            collection = collection,
+                            state = state,
+                            collectionBooksPageLoader = collectionBooksPageLoader,
+                            smartScopeBooksPageLoader = smartScopeBooksPageLoader,
+                            coverLoader = coverLoader,
+                            onBookSelected = { book -> openBook(book) },
+                            onSeriesSelected = { seriesKey, seriesName ->
+                                openSeries(seriesKey, seriesName)
+                            },
+                            onDownload = requestDownload,
+                            onCancelDownload = onCancelDownload,
+                            onClearFailedDownload = onClearFailedDownload,
+                            onDeleteLocalCopy = requestLocalDelete,
+                            onMarkAsRead = onMarkAsRead,
+                            onMarkAsUnread = onMarkAsUnread,
+                            onMarkAsStatus = onMarkAsStatus,
+                            refreshToken = state.catalogRefreshedAtMillis,
+                            modifier = Modifier.padding(contentPadding)
+                        )
+                    }
+
+                    is BookDetailDestination -> {
+                        val bookSeed = seed as? BrowserEntrySeed.Book
+                        var bookSnapshot by rememberSaveable(
+                            entry.id.value,
+                            stateSaver = BookSelectionSaver
+                        ) {
+                            mutableStateOf(bookSeed?.snapshot)
+                        }
+                        var openSessionHistory by rememberSaveable(entry.id.value) {
+                            mutableStateOf(bookSeed?.openSessionHistory == true)
+                        }
+                        val resolvedBook = resolveSelectedBook(
+                            listOf(state.books, state.homeBooks),
+                            bookSnapshot
+                        ) ?: (state.books + state.homeBooks).firstOrNull { book ->
+                            book.libraryId == destination.libraryId &&
+                                book.id == destination.bookId &&
+                                (destination.fileId == null || book.fileId == destination.fileId)
+                        }
+                        LaunchedEffect(entry.id.value, resolvedBook?.title) {
+                            if (resolvedBook != null) {
+                                if (bookSnapshot == null) {
+                                    bookSnapshot = bookSelectionSnapshot(resolvedBook)
+                                }
+                                setEntryContentLabel(entry.id, resolvedBook.title)
+                            }
+                        }
+                        if (resolvedBook == null) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                CatalogLoadingPlaceholder()
+                            }
+                        } else {
+                            BookDetails(
+                                book = resolvedBook,
+                                openSessionHistory = openSessionHistory,
+                                state = state,
+                                modifier = Modifier.padding(contentPadding),
+                                coverLoader = coverLoader,
+                                detailLoader = bookDetailLoader,
+                                cachedDetailLoader = cachedBookDetailLoader,
+                                epubImageLibrarySourceLoader = epubImageLibrarySourceLoader,
+                                onDownloadForEpubImageLibrary = onDownloadForEpubImageLibrary,
+                                appPreferences = appPreferences,
+                                sessionHistoryLoader = sessionHistoryLoader,
+                                onSessionHistoryEntryClick = onSessionHistoryEntryClick,
+                                onClearSessionHistory = onClearSessionHistory,
+                                serverReadingSessionsLoader = serverReadingSessionsLoader,
+                                serverReadingAttemptsLoader = serverReadingAttemptsLoader,
+                                onBookUserRatingChange = onBookUserRatingChange,
+                                userRatingAvailable = userRatingAvailable,
+                                seriesDetailLoader = seriesDetailLoader,
+                                onRead = onBookOpen,
+                                onPreview = onPreview,
+                                onDownload = requestDownload,
+                                onDownloadSingleFile = requestSingleFileDownload,
+                                onCancelDownload = onCancelDownload,
+                                onDeleteLocalCopy = requestLocalDelete,
+                                onDeleteSingleLocalCopy = requestSingleLocalDelete,
+                                onMarkAsStatus = onMarkAsStatus ?: { detailBook, status ->
+                                    when (status) {
+                                        BookReadStatus.READ -> onMarkAsRead(detailBook)
+                                        BookReadStatus.UNREAD -> onMarkAsUnread(detailBook)
+                                        else -> Unit
+                                    }
+                                },
+                                readingStatusOptions = readingStatusOptions,
+                                onSeriesSelected = { seriesKey ->
+                                    openSeries(seriesKey, resolvedBook.seriesName)
+                                },
+                                onAuthorSelected = { authorName ->
+                                    val sourceEntryId = entry.id
+                                    browserScope.launch {
+                                        authorsCatalogLoader(authorName, 0).items
+                                            .firstOrNull {
+                                                it.name.trim().equals(authorName.trim(), ignoreCase = true)
+                                            }
+                                            ?.takeIf { navigation.currentEntry.id == sourceEntryId }
+                                            ?.let(::openAuthor)
+                                    }
+                                },
+                                onBookSelected = { book ->
+                                    openBook(book, replaceCurrent = true)
+                                },
+                                onSeriesNeighborSelected = { book, isPrevious ->
+                                    openBook(
+                                        book = book,
+                                        replaceCurrent = true,
+                                        direction = seriesBookTransitionDirection(isPrevious)
+                                    )
+                                },
+                                onGenreSelected = { genre ->
+                                    navigateTo(GenreBooksDestination(genre))
+                                }
+                            )
+                        }
+                    }
+
+                    is SeriesDetailDestination -> {
+                        val nameSeed = (seed as? BrowserEntrySeed.Series)?.name
+                        var seriesName by rememberSaveable(entry.id.value) {
+                            mutableStateOf(nameSeed)
+                        }
+                        val resolvedName = seriesName ?: (state.books + state.homeBooks)
+                            .firstOrNull {
+                                it.seriesId == destination.seriesKey ||
+                                    it.seriesName == destination.seriesKey
+                            }
+                            ?.seriesName
+                        LaunchedEffect(entry.id.value, resolvedName) {
+                            if (resolvedName != null) {
+                                if (seriesName == null) seriesName = resolvedName
+                                setEntryContentLabel(entry.id, resolvedName)
+                            }
+                        }
+                        SeriesDetails(
+                            seriesKey = destination.seriesKey,
+                            seriesNameHint = resolvedName,
+                            onSeriesNameResolved = { name ->
+                                seriesName = name
+                                setEntryContentLabel(entry.id, name)
+                            },
+                            books = (state.books + state.homeBooks).distinctBy { it.id to it.fileId },
+                            libraries = state.libraries,
+                            groupingMode = appPreferences.seriesGroupingMode,
+                            onGroupingModeChange = { mode ->
+                                onAppPreferencesChange(
+                                    appPreferences.copy(seriesGroupingMode = mode)
+                                )
+                            },
+                            modifier = Modifier.padding(contentPadding),
+                            coverLoader = coverLoader,
+                            detailLoader = seriesDetailLoader,
+                            bookDetailLoader = bookDetailLoader,
+                            onBookSelected = { book -> openBook(book) },
+                            onDeleteLocalCopy = requestLocalDelete,
+                            onDeleteLocalCopies = onDeleteLocalCopies,
+                            downloadState = state,
+                            onDownload = requestDownload,
+                            onBulkDownload = requestBulkDownload,
+                            onCancelDownload = onCancelDownload,
+                            onClearFailedDownload = onClearFailedDownload,
+                            onMarkAsRead = onMarkAsRead,
+                            onMarkAsUnread = onMarkAsUnread,
+                            onGenreSelected = { genre ->
+                                navigateTo(SeriesGenreListDestination(genre))
+                            }
+                        )
+                    }
+
+                    is AuthorDetailDestination -> {
+                        val authorSeed = (seed as? BrowserEntrySeed.Author)?.author
+                        var savedAuthor by rememberSaveable(
+                            entry.id.value,
+                            stateSaver = AuthorSelectionSaver
+                        ) {
+                            mutableStateOf(authorSeed)
+                        }
+                        val author = savedAuthor ?: AuthorSummary(
+                            id = destination.authorId,
+                            name = destination.authorId
+                        )
+                        LaunchedEffect(entry.id.value, savedAuthor?.name) {
+                            savedAuthor?.name?.let { name ->
+                                setEntryContentLabel(entry.id, name)
+                            }
+                        }
+                        AuthorDetails(
+                            author = author,
+                            modifier = Modifier.padding(contentPadding),
+                            booksLoader = authorBooksLoader,
+                            coverLoader = coverLoader,
+                            onAuthorResolved = { resolved ->
+                                if (savedAuthor != resolved) savedAuthor = resolved
+                                setEntryContentLabel(entry.id, resolved.name)
+                            },
+                            onBookSelected = { book -> openBook(book) },
+                            downloadState = state,
+                            onDownload = requestDownload,
+                            onCancelDownload = onCancelDownload,
+                            onClearFailedDownload = onClearFailedDownload,
+                            onDeleteLocalCopy = requestLocalDelete,
+                            onMarkAsRead = onMarkAsRead,
+                            onMarkAsUnread = onMarkAsUnread,
+                            onMarkAsStatus = onMarkAsStatus
+                        )
+                    }
+
+                    is SeriesCatalogDestination -> SeriesCatalogScreen(
+                        catalogScope = state.serverUrl to state.profileId,
+                        sessionGeneration = state.sessionGeneration,
+                        query = "",
+                        initialFilter = SeriesCatalogFilter(libraryId = destination.libraryId),
+                        persistenceKey = destination.persistenceKey,
+                        appPreferences = appPreferences,
+                        onAppPreferencesChange = onAppPreferencesChange,
+                        libraryOptions = state.libraries,
+                        books = state.homeBooks,
+                        loadAllPages = false,
+                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                        modifier = Modifier.padding(contentPadding),
+                        loader = seriesCatalogLoader,
+                        imageLoader = catalogImageLoader,
+                        onSeriesSelected = { series -> openSeries(series.id, series.name) }
+                    )
+
+                    is SeriesGenreListDestination -> SeriesCatalogScreen(
+                        catalogScope = state.serverUrl to state.profileId,
+                        sessionGeneration = state.sessionGeneration,
+                        query = "",
+                        initialFilter = SeriesCatalogFilter(genre = destination.genre),
+                        persistenceKey = "series-genre:all:${destination.genre}",
+                        appPreferences = appPreferences,
+                        onAppPreferencesChange = onAppPreferencesChange,
+                        libraryOptions = state.libraries,
+                        books = state.homeBooks,
+                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                        modifier = Modifier.padding(contentPadding),
+                        loader = seriesCatalogLoader,
+                        imageLoader = catalogImageLoader,
+                        onSeriesSelected = { series -> openSeries(series.id, series.name) }
+                    )
+
+                    AuthorsCatalogDestination -> AuthorsCatalogScreen(
+                        query = "",
+                        modifier = Modifier.padding(contentPadding),
+                        loader = authorsCatalogLoader,
+                        imageLoader = catalogImageLoader,
+                        onAuthorSelected = ::openAuthor,
+                        cacheKey = cacheWarmupScope,
+                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L
+                    )
+
+                    AnnotationsDestination -> AnnotationsScreen(
+                        loader = annotationsLoader,
+                        onAnnotationSelected = onAnnotationSelected,
+                        onBookDetails = ::openBook,
+                        onUpdateAnnotation = onUpdateAnnotation,
+                        onTrashAnnotation = onTrashAnnotation,
+                        onRestoreAnnotation = onRestoreAnnotation,
+                        onPurgeAnnotation = onPurgeAnnotation,
+                        modifier = Modifier.padding(contentPadding),
+                        cacheKey = cacheWarmupScope,
+                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L
+                    )
+
+                    StatisticsDestination -> StatisticsScreen(
+                        loader = statisticsLoader,
+                        modifier = Modifier.padding(contentPadding),
+                        cacheKey = cacheWarmupScope,
+                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                        contentAvailableHint = statisticsAvailable
+                    )
+
+                    AchievementsDestination -> AchievementsScreen(
+                        loader = achievementsLoader,
+                        modifier = Modifier.padding(contentPadding),
+                        cacheKey = cacheWarmupScope,
+                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                        contentAvailableHint = achievementsAvailable
+                    )
+
+                    is OptionsDestination,
+                    is SettingsCategoryDestination,
+                    is SettingsSubpageDestination -> {
+                        val category = when (destination) {
+                            is SettingsCategoryDestination -> destination.category
+                            is SettingsSubpageDestination -> destination.category
+                            else -> null
+                        }
+                        val subDestination =
+                            (destination as? SettingsSubpageDestination)?.subDestination
+                        OptionsScreen(
+                            preferences = appPreferences,
+                            libraries = state.libraries,
+                            serverUrl = state.serverUrl,
+                            profileId = state.profileId,
+                            homeShelfPreferences = state.homeShelfPreferences,
+                            onPreferencesChange = onAppPreferencesChange,
+                            storageUsageLoader = storageUsageLoader,
+                            onClearCache = onClearCache,
+                            offlineCacheAvailable = offlineCacheAvailable,
+                            offlineCacheStatusLoader = offlineCacheStatusLoader,
+                            onStartOfflineCacheUpdate = onStartOfflineCacheUpdate,
+                            onCancelOfflineCacheUpdate = onCancelOfflineCacheUpdate,
+                            onClearOfflineCache = onClearOfflineCache,
+                            controlledSelectedCategory = category,
+                            controlledSubDestination = subDestination,
+                            onSelectedCategoryChange = { next ->
+                                if (navigation.currentEntry.id == entry.id) {
+                                    if (next == null) {
+                                        navigateBack()
+                                    } else {
+                                        navigateTo(SettingsCategoryDestination(next))
+                                    }
+                                }
+                            },
+                            onSubDestinationChange = { next ->
+                                if (navigation.currentEntry.id == entry.id) {
+                                    if (next == null) {
+                                        if (navigation.currentEntry.destination is SettingsSubpageDestination) {
+                                            navigateBack()
+                                        }
+                                    } else {
+                                        category?.let {
+                                            navigateTo(SettingsSubpageDestination(it, next))
+                                        }
+                                    }
+                                }
+                            },
+                            modifier = Modifier.padding(contentPadding)
+                        )
+                    }
+
+                    AboutDestination -> AboutScreen(
+                        state = state,
+                        modifier = Modifier.padding(contentPadding),
+                        releaseCheckStatus = releaseCheckStatus,
+                        onCheckForUpdates = onCheckForUpdates
+                    )
+
+                    is HomeSectionDestination -> {
+                        val section = destination.section
+                        val serverWide = destination.libraryId == null
+                        if (section in setOf(
+                                HomeSection.RECENTLY_ADDED_SERIES,
+                                HomeSection.RECENTLY_UPDATED_SERIES
+                            )
+                        ) {
+                            if (state.homeShelves.isServerProvided) {
+                                SeriesCatalogScreen(
+                                    catalogScope = state.serverUrl to state.profileId,
+                                    sessionGeneration = state.sessionGeneration,
+                                    query = "",
+                                    initialFilter = SeriesCatalogFilter(
+                                        libraryId = state.selectedLibraryId.takeUnless { serverWide },
+                                        sort = SeriesSortOption.LAST_ADDED,
+                                        direction = SortDirection.DESCENDING,
+                                        homeSection = section
+                                    ),
+                                    persistenceKey = "home-series:$section:${
+                                        destination.libraryId ?: state.selectedLibraryId
+                                    }",
+                                    appPreferences = appPreferences,
+                                    onAppPreferencesChange = onAppPreferencesChange,
+                                    libraryOptions = state.libraries,
+                                    books = emptyList(),
+                                    loadAllPages = false,
+                                    showJumpRail = false,
+                                    enablePagination = false,
+                                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
+                                    modifier = Modifier.padding(contentPadding),
+                                    loader = seriesCatalogLoader,
+                                    imageLoader = catalogImageLoader,
+                                    onSeriesSelected = { series ->
+                                        openSeries(series.id, series.name)
+                                    }
+                                )
+                            } else {
+                                HomeSeriesSectionScreen(
+                                    section = section,
+                                    books = homeSectionSourceBooks(
+                                        state = state,
+                                        section = section,
+                                        serverWide = serverWide
+                                    ),
+                                    state = state,
+                                    serverWide = serverWide && !state.homeShelves.isServerProvided,
+                                    recentBooksPageLoader = recentBooksPageLoader,
+                                    seriesCatalogLoader = seriesCatalogLoader,
+                                    modifier = Modifier.padding(contentPadding),
+                                    imageLoader = catalogImageLoader,
+                                    onSeriesSelected = { series ->
+                                        openSeries(series.id, series.name)
+                                    }
+                                )
+                            }
+                        } else {
+                            val aggregatedOnDeck = if (
+                                section == HomeSection.ON_DECK && serverWide
+                            ) {
+                                aggregateHomeReadingShelf(
+                                    state,
+                                    HomeSection.ON_DECK,
+                                    appPreferences.showOnDeckWhenShelfSyncDisabled,
+                                    series = true
+                                )
+                            } else {
+                                emptyList()
+                            }
+                            if (aggregatedOnDeck.isNotEmpty()) {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(LocalLibraryCardSize.current.gridMinSize),
+                                    modifier = Modifier.padding(contentPadding).fillMaxSize(),
+                                    contentPadding = PaddingValues(16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    gridItems(
+                                        aggregatedOnDeck,
+                                        key = { "${it.libraryId}:${it.seriesId ?: it.id}" }
+                                    ) { item ->
+                                        val name = item.seriesName ?: item.title
+                                        BookPosterCard(
+                                            item,
+                                            coverLoader,
+                                            displayTitle = name,
+                                            onClick = { openSeries(item.seriesId ?: name, name) }
+                                        )
+                                    }
+                                }
+                            } else {
+                                HomeSectionScreen(
+                                    section = section,
+                                    books = homeSectionSourceBooks(
+                                        state = state,
+                                        section = section,
+                                        serverWide = serverWide
+                                    ),
+                                    state = state,
+                                    localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
+                                    serverWide = serverWide,
+                                    recentBooksPageLoader = recentBooksPageLoader,
+                                    modifier = Modifier.padding(contentPadding),
+                                    coverLoader = coverLoader,
+                                    onBookSelected = { book -> openBook(book) },
+                                    onDownload = requestDownload,
+                                    onCancelDownload = onCancelDownload,
+                                    onClearFailedDownload = onClearFailedDownload,
+                                    onDeleteLocalCopy = requestLocalDelete,
+                                    onMarkAsRead = onMarkAsRead,
+                                    onMarkAsUnread = onMarkAsUnread,
+                                    onMarkAsStatus = onMarkAsStatus
+                                )
+                            }
+                        }
+                    }
+
+                    is GenreBooksDestination -> GenreBooksScreen(
+                        genre = destination.genre,
+                        state = state,
+                        modifier = Modifier.padding(contentPadding),
+                        loader = libraryBooksPageLoader,
+                        coverLoader = coverLoader,
+                        onBookSelected = { book -> openBook(book) },
+                        onDownload = requestDownload,
+                        onCancelDownload = onCancelDownload,
+                        onClearFailedDownload = onClearFailedDownload,
+                        onDeleteLocalCopy = requestLocalDelete,
+                        onMarkAsRead = onMarkAsRead,
+                        onMarkAsUnread = onMarkAsUnread,
+                        onMarkAsStatus = onMarkAsStatus
+                    )
+
+                    else -> Box(
+                        modifier = Modifier.fillMaxSize().padding(contentPadding),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        CatalogLoadingPlaceholder()
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun RenderPrimary(presentation: PrimaryPresentation, contentPadding: PaddingValues) {
+        val stack = presentation.stack
+        val lastPageIndex = stack.indexOfLast { entry ->
+            sitemap.specFor(entry.destination).kind == PresentationKind.PRIMARY ||
+                sitemap.specFor(entry.destination).kind == PresentationKind.PAGE
+        }.coerceAtLeast(0)
+        val baseEntry = stack[lastPageIndex]
+        val modalEntries = stack.drop(lastPageIndex + 1)
+        val pagePresentation = PagePresentation(baseEntry, lastPageIndex + 1)
+        val modalPresentation = ModalPresentation(
+            entry = modalEntries.lastOrNull(),
+            depth = lastPageIndex + 1 + modalEntries.size
+        )
+        val modalPresent = modalEntries.isNotEmpty()
+        val recedeTarget = if (modalPresent) 1f else 0f
+        val recedeProgress = animateFloatAsState(
+            targetValue = recedeTarget,
+            animationSpec = if (navigationMotionDisabled) {
+                snap()
+            } else {
+                tween(
+                    durationMillis = subpageSlideDurationMillis,
+                    easing = PageTransitionTokens.Subpage.Easing
+                )
+            },
+            label = "modal-backdrop-recede" // i18n-ignore: animation label
+        )
+        val subpageOffsetSpec = tween<IntOffset>(
+            durationMillis = subpageSlideDurationMillis,
+            easing = PageTransitionTokens.Subpage.Easing
+        )
+        val underPageOffset: (Int) -> Int = { width ->
+            (-width * PageTransitionTokens.Subpage.UnderPageTravel).roundToInt()
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = pagePresentation,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = -size.width *
+                            PageTransitionTokens.Subpage.UnderPageTravel *
+                            recedeProgress.value
+                    }
+                    .then(
+                        if (modalPresent) {
+                            Modifier.clearAndSetSemantics {}
+                        } else {
+                            Modifier
+                        }
+                    ),
+                transitionSpec = {
+                    if (navigationMotionDisabled) {
+                        return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
+                    }
+                    if (targetState.depth > initialState.depth) {
+                        slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
+                            slideOutHorizontally(subpageOffsetSpec, targetOffsetX = underPageOffset)
+                    } else if (targetState.depth < initialState.depth) {
+                        (
+                            slideInHorizontally(subpageOffsetSpec, initialOffsetX = underPageOffset) togetherWith
+                                slideOutHorizontally(subpageOffsetSpec) { width -> width }
+                            ).apply {
+                            targetContentZIndex = -1f
+                        }
+                    } else {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
+                contentKey = { it.entry.id.value },
+                label = "browser-page-host" // i18n-ignore: animation label
+            ) { page ->
+                RenderBrowserEntry(page.entry, contentPadding)
+            }
+
+            if (modalPresent) {
+                // The page remains composed beneath a page-like modal, but must not receive touches
+                // through transparent areas of the modal. This transparent barrier is below the
+                // modal host and above the page host.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent().changes.forEach { change ->
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        }
+                )
+            }
+
+            AnimatedContent(
+                targetState = modalPresentation,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    if (navigationMotionDisabled) {
+                        return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
+                    }
+                    val initialEntry = initialState.entry
+                    val targetEntry = targetState.entry
+                    when {
+                        initialEntry == null && targetEntry != null ->
+                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
+                                ExitTransition.None
+                        initialEntry != null && targetEntry == null ->
+                            EnterTransition.None togetherWith
+                                slideOutHorizontally(subpageOffsetSpec) { width -> width }
+                        targetState.depth > initialState.depth ->
+                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
+                                slideOutHorizontally(subpageOffsetSpec, targetOffsetX = underPageOffset)
+                        targetState.depth < initialState.depth ->
+                            (
+                                slideInHorizontally(subpageOffsetSpec, initialOffsetX = underPageOffset) togetherWith
+                                    slideOutHorizontally(subpageOffsetSpec) { width -> width }
+                                ).apply {
+                                targetContentZIndex = -1f
+                            }
+                        initialEntry?.destination is BookDetailDestination &&
+                            targetEntry?.destination is BookDetailDestination &&
+                            initialEntry.id != targetEntry.id &&
+                            selectedBookTransitionDirection < 0 ->
+                            slideInHorizontally(subpageOffsetSpec) { width -> -width } togetherWith
+                                slideOutHorizontally(subpageOffsetSpec) { width -> -underPageOffset(width) }
+                        initialEntry?.id != targetEntry?.id ->
+                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
+                                slideOutHorizontally(subpageOffsetSpec, targetOffsetX = underPageOffset)
+                        else -> EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
+                contentKey = { it.entry?.id?.value ?: 0L },
+                label = "browser-modal-host" // i18n-ignore: animation label
+            ) { modal ->
+                modal.entry?.let { RenderBrowserEntry(it, contentPadding) }
+            }
+        }
+    }
+
     Row(modifier = Modifier.fillMaxSize()) {
         if (tabletLayoutEnabled) {
             Surface(
@@ -2591,8 +3317,7 @@ internal fun NativeLibraryBrowserScreen(
                 color = MaterialTheme.colorScheme.surface
             ) {
                 TabletBrowserNavigationRail(
-                    destination = destination,
-                    searchOpen = isSearchOpen,
+                    selected = navigation.activePrimary,
                     downloadActivity = downloadActivity,
                     onHome = openHome,
                     onLibraries = openLibraries,
@@ -2605,65 +3330,13 @@ internal fun NativeLibraryBrowserScreen(
             modifier = Modifier.weight(1f),
             topBar = {
             Column {
-            when {
-                isSearchOpen && selectedBook == null -> BrowserTopBar(
-                    title = stringResource(R.string.browse_search),
-                    backAction = browserBackAction,
-                    breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = {},
-                    showSearchAction = false
-                )
-                activeBookGenre != null -> BrowserTopBar(
-                    title = stringResource(
-                        R.string.browse_books_genre_title,
-                        activeBookGenre!!
-                    ),
-                    backAction = browserBackAction,
-                    breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = openSearch,
-                    showSearchAction = !showBrowserBottomNavigation
-                )
-                activeSeriesGenre != null -> BrowserTopBar(
-                    title = stringResource(
-                        R.string.browse_series_genre_title,
-                        activeSeriesGenre!!
-                    ),
-                    backAction = browserBackAction,
-                    breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = openSearch,
-                    showSearchAction = !showBrowserBottomNavigation
-                )
-                selectedBook == null && destination.toHomeSection() != null -> BrowserTopBar(
-                    title = stringResource(destination.toHomeSection()!!.titleRes),
-                    backAction = browserBackAction,
-                    breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = openSearch,
-                    showSearchAction = !showBrowserBottomNavigation
-                )
-                selectedBook != null -> BrowserTopBar(
-                    title = stringResource(R.string.browse_book_details),
-                    backAction = browserBackAction,
-                    breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = openSearch,
-                    showSearchAction = !showBrowserBottomNavigation
-                )
-                selectedSeriesKey != null -> BrowserTopBar(
-                    title = stringResource(R.string.browse_series),
-                    backAction = browserBackAction,
-                    breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = openSearch,
-                    showSearchAction = !showBrowserBottomNavigation
-                )
-                selectedAuthor != null -> BrowserTopBar(
-                    title = stringResource(R.string.browse_author),
-                    backAction = browserBackAction,
-                    breadcrumbParent = browserBreadcrumbParent,
-                    onSearch = openSearch,
-                    showSearchAction = !showBrowserBottomNavigation
-                )
-                destination == BrowserDestination.LIBRARY -> BrowserTopBar(
-                    title = stringResource(R.string.browse_library),
-                    titleContent = {
+            BrowserTopBar(
+                title = currentPageTitle,
+                titleContent = if (
+                    currentDestination is LibrariesDestination &&
+                    !catalogPathBackAvailable
+                ) {
+                    {
                         LibraryTitlePicker(
                             expanded = showLibraryPicker,
                             libraries = state.libraries,
@@ -2676,33 +3349,17 @@ internal fun NativeLibraryBrowserScreen(
                                 onLibrarySelected(libraryId)
                             }
                         )
-                    },
-                    onSearch = openSearch,
-                    showSearchAction = !showBrowserBottomNavigation
-                )
-                else -> BrowserTopBar(
-                    title = when {
-                        destination == BrowserDestination.COLLECTIONS ->
-                            selectedCollection?.name ?: stringResource(R.string.browse_collections)
-                        destination == BrowserDestination.SERIES -> stringResource(R.string.browse_series)
-                        destination == BrowserDestination.AUTHORS -> stringResource(R.string.browse_authors)
-                        destination == BrowserDestination.ANNOTATIONS -> stringResource(R.string.browse_annotations)
-                        destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_downloads)
-                        destination == BrowserDestination.ACHIEVEMENTS -> stringResource(R.string.browse_achievements)
-                        destination == BrowserDestination.MY -> stringResource(R.string.browse_my)
-                        destination == BrowserDestination.OPTIONS ->
-                            optionsSubDestinationTitle ?: optionsCategoryTitle
-                            ?: stringResource(R.string.browse_options)
-                        destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
-                        else -> stringResource(R.string.browse_home)
-                    },
-                    onSearch = openSearch,
-                    showSearchAction = !showBrowserBottomNavigation &&
-                        destination != BrowserDestination.MY,
-                    backAction = browserBackAction,
-                    breadcrumbParent = browserBreadcrumbParent
-                )
-            }
+                    }
+                } else {
+                    null
+                },
+                onSearch = openSearch,
+                showSearchAction = !showBrowserBottomNavigation &&
+                    currentDestination !is SearchDestination &&
+                    currentDestination !is MeDestination,
+                backAction = browserBackAction,
+                breadcrumbParent = browserBreadcrumbParent
+            )
             state.offlineSessionNotice?.takeIf { state.isOfflineSnapshot }?.let { notice ->
                 // The top bar slot spans the whole window since edge-to-edge, so keep the banner
                 // clear of a side navigation bar the way the top app bar above it is.
@@ -2728,8 +3385,7 @@ internal fun NativeLibraryBrowserScreen(
                 bottomOverlay?.invoke()
                 if (!tabletLayoutEnabled && showBrowserBottomNavigation) {
                     BrowserBottomNavigation(
-                        destination = destination,
-                        searchOpen = isSearchOpen,
+                        selected = navigation.activePrimary,
                         downloadActivity = downloadActivity,
                         onHome = openHome,
                         onLibraries = openLibraries,
@@ -2743,7 +3399,7 @@ internal fun NativeLibraryBrowserScreen(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
-                targetState = browserPageState,
+                targetState = PrimaryPresentation(navigation.activePrimary, activeStack),
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     if (navigationMotionDisabled) {
@@ -2753,704 +3409,24 @@ internal fun NativeLibraryBrowserScreen(
                         durationMillis = PageTransitionTokens.PrimaryNavigation.DurationMillis,
                         easing = PageTransitionTokens.PrimaryNavigation.Easing
                     )
-                    val subpageOffsetSpec = tween<IntOffset>(
-                        durationMillis = subpageSlideDurationMillis,
-                        easing = PageTransitionTokens.Subpage.Easing
-                    )
-                    val underPageOffset: (Int) -> Int = { width ->
-                        (-width * PageTransitionTokens.Subpage.UnderPageTravel).roundToInt()
-                    }
-                    val subpageForward = slideInHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        initialOffsetX = { width -> width }
-                    ) togetherWith slideOutHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        targetOffsetX = underPageOffset
-                    )
-                    val subpageReverse = slideInHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        initialOffsetX = { width -> -width }
-                    ) togetherWith slideOutHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        targetOffsetX = { width -> -underPageOffset(width) }
-                    )
-                    val subpageBackward = slideInHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        initialOffsetX = underPageOffset
-                    ) togetherWith slideOutHorizontally(
-                        animationSpec = subpageOffsetSpec,
-                        targetOffsetX = { width -> width }
-                    )
-                    val subpageReturn = subpageBackward.apply {
-                        // The exiting child remains above the parent and slides fully off as a cover.
-                        targetContentZIndex = -1f
-                    }
-                    val primaryDirection = primaryNavigationDirection(
-                        initialState.destination,
-                        targetState.destination,
-                        tabletLayoutEnabled = tabletLayoutEnabled,
-                        initialSearchOpen = initialState.searchOpen,
-                        targetSearchOpen = targetState.searchOpen
-                    )
-                    when {
-                        primaryDirection > 0 ->
-                            slideInHorizontally(primaryOffsetSpec) { width -> width } togetherWith
-                                slideOutHorizontally(primaryOffsetSpec) { width -> -width }
-                        primaryDirection < 0 ->
-                            slideInHorizontally(primaryOffsetSpec) { width -> -width } togetherWith
-                                slideOutHorizontally(primaryOffsetSpec) { width -> width }
-                        initialState.navigationKey.bookId != null &&
-                            targetState.navigationKey.bookId != null &&
-                            initialState.navigationKey.bookId != targetState.navigationKey.bookId &&
-                            targetState.selectedBookTransitionDirection < 0 ->
-                            subpageReverse
-                        targetState.depth > initialState.depth ->
-                            subpageForward
-                        targetState.depth < initialState.depth ->
-                            subpageReturn
-                        initialState != targetState ->
-                            subpageForward
+                    when (
+                        primaryNavigationDirection(
+                            initial = initialState.primary,
+                            target = targetState.primary,
+                            tabletLayoutEnabled = tabletLayoutEnabled
+                        )
+                    ) {
+                        1 -> slideInHorizontally(primaryOffsetSpec) { width -> width } togetherWith
+                            slideOutHorizontally(primaryOffsetSpec) { width -> -width }
+                        -1 -> slideInHorizontally(primaryOffsetSpec) { width -> -width } togetherWith
+                            slideOutHorizontally(primaryOffsetSpec) { width -> width }
                         else -> EnterTransition.None togetherWith ExitTransition.None
                     }
                 },
-                contentKey = { it.navigationKey },
-                label = "browser-navigation" // i18n-ignore: Compose animation label for tooling only
-            ) { activePage ->
-                val activeDestination = activePage.destination
-                browserPageStateHolder.SaveableStateProvider(activePage.saveableStateKey) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .testTag("browser_page_${activeDestination.name.lowercase()}")
-                    ) {
-                        when {
-                            activePage.searchOpen && activePage.selectedBook == null ->
-                                SearchLayerContent(
-                    query = query,
-                    onQueryChange = { query = it },
-                    books = filteredBooks,
-                    isSearching = query.isNotBlank() && remoteSearchResults == null,
-                    state = state,
-                    modifier = Modifier.padding(padding),
-                    coverLoader = coverLoader,
-                    onBookSelected = { book ->
-                        isSearchOpen = false
-                        query = ""
-                        detailReturnDestination = activeDestination
-                        selectedBook = book
-                    },
-                    onDownload = requestDownload,
-                    onCancelDownload = onCancelDownload,
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus
-                )
-                        activePage.activeBookGenre != null && !activePage.searchOpen -> GenreBooksScreen(
-                    genre = activePage.activeBookGenre,
-                    state = state,
-                    modifier = Modifier.padding(padding),
-                    loader = libraryBooksPageLoader,
-                    coverLoader = coverLoader,
-                    onBookSelected = { selectedBook = it; activeBookGenre = null; genreSourceBook = null },
-                    onDownload = requestDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus
-                )
-                        activePage.activeSeriesGenre != null && !activePage.searchOpen ->
-                            SeriesCatalogScreen(
-                    catalogScope = state.serverUrl to state.profileId,
-                    sessionGeneration = state.sessionGeneration,
-                    query = "",
-                    initialFilter = SeriesCatalogFilter(genre = activePage.activeSeriesGenre),
-                    persistenceKey = "series-genre:all:${activePage.activeSeriesGenre}",
-                    appPreferences = appPreferences,
-                    onAppPreferencesChange = onAppPreferencesChange,
-                    libraryOptions = state.libraries,
-                    books = state.homeBooks,
-                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
-                    modifier = Modifier.padding(padding),
-                    loader = seriesCatalogLoader,
-                    imageLoader = catalogImageLoader,
-                    onSeriesSelected = { series ->
-                        selectedSeriesKey = series.id
-                        selectedSeriesName = series.name
-                        activeSeriesGenre = null
-                        genreSourceSeriesKey = null
-                        detailReturnDestination = BrowserDestination.SERIES
-                    }
-                )
-                activePage.selectedBook != null -> BookDetails(
-                    book = activePage.selectedBook,
-                    openSessionHistory = openSessionHistoryRequest,
-                    state = state,
-                    modifier = Modifier.padding(padding),
-                    coverLoader = coverLoader,
-                    detailLoader = bookDetailLoader,
-                    cachedDetailLoader = cachedBookDetailLoader,
-                    epubImageLibrarySourceLoader = epubImageLibrarySourceLoader,
-                    onDownloadForEpubImageLibrary = onDownloadForEpubImageLibrary,
-                    appPreferences = appPreferences,
-                    sessionHistoryLoader = sessionHistoryLoader,
-                    onSessionHistoryEntryClick = onSessionHistoryEntryClick,
-                    onClearSessionHistory = onClearSessionHistory,
-                    serverReadingSessionsLoader = serverReadingSessionsLoader,
-                    serverReadingAttemptsLoader = serverReadingAttemptsLoader,
-                    onBookUserRatingChange = onBookUserRatingChange,
-                    userRatingAvailable = userRatingAvailable,
-                    seriesDetailLoader = seriesDetailLoader,
-                    onRead = onBookOpen,
-                    onPreview = onPreview,
-                    onDownload = requestDownload,
-                    onDownloadSingleFile = requestSingleFileDownload,
-                    onCancelDownload = onCancelDownload,
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onDeleteSingleLocalCopy = requestSingleLocalDelete,
-                    onMarkAsStatus = onMarkAsStatus ?: { detailBook, status ->
-                        when (status) {
-                            BookReadStatus.READ -> onMarkAsRead(detailBook)
-                            BookReadStatus.UNREAD -> onMarkAsUnread(detailBook)
-                            else -> Unit
-                        }
-                    },
-                    readingStatusOptions = readingStatusOptions,
-                    onSeriesSelected = { seriesKey ->
-                        val seriesNavigation = bookDetailSeriesNavigation(
-                            seriesKey = seriesKey,
-                            seriesName = activePage.selectedBook.seriesName
-                        )
-                        isSearchOpen = seriesNavigation.isSearchOpen
-                        selectedSeriesKey = seriesNavigation.selectedSeriesKey
-                        selectedSeriesName = seriesNavigation.selectedSeriesName
-                        selectedBook = null
-                    },
-                    onAuthorSelected = { authorName ->
-                        browserScope.launch {
-                            authorsCatalogLoader(authorName, 0).items
-                                .firstOrNull { it.name.trim().equals(authorName.trim(), ignoreCase = true) }
-                                ?.let { author ->
-                                    destination = BrowserDestination.AUTHORS
-                                    detailReturnDestination = BrowserDestination.AUTHORS
-                                    selectedBook = null
-                                    selectedAuthor = author
-                                }
-                        }
-                    },
-                    onBookSelected = { selectedBook = it },
-                    onSeriesNeighborSelected = { book, isPrevious ->
-                        selectedBook = book
-                        selectedBookTransitionDirection = seriesBookTransitionDirection(isPrevious)
-                    },
-                    onGenreSelected = { genre ->
-                        genreSourceBook = activePage.selectedBook
-                        selectedBook = null
-                        activeBookGenre = genre
-                    }
-                )
-                activePage.selectedSeriesKey != null -> SeriesDetails(
-                    seriesKey = activePage.selectedSeriesKey,
-                    seriesNameHint = activePage.selectedSeriesName,
-                    books = (state.books + state.homeBooks).distinctBy { it.id to it.fileId },
-                    libraries = state.libraries,
-                    groupingMode = appPreferences.seriesGroupingMode,
-                    onGroupingModeChange = { mode ->
-                        onAppPreferencesChange(appPreferences.copy(seriesGroupingMode = mode))
-                    },
-                    modifier = Modifier.padding(padding),
-                    coverLoader = coverLoader,
-                    detailLoader = seriesDetailLoader,
-                    bookDetailLoader = bookDetailLoader,
-                    onBookSelected = { selectedBook = it },
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onDeleteLocalCopies = onDeleteLocalCopies,
-                    downloadState = state,
-                    onDownload = requestDownload,
-                    onBulkDownload = requestBulkDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onGenreSelected = { genre ->
-                        genreSourceSeriesKey = activePage.selectedSeriesKey
-                        selectedSeriesKey = null
-                        activeSeriesGenre = genre
-                    }
-                )
-                activePage.selectedAuthor != null -> AuthorDetails(
-                    author = activePage.selectedAuthor,
-                    modifier = Modifier.padding(padding),
-                    booksLoader = authorBooksLoader,
-                    coverLoader = coverLoader,
-                    onBookSelected = { selectedBook = it },
-                    downloadState = state,
-                    onDownload = requestDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus
-                )
-                activeDestination == BrowserDestination.SERIES -> SeriesCatalogScreen(
-                    catalogScope = state.serverUrl to state.profileId,
-                    sessionGeneration = state.sessionGeneration,
-                    query = "",
-                    initialFilter = SeriesCatalogFilter(),
-                    persistenceKey = "series:all",
-                    appPreferences = appPreferences,
-                    onAppPreferencesChange = onAppPreferencesChange,
-                    libraryOptions = state.libraries,
-                    books = state.homeBooks,
-                    loadAllPages = false,
-                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
-                    modifier = Modifier.padding(padding),
-                    loader = seriesCatalogLoader,
-                    imageLoader = catalogImageLoader,
-                    onSeriesSelected = { series ->
-                        selectedSeriesKey = series.id
-                        selectedSeriesName = series.name
-                        detailReturnDestination = BrowserDestination.SERIES
-                    }
-                )
-                activeDestination == BrowserDestination.AUTHORS -> AuthorsCatalogScreen(
-                    query = "",
-                    modifier = Modifier.padding(padding),
-                    loader = authorsCatalogLoader,
-                    imageLoader = catalogImageLoader,
-                    onAuthorSelected = { author -> selectedAuthor = author },
-                    cacheKey = cacheWarmupScope,
-                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L
-                )
-                annotationsAvailable && activeDestination == BrowserDestination.ANNOTATIONS -> AnnotationsScreen(
-                    loader = annotationsLoader,
-                    onAnnotationSelected = onAnnotationSelected,
-                    onBookDetails = { book ->
-                        detailReturnDestination = activeDestination
-                        selectedBook = book
-                    },
-                    onUpdateAnnotation = onUpdateAnnotation,
-                    onTrashAnnotation = onTrashAnnotation,
-                    onRestoreAnnotation = onRestoreAnnotation,
-                    onPurgeAnnotation = onPurgeAnnotation,
-                    modifier = Modifier.padding(padding),
-                    cacheKey = cacheWarmupScope,
-                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L
-                )
-                usesLocalBooksScreen(activeDestination) -> LocalBooksScreen(
-                    state = state,
-                    modifier = Modifier.padding(padding),
-                    loader = localBooksLoader,
-                    onBrowse = {
-                        libraryTab = LibraryTab.BROWSE
-                        showLibraryPicker = state.selectedLibraryId == null
-                        destination = BrowserDestination.LIBRARY
-                    },
-                    libraryId = localBooksLibraryId.takeUnless { homeUsesLocalBooksAsHome },
-                    coverLoader = coverLoader,
-                    onBookSelected = { book ->
-                        detailReturnDestination = activeDestination
-                        selectedBook = book
-                    },
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onDownload = requestDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onClearAllFailedDownloads = onClearAllFailedDownloads,
-                    confirmDeleteLocalCopy = appPreferences.confirmDeleteLocalCopy,
-                    onDeleteLocalCopies = onDeleteLocalCopies,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    appPreferences = appPreferences,
-                    onAppPreferencesChange = onAppPreferencesChange
-                )
-                activeDestination == BrowserDestination.MY -> MyPageScreen(
-                    modifier = Modifier.padding(padding),
-                    downloadActivity = downloadActivity,
-                    seriesAvailable = seriesCatalogAvailable,
-                    authorsAvailable = authorsAvailable,
-                    annotationsAvailable = annotationsAvailable,
-                    statisticsAvailable = statisticsAvailable,
-                    achievementsAvailable = achievementsAvailable,
-                    sessionActionLabel = sessionActionLabel,
-                    onCollections = openCollections,
-                    onSeries = openSeries,
-                    onAuthors = openAuthors,
-                    onAnnotations = openAnnotations,
-                    onLocalBooks = openLocalBooks,
-                    onStatistics = openStatistics,
-                    onAchievements = openAchievements,
-                    onOptions = openOptions,
-                    onFaq = openFaq,
-                    onAbout = openAbout,
-                    onChangeServer = openChangeServerEditor,
-                    onForgetSavedLoginCredentials = onForgetSavedLoginCredentials,
-                    onSessionAction = performSessionAction,
-                    onOfflineSignOut = offlineSignOut
-                )
-                activeDestination == BrowserDestination.STATISTICS -> StatisticsScreen(
-                    loader = statisticsLoader,
-                    modifier = Modifier.padding(padding),
-                    cacheKey = cacheWarmupScope,
-                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
-                    contentAvailableHint = statisticsAvailable
-                )
-                activeDestination == BrowserDestination.ACHIEVEMENTS -> AchievementsScreen(
-                    loader = achievementsLoader,
-                    modifier = Modifier.padding(padding),
-                    cacheKey = cacheWarmupScope,
-                    cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
-                    contentAvailableHint = achievementsAvailable
-                )
-                activeDestination == BrowserDestination.OPTIONS -> OptionsScreen(
-                    preferences = appPreferences,
-                    libraries = state.libraries,
-                    serverUrl = state.serverUrl,
-                    profileId = state.profileId,
-                    homeShelfPreferences = state.homeShelfPreferences,
-                    onPreferencesChange = onAppPreferencesChange,
-                    storageUsageLoader = storageUsageLoader,
-                    onClearCache = onClearCache,
-                    offlineCacheAvailable = offlineCacheAvailable,
-                    offlineCacheStatusLoader = offlineCacheStatusLoader,
-                    onStartOfflineCacheUpdate = onStartOfflineCacheUpdate,
-                    onCancelOfflineCacheUpdate = onCancelOfflineCacheUpdate,
-                    onClearOfflineCache = onClearOfflineCache,
-                    controlledSelectedCategory = activePage.optionsCategory,
-                    controlledSubDestination = activePage.optionsSubDestination,
-                    onSelectedCategoryChange = { optionsCategory = it },
-                    onSubDestinationChange = { optionsSubDestination = it },
-                    modifier = Modifier.padding(padding)
-                )
-                activeDestination == BrowserDestination.ABOUT -> AboutScreen(
-                    state = state,
-                    modifier = Modifier.padding(padding),
-                    releaseCheckStatus = releaseCheckStatus,
-                    onCheckForUpdates = onCheckForUpdates
-                )
-                (activeDestination == BrowserDestination.HOME || activeDestination == BrowserDestination.LIBRARY) && query.isNotBlank() -> SearchResults(
-                    books = filteredBooks,
-                    state = state,
-                    modifier = Modifier.padding(padding),
-                    isSearching = remoteSearchResults == null,
-                    coverLoader = coverLoader,
-                    onBookSelected = { book ->
-                        detailReturnDestination = activeDestination
-                        query = ""
-                        selectedBook = book
-                    },
-                    onDownload = requestDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus
-                )
-                activeDestination.toHomeSection() in setOf(
-                    HomeSection.RECENTLY_ADDED_SERIES,
-                    HomeSection.RECENTLY_UPDATED_SERIES
-                ) -> if (state.homeShelves.isServerProvided) {
-                    SeriesCatalogScreen(
-                        catalogScope = state.serverUrl to state.profileId,
-                        sessionGeneration = state.sessionGeneration,
-                        query = "",
-                        initialFilter = SeriesCatalogFilter(
-                            libraryId = state.selectedLibraryId.takeUnless {
-                                homeSectionReturnDestination == BrowserDestination.HOME
-                            },
-                            sort = SeriesSortOption.LAST_ADDED,
-                            direction = SortDirection.DESCENDING,
-                            homeSection = activeDestination.toHomeSection()
-                        ),
-                        persistenceKey = "home-series:${activeDestination.toHomeSection()}:${state.selectedLibraryId}",
-                        appPreferences = appPreferences,
-                        onAppPreferencesChange = onAppPreferencesChange,
-                        libraryOptions = state.libraries,
-                        books = emptyList(),
-                        loadAllPages = false,
-                        showJumpRail = false,
-                        enablePagination = false,
-                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
-                        modifier = Modifier.padding(padding),
-                        loader = seriesCatalogLoader,
-                        imageLoader = catalogImageLoader,
-                        onSeriesSelected = { series ->
-                            selectedSeriesKey = series.id
-                            selectedSeriesName = series.name
-                            detailReturnDestination = activeDestination
-                        }
-                    )
-                } else HomeSeriesSectionScreen(
-                    section = activeDestination.toHomeSection()!!,
-                    books = homeSectionSourceBooks(
-                        state = state,
-                        section = activeDestination.toHomeSection()!!,
-                        serverWide = homeSectionReturnDestination == BrowserDestination.HOME
-                    ),
-                    state = state,
-                    serverWide = homeSectionReturnDestination == BrowserDestination.HOME &&
-                        !state.homeShelves.isServerProvided,
-                    recentBooksPageLoader = recentBooksPageLoader,
-                    seriesCatalogLoader = seriesCatalogLoader,
-                    modifier = Modifier.padding(padding),
-                    imageLoader = catalogImageLoader,
-                    onSeriesSelected = { series ->
-                        selectedSeriesKey = series.id
-                        detailReturnDestination = activeDestination
-                    }
-                )
-                activeDestination == BrowserDestination.ON_DECK &&
-                    homeSectionReturnDestination == BrowserDestination.HOME &&
-                    aggregateHomeReadingShelf(state, HomeSection.ON_DECK, appPreferences.showOnDeckWhenShelfSyncDisabled, series = true).isNotEmpty() -> {
-                    val series = aggregateHomeReadingShelf(state, HomeSection.ON_DECK, appPreferences.showOnDeckWhenShelfSyncDisabled, series = true)
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(LocalLibraryCardSize.current.gridMinSize),
-                        modifier = Modifier.padding(padding).fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        gridItems(series, key = { "${it.libraryId}:${it.seriesId ?: it.id}" }) { entry ->
-                            val name = entry.seriesName ?: entry.title
-                            BookPosterCard(entry, coverLoader, displayTitle = name, onClick = {
-                                detailReturnDestination = activeDestination
-                                selectedSeriesKey = entry.seriesId ?: name
-                            })
-                        }
-                    }
-                }
-                activeDestination.toHomeSection() != null -> HomeSectionScreen(
-                    section = activeDestination.toHomeSection()!!,
-                    books = homeSectionSourceBooks(
-                        state = state,
-                        section = activeDestination.toHomeSection()!!,
-                        serverWide = homeSectionReturnDestination == BrowserDestination.HOME
-                    ),
-                    state = state,
-                    localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
-                    serverWide = homeSectionReturnDestination == BrowserDestination.HOME,
-                    recentBooksPageLoader = recentBooksPageLoader,
-                    modifier = Modifier.padding(padding),
-                    coverLoader = coverLoader,
-                    onBookSelected = { book ->
-                        detailReturnDestination = activeDestination
-                        selectedBook = book
-                    },
-                    onDownload = requestDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus
-                )
-                activeDestination == BrowserDestination.HOME && showHomeLibraryPicker -> LibraryPickerScreen(
-                    state = state,
-                    modifier = Modifier.padding(padding),
-                    onLibrarySelected = { id ->
-                        showHomeLibraryPicker = false
-                        showLibraryPicker = false
-                        libraryTab = LibraryTab.BROWSE
-                        destination = BrowserDestination.LIBRARY
-                        if (id != state.selectedLibraryId) onLibrarySelected(id)
-                    }
-                )
-                activeDestination in setOf(BrowserDestination.HOME, BrowserDestination.DISCOVER) ->
-                    if (
-                        activeDestination == BrowserDestination.HOME &&
-                        appPreferences.paginatedHomeFeeds &&
-                        !homeUsesLocalBooksAsHome
-                    ) {
-                        PagedHomeFeed(
-                            state = state,
-                            modifier = Modifier.padding(padding),
-                            appPreferences = appPreferences,
-                            recentBooksPageLoader = recentBooksPageLoader,
-                            seriesCatalogLoader = seriesCatalogLoader,
-                            catalogImageLoader = catalogImageLoader,
-                            coverLoader = coverLoader,
-                            onBookSelected = { book ->
-                                detailReturnDestination = BrowserDestination.HOME
-                                selectedBook = book
-                            },
-                            onSeriesSelected = { seriesKey ->
-                                detailReturnDestination = BrowserDestination.HOME
-                                selectedSeriesKey = seriesKey
-                            },
-                            onDownload = requestDownload,
-                            onCancelDownload = onCancelDownload,
-                            onClearFailedDownload = onClearFailedDownload,
-                            onDeleteLocalCopy = requestLocalDelete,
-                            onMarkAsRead = onMarkAsRead,
-                            onMarkAsUnread = onMarkAsUnread,
-                            onMarkAsStatus = onMarkAsStatus
-                        )
-                    } else {
-                        ReadingHomeScreen(
-                            state = state,
-                            listState = homeListState,
-                            modifier = Modifier.padding(padding),
-                            onRefresh = onRefresh,
-                            cachedCoverLoader = cachedHomeCoverLoader,
-                            artworkBooksLoader = homeArtworkBooksLoader,
-                            artworkCoverLoader = homeArtworkCoverLoader,
-                            bannerCache = homeBannerCache,
-                            onSeeAllLibraries = { showHomeLibraryPicker = true },
-                            coverLoader = coverLoader,
-                            onOpenLibrary = {
-                                destination = BrowserDestination.LIBRARY
-                                showLibraryPicker = state.selectedLibraryId == null
-                            },
-                            onLibraryTileSelected = { libraryId ->
-                                libraryTab = LibraryTab.BROWSE
-                                showLibraryPicker = false
-                                destination = BrowserDestination.LIBRARY
-                                if (libraryId != state.selectedLibraryId) onLibrarySelected(libraryId)
-                            },
-                            onBookSelected = { book ->
-                                detailReturnDestination = BrowserDestination.HOME
-                                selectedBook = book
-                            },
-                            onContinueBook = onContinueBook,
-                            localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
-                            onHomeSectionSelected = { openHomeSection(it, BrowserDestination.HOME) },
-                            onSeriesSelected = { seriesKey ->
-                                detailReturnDestination = BrowserDestination.HOME
-                                selectedSeriesKey = seriesKey
-                            },
-                            onDownload = requestDownload,
-                            onCancelDownload = onCancelDownload,
-                            onClearFailedDownload = onClearFailedDownload,
-                            onDeleteLocalCopy = requestLocalDelete,
-                            onMarkAsRead = onMarkAsRead,
-                            onMarkAsUnread = onMarkAsUnread,
-                            onMarkAsStatus = onMarkAsStatus,
-                            onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading
-                        )
-                    }
-                activeDestination == BrowserDestination.COLLECTIONS &&
-                    activePage.selectedCollection == null ->
-                    CollectionsCatalogScreen(
-                        serverUrl = state.serverUrl,
-                        profileId = state.profileId,
-                        collectionsLoader = collectionsLoader,
-                        collectionsAvailable = collectionsAvailable,
-                        smartScopesLoader = smartScopesLoader,
-                        smartScopesAvailable = smartScopesAvailable,
-                        collectionBooksPageLoader = collectionBooksPageLoader,
-                        smartScopeBooksPageLoader = smartScopeBooksPageLoader,
-                        cachedCollections = collectionEntries,
-                        cachedAtMillis = collectionEntriesFetchedAtMillis,
-                        cacheKey = cacheWarmupScope,
-                        cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
-                        onCollectionsLoaded = { entries, fetchedAtMillis ->
-                            collectionEntries = entries
-                            if (fetchedAtMillis != null) {
-                                collectionEntriesFetchedAtMillis = fetchedAtMillis
-                            }
-                        },
-                        onCollectionSelected = { selectedCollection = it },
-                        modifier = Modifier.padding(padding)
-                    )
-                activeDestination == BrowserDestination.COLLECTIONS &&
-                    activePage.selectedCollection != null ->
-                    CollectionBooksScreen(
-                        collection = activePage.selectedCollection,
-                        state = state,
-                        collectionBooksPageLoader = collectionBooksPageLoader,
-                        smartScopeBooksPageLoader = smartScopeBooksPageLoader,
-                        coverLoader = coverLoader,
-                        onBookSelected = { book ->
-                            detailReturnDestination = BrowserDestination.COLLECTIONS
-                            selectedBook = book
-                        },
-                        onSeriesNameSelected = { selectedSeriesName = it },
-                        onSeriesSelected = { seriesKey ->
-                            detailReturnDestination = BrowserDestination.COLLECTIONS
-                            selectedSeriesKey = seriesKey
-                        },
-                        onDownload = requestDownload,
-                        onCancelDownload = onCancelDownload,
-                        onClearFailedDownload = onClearFailedDownload,
-                        onDeleteLocalCopy = requestLocalDelete,
-                        onMarkAsRead = onMarkAsRead,
-                        onMarkAsUnread = onMarkAsUnread,
-                        onMarkAsStatus = onMarkAsStatus,
-                        refreshToken = state.catalogRefreshedAtMillis,
-                        modifier = Modifier.padding(padding)
-                    )
-                activeDestination == BrowserDestination.LIBRARY -> LibraryContentScreen(
-                    state = state,
-                    tab = libraryTabForAvailability(libraryTab, libraryRecommendationsAvailable),
-                    onTabChange = { libraryTab = it },
-                    libraryRecommendationsAvailable = libraryRecommendationsAvailable,
-                    modifier = Modifier.padding(padding),
-                    isRefreshing = state.isRefreshing,
-                    onRefresh = onRefresh,
-                    onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
-                    onNavigateCatalogFeed = onNavigateCatalogFeed,
-                    onNavigateCatalogBack = onNavigateCatalogBack,
-                    libraryBookCatalogAvailable = libraryBookCatalogAvailable,
-                    libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
-                    seriesCatalogLoader = seriesCatalogLoader,
-                    catalogImageLoader = catalogImageLoader,
-                    localBooksLoader = localBooksLoader,
-                    coverLoader = coverLoader,
-                    onBookSelected = { book ->
-                        detailReturnDestination = BrowserDestination.LIBRARY
-                        selectedBook = book
-                    },
-                    onSeriesSelected = { seriesKey ->
-                        detailReturnDestination = BrowserDestination.LIBRARY
-                        selectedSeriesKey = seriesKey
-                    },
-                    onSeriesNameSelected = { seriesName ->
-                        selectedSeriesName = seriesName
-                    },
-                    onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
-                    onDownload = requestDownload,
-                    onBulkDownload = requestBulkDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onDeleteLocalCopies = onDeleteLocalCopies,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus,
-                    appPreferences = appPreferences,
-                    onAppPreferencesChange = onAppPreferencesChange,
-                    onLocalBooksSelected = {
-                        localBooksLibraryId = state.selectedLibraryId
-                        destination = BrowserDestination.LOCAL_BOOKS
-                    },
-                    onHomeSectionSelected = { section ->
-                        openHomeSection(section, BrowserDestination.LIBRARY)
-                    }
-                )
-                else -> HomeFeed(
-                    state = state,
-                    localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
-                    modifier = Modifier.padding(padding),
-                    coverLoader = coverLoader,
-                    onBookSelected = { book -> selectedBook = book },
-                    onSeriesSelected = { seriesKey -> selectedSeriesKey = seriesKey },
-                    onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
-                    onDownload = requestDownload,
-                    onCancelDownload = onCancelDownload,
-                    onClearFailedDownload = onClearFailedDownload,
-                    onDeleteLocalCopy = requestLocalDelete,
-                    onMarkAsRead = onMarkAsRead,
-                    onMarkAsUnread = onMarkAsUnread,
-                    onMarkAsStatus = onMarkAsStatus
-                )
-                    }
-                }
-            }
+                contentKey = { it.primary },
+                label = "browser-primary-host" // i18n-ignore: animation label
+            ) { primaryPresentation ->
+                RenderPrimary(primaryPresentation, padding)
             }
             state.message?.let { message ->
                 OrbitMessage(
@@ -3475,21 +3451,74 @@ internal fun serverUrlsMatch(current: String, candidate: String): Boolean {
 }
 
 @Composable
-private fun browserDestinationBreadcrumbTitle(destination: BrowserDestination): String = when {
-    destination == BrowserDestination.LIBRARY -> stringResource(R.string.browse_library)
-    destination == BrowserDestination.COLLECTIONS -> stringResource(R.string.browse_collections)
-    destination == BrowserDestination.SERIES ||
-        destination == BrowserDestination.RECENTLY_ADDED_SERIES ||
-        destination == BrowserDestination.RECENTLY_UPDATED_SERIES -> stringResource(R.string.browse_series)
-    destination == BrowserDestination.AUTHORS -> stringResource(R.string.browse_authors)
-    destination == BrowserDestination.ANNOTATIONS -> stringResource(R.string.browse_annotations)
-    destination == BrowserDestination.LOCAL_BOOKS -> stringResource(R.string.browse_downloads)
-    destination == BrowserDestination.STATISTICS -> stringResource(R.string.browse_statistics)
-    destination == BrowserDestination.ACHIEVEMENTS -> stringResource(R.string.browse_achievements)
-    destination == BrowserDestination.MY -> stringResource(R.string.browse_my)
-    destination == BrowserDestination.OPTIONS -> stringResource(R.string.browse_options)
-    destination == BrowserDestination.ABOUT -> stringResource(R.string.browse_about)
+private fun navigationText(
+    key: String,
+    destination: AppDestination? = null
+): String = when (key) {
+    "home" -> stringResource(R.string.browse_home)
+    "library" -> stringResource(R.string.browse_library)
+    "search" -> stringResource(R.string.browse_search)
+    "me" -> stringResource(R.string.browse_my)
+    "downloads" -> stringResource(R.string.browse_downloads)
+    "collections", "collection" -> stringResource(R.string.browse_collections)
+    "collection_detail" -> stringResource(R.string.browse_collections)
+    "series" -> stringResource(R.string.browse_series)
+    "series_genre" -> {
+        val genre = (destination as? SeriesGenreListDestination)?.genre
+        if (genre != null) {
+            stringResource(R.string.browse_series_genre_title, genre)
+        } else {
+            stringResource(R.string.browse_series)
+        }
+    }
+    "authors" -> stringResource(R.string.browse_authors)
+    "author" -> stringResource(R.string.browse_author)
+    "annotations" -> stringResource(R.string.browse_annotations)
+    "statistics" -> stringResource(R.string.browse_statistics)
+    "achievements" -> stringResource(R.string.browse_achievements)
+    "options" -> stringResource(R.string.browse_options)
+    "settings_category" -> (destination as? SettingsCategoryDestination)
+        ?.let { stringResource(it.category.titleRes) }
+        ?: stringResource(R.string.browse_options)
+    "settings_subpage" -> when (
+        (destination as? SettingsSubpageDestination)?.subDestination
+    ) {
+        "android_auto" -> "Android Auto" // i18n-ignore: product name
+        else -> stringResource(R.string.browse_options)
+    }
+    "about" -> stringResource(R.string.browse_about)
+    "home_section" -> (destination as? HomeSectionDestination)
+        ?.let { stringResource(it.section.titleRes) }
+        ?: stringResource(R.string.browse_home)
+    "genre_books" -> (destination as? GenreBooksDestination)
+        ?.let { stringResource(R.string.browse_books_genre_title, it.genre) }
+        ?: stringResource(R.string.browse_home)
+    "book_details" -> stringResource(R.string.browse_book_details)
     else -> stringResource(R.string.browse_home)
+}
+
+private fun browserDestinationTestId(destination: AppDestination): String = when (destination) {
+    HomeDestination -> "home"
+    LibrariesDestination -> "library"
+    SearchDestination -> "search"
+    MeDestination -> "my"
+    is DownloadsDestination -> "local_books"
+    CollectionsDestination -> "collections"
+    is CollectionDetailDestination -> "collection_detail"
+    is SeriesCatalogDestination -> "series"
+    is SeriesGenreListDestination -> "series_genre"
+    is SeriesDetailDestination -> "series_details"
+    AuthorsCatalogDestination -> "authors"
+    is AuthorDetailDestination -> "author_details"
+    AnnotationsDestination -> "annotations"
+    StatisticsDestination -> "statistics"
+    AchievementsDestination -> "achievements"
+    OptionsDestination, is SettingsCategoryDestination, is SettingsSubpageDestination -> "options"
+    AboutDestination -> "about"
+    is HomeSectionDestination -> "home_section"
+    is GenreBooksDestination -> "genre_books"
+    is BookDetailDestination -> "book_details"
+    else -> "unknown"
 }
 
 @Composable
@@ -3612,8 +3641,7 @@ private val MainNavigationSelectedColor = Color(0xFF3B4954)
 
 @Composable
 private fun TabletBrowserNavigationRail(
-    destination: BrowserDestination,
-    searchOpen: Boolean,
+    selected: PrimaryRoot,
     downloadActivity: DownloadActivitySummary,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
@@ -3653,7 +3681,7 @@ private fun TabletBrowserNavigationRail(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .testTag("tablet_navigation_search"),
-                selected = searchOpen,
+                selected = selected == PrimaryRoot.SEARCH,
                 onClick = onSearch,
                 icon = { Icon(Icons.Default.Search, contentDescription = null) },
                 label = { Text(stringResource(R.string.browse_search)) },
@@ -3666,7 +3694,7 @@ private fun TabletBrowserNavigationRail(
             ) {
                 NavigationRailItem(
                     modifier = Modifier.testTag("tablet_navigation_home"),
-                    selected = !searchOpen && destination == BrowserDestination.HOME,
+                    selected = selected == PrimaryRoot.HOME,
                     onClick = onHome,
                     icon = { Icon(Icons.Default.Home, contentDescription = null) },
                     label = { Text(stringResource(R.string.browse_home)) },
@@ -3674,7 +3702,7 @@ private fun TabletBrowserNavigationRail(
                 )
                 NavigationRailItem(
                     modifier = Modifier.testTag("tablet_navigation_libraries"),
-                    selected = !searchOpen && destination == BrowserDestination.LIBRARY,
+                    selected = selected == PrimaryRoot.LIBRARIES,
                     onClick = onLibraries,
                     icon = {
                         Icon(
@@ -3691,7 +3719,7 @@ private fun TabletBrowserNavigationRail(
                         .semantics {
                             downloadStatus?.let { stateDescription = it }
                         },
-                    selected = !searchOpen && destination.isMyNavigationDestination(),
+                    selected = selected == PrimaryRoot.ME,
                     onClick = onMy,
                     icon = {
                         DownloadActivityBadgeIcon(
@@ -3709,24 +3737,9 @@ private fun TabletBrowserNavigationRail(
     }
 }
 
-private fun BrowserDestination.isMyNavigationDestination(): Boolean = when (this) {
-    BrowserDestination.MY,
-    BrowserDestination.COLLECTIONS,
-    BrowserDestination.SERIES,
-    BrowserDestination.AUTHORS,
-    BrowserDestination.LOCAL_BOOKS,
-    BrowserDestination.ANNOTATIONS,
-    BrowserDestination.STATISTICS,
-    BrowserDestination.ACHIEVEMENTS,
-    BrowserDestination.OPTIONS,
-    BrowserDestination.ABOUT -> true
-    else -> false
-}
-
 @Composable
 private fun BrowserBottomNavigation(
-    destination: BrowserDestination,
-    searchOpen: Boolean,
+    selected: PrimaryRoot,
     downloadActivity: DownloadActivitySummary,
     onHome: () -> Unit,
     onLibraries: () -> Unit,
@@ -3759,7 +3772,7 @@ private fun BrowserBottomNavigation(
     ) {
         NavigationBarItem(
             modifier = Modifier.testTag("browser_navigation_home"),
-            selected = !searchOpen && destination == BrowserDestination.HOME,
+            selected = selected == PrimaryRoot.HOME,
             onClick = onHome,
             icon = { Icon(Icons.Default.Home, contentDescription = null) },
             label = { Text(stringResource(R.string.browse_home), maxLines = 1) },
@@ -3767,7 +3780,7 @@ private fun BrowserBottomNavigation(
         )
         NavigationBarItem(
             modifier = Modifier.testTag("browser_navigation_libraries"),
-            selected = !searchOpen && destination == BrowserDestination.LIBRARY,
+            selected = selected == PrimaryRoot.LIBRARIES,
             onClick = onLibraries,
             icon = { Icon(Icons.Default.LocalLibrary, contentDescription = null) },
             label = { Text(stringResource(R.string.browse_library), maxLines = 1) },
@@ -3775,7 +3788,7 @@ private fun BrowserBottomNavigation(
         )
         NavigationBarItem(
             modifier = Modifier.testTag("browser_navigation_search"),
-            selected = searchOpen,
+            selected = selected == PrimaryRoot.SEARCH,
             onClick = onSearch,
             icon = { Icon(Icons.Default.Search, contentDescription = null) },
             label = { Text(stringResource(R.string.browse_search), maxLines = 1) },
@@ -3787,7 +3800,7 @@ private fun BrowserBottomNavigation(
                 .semantics {
                     downloadStatus?.let { stateDescription = it }
                 },
-            selected = !searchOpen && destination.isMyNavigationDestination(),
+            selected = selected == PrimaryRoot.ME,
             onClick = onMy,
             icon = {
                 DownloadActivityBadgeIcon(
@@ -5215,6 +5228,7 @@ private fun AuthorDetails(
     modifier: Modifier,
     booksLoader: suspend (String, Int) -> AuthorBooksPage?,
     coverLoader: suspend (BookSummary) -> ByteArray?,
+    onAuthorResolved: (AuthorSummary) -> Unit = {},
     onBookSelected: (BookSummary) -> Unit,
     downloadState: BrowserState? = null,
     onDownload: ((BookSummary) -> Unit)? = null,
@@ -5227,6 +5241,9 @@ private fun AuthorDetails(
 ) {
     val page by produceState<AuthorBooksPage?>(initialValue = null, author.id) {
         value = booksLoader(author.id, 0)
+    }
+    LaunchedEffect(page?.author) {
+        page?.author?.let(onAuthorResolved)
     }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = LocalLibraryCardSize.current.gridMinSize),
@@ -5746,8 +5763,12 @@ internal fun OptionsScreen(
             onSubDestinationChange(next)
         }
     }
-    BackHandler(enabled = selectedCategory != null) { updateSelectedCategory(null) }
-    BackHandler(enabled = subDestination != null) { updateSubDestination(null) }
+    BackHandler(
+        enabled = onSelectedCategoryChange == null && selectedCategory != null
+    ) { updateSelectedCategory(null) }
+    BackHandler(
+        enabled = onSubDestinationChange == null && subDestination != null
+    ) { updateSubDestination(null) }
     var readingLibraryId by rememberSaveable {
         mutableStateOf(libraries.firstOrNull()?.id)
     }
@@ -11372,8 +11393,7 @@ private fun LibraryContentScreen(
     localBooksLoader: suspend () -> List<BookSummary>?,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
-    onSeriesSelected: (String) -> Unit,
-    onSeriesNameSelected: (String) -> Unit,
+    onSeriesSelected: (String, String?) -> Unit,
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit,
     onDownload: ((BookSummary) -> Unit)? = null,
     onBulkDownload: ((String, List<BookSummary>) -> Unit)? = null,
@@ -11558,8 +11578,7 @@ private fun LibraryContentScreen(
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
                         onSeriesSelected = { series ->
-                            onSeriesNameSelected(series.name)
-                            onSeriesSelected(series.id)
+                            onSeriesSelected(series.id, series.name)
                         }
                     )
                 } else {
@@ -11572,7 +11591,9 @@ private fun LibraryContentScreen(
                         libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
                         coverLoader = coverLoader,
                         onBookSelected = onBookSelected,
-                        onSeriesSelected = onSeriesSelected,
+                        onSeriesSelected = { seriesKey ->
+                            onSeriesSelected(seriesKey, null)
+                        },
                         onDownload = onDownload,
                         onCancelDownload = onCancelDownload,
                         onClearFailedDownload = onClearFailedDownload,
@@ -11689,7 +11710,9 @@ private fun LibraryContentScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 coverLoader = coverLoader,
                                 onBookSelected = onBookSelected,
-                                onSeriesSelected = onSeriesSelected,
+                                onSeriesSelected = { seriesKey ->
+                                    onSeriesSelected(seriesKey, null)
+                                },
                                 onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
                                 onDownload = onDownload,
                                 onCancelDownload = onCancelDownload,
@@ -12006,8 +12029,7 @@ private fun CollectionBooksScreen(
     smartScopeBooksPageLoader: suspend (Long, Int) -> LibraryBooksPage,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
-    onSeriesSelected: (String) -> Unit,
-    onSeriesNameSelected: (String) -> Unit,
+    onSeriesSelected: (String, String?) -> Unit,
     onDownload: ((BookSummary) -> Unit)?,
     onCancelDownload: ((BookSummary) -> Unit)?,
     onClearFailedDownload: ((BookSummary) -> Unit)?,
@@ -12107,12 +12129,12 @@ private fun CollectionBooksScreen(
             coverLoader = coverLoader,
             onBookSelected = onBookSelected,
             onSeriesSelected = { seriesKey ->
-                onSeriesNameSelected(
-                    books.firstOrNull {
-                        it.seriesId == seriesKey || it.seriesName == seriesKey
-                    }?.seriesName ?: seriesKey.removePrefix("name:")
-                )
-                onSeriesSelected(seriesKey)
+                val seriesName = books.firstOrNull {
+                    it.seriesId == seriesKey || it.seriesName == seriesKey
+                }?.seriesName ?: seriesKey.removePrefix("name:").takeIf {
+                    seriesKey.startsWith("name:")
+                }
+                onSeriesSelected(seriesKey, seriesName)
             },
             titleOverride = collection.name,
             emptyMessage = stringResource(R.string.browse_collection_no_books),
@@ -17059,6 +17081,7 @@ private fun SeriesGroupingControls(
 private fun SeriesDetails(
     seriesKey: String,
     seriesNameHint: String? = null,
+    onSeriesNameResolved: (String) -> Unit = {},
     books: List<BookSummary>,
     libraries: List<LibrarySummary>,
     groupingMode: SeriesGroupingMode,
@@ -17114,6 +17137,15 @@ private fun SeriesDetails(
             }
         }
     )
+    val genericSeriesName = stringResource(R.string.browse_series)
+    val resolvedSeriesName = displayedDetail.name.takeUnless {
+        it.isBlank() || it == seriesKey || it == genericSeriesName
+    }
+    LaunchedEffect(seriesKey, resolvedSeriesName) {
+        if (resolvedSeriesName != null && resolvedSeriesName != seriesNameHint) {
+            onSeriesNameResolved(resolvedSeriesName)
+        }
+    }
     val onRefresh: () -> Unit = {
         if (!isRefreshing) {
             isRefreshing = true

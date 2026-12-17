@@ -106,7 +106,10 @@ internal data class NavigationState(
 
     /** Switches primary destinations while preserving every primary's page and modal stack. */
     fun selectPrimary(root: PrimaryRoot): NavigationState {
-        if (root == activePrimary) return this
+        if (root == activePrimary) {
+            if (currentStack.size == 1) return this
+            return copy(stacks = stacks + (root to listOf(currentStack.first())))
+        }
         val existing = stacks[root]
         if (existing != null) {
             return copy(activePrimary = root)
@@ -128,6 +131,45 @@ internal data class NavigationState(
         nextEntryId = nextEntryId
     )
 
+    /**
+     * Removes every modal from history while keeping primary and page entries in their original
+     * order. Unlike truncating only the modal suffix, this also removes modal detours that were
+     * followed by another page, so no stale account-scoped modal can become reachable again.
+     */
+    fun closeModals(sitemap: DestinationSitemap): NavigationState {
+        val pageOnlyStacks = stacks.mapValues { (_, entries) ->
+            entries.filterNot { entry ->
+                sitemap.specFor(entry.destination).kind == PresentationKind.MODAL
+            }
+        }
+        if (pageOnlyStacks == stacks) return this
+        return copy(stacks = pageOnlyStacks)
+    }
+
+    fun sanitizedForCapabilities(
+        seriesCatalogAvailable: Boolean,
+        authorsAvailable: Boolean,
+        annotationsAvailable: Boolean,
+        statisticsAvailable: Boolean,
+        achievementsAvailable: Boolean
+    ): NavigationState {
+        fun available(destination: AppDestination): Boolean = when (destination) {
+            is SeriesCatalogDestination,
+            is SeriesGenreListDestination,
+            is SeriesDetailDestination -> seriesCatalogAvailable
+            AuthorsCatalogDestination, is AuthorDetailDestination -> authorsAvailable
+            AnnotationsDestination -> annotationsAvailable
+            StatisticsDestination -> statisticsAvailable
+            AchievementsDestination -> achievementsAvailable
+            else -> true
+        }
+        val sanitizedStacks = stacks.mapValues { (_, entries) ->
+            entries.takeWhile { available(it.destination) }
+        }
+        if (sanitizedStacks == stacks) return this
+        return copy(stacks = sanitizedStacks)
+    }
+
     companion object {
         fun initial(root: PrimaryRoot = PrimaryRoot.HOME): NavigationState {
             val rootEntry = NavEntry(
@@ -148,5 +190,26 @@ internal data class NavigationState(
                 nextEntryId = snapshot.nextEntryId
             )
         }
+    }
+}
+
+private fun PrimaryRoot.primaryOrdinal(tabletLayoutEnabled: Boolean): Int = when (this) {
+    PrimaryRoot.SEARCH -> if (tabletLayoutEnabled) 0 else 2
+    PrimaryRoot.HOME -> if (tabletLayoutEnabled) 1 else 0
+    PrimaryRoot.LIBRARIES -> if (tabletLayoutEnabled) 2 else 1
+    PrimaryRoot.ME -> 3
+}
+
+internal fun primaryNavigationDirection(
+    initial: PrimaryRoot,
+    target: PrimaryRoot,
+    tabletLayoutEnabled: Boolean
+): Int {
+    val initialOrdinal = initial.primaryOrdinal(tabletLayoutEnabled)
+    val targetOrdinal = target.primaryOrdinal(tabletLayoutEnabled)
+    return when {
+        targetOrdinal > initialOrdinal -> 1
+        targetOrdinal < initialOrdinal -> -1
+        else -> 0
     }
 }

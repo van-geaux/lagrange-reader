@@ -40,7 +40,6 @@ class DestinationSitemapTest {
             AboutDestination::class,
             HomeSectionDestination::class,
             GenreBooksDestination::class,
-            LibraryCatalogDestination::class,
             BookDetailDestination::class
         )
 

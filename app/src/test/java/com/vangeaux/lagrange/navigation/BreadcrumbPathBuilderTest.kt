@@ -66,6 +66,22 @@ class BreadcrumbPathBuilderTest {
     }
 
     @Test
+    fun `a modal detour is not promoted into the page path after a later page opens`() {
+        val genrePage = GenreBooksDestination("science")
+        val state = NavigationState.initial()
+            .navigate(harry)
+            .navigate(genrePage)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.Page(genrePage, "genre_books")
+            ),
+            builder.build(state, labels).nodes
+        )
+    }
+
+    @Test
     fun `single book modal shows page context book tag and book title`() {
         val state = NavigationState.initial().navigate(harry)
         val path = builder.build(state, labels)

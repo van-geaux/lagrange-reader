@@ -111,10 +111,13 @@ class NavigationStateTest {
     }
 
     @Test
-    fun `selecting the active primary keeps the current stack`() {
+    fun `reselecting the active primary returns it to its root`() {
         val state = NavigationState.initial().navigate(bookA)
+        val reset = state.selectPrimary(PrimaryRoot.HOME)
 
-        assertEquals(state, state.selectPrimary(PrimaryRoot.HOME))
+        assertEquals(PrimaryRoot.HOME, reset.activePrimary)
+        assertEquals(listOf(HomeDestination), reset.currentStack.map { it.destination })
+        assertEquals(false, reset.canPop)
     }
 
     @Test
@@ -148,5 +151,42 @@ class NavigationStateTest {
 
         val next = restored.navigate(bookB)
         assertTrue(next.currentEntry.id.value > beforePop.currentEntry.id.value)
+    }
+
+    @Test
+    fun `capability changes truncate an unsupported tail back to the nearest valid page`() {
+        val state = NavigationState.initial(PrimaryRoot.ME)
+            .navigate(OptionsDestination)
+            .navigate(SeriesCatalogDestination("series:all"))
+            .navigate(seriesA)
+
+        val sanitized = state.sanitizedForCapabilities(
+            seriesCatalogAvailable = false,
+            authorsAvailable = true,
+            annotationsAvailable = true,
+            statisticsAvailable = true,
+            achievementsAvailable = true
+        )
+
+        assertEquals(
+            listOf(MeDestination, OptionsDestination),
+            sanitized.currentStack.map { it.destination }
+        )
+    }
+
+    @Test
+    fun `closing modals removes modal detours even when a page follows them`() {
+        val state = NavigationState.initial()
+            .navigate(bookA)
+            .navigate(GenreBooksDestination("science"))
+            .navigate(authorA)
+
+        val closed = state.closeModals(MainDestinationCatalog.sitemap)
+
+        assertEquals(
+            listOf(HomeDestination, GenreBooksDestination("science")),
+            closed.currentStack.map { it.destination }
+        )
+        assertEquals(HomeDestination, closed.pop()!!.currentEntry.destination)
     }
 }

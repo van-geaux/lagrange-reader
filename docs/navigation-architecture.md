@@ -2,7 +2,8 @@
 
 This document records the navigation model being introduced in stages. Stage 1 defines
 the pure Kotlin model, destination metadata, modal relations, and breadcrumb policy.
-It does not change the running UI yet.
+Stage 2 connects the existing browser UI to that model while preserving the page-like
+modal presentation.
 
 ## Core concepts
 
@@ -28,9 +29,10 @@ pushed more than once with independent state.
 | `FLOW` | A separate long-lived flow such as a reader or sign-in task. Readers remain outside the main browser stack. |
 
 `MODAL` controls composition and lifecycle semantics only: the modal is presented over
-the current page, and the page underneath stays composed. It does not imply dialog
-chrome, a close icon, scale-out closing, or a different visual appearance. In this app
-a modal is perceived and navigated as an ordinary page.
+the current page, and the page underneath stays composed while pointer input and
+accessibility semantics are blocked at the modal boundary. It does not imply dialog
+chrome, a close icon, scale-out closing, or a different visual appearance. In this app a
+modal is perceived and navigated as an ordinary page.
 
 The Collections catalog is a `PAGE`. A specific collection opened from that catalog is
 a `MODAL`.
@@ -38,17 +40,21 @@ a `MODAL`.
 ## Navigation history
 
 - Each primary destination owns a separate `NavigationState` stack. Switching primary
-  destinations preserves every stack, including both pages and modals.
+  destinations preserves every stack, including both pages and modals. Reselecting the
+  already-active primary returns that tab to its root.
 - Navigation pushes a new `NavEntry`; repeated destinations are never deduplicated.
   `Book A -> Author -> Book A -> Author` creates four independent entries and Back
   unwinds them in exact reverse order.
 - Back pops the current entry. At a primary root, Back is not intercepted and falls
   through to normal Android task behavior.
-- Series previous/next navigation is the one explicit content-replacement action:
-  `replaceTop` swaps the current book while keeping its origin underneath. Its
-  same-page content-swap animation is a later work item.
+- Same-work file/version switches and series previous/next navigation are explicit
+  content-replacement actions: `replaceTop` swaps the current book entry while keeping
+  its origin underneath. Their same-page content-swap animation is a later work item.
 - The rail on tablet layouts stays outside the content surface and remains visible
   while a modal is open.
+- Changing the active server/profile/session removes every modal entry, including a
+  modal followed by a page, while retaining primary/page entries in order. A stale
+  account-scoped modal therefore cannot become reachable again through Back.
 
 ## Destination sitemap
 
@@ -128,12 +134,17 @@ Me -> Series catalog -> Series "Harry Potter"
 Me > Series > Harry Potter
 ```
 
-The last example still keeps `Home -> Book -> Series` in history. Back restores the
-Book entry and its own breadcrumb.
+The `Home -> Book -> Series` example still keeps all three visits in history. Back
+restores the Book entry and its own breadcrumb.
 
-## Stage boundaries
+The remote feed path inside a Libraries page remains page state owned by
+`AppCoordinator`. It is still displayed in the breadcrumb and handled by the same Back
+entry point, but it does not create a second navigation model alongside
+`NavigationState`.
 
-Stage 1 adds:
+## Current implementation
+
+Stage 1 added:
 
 - destination and presentation types;
 - `NavEntry` / per-primary `NavigationState` operations;
@@ -142,11 +153,21 @@ Stage 1 adds:
 - the pure breadcrumb path builder;
 - unit tests for all of the above.
 
-Later stages will:
+Stage 2 adds:
 
-- connect the existing browser UI to `NavigationState`;
-- add page and modal hosts without changing the page-like visual behavior;
-- move the existing browser state savers to entry-scoped state;
-- delete `BrowserDestination`, legacy return fields, and duplicate back handlers;
-- add the series content-swap animation;
-- update #517 as a regression case under the new semantics.
+- entry-scoped page state, cached seed data, and guarded content-label updates;
+- a persistent page host with a modal overlay host; the underlying page remains
+  composed while a modal is open;
+- page-like modal transitions with no dialog-style close affordance;
+- `NavigationState` persistence and entry-state cleanup;
+- migration of all main browser pages off `BrowserDestination`, legacy return flags,
+  and duplicate back handlers.
+- a single navigation installation path that reconciles removed history entries,
+  cached seeds, breadcrumb labels, and per-entry saveable state for Back, primary
+  reselection, capability changes, and account-scope changes.
+
+The [#517](https://github.com/van-geaux/lagrange-reader/issues/517) breadcrumb regression
+is covered by `seriesDetailBreadcrumbUsesCatalogParentAndBothBackPathsReturnToSeriesList`,
+including the expected `Me > Series > series name` path and both return paths. The
+series content-swap animation remains separate follow-up work and is intentionally not
+part of this navigation architecture change.
