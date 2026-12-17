@@ -1,0 +1,152 @@
+package com.vangeaux.lagrange.navigation
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NavigationStateTest {
+    private val bookA = BookDetailDestination("lib-1", "book-a")
+    private val bookB = BookDetailDestination("lib-1", "book-b")
+    private val authorA = AuthorDetailDestination("author-a")
+    private val authorB = AuthorDetailDestination("author-b")
+    private val seriesA = SeriesDetailDestination("series-a")
+
+    @Test
+    fun `initial state is a single root that delegates back to the system`() {
+        val state = NavigationState.initial()
+
+        assertEquals(PrimaryRoot.HOME, state.activePrimary)
+        assertEquals(HomeDestination, state.currentEntry.destination)
+        assertEquals(1, state.currentStack.size)
+        assertEquals(false, state.canPop)
+        assertNull(state.pop())
+    }
+
+    @Test
+    fun `same destination always creates a distinct history entry`() {
+        val first = NavigationState.initial().navigate(bookA)
+        val second = first.navigate(bookA)
+
+        assertEquals(listOf(HomeDestination, bookA, bookA), second.currentStack.map { it.destination })
+        assertNotEquals(first.currentEntry.id, second.currentEntry.id)
+        assertEquals(3, second.currentStack.map { it.id }.distinct().size)
+
+        val popped = second.pop()!!
+        assertEquals(second.currentStack[1], popped.currentEntry)
+        assertEquals(listOf(HomeDestination, bookA), popped.currentStack.map { it.destination })
+    }
+
+    @Test
+    fun `back unwinds repeated modal history in exact reverse order`() {
+        var state = NavigationState.initial()
+            .navigate(bookA)
+            .navigate(authorA)
+            .navigate(bookA)
+            .navigate(authorA)
+
+        assertEquals(
+            listOf(HomeDestination, bookA, authorA, bookA, authorA),
+            state.currentStack.map { it.destination }
+        )
+
+        state = state.pop()!!
+        assertEquals(bookA, state.currentEntry.destination)
+        state = state.pop()!!
+        assertEquals(authorA, state.currentEntry.destination)
+        state = state.pop()!!
+        assertEquals(bookA, state.currentEntry.destination)
+        state = state.pop()!!
+        assertEquals(HomeDestination, state.currentEntry.destination)
+        assertNull(state.pop())
+    }
+
+    @Test
+    fun `replace top preserves origin and changes only the current content`() {
+        val original = NavigationState.initial()
+            .navigate(seriesA)
+            .navigate(bookA)
+
+        val replaced = original.replaceTop(bookB)
+
+        assertEquals(
+            listOf(HomeDestination, seriesA, bookB),
+            replaced.currentStack.map { it.destination }
+        )
+        assertEquals(original.currentStack.size, replaced.currentStack.size)
+        assertEquals(original.currentStack.first(), replaced.currentStack.first())
+        assertEquals(original.currentStack[1], replaced.currentStack[1])
+        assertNotEquals(original.currentEntry.id, replaced.currentEntry.id)
+        assertEquals(seriesA, replaced.pop()!!.currentEntry.destination)
+    }
+
+    @Test
+    fun `primary tabs keep independent page and modal stacks`() {
+        val homeStack = NavigationState.initial()
+            .navigate(bookA)
+            .navigate(authorA)
+
+        var state = homeStack.selectPrimary(PrimaryRoot.LIBRARIES)
+        assertEquals(LibrariesDestination, state.currentEntry.destination)
+        state = state.navigate(CollectionsDestination)
+        state = state.selectPrimary(PrimaryRoot.ME)
+        assertEquals(MeDestination, state.currentEntry.destination)
+        state = state.selectPrimary(PrimaryRoot.SEARCH)
+        assertEquals(SearchDestination, state.currentEntry.destination)
+
+        state = state.selectPrimary(PrimaryRoot.HOME)
+        assertEquals(homeStack.currentStack, state.currentStack)
+        assertEquals(authorA, state.currentEntry.destination)
+
+        state = state.selectPrimary(PrimaryRoot.LIBRARIES)
+        assertEquals(
+            listOf(LibrariesDestination, CollectionsDestination),
+            state.currentStack.map { it.destination }
+        )
+        state = state.pop()!!
+        assertEquals(LibrariesDestination, state.currentEntry.destination)
+        assertNull(state.pop())
+    }
+
+    @Test
+    fun `selecting the active primary keeps the current stack`() {
+        val state = NavigationState.initial().navigate(bookA)
+
+        assertEquals(state, state.selectPrimary(PrimaryRoot.HOME))
+    }
+
+    @Test
+    fun `primary destinations cannot be pushed or used with replace top`() {
+        val state = NavigationState.initial()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            state.navigate(LibrariesDestination)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            state.replaceTop(MeDestination)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            state.replaceTop(bookA)
+        }
+    }
+
+    @Test
+    fun `snapshot preserves stacks and never reuses an already allocated entry id`() {
+        val beforePop = NavigationState.initial()
+            .navigate(bookA)
+            .navigate(authorA)
+            .selectPrimary(PrimaryRoot.LIBRARIES)
+            .navigate(CollectionsDestination)
+            .selectPrimary(PrimaryRoot.HOME)
+        val popped = beforePop.pop()!!
+        val restored = NavigationState.restore(popped.snapshot())
+
+        assertEquals(popped, restored)
+        assertEquals(popped.stackFor(PrimaryRoot.LIBRARIES), restored.stackFor(PrimaryRoot.LIBRARIES))
+
+        val next = restored.navigate(bookB)
+        assertTrue(next.currentEntry.id.value > beforePop.currentEntry.id.value)
+    }
+}

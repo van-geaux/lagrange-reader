@@ -1,0 +1,347 @@
+package com.vangeaux.lagrange.navigation
+
+import com.vangeaux.lagrange.BookCollectionKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BreadcrumbPathBuilderTest {
+    private val builder = BreadcrumbPathBuilder(
+        sitemap = MainDestinationCatalog.sitemap,
+        modalRelations = MainDestinationCatalog.modalRelations
+    )
+
+    private val bookA = BookDetailDestination("lib-1", "book-a")
+    private val bookB = BookDetailDestination("lib-1", "book-b")
+    private val harry = BookDetailDestination("lib-1", "harry-potter")
+    private val series = SeriesDetailDestination("series-hp")
+    private val author1 = AuthorDetailDestination("author-1")
+    private val author2 = AuthorDetailDestination("author-2")
+    private val collection = CollectionDetailDestination(
+        collectionKind = BookCollectionKind.COLLECTION,
+        collectionId = "favorites"
+    )
+
+    private val labels = ModalContentLabelProvider { entry ->
+        when (val destination = entry.destination) {
+            bookA -> "Book A"
+            bookB -> "Book B"
+            harry -> "Harry Potter"
+            series -> "Harry Potter Series"
+            author1 -> "Author One"
+            author2 -> "Author Two"
+            collection -> "Favorites"
+            else -> null
+        }
+    }
+
+    @Test
+    fun `ordinary page has no breadcrumb`() {
+        val state = NavigationState.initial().navigate(CollectionsDestination)
+
+        assertTrue(builder.build(state, labels).isEmpty)
+    }
+
+    @Test
+    fun `single book modal shows page context book tag and book title`() {
+        val state = NavigationState.initial().navigate(harry)
+        val path = builder.build(state, labels)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.BOOK_DETAIL, "book_details"),
+                BreadcrumbNode.ModalContent(
+                    entryId = state.currentEntry.id,
+                    destination = harry,
+                    label = "Harry Potter",
+                    fallbackTitleKey = "book_details"
+                )
+            ),
+            path.nodes
+        )
+    }
+
+    @Test
+    fun `author series book chain keeps only the first modal tag`() {
+        val state = NavigationState.initial()
+            .navigate(author1)
+            .navigate(series)
+            .navigate(harry)
+        val path = builder.build(state, labels)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.AUTHOR_DETAIL, "author"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[1].id,
+                    author1,
+                    "Author One",
+                    "author"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[2].id,
+                    series,
+                    "Harry Potter Series",
+                    "series"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[3].id,
+                    harry,
+                    "Harry Potter",
+                    "book_details"
+                )
+            ),
+            path.nodes
+        )
+        assertEquals(1, path.nodes.count { it is BreadcrumbNode.ModalTag })
+    }
+
+    @Test
+    fun `collection list stays page and collection detail can nest series and book`() {
+        val state = NavigationState.initial()
+            .navigate(CollectionsDestination)
+            .navigate(collection)
+            .navigate(series)
+            .navigate(harry)
+        val path = builder.build(state, labels)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.COLLECTION_DETAIL, "collection_detail"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[2].id,
+                    collection,
+                    "Favorites",
+                    "collection_detail"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[3].id,
+                    series,
+                    "Harry Potter Series",
+                    "series"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[4].id,
+                    harry,
+                    "Harry Potter",
+                    "book_details"
+                )
+            ),
+            path.nodes
+        )
+    }
+
+    @Test
+    fun `book to series resets the semantic chain instead of using book as parent`() {
+        val state = NavigationState.initial()
+            .navigate(harry)
+            .navigate(series)
+        val path = builder.build(state, labels)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.SERIES_DETAIL, "series"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack.last().id,
+                    series,
+                    "Harry Potter Series",
+                    "series"
+                )
+            ),
+            path.nodes
+        )
+        assertEquals(
+            listOf(HomeDestination, harry, series),
+            state.currentStack.map { it.destination }
+        )
+    }
+
+    @Test
+    fun `repeated book author navigation keeps history and recomputes breadcrumb after each pop`() {
+        val state = NavigationState.initial()
+            .navigate(bookA)
+            .navigate(author1)
+            .navigate(bookB)
+            .navigate(author2)
+
+        val atAuthor = builder.build(state, labels)
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.AUTHOR_DETAIL, "author"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack.last().id,
+                    author2,
+                    "Author Two",
+                    "author"
+                )
+            ),
+            atAuthor.nodes
+        )
+
+        val atBookB = builder.build(state.pop()!!, labels)
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.AUTHOR_DETAIL, "author"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[2].id,
+                    author1,
+                    "Author One",
+                    "author"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[3].id,
+                    bookB,
+                    "Book B",
+                    "book_details"
+                )
+            ),
+            atBookB.nodes
+        )
+
+        val atAuthor1 = builder.build(state.pop()!!.pop()!!, labels)
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.AUTHOR_DETAIL, "author"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[2].id,
+                    author1,
+                    "Author One",
+                    "author"
+                )
+            ),
+            atAuthor1.nodes
+        )
+
+        val atBookA = builder.build(state.pop()!!.pop()!!.pop()!!, labels)
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.BOOK_DETAIL, "book_details"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[1].id,
+                    bookA,
+                    "Book A",
+                    "book_details"
+                )
+            ),
+            atBookA.nodes
+        )
+    }
+
+    @Test
+    fun `series book series does not produce a cyclic breadcrumb`() {
+        val series2 = SeriesDetailDestination("series-2")
+        val state = NavigationState.initial()
+            .navigate(series)
+            .navigate(harry)
+            .navigate(series2)
+        val path = builder.build(state)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.SERIES_DETAIL, "series"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack.last().id,
+                    series2,
+                    null,
+                    "series"
+                )
+            ),
+            path.nodes
+        )
+    }
+
+    @Test
+    fun `same modal kind cannot appear twice even if relation permits it`() {
+        val relations = ModalRelationTable(
+            mapOf(ModalKind.BOOK_DETAIL to setOf(ModalKind.BOOK_DETAIL))
+        )
+        val localBuilder = BreadcrumbPathBuilder(
+            sitemap = MainDestinationCatalog.sitemap,
+            modalRelations = relations
+        )
+        val state = NavigationState.initial()
+            .navigate(bookA)
+            .navigate(bookB)
+
+        val path = localBuilder.build(state, labels)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.BOOK_DETAIL, "book_details"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack.last().id,
+                    bookB,
+                    "Book B",
+                    "book_details"
+                )
+            ),
+            path.nodes
+        )
+    }
+
+    @Test
+    fun `series neighbor content replacement keeps parent modal and updates book title`() {
+        val state = NavigationState.initial()
+            .navigate(series)
+            .navigate(bookA)
+            .replaceTop(bookB)
+        val path = builder.build(state, labels)
+
+        assertEquals(
+            listOf(
+                BreadcrumbNode.Primary(PrimaryRoot.HOME, "home"),
+                BreadcrumbNode.ModalTag(ModalKind.SERIES_DETAIL, "series"),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack[1].id,
+                    series,
+                    "Harry Potter Series",
+                    "series"
+                ),
+                BreadcrumbNode.ModalContent(
+                    state.currentStack.last().id,
+                    bookB,
+                    "Book B",
+                    "book_details"
+                )
+            ),
+            path.nodes
+        )
+        assertEquals(series, state.pop()!!.currentEntry.destination)
+    }
+
+    @Test
+    fun `missing content label falls back to the sitemap title key`() {
+        val state = NavigationState.initial().navigate(harry)
+
+        val nodes = builder.build(state).nodes
+        val content = nodes.last() as BreadcrumbNode.ModalContent
+
+        assertNull(content.label)
+        assertEquals("book_details", content.fallbackTitleKey)
+    }
+
+    @Test
+    fun `breadcrumb uses active primary context instead of intermediate page title`() {
+        val state = NavigationState.initial(PrimaryRoot.SEARCH)
+            .navigate(CollectionsDestination)
+            .navigate(harry)
+
+        val nodes = builder.build(state, labels).nodes
+
+        assertEquals(
+            BreadcrumbNode.Primary(PrimaryRoot.SEARCH, "search"),
+            nodes.first()
+        )
+    }
+}
