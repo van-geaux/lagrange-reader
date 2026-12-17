@@ -89,7 +89,7 @@ With an active book and populated shelves, open Home from the bottom bar. Check 
 
 ### Book Detail primary actions
 
-Open an unread EPUB and confirm the labeled Read action shares one row with icon-only Preview, Download, and Mark as controls when those actions are available. Verify each icon has a useful TalkBack name, Preview opens Preview, the download control starts/cancels the applicable transfer, and Mark as opens the provider-supported status choices. While a download is active, confirm its progress text and bar are directly beneath the action row, with no intervening metadata or series controls. Repeat with an audiobook, a downloaded item, a provider with limited status capabilities, and a narrow window or larger font scale; state-dependent actions and overflow actions must remain reachable without overlap.
+Open an unread EPUB and confirm the labeled Read action shares one row with icon-only Preview, Download, and Mark as controls when those actions are available. Verify each icon has a useful TalkBack name, Preview opens Preview, the download control starts/cancels the applicable transfer, and Mark as opens the provider-supported status choices. Confirm the three-dot button is absent when there are no overflow actions and present when local deletion, update, cancel, or audiobook history is available. While a download is active, confirm its progress text and bar are directly beneath the action row, with no intervening metadata or series controls. Repeat with an audiobook, a downloaded item, a provider with limited status capabilities, and a narrow window or larger font scale; state-dependent actions and overflow actions must remain reachable without overlap.
 
 ### Settings and reader options
 

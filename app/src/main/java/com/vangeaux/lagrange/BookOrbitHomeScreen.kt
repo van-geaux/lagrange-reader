@@ -14853,15 +14853,27 @@ internal fun BookDetails(
                         }
                     }
                     if (readingStatusOptions.isNotEmpty()) {
-                        IconButton(
-                            onClick = { showStatusMenu = true },
-                            enabled = !state.isOfflineSnapshot,
-                            modifier = Modifier.testTag("book-detail-mark-as")
-                        ) {
-                            Icon(Icons.Default.DoneAll, contentDescription = stringResource(R.string.browse_mark_as))
+                        Box {
+                            IconButton(
+                                onClick = { showStatusMenu = true },
+                                enabled = !state.isOfflineSnapshot,
+                                modifier = Modifier.testTag("book-detail-mark-as")
+                            ) {
+                                Icon(Icons.Default.DoneAll, contentDescription = stringResource(R.string.browse_mark_as))
+                            }
+                            BookDetailReadingStatusMenu(
+                                expanded = showStatusMenu,
+                                currentStatus = displayBook.readStatus,
+                                options = readingStatusOptions,
+                                onDismissRequest = { showStatusMenu = false },
+                                onStatusSelected = { status ->
+                                    showStatusMenu = false
+                                    onMarkAsStatus?.invoke(displayBook, status)
+                                }
+                            )
                         }
                     }
-                    Box {
+                    if (actionState.hasFixedOverflow || showSessionHistoryButton) Box {
                         IconButton(onClick = { showActionMenu = true }, modifier = Modifier.testTag("book-detail-more")) {
                             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.browse_more_book_actions))
                         }
@@ -14886,16 +14898,6 @@ internal fun BookDetails(
                                 )
                             }
                         }
-                        BookDetailReadingStatusMenu(
-                            expanded = showStatusMenu,
-                            currentStatus = displayBook.readStatus,
-                            options = readingStatusOptions,
-                            onDismissRequest = { showStatusMenu = false },
-                            onStatusSelected = { status ->
-                                showStatusMenu = false
-                                onMarkAsStatus?.invoke(displayBook, status)
-                            }
-                        )
                     }
                 }
                 if (isDownloading) {

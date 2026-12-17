@@ -1742,6 +1742,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("book-detail-preview").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-download").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-mark-as").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("book-detail-more").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Read").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Preview").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Download").assertIsEnabled()
