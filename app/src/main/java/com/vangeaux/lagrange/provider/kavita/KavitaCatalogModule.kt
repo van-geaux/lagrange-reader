@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
@@ -149,6 +150,54 @@ internal fun kavitaMediaKind(format: String?): MediaKind = when (format) {
     else -> MediaKind.UNKNOWN
 }
 
+internal fun kavitaSearchSeriesFilterBody(field: Int, query: String): String = JSONObject().apply {
+    put("statements", JSONArray().put(JSONObject().apply {
+        put("field", field)
+        put("comparison", 7)
+        put("value", query)
+    }))
+    put("combination", 0)
+}.toString()
+
+internal fun kavitaSearchBookSummary(chapter: JSONObject, series: JSONObject, base: String): BookSummary? {
+    val projection = kavitaChapterProjection(chapter) ?: return null
+    val seriesId = series.optInt("id", -1).takeIf { it >= 0 }?.toString() ?: return null
+    val libraryId = series.optInt("libraryId", -1).takeIf { it >= 0 }?.toString() ?: return null
+    val lastAdded = series.optString("created").takeIf { it.isNotBlank() }
+        ?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+    val completed = projection.pages != null && projection.pagesRead >= projection.pages
+    val progress = projection.pages?.let {
+        (projection.pagesRead.toFloat() / it.toFloat() * 100f).coerceIn(0f, 100f)
+    }
+    return BookSummary(
+        libraryId = libraryId,
+        id = "chapter:${projection.id}",
+        fileId = projection.fileId,
+        title = projection.title,
+        filename = projection.filename,
+        author = projection.author,
+        format = projection.format,
+        mediaKind = kavitaMediaKind(projection.format),
+        coverUrl = "$base/api/Image/chapter-cover?chapterId=${projection.id}",
+        progressLabel = projection.pagesRead.takeIf { it > 0 }?.let { "Page $it" },
+        progressPercent = progress,
+        progressPageIndex = kavitaReaderPageIndex(projection.pagesRead),
+        seriesId = seriesId,
+        seriesName = kavitaSeriesName(series, seriesId),
+        seriesIndex = projection.seriesIndex,
+        readStatus = when {
+            completed -> BookReadStatus.READ
+            projection.pagesRead > 0 -> BookReadStatus.READING
+            else -> BookReadStatus.UNREAD
+        },
+        isRead = completed,
+        addedAtMillis = projection.releaseDateMillis ?: lastAdded,
+        updatedAtMillis = lastAdded,
+        readerPageCount = projection.pages,
+        genres = projection.genres
+    )
+}
+
 internal class KavitaBookCatalogModuleImpl(
     private val auth: KavitaAuthModule,
     private val client: OkHttpClient = OkHttpClient()
@@ -194,16 +243,152 @@ internal class KavitaBookCatalogModuleImpl(
     ): LibraryBooksPage = firstPage ?: loadBooksPage(libraryId, 0)
 
     override suspend fun searchBooks(query: String): List<BookSummary> {
-        val normalized = query.trim().lowercase(Locale.US)
+        val normalized = query.trim()
         if (normalized.isBlank()) return emptyList()
-        return auth.serverUrl()?.let { base ->
-            loadAllBooksForServer(base).filter {
-                it.title.lowercase(Locale.US).contains(normalized) ||
-                    it.seriesName.orEmpty().lowercase(Locale.US).contains(normalized) ||
-                    it.author.orEmpty().lowercase(Locale.US).contains(normalized)
+        val base = auth.serverUrl()?.trimEnd('/') ?: return emptyList()
+        return withContext(Dispatchers.IO) {
+            val searchUrl = "$base/api/Search/search".toHttpUrl().newBuilder()
+                .addQueryParameter("queryString", normalized)
+                .addQueryParameter("includeChapterAndFiles", "true")
+                .build()
+            val request = Request.Builder()
+                .url(searchUrl)
+                .header("Accept", "application/json")
+                .apply { auth.requestHeaders().forEach { (name, value) -> header(name, value) } }
+                .get()
+                .build()
+            val groups = client.newCall(request).execute().use { response ->
+                val payload = response.body?.string().orEmpty()
+                if (response.code == 401 || response.code == 403) throw AuthenticationRequiredException()
+                if (!response.isSuccessful) {
+                    throw UserFacingException(
+                        auth.localizedMessage(
+                            R.string.perror_kavita_series_http,
+                            "Unable to search Kavita (HTTP ${response.code}).",
+                            response.code
+                        )
+                    )
+                }
+                runCatching { JSONObject(payload) }.getOrElse {
+                    throw UserFacingException("Kavita returned malformed search results.")
+                }
             }
-        } ?: emptyList()
+            val normalizedQuery = normalized.lowercase(Locale.US)
+            val booksById = LinkedHashMap<String, BookSummary>()
+
+            // The global search groups are unpaged. Use the paged series-name filter for
+            // series hits; author hits use Kavita's dedicated writer-chapter route below.
+            val matchingSeries = LinkedHashMap<String, KavitaSeriesProjection>()
+            if (groups.optJSONArray("series").hasEntries()) {
+                loadFilteredSeries(base, kavitaSearchSeriesFilterBody(field = 1, query = normalized))
+                    .forEach { matchingSeries[it.id] = it }
+            }
+            matchingSeries.values.forEach { series ->
+                loadSelectedSeriesBooks(series.id).forEach { booksById[it.id] = it }
+            }
+
+            val persons = groups.optJSONArray("persons") ?: JSONArray()
+            for (index in 0 until persons.length()) {
+                val personId = persons.optJSONObject(index)?.optInt("id", -1)?.takeIf { it >= 0 } ?: continue
+                for (chapter in loadWriterChapters(base, personId)) {
+                    val projection = kavitaChapterProjection(chapter) ?: continue
+                    if (!projection.author.orEmpty().lowercase(Locale.US).contains(normalizedQuery)) continue
+                    val series = loadSeriesForChapter(base, projection.id) ?: continue
+                    val book = kavitaSearchBookSummary(chapter, series, base) ?: continue
+                    booksById[book.id] = book
+                }
+            }
+
+            val chapters = groups.optJSONArray("chapters") ?: JSONArray()
+            for (index in 0 until chapters.length()) {
+                val chapter = chapters.optJSONObject(index) ?: continue
+                val projection = kavitaChapterProjection(chapter) ?: continue
+                val series = loadSeriesForChapter(base, projection.id) ?: continue
+                val book = kavitaSearchBookSummary(chapter, series, base) ?: continue
+                if (!book.title.lowercase(Locale.US).contains(normalizedQuery) &&
+                    !book.seriesName.orEmpty().lowercase(Locale.US).contains(normalizedQuery) &&
+                    !book.author.orEmpty().lowercase(Locale.US).contains(normalizedQuery)
+                ) continue
+                booksById[book.id] = book
+            }
+            booksById.values.toList()
+        }
     }
+
+    private fun JSONArray?.hasEntries(): Boolean = this != null && length() > 0
+
+    private fun loadFilteredSeries(base: String, filterBody: String): List<KavitaSeriesProjection> = buildList {
+        var page = 0
+        while (true) {
+            val current = loadSeriesPage(base, page, filterBody = filterBody)
+            addAll(current)
+            if (current.size < KAVITA_PAGE_SIZE) break
+            page++
+        }
+    }
+
+    private fun loadWriterChapters(base: String, personId: Int): List<JSONObject> {
+        val url = "$base/api/Person/chapters-by-role".toHttpUrl().newBuilder()
+            .addQueryParameter("personId", personId.toString())
+            .addQueryParameter("role", "3")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .apply { auth.requestHeaders().forEach { (name, value) -> header(name, value) } }
+            .get()
+            .build()
+        return client.newCall(request).execute().use { response ->
+            val payload = response.body?.string().orEmpty()
+            if (response.code == 401 || response.code == 403) throw AuthenticationRequiredException()
+            if (!response.isSuccessful) {
+                throw UserFacingException(
+                    auth.localizedMessage(
+                        R.string.perror_kavita_series_http,
+                        "Unable to load Kavita writer search results (HTTP ${response.code}).",
+                        response.code
+                    )
+                )
+            }
+            val array = runCatching { JSONArray(payload) }.getOrElse {
+                throw UserFacingException("Kavita returned malformed writer search results.")
+            }
+            buildList<JSONObject> {
+                for (index in 0 until array.length()) {
+                    array.optJSONObject(index)?.let(::add)
+                }
+            }
+        }
+    }
+
+    private fun loadSeriesForChapter(base: String, chapterId: String): JSONObject? {
+        val url = "$base/api/Search/series-for-chapter".toHttpUrl().newBuilder()
+            .addQueryParameter("chapterId", chapterId)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .apply { auth.requestHeaders().forEach { (name, value) -> header(name, value) } }
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            val payload = response.body?.string().orEmpty()
+            if (response.code == 401 || response.code == 403) throw AuthenticationRequiredException()
+            if (!response.isSuccessful) {
+                throw UserFacingException(
+                    auth.localizedMessage(
+                        R.string.perror_kavita_series_http,
+                        "Unable to resolve Kavita chapter series (HTTP ${response.code}).",
+                        response.code
+                    )
+                )
+            }
+            return runCatching { JSONObject(payload) }.getOrElse {
+                throw UserFacingException("Kavita returned malformed chapter series details.")
+            }
+        }
+    }
+
 
     internal suspend fun loadAllBooksForSeriesCatalog(libraryId: String?): List<BookSummary> =
         filterBooksForSeriesCatalog(
@@ -431,16 +616,22 @@ internal class KavitaBookCatalogModuleImpl(
         }
     }
 
-    private fun loadSeriesPage(base: String, page: Int, libraryId: String? = null): List<KavitaSeriesProjection> {
-        val filterBody = kavitaLibrarySeriesFilterBody(libraryId)
+    private fun loadSeriesPage(
+        base: String,
+        page: Int,
+        libraryId: String? = null,
+        filterBody: String? = null
+    ): List<KavitaSeriesProjection> {
+        val requestBody = filterBody ?: kavitaLibrarySeriesFilterBody(libraryId)
         val request = Request.Builder()
             .url("$base/api/Series/v2?PageNumber=$page&PageSize=$KAVITA_PAGE_SIZE")
             .header("Content-Type", "application/json")
             .apply { auth.requestHeaders().forEach { (name, value) -> header(name, value) } }
-            .post(filterBody.toRequestBody(jsonMediaType))
+            .post(requestBody.toRequestBody(jsonMediaType))
             .build()
         client.newCall(request).execute().use { response ->
             val payload = response.body?.string().orEmpty()
+            if (response.code == 401 || response.code == 403) throw AuthenticationRequiredException()
             if (!response.isSuccessful) {
                 throw UserFacingException(auth.localizedMessage(R.string.perror_kavita_series_http, "Unable to load Kavita series (HTTP ${response.code}).", response.code))
             }

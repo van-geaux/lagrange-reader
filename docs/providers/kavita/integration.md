@@ -31,6 +31,10 @@ The OIDC action is provider-capability gated. It is shown for Kavita profiles wi
 
 The series/volume/chapter hierarchy is not treated as a Komga-style book identity. The shared catalog presents chapters as book-like entries while provider requests retain the Kavita chapter, volume, series, and library IDs required by the API.
 
+## Kavita global search
+
+Global search uses `GET /api/Search/search?queryString={query}&includeChapterAndFiles=true` instead of enumerating every series and chapter. The response is grouped and the route has no pagination. Chapter hits resolve their owning series through `GET /api/Search/series-for-chapter?chapterId={chapterId}` before projection so chapter, file, series, and library identities remain distinct. When the server reports series or person matches, the adapter uses paged `POST /api/Series/v2` filtering (`SeriesName`, `Matches`). Person matches resolve writer chapters through `GET /api/Person/chapters-by-role?personId={personId}&role=3`; Kavita documents that endpoint as limited to 20 chapters, with no pagination. It does not fall back to a full-catalog scan after a search failure. All result groups remain subject to Kavita's unpaged/limited result sets; complete search coverage has not been verified against a live server, and full search parity is not claimed.
+
 ## Large-library catalog loading
 
 Kavita browse loading is incremental. The first request fetches one page of series and their chapter metadata, then exposes those results immediately instead of scanning the complete library before rendering. The Browse screen offers `Load more` for subsequent series pages and displays a status explaining that additional books remain.

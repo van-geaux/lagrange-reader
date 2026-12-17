@@ -16,6 +16,146 @@ import org.junit.Test
 
 class ProviderCollectionModuleTest {
     @Test
+    fun `Kavita search uses native search and preserves chapter and parent series identity`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse("""
+                {"chapters":[{"id":101,"volumeId":301,"titleName":"Moon & Sun Chapter","pages":120,"pagesRead":12,
+                  "files":[{"id":501,"filePath":"Moon.epub","format":"EPUB"}],
+                  "writers":[{"name":"A. Author"}]}]}
+            """.trimIndent()))
+            server.enqueue(jsonResponse("""{"id":12,"libraryId":2,"name":"Moon Saga"}"""))
+
+            val module = KavitaBookCatalogModuleImpl(FakeKavitaAuth(server.url("/").toString().trimEnd('/')))
+            val results = module.searchBooks("Moon & Sun")
+
+            assertEquals(1, results.size)
+            assertEquals("chapter:101", results.single().id)
+            assertEquals("501", results.single().fileId)
+            assertEquals("Moon & Sun Chapter", results.single().title)
+            assertEquals("12", results.single().seriesId)
+            assertEquals("Moon Saga", results.single().seriesName)
+            assertEquals("2", results.single().libraryId)
+            assertEquals("A. Author", results.single().author)
+
+            val searchRequest = server.takeRequest()
+            assertEquals("GET", searchRequest.method)
+            assertEquals("/api/Search/search", searchRequest.requestUrl?.encodedPath)
+            assertEquals("Moon & Sun", searchRequest.requestUrl?.queryParameter("queryString"))
+            assertEquals("true", searchRequest.requestUrl?.queryParameter("includeChapterAndFiles"))
+            assertEquals("Bearer test-token", searchRequest.getHeader("Authorization"))
+            val parentRequest = server.takeRequest()
+            assertEquals("/api/Search/series-for-chapter", parentRequest.requestUrl?.encodedPath)
+            assertEquals("101", parentRequest.requestUrl?.queryParameter("chapterId"))
+        }
+    }
+
+    @Test
+    fun `Kavita search uses paged series filter and writer endpoint when those result groups are present`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse("""{"series":[{"seriesId":12}],"persons":[{"id":8,"name":"A. Author"}]}"""))
+            server.enqueue(jsonResponse("""[{"id":12,"libraryId":2,"name":"Moon Saga"}]"""))
+            server.enqueue(kavitaSeriesResponse("12", "Moon Chapter"))
+            server.enqueue(jsonResponse("""[]"""))
+
+            val module = KavitaBookCatalogModuleImpl(FakeKavitaAuth(server.url("/").toString().trimEnd('/')))
+            val results = module.searchBooks("Moon")
+
+            assertEquals(listOf("chapter:101"), results.map { it.id })
+            assertEquals("Moon Chapter", results.single().title)
+            val search = server.takeRequest()
+            assertEquals("/api/Search/search", search.requestUrl?.encodedPath)
+            val titleFilter = server.takeRequest()
+            assertEquals("/api/Series/v2", titleFilter.requestUrl?.encodedPath)
+            assertEquals(0, titleFilter.requestUrl?.queryParameter("PageNumber")?.toInt())
+            assertEquals(20, titleFilter.requestUrl?.queryParameter("PageSize")?.toInt())
+            val titleStatement = org.json.JSONObject(titleFilter.body.readUtf8())
+                .getJSONArray("statements").getJSONObject(0)
+            assertEquals(1, titleStatement.getInt("field"))
+            assertEquals(7, titleStatement.getInt("comparison"))
+            assertEquals("Moon", titleStatement.getString("value"))
+            assertEquals("/api/Series/series-detail", server.takeRequest().requestUrl?.encodedPath)
+            val writerRequest = server.takeRequest()
+            assertEquals("/api/Person/chapters-by-role", writerRequest.requestUrl?.encodedPath)
+            assertEquals("8", writerRequest.requestUrl?.queryParameter("personId"))
+            assertEquals("3", writerRequest.requestUrl?.queryParameter("role"))
+        }
+    }
+
+    @Test
+    fun `Kavita author search resolves writer chapters and retains file and parent identity`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse("""{"persons":[{"id":8,"name":"A. Author"}]}"""))
+            server.enqueue(jsonResponse("""[{"id":102,"volumeId":302,"titleName":"Author Chapter","pages":90,"pagesRead":0,
+                "files":[{"id":502,"filePath":"Author.epub","format":"EPUB"}],"writers":[{"name":"A. Author"}]}]"""))
+            server.enqueue(jsonResponse("""{"id":13,"libraryId":2,"name":"Author Series"}"""))
+
+            val module = KavitaBookCatalogModuleImpl(FakeKavitaAuth(server.url("/").toString().trimEnd('/')))
+            val results = module.searchBooks("A. Author")
+
+            assertEquals(listOf("chapter:102"), results.map { it.id })
+            assertEquals("502", results.single().fileId)
+            assertEquals("13", results.single().seriesId)
+            assertEquals("2", results.single().libraryId)
+            assertEquals("A. Author", results.single().author)
+            val search = server.takeRequest()
+            assertEquals("/api/Search/search", search.requestUrl?.encodedPath)
+            val writer = server.takeRequest()
+            assertEquals("/api/Person/chapters-by-role", writer.requestUrl?.encodedPath)
+            assertEquals("3", writer.requestUrl?.queryParameter("role"))
+            val parent = server.takeRequest()
+            assertEquals("/api/Search/series-for-chapter", parent.requestUrl?.encodedPath)
+            assertEquals("102", parent.requestUrl?.queryParameter("chapterId"))
+        }
+    }
+
+    @Test
+    fun `Kavita search surfaces malformed chapter series responses`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse("""
+                {"chapters":[{"id":103,"volumeId":303,"titleName":"Moon Chapter","pages":1,"pagesRead":0,
+                  "files":[{"id":503,"filePath":"Moon.epub","format":"EPUB"}],"writers":[]}]}
+            """.trimIndent()))
+            server.enqueue(jsonResponse("{invalid"))
+
+            val module = KavitaBookCatalogModuleImpl(FakeKavitaAuth(server.url("/").toString().trimEnd('/')))
+            assertThrows(UserFacingException::class.java) {
+                runBlocking { module.searchBooks("Moon") }
+            }
+            assertEquals("/api/Search/search", server.takeRequest().requestUrl?.encodedPath)
+            assertEquals("/api/Search/series-for-chapter", server.takeRequest().requestUrl?.encodedPath)
+        }
+    }
+
+    @Test
+    fun `Kavita search returns empty results without catalog requests and surfaces auth failures`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(jsonResponse("""{"chapters":[],"series":[],"persons":[]}"""))
+            val module = KavitaBookCatalogModuleImpl(FakeKavitaAuth(server.url("/").toString().trimEnd('/')))
+            assertEquals(emptyList<BookSummary>(), module.searchBooks("missing"))
+            assertEquals(1, server.requestCount)
+            server.takeRequest()
+        }
+
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(401))
+            val module = KavitaBookCatalogModuleImpl(FakeKavitaAuth(server.url("/").toString().trimEnd('/')))
+            assertThrows(AuthenticationRequiredException::class.java) {
+                runBlocking { module.searchBooks("private") }
+            }
+            assertEquals("/api/Search/search", server.takeRequest().requestUrl?.encodedPath)
+        }
+
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(503))
+            val module = KavitaBookCatalogModuleImpl(FakeKavitaAuth(server.url("/").toString().trimEnd('/')))
+            assertThrows(UserFacingException::class.java) {
+                runBlocking { module.searchBooks("unavailable") }
+            }
+            assertEquals("/api/Search/search", server.takeRequest().requestUrl?.encodedPath)
+        }
+    }
+
+    @Test
     fun `Komga exposes collections and read lists and loads their books from separate endpoints`() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(jsonResponse("""{"content":[{"id":"collection-1","name":"Favorites","booksCount":2}],"last":true}"""))
