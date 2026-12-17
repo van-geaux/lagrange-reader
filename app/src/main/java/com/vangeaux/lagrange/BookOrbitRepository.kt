@@ -5443,7 +5443,10 @@ internal object BookOrbitPayloadParser {
         val authorObject = root.optJSONObject("author") ?: root.optJSONObject("authorInfo") ?: JSONObject()
         val author = AuthorSummary(
             id = authorObject.stringValue("id", "_id", "authorId") ?: authorId,
-            name = authorObject.stringValue("name", "displayName", "fullName", "title") ?: "Author",
+            // Some author-book responses omit the nested author object. Keep that as an unknown
+            // name so callers can retain the authoritative name they already have instead of
+            // replacing it with a generic placeholder.
+            name = authorObject.stringValue("name", "displayName", "fullName", "title").orEmpty(),
             bookCount = authorObject.numberValue("bookCount", "booksCount", "totalBooks")?.toInt()
                 ?: root.numberValue("total")?.toInt()
                 ?: 0,

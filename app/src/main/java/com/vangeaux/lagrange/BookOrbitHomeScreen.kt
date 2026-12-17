@@ -24,8 +24,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -223,7 +221,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.disabled
@@ -495,19 +492,18 @@ private sealed interface BrowserEntrySeed {
     data class Collection(val collection: BookCollection) : BrowserEntrySeed
 }
 
-private data class PrimaryPresentation(
+private enum class BrowserTransitionMotion {
+    NONE,
+    PRIMARY,
+    FORWARD,
+    BACK,
+    REVERSE
+}
+
+private data class BrowserTransitionTarget(
     val primary: PrimaryRoot,
-    val stack: List<NavEntry>
-)
-
-private data class PagePresentation(
     val entry: NavEntry,
-    val depth: Int
-)
-
-private data class ModalPresentation(
-    val entry: NavEntry?,
-    val depth: Int
+    val motion: BrowserTransitionMotion
 )
 
 private fun entrySaveableKey(entryId: NavEntryId): String = "browser-entry-${entryId.value}"
@@ -1644,7 +1640,6 @@ internal fun NativeLibraryBrowserScreen(
     var navigation by rememberSaveable(stateSaver = NavigationStateSaver) {
         mutableStateOf(initialNavigationFor(appPreferences.defaultOpeningScreen))
     }
-    val activeStack = navigation.currentStack
     val currentEntry = navigation.currentEntry
     val currentDestination = currentEntry.destination
     val sitemap = MainDestinationCatalog.sitemap
@@ -1658,6 +1653,7 @@ internal fun NativeLibraryBrowserScreen(
     }
     val browserPageStateHolder = rememberSaveableStateHolder()
     val browserScope = rememberCoroutineScope()
+    var transitionMotion by remember { mutableStateOf(BrowserTransitionMotion.NONE) }
 
     fun releaseRemovedEntryStates(removedIds: Set<Long>) {
         removedIds.forEach { removedId ->
@@ -1668,7 +1664,11 @@ internal fun NativeLibraryBrowserScreen(
         }
     }
 
-    fun installNavigation(next: NavigationState) {
+    fun installNavigation(
+        next: NavigationState,
+        motion: BrowserTransitionMotion = BrowserTransitionMotion.NONE
+    ) {
+        if (next == navigation) return
         val previousIds = navigation.stacks.values.flatten().map { it.id.value }.toSet()
         val remainingIds = next.stacks.values.flatten().map { it.id.value }.toSet()
         val orphanedSeedIds = pendingEntrySeeds.keys - remainingIds
@@ -1680,6 +1680,7 @@ internal fun NativeLibraryBrowserScreen(
         val removedIds = previousIds - remainingIds
         if (removedIds.isNotEmpty()) releaseRemovedEntryStates(removedIds)
         navigation = next
+        transitionMotion = motion
     }
 
     LaunchedEffect(
@@ -1724,7 +1725,6 @@ internal fun NativeLibraryBrowserScreen(
             showLibraryPicker = false
         }
     }
-    var selectedBookTransitionDirection by remember { mutableIntStateOf(1) }
     var pendingCellularDownload by remember { mutableStateOf<PendingCellularDownload?>(null) }
     var pendingCellularBulkDownload by remember { mutableStateOf<PendingBulkDownload?>(null) }
     var showCellularDownloadBlocked by remember { mutableStateOf(false) }
@@ -1782,8 +1782,7 @@ internal fun NativeLibraryBrowserScreen(
     fun navigateTo(destination: AppDestination, seed: BrowserEntrySeed? = null): NavEntryId {
         val next = navigation.navigate(destination)
         if (seed != null) pendingEntrySeeds[next.currentEntry.id.value] = seed
-        selectedBookTransitionDirection = 1
-        installNavigation(next)
+        installNavigation(next, BrowserTransitionMotion.FORWARD)
         return next.currentEntry.id
     }
 
@@ -1798,15 +1797,24 @@ internal fun NativeLibraryBrowserScreen(
             navigation.navigate(destination)
         }
         if (seed != null) pendingEntrySeeds[next.currentEntry.id.value] = seed
-        selectedBookTransitionDirection = direction
-        installNavigation(next)
+        installNavigation(
+            next,
+            if (direction < 0) BrowserTransitionMotion.REVERSE else BrowserTransitionMotion.FORWARD
+        )
         return next.currentEntry.id
     }
 
     fun selectPrimary(root: PrimaryRoot) {
         val next = navigation.selectPrimary(root)
-        selectedBookTransitionDirection = 1
-        installNavigation(next)
+        if (next == navigation) return
+        installNavigation(
+            next,
+            if (next.activePrimary != navigation.activePrimary) {
+                BrowserTransitionMotion.PRIMARY
+            } else {
+                BrowserTransitionMotion.BACK
+            }
+        )
     }
 
     fun openBook(
@@ -1977,8 +1985,7 @@ internal fun NativeLibraryBrowserScreen(
             showLibraryPicker -> showLibraryPicker = false
             navigation.canPop -> {
                 val popped = navigation.pop() ?: navigation
-                selectedBookTransitionDirection = 1
-                installNavigation(popped)
+                installNavigation(popped, BrowserTransitionMotion.BACK)
             }
             catalogPathBackAvailable -> onNavigateCatalogBack()
         }
@@ -2874,8 +2881,18 @@ internal fun NativeLibraryBrowserScreen(
                             booksLoader = authorBooksLoader,
                             coverLoader = coverLoader,
                             onAuthorResolved = { resolved ->
-                                if (savedAuthor != resolved) savedAuthor = resolved
-                                setEntryContentLabel(entry.id, resolved.name)
+                                val resolvedName = resolved.name.trim().takeIf { name ->
+                                    name.isNotEmpty() && name != destination.authorId
+                                }
+                                if (resolvedName != null) {
+                                    val resolvedAuthor = if (resolved.name == resolvedName) {
+                                        resolved
+                                    } else {
+                                        resolved.copy(name = resolvedName)
+                                    }
+                                    if (savedAuthor != resolvedAuthor) savedAuthor = resolvedAuthor
+                                    setEntryContentLabel(entry.id, resolvedName)
+                                }
                             },
                             onBookSelected = { book -> openBook(book) },
                             downloadState = state,
@@ -3166,148 +3183,6 @@ internal fun NativeLibraryBrowserScreen(
         }
     }
 
-    @Composable
-    fun RenderPrimary(presentation: PrimaryPresentation, contentPadding: PaddingValues) {
-        val stack = presentation.stack
-        val lastPageIndex = stack.indexOfLast { entry ->
-            sitemap.specFor(entry.destination).kind == PresentationKind.PRIMARY ||
-                sitemap.specFor(entry.destination).kind == PresentationKind.PAGE
-        }.coerceAtLeast(0)
-        val baseEntry = stack[lastPageIndex]
-        val modalEntries = stack.drop(lastPageIndex + 1)
-        val pagePresentation = PagePresentation(baseEntry, lastPageIndex + 1)
-        val modalPresentation = ModalPresentation(
-            entry = modalEntries.lastOrNull(),
-            depth = lastPageIndex + 1 + modalEntries.size
-        )
-        val modalPresent = modalEntries.isNotEmpty()
-        val recedeTarget = if (modalPresent) 1f else 0f
-        val recedeProgress = animateFloatAsState(
-            targetValue = recedeTarget,
-            animationSpec = if (navigationMotionDisabled) {
-                snap()
-            } else {
-                tween(
-                    durationMillis = subpageSlideDurationMillis,
-                    easing = PageTransitionTokens.Subpage.Easing
-                )
-            },
-            label = "modal-backdrop-recede" // i18n-ignore: animation label
-        )
-        val subpageOffsetSpec = tween<IntOffset>(
-            durationMillis = subpageSlideDurationMillis,
-            easing = PageTransitionTokens.Subpage.Easing
-        )
-        val underPageOffset: (Int) -> Int = { width ->
-            (-width * PageTransitionTokens.Subpage.UnderPageTravel).roundToInt()
-        }
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            AnimatedContent(
-                targetState = pagePresentation,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        translationX = -size.width *
-                            PageTransitionTokens.Subpage.UnderPageTravel *
-                            recedeProgress.value
-                    }
-                    .then(
-                        if (modalPresent) {
-                            Modifier.clearAndSetSemantics {}
-                        } else {
-                            Modifier
-                        }
-                    ),
-                transitionSpec = {
-                    if (navigationMotionDisabled) {
-                        return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
-                    }
-                    if (targetState.depth > initialState.depth) {
-                        slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
-                            slideOutHorizontally(subpageOffsetSpec, targetOffsetX = underPageOffset)
-                    } else if (targetState.depth < initialState.depth) {
-                        (
-                            slideInHorizontally(subpageOffsetSpec, initialOffsetX = underPageOffset) togetherWith
-                                slideOutHorizontally(subpageOffsetSpec) { width -> width }
-                            ).apply {
-                            targetContentZIndex = -1f
-                        }
-                    } else {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    }
-                },
-                contentKey = { it.entry.id.value },
-                label = "browser-page-host" // i18n-ignore: animation label
-            ) { page ->
-                RenderBrowserEntry(page.entry, contentPadding)
-            }
-
-            if (modalPresent) {
-                // The page remains composed beneath a page-like modal, but must not receive touches
-                // through transparent areas of the modal. This transparent barrier is below the
-                // modal host and above the page host.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    awaitPointerEvent().changes.forEach { change ->
-                                        change.consume()
-                                    }
-                                }
-                            }
-                        }
-                )
-            }
-
-            AnimatedContent(
-                targetState = modalPresentation,
-                modifier = Modifier.fillMaxSize(),
-                transitionSpec = {
-                    if (navigationMotionDisabled) {
-                        return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
-                    }
-                    val initialEntry = initialState.entry
-                    val targetEntry = targetState.entry
-                    when {
-                        initialEntry == null && targetEntry != null ->
-                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
-                                ExitTransition.None
-                        initialEntry != null && targetEntry == null ->
-                            EnterTransition.None togetherWith
-                                slideOutHorizontally(subpageOffsetSpec) { width -> width }
-                        targetState.depth > initialState.depth ->
-                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
-                                slideOutHorizontally(subpageOffsetSpec, targetOffsetX = underPageOffset)
-                        targetState.depth < initialState.depth ->
-                            (
-                                slideInHorizontally(subpageOffsetSpec, initialOffsetX = underPageOffset) togetherWith
-                                    slideOutHorizontally(subpageOffsetSpec) { width -> width }
-                                ).apply {
-                                targetContentZIndex = -1f
-                            }
-                        initialEntry?.destination is BookDetailDestination &&
-                            targetEntry?.destination is BookDetailDestination &&
-                            initialEntry.id != targetEntry.id &&
-                            selectedBookTransitionDirection < 0 ->
-                            slideInHorizontally(subpageOffsetSpec) { width -> -width } togetherWith
-                                slideOutHorizontally(subpageOffsetSpec) { width -> -underPageOffset(width) }
-                        initialEntry?.id != targetEntry?.id ->
-                            slideInHorizontally(subpageOffsetSpec) { width -> width } togetherWith
-                                slideOutHorizontally(subpageOffsetSpec, targetOffsetX = underPageOffset)
-                        else -> EnterTransition.None togetherWith ExitTransition.None
-                    }
-                },
-                contentKey = { it.entry?.id?.value ?: 0L },
-                label = "browser-modal-host" // i18n-ignore: animation label
-            ) { modal ->
-                modal.entry?.let { RenderBrowserEntry(it, contentPadding) }
-            }
-        }
-    }
-
     Row(modifier = Modifier.fillMaxSize()) {
         if (tabletLayoutEnabled) {
             Surface(
@@ -3399,34 +3274,80 @@ internal fun NativeLibraryBrowserScreen(
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
             AnimatedContent(
-                targetState = PrimaryPresentation(navigation.activePrimary, activeStack),
+                targetState = BrowserTransitionTarget(
+                    primary = navigation.activePrimary,
+                    entry = currentEntry,
+                    motion = transitionMotion
+                ),
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
-                    if (navigationMotionDisabled) {
+                    val motion = targetState.motion
+                    if (navigationMotionDisabled || motion == BrowserTransitionMotion.NONE) {
                         return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
                     }
-                    val primaryOffsetSpec = tween<IntOffset>(
-                        durationMillis = PageTransitionTokens.PrimaryNavigation.DurationMillis,
-                        easing = PageTransitionTokens.PrimaryNavigation.Easing
+                    val subpageOffsetSpec = tween<IntOffset>(
+                        durationMillis = subpageSlideDurationMillis,
+                        easing = PageTransitionTokens.Subpage.Easing
                     )
-                    when (
-                        primaryNavigationDirection(
-                            initial = initialState.primary,
-                            target = targetState.primary,
-                            tabletLayoutEnabled = tabletLayoutEnabled
-                        )
-                    ) {
-                        1 -> slideInHorizontally(primaryOffsetSpec) { width -> width } togetherWith
-                            slideOutHorizontally(primaryOffsetSpec) { width -> -width }
-                        -1 -> slideInHorizontally(primaryOffsetSpec) { width -> -width } togetherWith
-                            slideOutHorizontally(primaryOffsetSpec) { width -> width }
-                        else -> EnterTransition.None togetherWith ExitTransition.None
+                    val underPageOffset: (Int) -> Int = { width ->
+                        (-width * PageTransitionTokens.Subpage.UnderPageTravel).roundToInt()
+                    }
+                    val subpageForward = slideInHorizontally(
+                        animationSpec = subpageOffsetSpec,
+                        initialOffsetX = { width -> width }
+                    ) togetherWith slideOutHorizontally(
+                        animationSpec = subpageOffsetSpec,
+                        targetOffsetX = underPageOffset
+                    )
+                    val subpageReverse = slideInHorizontally(
+                        animationSpec = subpageOffsetSpec,
+                        initialOffsetX = { width -> -width }
+                    ) togetherWith slideOutHorizontally(
+                        animationSpec = subpageOffsetSpec,
+                        targetOffsetX = { width -> -underPageOffset(width) }
+                    )
+                    val subpageBackward = slideInHorizontally(
+                        animationSpec = subpageOffsetSpec,
+                        initialOffsetX = underPageOffset
+                    ) togetherWith slideOutHorizontally(
+                        animationSpec = subpageOffsetSpec,
+                        targetOffsetX = { width -> width }
+                    )
+                    val subpageReturn = subpageBackward.apply {
+                        // The exiting child remains above the parent and slides fully off as a cover.
+                        targetContentZIndex = -1f
+                    }
+                    when (motion) {
+                        BrowserTransitionMotion.PRIMARY -> {
+                            val primaryOffsetSpec = tween<IntOffset>(
+                                durationMillis = PageTransitionTokens.PrimaryNavigation.DurationMillis,
+                                easing = PageTransitionTokens.PrimaryNavigation.Easing
+                            )
+                            when (
+                                primaryNavigationDirection(
+                                    initialState.primary,
+                                    targetState.primary,
+                                    tabletLayoutEnabled = tabletLayoutEnabled
+                                )
+                            ) {
+                                1 -> slideInHorizontally(primaryOffsetSpec) { width -> width } togetherWith
+                                    slideOutHorizontally(primaryOffsetSpec) { width -> -width }
+                                -1 -> slideInHorizontally(primaryOffsetSpec) { width -> -width } togetherWith
+                                    slideOutHorizontally(primaryOffsetSpec) { width -> width }
+                                else -> EnterTransition.None togetherWith ExitTransition.None
+                            }
+                        }
+                        BrowserTransitionMotion.FORWARD -> subpageForward
+                        BrowserTransitionMotion.BACK -> subpageReturn
+                        BrowserTransitionMotion.REVERSE -> subpageReverse
+                        BrowserTransitionMotion.NONE ->
+                            EnterTransition.None togetherWith ExitTransition.None
                     }
                 },
-                contentKey = { it.primary },
-                label = "browser-primary-host" // i18n-ignore: animation label
-            ) { primaryPresentation ->
-                RenderPrimary(primaryPresentation, padding)
+                contentKey = { it.entry.id.value },
+                label = "browser-navigation" // i18n-ignore: Compose animation label for tooling only
+            ) { target ->
+                RenderBrowserEntry(target.entry, padding)
             }
             state.message?.let { message ->
                 OrbitMessage(

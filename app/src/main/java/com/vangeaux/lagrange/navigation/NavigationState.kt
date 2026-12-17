@@ -20,8 +20,9 @@ internal data class NavigationSnapshot(
 /**
  * Pure navigation state for the main app.
  *
- * Each primary destination owns a persistent stack. Back always pops the active stack and
- * never deduplicates destinations or derives a parent from breadcrumbs.
+ * The active primary owns the browser stack. Back always pops it and never deduplicates
+ * destinations or derives a parent from breadcrumbs. Selecting a primary starts a fresh root
+ * stack instead of restoring stale progress from an earlier tab visit.
  */
 internal data class NavigationState(
     val activePrimary: PrimaryRoot,
@@ -104,23 +105,20 @@ internal data class NavigationState(
         return copy(stacks = stacks + (activePrimary to currentStack.dropLast(1)))
     }
 
-    /** Switches primary destinations while preserving every primary's page and modal stack. */
+    /**
+     * Opens a fresh root for [root]. Primary navigation is not a history-restoring action: returning
+     * to a tab starts at its root entry with a new ID so stale nested paths, scroll positions, and
+     * transient form state from the previous visit cannot leak into the new visit.
+     */
     fun selectPrimary(root: PrimaryRoot): NavigationState {
-        if (root == activePrimary) {
-            if (currentStack.size == 1) return this
-            return copy(stacks = stacks + (root to listOf(currentStack.first())))
-        }
-        val existing = stacks[root]
-        if (existing != null) {
-            return copy(activePrimary = root)
-        }
+        if (root == activePrimary && currentStack.size == 1) return this
         val rootEntry = NavEntry(
             id = NavEntryId(nextEntryId),
             destination = root.destination()
         )
         return copy(
             activePrimary = root,
-            stacks = stacks + (root to listOf(rootEntry)),
+            stacks = mapOf(root to listOf(rootEntry)),
             nextEntryId = nextEntryId + 1L
         )
     }

@@ -28,20 +28,21 @@ pushed more than once with independent state.
 | `MODAL` | An object-driven view such as Book Detail, Series Detail, Author Detail, or a specific Collection. |
 | `FLOW` | A separate long-lived flow such as a reader or sign-in task. Readers remain outside the main browser stack. |
 
-`MODAL` controls composition and lifecycle semantics only: the modal is presented over
-the current page, and the page underneath stays composed while pointer input and
-accessibility semantics are blocked at the modal boundary. It does not imply dialog
-chrome, a close icon, scale-out closing, or a different visual appearance. In this app a
-modal is perceived and navigated as an ordinary page.
+`MODAL` controls semantic classification only. For the user, a modal destination is the
+same kind of screen as any other page: it uses the same header, Back behavior, and
+visual transition. The previous page is not kept continuously composed behind it;
+entry-scoped saved state restores that page when Back returns to it. `MODAL` does not
+imply dialog chrome, a close icon, scale-out closing, or a different animation.
 
 The Collections catalog is a `PAGE`. A specific collection opened from that catalog is
 a `MODAL`.
 
 ## Navigation history
 
-- Each primary destination owns a separate `NavigationState` stack. Switching primary
-  destinations preserves every stack, including both pages and modals. Reselecting the
-  already-active primary returns that tab to its root.
+- Primary navigation always starts a fresh root `NavEntry` with a new ID. Returning to
+  Home, Libraries, Search, or Me does not restore a previous nested path, scroll
+  position, or transient root state. Selecting the already-active root is a no-op;
+  selecting it while nested returns to a fresh root.
 - Navigation pushes a new `NavEntry`; repeated destinations are never deduplicated.
   `Book A -> Author -> Book A -> Author` creates four independent entries and Back
   unwinds them in exact reverse order.
@@ -49,7 +50,8 @@ a `MODAL`.
   through to normal Android task behavior.
 - Same-work file/version switches and series previous/next navigation are explicit
   content-replacement actions: `replaceTop` swaps the current book entry while keeping
-  its origin underneath. Their same-page content-swap animation is a later work item.
+  its origin underneath. Their visual motion uses the same normal forward/reverse
+  subpage contract as every other navigation, not a Modal-specific animation.
 - The rail on tablet layouts stays outside the content surface and remains visible
   while a modal is open.
 - Changing the active server/profile/session removes every modal entry, including a
@@ -156,9 +158,14 @@ Stage 1 added:
 Stage 2 adds:
 
 - entry-scoped page state, cached seed data, and guarded content-label updates;
-- a persistent page host with a modal overlay host; the underlying page remains
-  composed while a modal is open;
-- page-like modal transitions with no dialog-style close affordance;
+- one browser `AnimatedContent` keyed by `NavEntryId`; the transition choice depends
+  only on whether this is a primary-navigation movement, forward subpage movement,
+  return movement, or the series previous-book reverse movement;
+- the original primary/subpage motion tokens and paired transitions, with no separate
+  Modal animation, no depth-based branching, and no permanently composed page beneath
+  a modal;
+- page-like presentation for every entity destination, with no dialog-style close
+  affordance;
 - `NavigationState` persistence and entry-state cleanup;
 - migration of all main browser pages off `BrowserDestination`, legacy return flags,
   and duplicate back handlers.

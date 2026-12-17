@@ -83,41 +83,56 @@ class NavigationStateTest {
     }
 
     @Test
-    fun `primary tabs keep independent page and modal stacks`() {
+    fun `selecting a primary starts a fresh root and discards old tab progress`() {
         val homeStack = NavigationState.initial()
             .navigate(bookA)
             .navigate(authorA)
 
         var state = homeStack.selectPrimary(PrimaryRoot.LIBRARIES)
         assertEquals(LibrariesDestination, state.currentEntry.destination)
+        assertEquals(1, state.currentStack.size)
+        assertEquals(false, state.canPop)
+        assertNotEquals(homeStack.currentEntry.id, state.currentEntry.id)
+        assertEquals(setOf(PrimaryRoot.LIBRARIES), state.stacks.keys)
+
         state = state.navigate(CollectionsDestination)
-        state = state.selectPrimary(PrimaryRoot.ME)
-        assertEquals(MeDestination, state.currentEntry.destination)
-        state = state.selectPrimary(PrimaryRoot.SEARCH)
-        assertEquals(SearchDestination, state.currentEntry.destination)
-
         state = state.selectPrimary(PrimaryRoot.HOME)
-        assertEquals(homeStack.currentStack, state.currentStack)
-        assertEquals(authorA, state.currentEntry.destination)
-
-        state = state.selectPrimary(PrimaryRoot.LIBRARIES)
-        assertEquals(
-            listOf(LibrariesDestination, CollectionsDestination),
-            state.currentStack.map { it.destination }
-        )
-        state = state.pop()!!
-        assertEquals(LibrariesDestination, state.currentEntry.destination)
+        assertEquals(listOf(HomeDestination), state.currentStack.map { it.destination })
+        assertNotEquals(homeStack.currentEntry.id, state.currentEntry.id)
+        assertEquals(setOf(PrimaryRoot.HOME), state.stacks.keys)
+        assertTrue(state.currentEntry.id.value > homeStack.nextEntryId)
         assertNull(state.pop())
     }
 
     @Test
-    fun `reselecting the active primary returns it to its root`() {
+    fun `reselecting a nested active primary returns it to a fresh root`() {
         val state = NavigationState.initial().navigate(bookA)
         val reset = state.selectPrimary(PrimaryRoot.HOME)
 
         assertEquals(PrimaryRoot.HOME, reset.activePrimary)
         assertEquals(listOf(HomeDestination), reset.currentStack.map { it.destination })
         assertEquals(false, reset.canPop)
+        assertNotEquals(state.currentEntry.id, reset.currentEntry.id)
+    }
+
+    @Test
+    fun `selecting an already active root is a no-op`() {
+        val state = NavigationState.initial()
+
+        assertEquals(state, state.selectPrimary(PrimaryRoot.HOME))
+    }
+
+    @Test
+    fun `every primary navigation action resets a nested stack to a fresh root`() {
+        PrimaryRoot.entries.forEach { root ->
+            val nested = NavigationState.initial(root).navigate(bookA)
+            val reset = nested.selectPrimary(root)
+
+            assertEquals(root.destination(), reset.currentEntry.destination)
+            assertEquals(1, reset.currentStack.size)
+            assertEquals(false, reset.canPop)
+            assertNotEquals(nested.currentEntry.id, reset.currentEntry.id)
+        }
     }
 
     @Test
@@ -136,18 +151,15 @@ class NavigationStateTest {
     }
 
     @Test
-    fun `snapshot preserves stacks and never reuses an already allocated entry id`() {
+    fun `snapshot preserves the active stack and never reuses an allocated entry id`() {
         val beforePop = NavigationState.initial()
             .navigate(bookA)
             .navigate(authorA)
-            .selectPrimary(PrimaryRoot.LIBRARIES)
-            .navigate(CollectionsDestination)
-            .selectPrimary(PrimaryRoot.HOME)
         val popped = beforePop.pop()!!
         val restored = NavigationState.restore(popped.snapshot())
 
         assertEquals(popped, restored)
-        assertEquals(popped.stackFor(PrimaryRoot.LIBRARIES), restored.stackFor(PrimaryRoot.LIBRARIES))
+        assertEquals(popped.currentStack, restored.currentStack)
 
         val next = restored.navigate(bookB)
         assertTrue(next.currentEntry.id.value > beforePop.currentEntry.id.value)

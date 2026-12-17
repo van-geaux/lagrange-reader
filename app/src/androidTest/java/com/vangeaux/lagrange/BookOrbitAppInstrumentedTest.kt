@@ -499,7 +499,7 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun libraryNavigationButtonOpensBrowseAndRestoresTheTabsSavedStack() {
+    fun libraryNavigationButtonOpensBrowseAtAFreshRoot() {
         val screen = AppScreen.Browser(
             BrowserState(
                 serverUrl = "https://books.example.test",
@@ -524,7 +524,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("library_tab_recommended").assertIsSelected()
         composeRule.onNodeWithTag("browser_navigation_home").performClick()
         composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
-        composeRule.onNodeWithTag("library_tab_recommended").assertIsSelected()
+        composeRule.onNodeWithTag("library_tab_browse").assertIsSelected()
     }
 
     @Test
@@ -3200,6 +3200,12 @@ class BookOrbitAppInstrumentedTest {
                 page = 0,
                 size = 1
             )
+            authorBooksResult = AuthorBooksPage(
+                author = AuthorSummary(id = "author-test", name = ""),
+                total = 1,
+                page = 0,
+                size = 1
+            )
         }
 
         composeRule.setContent {
@@ -3895,6 +3901,12 @@ class BookOrbitAppInstrumentedTest {
                 page = 0,
                 size = 1
             )
+            authorBooksResult = AuthorBooksPage(
+                author = AuthorSummary(id = "author-test", name = ""),
+                total = 1,
+                page = 0,
+                size = 1
+            )
         }
 
         composeRule.setContent {
@@ -3929,6 +3941,7 @@ class BookOrbitAppInstrumentedTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.mainClock.advanceTimeBy(550)
+        composeRule.onNodeWithText("Test Author").assertIsDisplayed()
         composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb")
             .assertTextEquals("Me › Series › Author › Test Author")
 
@@ -4639,6 +4652,7 @@ internal class InstrumentedFakeDataSource : BookOrbitDataSource {
     var searchBooksResult: List<BookSummary> = emptyList()
     var bookDetailResult: BookDetailInfo? = null
     var bookDetailResultsByBookId: Map<String, BookDetailInfo> = emptyMap()
+    var authorBooksResult: AuthorBooksPage? = null
     var seriesDetailResult: SeriesDetailInfo? = null
     var seriesDetailLoadCalls = 0
     var achievementsResult: AchievementCatalogue = AchievementCatalogue(
@@ -4721,6 +4735,8 @@ internal class InstrumentedFakeDataSource : BookOrbitDataSource {
         loadedAuthorCatalogPages += page
         return authorCatalogPages[page] ?: AuthorCatalogPage(page = page)
     }
+    override suspend fun loadAuthorBooks(authorId: String, page: Int): AuthorBooksPage? =
+        authorBooksResult
     override suspend fun loadLocalBooks(): List<BookSummary> = localBooksResult
     override suspend fun loadCachedBrowserState(libraryId: String?): BrowserState? = null
     override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState = ReaderState(book)

@@ -30,10 +30,6 @@ class NavigationStateSaverTest {
             .navigate(HomeSectionDestination(HomeSection.ON_DECK, "lib-1"))
             .navigate(GenreBooksDestination("science"))
             .navigate(BookDetailDestination("lib-1", "book-1", "file-1"))
-            .selectPrimary(PrimaryRoot.LIBRARIES)
-            .navigate(CollectionsDestination)
-            .selectPrimary(PrimaryRoot.SEARCH)
-            .selectPrimary(PrimaryRoot.ME)
 
         val restored = restoreNavigationState(saveNavigationState(state))
 
@@ -41,12 +37,21 @@ class NavigationStateSaverTest {
     }
 
     @Test
-    fun `compose saver preserves independent primary stacks`() {
-        val state = NavigationState.initial()
-            .navigate(BookDetailDestination("lib-1", "book-1"))
-            .selectPrimary(PrimaryRoot.LIBRARIES)
-            .navigate(AuthorsCatalogDestination)
-            .selectPrimary(PrimaryRoot.HOME)
+    fun `compose saver preserves every serialized stack and entry id`() {
+        val state = NavigationState(
+            activePrimary = PrimaryRoot.HOME,
+            stacks = mapOf(
+                PrimaryRoot.HOME to listOf(
+                    NavEntry(NavEntryId(1L), HomeDestination),
+                    NavEntry(NavEntryId(2L), BookDetailDestination("lib-1", "book-1"))
+                ),
+                PrimaryRoot.LIBRARIES to listOf(
+                    NavEntry(NavEntryId(3L), LibrariesDestination),
+                    NavEntry(NavEntryId(4L), AuthorsCatalogDestination)
+                )
+            ),
+            nextEntryId = 5L
+        )
         val scope = object : SaverScope {
             override fun canBeSaved(value: Any): Boolean = true
         }
