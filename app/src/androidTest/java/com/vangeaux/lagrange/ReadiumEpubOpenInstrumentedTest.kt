@@ -560,6 +560,77 @@ class ReadiumEpubOpenInstrumentedTest {
     }
 
     @Test
+    fun malformedHtmlAttributesAreRepairedDuringPublicationReadWithoutSourceMutation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val epub = File(context.cacheDir, "readium-malformed-xhtml.epub")
+        writeMalformedXhtmlEpub(epub)
+
+        val opened = openReadiumEpub(context, epub) as ReadiumEpubOpenResult.Opened
+        try {
+            val link = opened.publication.readingOrder.first()
+            val resource = requireNotNull(opened.publication.get(link))
+            val bytes = try {
+                requireNotNull(readContinuousComicPageBytes(resource))
+            } finally {
+                resource.close()
+            }
+            val content = String(bytes, Charsets.UTF_8)
+            assertTrue(content.contains("""<img src="../Images/cover.gif" alt="" class="cover" />"""))
+            assertTrue(content.contains("""<p class="text">Repaired</p>"""))
+        } finally {
+            opened.publication.close()
+        }
+
+        ZipFile(epub).use { zip ->
+            val sourceBytes = zip.getInputStream(zip.getEntry("OEBPS/Text/chapter.xhtml")).use {
+                it.readBytes()
+            }
+            val source = String(sourceBytes, Charsets.UTF_8)
+            assertTrue(source.contains("alt class=\"cover\""))
+            assertTrue(!source.contains("alt=\"\""))
+        }
+        epub.delete()
+        Unit
+    }
+
+    @Test
+    fun tocTouchTargetsAreCompactedDuringPublicationReadWithoutSourceMutation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val epub = File(context.cacheDir, "readium-toc-touch-targets.epub")
+        writeTocTouchTargetEpub(epub)
+
+        val opened = openReadiumEpub(context, epub) as ReadiumEpubOpenResult.Opened
+        try {
+            val link = opened.publication.readingOrder.first()
+            val resource = requireNotNull(opened.publication.get(link))
+            val bytes = try {
+                requireNotNull(readContinuousComicPageBytes(resource))
+            } finally {
+                resource.close()
+            }
+            val content = String(bytes, Charsets.UTF_8)
+            assertEquals(
+                3,
+                Regex("""<a\b[^>]*data-lagrange-toc-hit="compact"""").findAll(content).count()
+            )
+            assertTrue(content.contains("""<style id="lagrange-toc-touch-targets">"""))
+        } finally {
+            opened.publication.close()
+        }
+
+        ZipFile(epub).use { zip ->
+            val sourceBytes = zip.getInputStream(zip.getEntry("OEBPS/Text/toc.xhtml")).use {
+                it.readBytes()
+            }
+            val source = String(sourceBytes, Charsets.UTF_8)
+            assertTrue(!source.contains("data-lagrange-toc-hit"))
+            assertTrue(!source.contains("lagrange-toc-touch-targets"))
+        }
+        epub.delete()
+        Unit
+    }
+
+    @Test
     fun resolvedReadiumImageHrefLoadsAndDecodesFromPublication() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val epub = File(context.cacheDir, "readium-image-resource.epub")
@@ -1213,6 +1284,126 @@ class ReadiumEpubOpenInstrumentedTest {
                 "OEBPS/Images/divider.gif",
                 byteArrayOf(0x47, 0x49, 0x46, 0x38, 0x39, 0x61)
             )
+        }
+    }
+
+    private fun writeMalformedXhtmlEpub(target: File) {
+        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+            zip.writeStored("mimetype", "application/epub+zip".toByteArray())
+            zip.writeDeflated(
+                "META-INF/container.xml",
+                """
+                <?xml version="1.0"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles>
+                    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+                  </rootfiles>
+                </container>
+                """.trimIndent().toByteArray()
+            )
+            zip.writeDeflated(
+                "OEBPS/content.opf",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:identifier id="book-id">readium-malformed-xhtml</dc:identifier>
+                    <dc:title>Malformed XHTML</dc:title>
+                    <dc:language>en</dc:language>
+                    <meta property="dcterms:modified">2026-12-18T00:00:00Z</meta>
+                  </metadata>
+                  <manifest>
+                    <item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="cover" href="Images/cover.gif" media-type="image/gif"/>
+                  </manifest>
+                  <spine><itemref idref="chapter"/></spine>
+                </package>
+                """.trimIndent().toByteArray()
+            )
+            zip.writeDeflated(
+                "OEBPS/Text/chapter.xhtml",
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml">
+                  <head><title>Malformed XHTML</title></head>
+                  <body>
+                    <img src="../Images/cover.gif" alt class="cover" />
+                    <p onclick class="text">Repaired</p>
+                  </body>
+                </html>
+                """.trimIndent().toByteArray()
+            )
+            zip.writeDeflated(
+                "OEBPS/Images/cover.gif",
+                byteArrayOf(0x47, 0x49, 0x46, 0x38, 0x39, 0x61)
+            )
+        }
+    }
+
+    private fun writeTocTouchTargetEpub(target: File) {
+        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+            zip.writeStored("mimetype", "application/epub+zip".toByteArray())
+            zip.writeDeflated(
+                "META-INF/container.xml",
+                """
+                <?xml version="1.0"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles>
+                    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+                  </rootfiles>
+                </container>
+                """.trimIndent().toByteArray()
+            )
+            zip.writeDeflated(
+                "OEBPS/content.opf",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:identifier id="book-id">readium-toc-touch-targets</dc:identifier>
+                    <dc:title>TOC Touch Targets</dc:title>
+                    <dc:language>en</dc:language>
+                    <meta property="dcterms:modified">2026-12-18T00:00:00Z</meta>
+                  </metadata>
+                  <manifest>
+                    <item id="toc" href="Text/toc.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="chapter-1" href="Text/chapter-1.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="chapter-2" href="Text/chapter-2.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="chapter-3" href="Text/chapter-3.xhtml" media-type="application/xhtml+xml"/>
+                  </manifest>
+                  <spine>
+                    <itemref idref="toc"/>
+                    <itemref idref="chapter-1"/>
+                    <itemref idref="chapter-2"/>
+                    <itemref idref="chapter-3"/>
+                  </spine>
+                </package>
+                """.trimIndent().toByteArray()
+            )
+            zip.writeDeflated(
+                "OEBPS/Text/toc.xhtml",
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml">
+                  <head><title>Contents</title></head>
+                  <body>
+                    <h1>Contents</h1>
+                    <div class="toc"><a href="chapter-1.xhtml"><p>Chapter One</p></a></div>
+                    <div class="toc"><a href="chapter-2.xhtml"><p>Chapter Two</p></a></div>
+                    <div class="toc"><a href="chapter-3.xhtml"><p>Chapter Three</p></a></div>
+                  </body>
+                </html>
+                """.trimIndent().toByteArray()
+            )
+            repeat(3) { index ->
+                zip.writeDeflated(
+                    "OEBPS/Text/chapter-${index + 1}.xhtml",
+                    """
+                    <html xmlns="http://www.w3.org/1999/xhtml">
+                      <head><title>Chapter ${index + 1}</title></head>
+                      <body><p>Chapter ${index + 1} text.</p></body>
+                    </html>
+                    """.trimIndent().toByteArray()
+                )
+            }
         }
     }
 

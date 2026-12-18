@@ -877,9 +877,9 @@ internal suspend fun openReadiumEpub(
         asset = asset,
         allowUserInteraction = false,
         onCreatePublication = {
-            if (!allowPublisherScripts) {
-                val noticeSent = AtomicBoolean(false)
-                container = publisherScriptSafeContainer(container) {
+            val noticeSent = AtomicBoolean(false)
+            container = epubDocumentSafeContainer(container, allowPublisherScripts) {
+                if (!allowPublisherScripts) {
                     if (noticeSent.compareAndSet(false, true)) {
                         onPublisherScriptsBlocked?.invoke()
                     }

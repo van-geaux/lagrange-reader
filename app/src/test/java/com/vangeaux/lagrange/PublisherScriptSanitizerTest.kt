@@ -102,6 +102,32 @@ class PublisherScriptSanitizerTest {
     }
 
     @Test
+    fun `document sanitation repairs markup without treating it as a blocked script`() {
+        val source =
+            """<html><body><img alt class="cover" /><script>window.reader = true;</script></body></html>"""
+
+        val allowed = sanitizeEpubDocument(source, allowPublisherScripts = true)
+
+        assertTrue(allowed.changed)
+        assertFalse(allowed.scriptsChanged)
+        assertTrue(allowed.content.contains("""<img alt="" class="cover" />"""))
+        assertTrue(allowed.content.contains("<script>window.reader = true;</script>"))
+    }
+
+    @Test
+    fun `malformed markup and blocked scripts are handled in one document pass`() {
+        val source =
+            """<html><body><img alt class="cover" /><script src="reader.js"></script></body></html>"""
+
+        val blocked = sanitizeEpubDocument(source, allowPublisherScripts = false)
+
+        assertTrue(blocked.changed)
+        assertTrue(blocked.scriptsChanged)
+        assertTrue(blocked.content.contains("""<img alt="" class="cover" />"""))
+        assertFalse(blocked.content.contains("<script", ignoreCase = true))
+    }
+
+    @Test
     fun `resource path matching only accepts content documents`() {
         assertTrue(isPublisherScriptDocumentPath("chapter.xhtml"))
         assertTrue(isPublisherScriptDocumentPath("chapter.html?x=1"))
