@@ -238,16 +238,12 @@ internal fun readerStatusBarHeight(context: Context): Int =
 internal fun readerHeaderReservedTopSpace(
     headerTopMargin: Int,
     headerHeight: Int,
-    previewBannerBottom: Int,
     showHeader: Boolean
-): Int = maxOf(
-    previewBannerBottom.coerceAtLeast(0),
-    if (showHeader) {
-        headerTopMargin.coerceAtLeast(0) + headerHeight.coerceAtLeast(0)
-    } else {
-        0
-    }
-)
+): Int = if (showHeader) {
+    headerTopMargin.coerceAtLeast(0) + headerHeight.coerceAtLeast(0)
+} else {
+    0
+}
 
 private const val READER_PREFERENCES_SCOPE_SEPARATOR = "::"
 

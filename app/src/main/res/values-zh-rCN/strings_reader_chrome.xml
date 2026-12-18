@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Preview mode -->
-    <string name="preview_banner_label">预览模式 · 点按以开启阅读进度</string>
+    <string name="preview_banner_label">预览 · 点按开始阅读</string>
     <string name="preview_banner_content_description">预览模式。点按以开启阅读进度。</string>
+    <string name="preview_banner_percent">%1$d%%</string>
+    <string name="preview_banner_page_progress">第 %1$d/%2$d 页</string>
     <string name="preview_dialog_text">将切换到阅读模式，停留在当前页并开始保存阅读进度。</string>
     <string name="preview_switch_to_reading">切换到阅读模式</string>
     <string name="preview_leave_title">退出预览模式？</string>

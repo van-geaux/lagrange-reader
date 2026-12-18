@@ -148,6 +148,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1819,10 +1820,42 @@ internal fun ViewOnlyModeBanner(
     onPrepareConfirmation: () -> Unit = {},
     bannerText: String = stringResource(R.string.preview_banner_label),
     contentDescription: String = stringResource(R.string.preview_banner_content_description),
+    progressPercent: Float? = null,
+    pageIndex: Int? = null,
+    pageCount: Int? = null,
+    compactFooter: Boolean = false,
+    showBorder: Boolean = false,
+    bannerColor: Color? = null,
+    bannerContentColor: Color? = null,
     dialogText: String = stringResource(R.string.preview_dialog_text),
     confirmText: String = stringResource(R.string.preview_switch_to_reading)
 ) {
     var showConfirmation by remember { mutableStateOf(false) }
+    val percentText = progressPercent
+        ?.takeIf { it.isFinite() }
+        ?.coerceIn(0f, 100f)
+        ?.roundToInt()
+        ?.let { stringResource(R.string.preview_banner_percent, it) }
+    val pageText = if (pageIndex != null && pageCount != null && pageCount > 0) {
+        stringResource(R.string.preview_banner_page_progress, pageIndex.coerceIn(0, pageCount - 1) + 1, pageCount)
+    } else null
+    val primaryText = listOfNotNull(bannerText, percentText).joinToString(" · ")
+    val resolvedBannerBackgroundColor = if (compactFooter) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        bannerColor ?: MaterialTheme.colorScheme.primaryContainer
+    }
+    val resolvedBannerContentColor = if (compactFooter) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        bannerContentColor ?: MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val textStyle = if (compactFooter) {
+        MaterialTheme.typography.labelSmall
+    } else {
+        MaterialTheme.typography.labelLarge
+    }
+    val textMeasurer = rememberTextMeasurer()
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -1831,20 +1864,71 @@ internal fun ViewOnlyModeBanner(
                 onPrepareConfirmation()
                 showConfirmation = true
             },
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = resolvedBannerBackgroundColor,
+        contentColor = resolvedBannerContentColor,
         shape = shape,
-        tonalElevation = 2.dp
+        tonalElevation = if (compactFooter) 0.dp else 2.dp
     ) {
-        Text(
-            text = bannerText,
+        BoxWithConstraints(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .semantics { this.contentDescription = contentDescription },
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelLarge
-        )
+                .then(if (compactFooter) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                .semantics {
+                    this.contentDescription = listOfNotNull(contentDescription, percentText, pageText)
+                        .joinToString(". ")
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            val primaryWidth = textMeasurer.measure(primaryText, style = textStyle).size.width
+            val pageWidth = pageText?.let { textMeasurer.measure(it, style = textStyle).size.width }
+            val density = LocalDensity.current
+            val horizontalPadding = with(density) { if (compactFooter) 16.dp.toPx() else 24.dp.toPx() }
+            val availableWidth = with(density) { maxWidth.toPx().roundToInt() } - horizontalPadding.roundToInt()
+            val spacingAndPadding = with(density) { 8.dp.roundToPx() }
+            val showPage = pageWidth != null && primaryWidth + pageWidth + spacingAndPadding <= availableWidth
+            if (showBorder) {
+                HorizontalDivider(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    color = resolvedBannerContentColor.copy(alpha = 0.28f),
+                    thickness = 0.5.dp
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = if (compactFooter) 8.dp else 12.dp,
+                        vertical = if (compactFooter) 2.dp else 10.dp
+                    ),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = bannerText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    style = textStyle,
+                    modifier = when {
+                        compactFooter && percentText != null -> Modifier
+                        percentText != null -> Modifier.weight(1f)
+                        else -> Modifier.fillMaxWidth()
+                    }
+                )
+                if (percentText != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(text = percentText, maxLines = 1, style = textStyle)
+                }
+                if (showPage) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = pageText.orEmpty(),
+                        maxLines = 1,
+                        style = textStyle,
+                        modifier = Modifier.testTag("view-only-page-progress")
+                    )
+                }
+            }
+        }
     }
     if (showConfirmation) {
         AlertDialog(

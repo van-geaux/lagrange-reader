@@ -21,11 +21,11 @@ class LibraryReaderPreferencesTest {
 
     @Test
     fun `PDF and comic header reservation preserves hidden-header layout`() {
-        assertEquals(30, readerHeaderReservedTopSpace(0, 30, 0, showHeader = true))
-        assertEquals(54, readerHeaderReservedTopSpace(24, 30, 0, showHeader = true))
-        assertEquals(48, readerHeaderReservedTopSpace(0, 30, 48, showHeader = true))
-        assertEquals(48, readerHeaderReservedTopSpace(24, 30, 48, showHeader = false))
-        assertEquals(0, readerHeaderReservedTopSpace(24, 30, 0, showHeader = false))
+        assertEquals(30, readerHeaderReservedTopSpace(0, 30, showHeader = true))
+        assertEquals(54, readerHeaderReservedTopSpace(24, 30, showHeader = true))
+        assertEquals(48, readerHeaderReservedTopSpace(24, 24, showHeader = true))
+        assertEquals(0, readerHeaderReservedTopSpace(24, 30, showHeader = false))
+        assertEquals(0, readerHeaderReservedTopSpace(0, 30, showHeader = false))
     }
 
     @Test

@@ -246,7 +246,6 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private lateinit var rootView: FrameLayout
     private lateinit var readerViewport: FrameLayout
     private lateinit var readerContainer: FrameLayout
-    private lateinit var viewOnlyBannerView: ComposeView
     private lateinit var chromeView: ComposeView
     private lateinit var optionsView: ComposeView
     private lateinit var footerView: ComposeView
@@ -259,7 +258,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var displayTitle by mutableStateOf("")
     private lateinit var displayAuthor: String
     private lateinit var readingSessionReporter: ReadingSessionReporter
-    private var isPreview: Boolean = false
+    private var isPreview by mutableStateOf(false)
     private var adjacentVolumeDialog: AlertDialog? = null
     private var adjacentVolumePreparation: Job? = null
     private var swipeStartPageIndex: Int? = null
@@ -573,43 +572,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        viewOnlyBannerView = ComposeView(this).apply {
-            visibility = if (isPreview) View.VISIBLE else View.GONE
-            setContent {
-                BookOrbitTheme(themeMode = appThemeMode) {
-                    ViewOnlyModeBanner(onConfirmReadMode = ::enableReadMode)
-                }
-            }
-            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                val topMargin = (view.layoutParams as? FrameLayout.LayoutParams)?.topMargin ?: 0
-                readerContainer.setPadding(
-                    readerContainer.paddingLeft,
-                    effectiveReaderTopSpace(
-                        0,
-                        occupiedPreviewBannerBottom(topMargin, view.height),
-                        view.visibility == View.VISIBLE && isPreview
-                    ),
-                    readerContainer.paddingRight,
-                    readerContainer.paddingBottom
-                )
-                if (::headerView.isInitialized) syncReaderHeader()
-            }
-            ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
-                val statusBarTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
-                (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-                    if (params.topMargin != statusBarTop) {
-                        params.topMargin = statusBarTop
-                        view.layoutParams = params
-                    }
-                }
-                insets
-            }
-        }
-        readerViewport.addView(viewOnlyBannerView, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP
-        ))
+
         progressView = ProgressBar(this).also { progress ->
             readerViewport.addView(
                 progress,
@@ -624,14 +587,26 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             visibility = View.GONE
             setContent {
                 BookOrbitTheme(themeMode = appThemeMode) {
-                    ComicReaderProgressFooter(
-                        currentPage = currentPage,
-                        pageCount = currentPageCount,
-                        spreadFirstPage = spreadFirstPage,
-                        modifier = Modifier.fillMaxSize(),
-                        showBorder = readerPreferences.showHeaderFooterBorders &&
-                            readerPreferences.showPageProgress
-                    )
+                    if (isPreview) {
+                        ViewOnlyModeBanner(
+                            onConfirmReadMode = ::enableReadMode,
+                            progressPercent = currentProgressPercent(),
+                            pageIndex = currentPage,
+                            pageCount = currentPageCount,
+                            compactFooter = true,
+                            showBorder = readerPreferences.showHeaderFooterBorders,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        ComicReaderProgressFooter(
+                            currentPage = currentPage,
+                            pageCount = currentPageCount,
+                            spreadFirstPage = spreadFirstPage,
+                            modifier = Modifier.fillMaxSize(),
+                            showBorder = readerPreferences.showHeaderFooterBorders &&
+                                readerPreferences.showPageProgress
+                        )
+                    }
                 }
             }
         }
@@ -818,10 +793,6 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     }
 
     private fun updateReaderHeaderTopMargin(view: View, insets: WindowInsetsCompat) {
-        val bannerBottom = if (isPreview && viewOnlyBannerView.visibility == View.VISIBLE) {
-            val bannerParams = viewOnlyBannerView.layoutParams as? FrameLayout.LayoutParams
-            occupiedPreviewBannerBottom(bannerParams?.topMargin ?: 0, viewOnlyBannerView.height)
-        } else 0
         val decorLocation = IntArray(2)
         val viewportLocation = IntArray(2)
         window.decorView.getLocationOnScreen(decorLocation)
@@ -839,35 +810,30 @@ class ReadiumComicReaderActivity : FragmentActivity() {
             statusBarVisible = !AppPreferencesStore(this).read().hideStatusBarWhileReading
         )
         (view.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
-            val topMargin = maxOf(topInset, bannerBottom)
+            val topMargin = topInset
             if (params.topMargin != topMargin) {
                 params.topMargin = topMargin
                 view.layoutParams = params
             }
-            updateReaderContainerTopPadding(bannerBottom, topMargin)
+            updateReaderContainerTopPadding(topMargin)
         }
     }
 
     private fun syncReaderHeader() {
         if (!::headerView.isInitialized) return
         headerView.visibility = if (readerPreferences.showHeader) View.VISIBLE else View.GONE
-        val bannerBottom = if (isPreview && viewOnlyBannerView.visibility == View.VISIBLE) {
-            val bannerParams = viewOnlyBannerView.layoutParams as? FrameLayout.LayoutParams
-            occupiedPreviewBannerBottom(bannerParams?.topMargin ?: 0, viewOnlyBannerView.height)
-        } else 0
         val headerTopMargin =
             (headerView.layoutParams as? FrameLayout.LayoutParams)?.topMargin ?: 0
-        updateReaderContainerTopPadding(bannerBottom, headerTopMargin)
+        updateReaderContainerTopPadding(headerTopMargin)
         ViewCompat.getRootWindowInsets(window.decorView)?.let { insets ->
             updateReaderHeaderTopMargin(headerView, insets)
         }
     }
 
-    private fun updateReaderContainerTopPadding(bannerBottom: Int, headerTopMargin: Int) {
+    private fun updateReaderContainerTopPadding(headerTopMargin: Int) {
         val topPadding = readerHeaderReservedTopSpace(
             headerTopMargin = headerTopMargin,
             headerHeight = dpToPx(EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP),
-            previewBannerBottom = bannerBottom,
             showHeader = readerPreferences.showHeader
         )
         if (readerContainer.paddingTop != topPadding) {
@@ -883,17 +849,23 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private fun syncProgressFooter() {
         if (!::footerView.isInitialized) return
         val controlsVisible = ::chromeView.isInitialized && chromeView.visibility == View.VISIBLE
-        footerView.visibility = if (readerPreferences.showPageProgress || controlsVisible) {
-            View.VISIBLE
-        } else {
+        val presentation = readerFooterPresentation(
+            isPreview = isPreview,
+            progressReady = true,
+            showPageProgress = readerPreferences.showPageProgress,
+            controlsVisible = controlsVisible
+        )
+        footerView.visibility = if (presentation == ReaderFooterPresentation.HIDDEN) {
             View.GONE
+        } else {
+            View.VISIBLE
         }
         if (controlsVisible) footerView.bringToFront()
         readerContainer.setPadding(
             readerContainer.paddingLeft,
             readerContainer.paddingTop,
             readerContainer.paddingRight,
-            if (readerPreferences.showPageProgress) {
+            if (isPreview || readerPreferences.showPageProgress) {
                 dpToPx(EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP)
             } else {
                 0
@@ -2171,13 +2143,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         if (!isPreview) return
         isPreview = false
         readingSessionReporter.enable(currentProgressPercent())
-        viewOnlyBannerView.visibility = View.GONE
-        readerContainer.setPadding(
-            readerContainer.paddingLeft,
-            0,
-            readerContainer.paddingRight,
-            readerContainer.paddingBottom
-        )
+        syncProgressFooter()
     }
 
     private fun showTapZoneTutorial(continuous: Boolean = false) {
