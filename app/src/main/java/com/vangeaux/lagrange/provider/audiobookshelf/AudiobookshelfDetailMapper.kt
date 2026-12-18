@@ -24,10 +24,18 @@ internal fun audiobookshelfDetailInfo(libraryId: String, root: JSONObject, baseU
             val fileId = file.optString("ino").takeIf(String::isNotBlank)
                 ?: throw AudiobookshelfContractException("Audiobookshelf audio file is missing its inode id.")
             val fileMetadata = file.optJSONObject("metadata") ?: JSONObject()
-            val format = fileMetadata.optString("format").takeIf(String::isNotBlank) ?: "audio"
+            val filename = fileMetadata.optString("filename").takeIf(String::isNotBlank)
+            val fileExtension = fileMetadata.optString("ext")
+                .takeIf(String::isNotBlank)
+                ?.substringAfterLast('.')
+                ?.takeIf(String::isNotBlank)
+                ?: filename?.substringAfterLast('.', "")?.takeIf(String::isNotBlank)
+            val format = fileExtension
+                ?: file.optString("mimeType").takeIf(String::isNotBlank)
+                ?: "audio"
             val fileBook = summary.copy(
                 fileId = fileId,
-                filename = fileMetadata.optString("filename").takeIf(String::isNotBlank),
+                filename = filename,
                 format = format,
                 mediaKind = MediaKind.AUDIO,
                 streamUrl = audiobookshelfRootEndpoint(baseUrl, "/api/items/${summary.id}/file/$fileId"),

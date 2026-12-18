@@ -1,6 +1,8 @@
 package com.vangeaux.lagrange.provider.audiobookshelf
 
+import androidx.media3.common.MimeTypes
 import com.vangeaux.lagrange.MediaKind
+import com.vangeaux.lagrange.media3AudioMimeType
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,5 +29,43 @@ class AudiobookshelfDetailMapperTest {
         val ebook = mapped.availableFiles.single { it.mediaKind == MediaKind.EPUB }
         assertEquals("ebook-9", ebook.fileId)
         assertTrue(ebook.book.downloadUrl!!.endsWith("/api/items/item-1/ebook/ebook-9"))
+    }
+
+    @Test
+    fun mapsPlaybackFormatFromFilenameWhenExtensionIsMissing() {
+        val detail = JSONObject(
+            """{"id":"item-1","mediaType":"book","media":{"metadata":{"title":"Title"},"tracks":[{"ino":"track-m4b","mimeType":"audio/mp4","duration":120,"metadata":{"filename":"Title.m4b","size":7000}}]}}"""
+        )
+        val mapped = audiobookshelfDetailInfo("lib", detail, "https://abs.example/")
+        val audioFile = mapped.availableFiles.single { it.mediaKind == MediaKind.AUDIO }
+
+        assertEquals("m4b", audioFile.format)
+        assertEquals(MimeTypes.AUDIO_MP4, media3AudioMimeType(audioFile.format!!))
+    }
+
+    @Test
+    fun mapsPlaybackFormatFromMimeTypeWhenExtensionAndFilenameAreMissing() {
+        val detail = JSONObject(
+            """{"id":"item-1","mediaType":"book","media":{"metadata":{"title":"Title"},"tracks":[{"ino":"track-m4b","mimeType":"audio/mp4","duration":120,"metadata":{"size":7000}}]}}"""
+        )
+        val mapped = audiobookshelfDetailInfo("lib", detail, "https://abs.example/")
+        val audioFile = mapped.availableFiles.single { it.mediaKind == MediaKind.AUDIO }
+
+        assertEquals("audio/mp4", audioFile.format)
+        assertEquals(MimeTypes.AUDIO_MP4, media3AudioMimeType(audioFile.format!!))
+    }
+
+    @Test
+    fun mapsPlaybackFormatFromAudiobookshelfFileExtension() {
+        val detail = JSONObject(
+            """{"id":"item-1","mediaType":"book","media":{"metadata":{"title":"Title"},"tracks":[{"ino":"track-m4b","format":"MPEG-4 Part 14","mimeType":"audio/mp4","duration":120,"metadata":{"filename":"Title.m4b","ext":".m4b","size":7000}}]}}"""
+        )
+        val mapped = audiobookshelfDetailInfo("lib", detail, "https://abs.example/")
+        val audioFile = mapped.availableFiles.single { it.mediaKind == MediaKind.AUDIO }
+        val selected = mapped.withAudiobookshelfSelectedFile(audioFile.book)
+
+        assertEquals("m4b", audioFile.format)
+        assertEquals("m4b", selected.book.format)
+        assertEquals(MimeTypes.AUDIO_MP4, media3AudioMimeType(selected.book.format!!))
     }
 }

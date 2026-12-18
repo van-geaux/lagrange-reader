@@ -336,7 +336,7 @@ class AppCoordinatorTest {
         assertEquals(streamUrl, openedState?.streamUrl)
         assertEquals(listOf("audio-1"), openedState?.audioFiles?.map { it.fileId })
         assertEquals(120_000L, openedState?.audioTotalDurationMs)
-        assertEquals("audio-1", coordinator.fullAudioPlayerBook.value?.fileId)
+        assertNull(coordinator.fullAudioPlayerBook.value)
     }
 
     @Test

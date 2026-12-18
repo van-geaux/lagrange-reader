@@ -8,6 +8,46 @@ import org.junit.Test
 
 class BookDetailActionRowTest {
     @Test
+    fun `audiobook Play opens the selected book before returning to Browser`() {
+        val book = BookSummary(
+            libraryId = "library-1",
+            id = "book-1",
+            fileId = "audio-1",
+            title = "Selected Audiobook",
+            mediaKind = MediaKind.AUDIO
+        )
+        val events = mutableListOf<String>()
+
+        routeBookDetailReadAction(
+            book = book,
+            onBookOpen = { events += "open:${it.fileId}" },
+            onReturnToBrowser = { events += "back" }
+        )
+
+        assertEquals(listOf("open:audio-1", "back"), events)
+    }
+
+    @Test
+    fun `non-audiobook Read does not return to Browser`() {
+        val book = BookSummary(
+            libraryId = "library-1",
+            id = "book-1",
+            fileId = "ebook-1",
+            title = "Selected EPUB",
+            mediaKind = MediaKind.EPUB
+        )
+        val events = mutableListOf<String>()
+
+        routeBookDetailReadAction(
+            book = book,
+            onBookOpen = { events += "open:${it.fileId}" },
+            onReturnToBrowser = { events += "back" }
+        )
+
+        assertEquals(listOf("open:ebook-1"), events)
+    }
+
+    @Test
     fun groupedFileActionReflectsPhysicalTransferState() {
         val book = BookSummary(
             libraryId = "library-1",

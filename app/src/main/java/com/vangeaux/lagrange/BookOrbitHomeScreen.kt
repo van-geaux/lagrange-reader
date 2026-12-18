@@ -2913,7 +2913,13 @@ internal fun NativeLibraryBrowserScreen(
                                 onBookUserRatingChange = onBookUserRatingChange,
                                 userRatingAvailable = userRatingAvailable,
                                 seriesDetailLoader = seriesDetailLoader,
-                                onRead = onBookOpen,
+                                onRead = { selectedBook ->
+                                    routeBookDetailReadAction(
+                                        book = selectedBook,
+                                        onBookOpen = onBookOpen,
+                                        onReturnToBrowser = { navigateBack() }
+                                    )
+                                },
                                 onPreview = onPreview,
                                 onDownload = requestDownload,
                                 onDownloadSingleFile = requestSingleFileDownload,

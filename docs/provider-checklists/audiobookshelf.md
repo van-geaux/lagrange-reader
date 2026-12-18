@@ -3,13 +3,13 @@
 ## Validation record
 
 - Provider type: `Audiobookshelf`
-- Server URL/account/catalog: `Not used; no live server credentials or fixture supplied`
-- App build/APK: `app/build/outputs/apk/debug/Lagrange-debug-202612180507.apk` (fresh R8 handoff build; SHA-256 is recorded in the integration guide)
-- Device: `emulator-5554, sdk_gphone64_x86_64, Android 15 / API 35`
+- Server URL/account/catalog: `Live Audiobookshelf profile used by the user; server label/account not recorded`
+- App build/APK: `app/build/outputs/apk/debug/Lagrange-debug-202612181215.apk` (final R8 candidate; SHA-256 `9481da6cfc0a02c563c4b709697872557c8834f66b88a89e538079baae60f172`; copied to the main checkout with matching hash, not yet installed)
+- Device: `Samsung SM-S931B, Android API 37`
 - Maintainer/requester: `Van Geaux`
-- Manual validation: `Not performed`
+- Manual validation: `2026-12-18: user confirmed selected M4B Play opens the full player on device. This predates the compact-player-first return-to-Browser change; that behavior remains pending device validation.`
 - Result key: `[x] Pass  [!] Fail  [-] Blocked / unavailable  [ ] Not tested`
-- [x] Automated verification: the current full JVM, focused API 35 composition, lint, R8 build, APK path, and SHA-256 are recorded in the [Audiobookshelf integration guide](../providers/audiobookshelf/integration.md). No authenticated live-server or physical-device download validation has been performed.
+- [x] Automated verification: the current full JVM, focused API 35 composition, lint, R8 build, APK path, and SHA-256 are recorded in the [Audiobookshelf integration guide](../providers/audiobookshelf/integration.md). No authenticated live API/progress round-trip or physical-device download validation has been recorded.
 
 Do not mark an item passed from source inspection, compilation, or a MockWebServer test alone. Record the exact build, server label, device, media kind, and observed result when manually validating.
 
@@ -53,6 +53,6 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 - Audiobookshelf upstream server source is the contract authority; Dexxicon is only an integration example.
 - JVM contract tests cover auth/API requests, catalog/detail parsing, progress behavior, selected audio/ebook routes, streaming download auth/recovery, and explicit HTTP failures.
 - The provider preserves the selected media kind, format, and file identity in reader state: Audiobookshelf audio produces an authenticated playback state, while an already-downloaded EPUB/PDF reaches the shared local Readium reader. Remote ebook streaming, download-on-open, Local Books browsing, and offline audiobook playback remain unavailable.
-- The Audiobookshelf composition instrumentation class passed earlier in this follow-up on `emulator-5554` (Android 15/API 35, 14 tests, 0 failures). Its final rerun after the full-player coordinator change did not execute any tests: Gradle UTP failed while installing `app-debug.apk` with `Cannot install split APKs with API level < 21` (result XML: 0 tests). This is a test-installation blocker, not evidence of an assertion failure.
+- The 14-test Audiobookshelf composition instrumentation class passed earlier in this follow-up on `emulator-5554` (Android 15/API 35), before the current coordinator player-presentation changes. Its final rerun did not execute any tests: Gradle UTP failed while installing `app-debug.apk` with `Cannot install split APKs with API level < 21` (result XML: 0 tests). This is a test-installation blocker, not evidence of an assertion failure.
 - The full Android instrumentation suite was not run for this follow-up. A separate earlier 359-test invocation timed out after 10 minutes at 42 tests, with activity, notification, and catalog UI test failures; that older run is not evidence about this final tree.
-- Final-tree full JVM, lint, R8 build, and timestamped APK/hash evidence is recorded in `docs/providers/audiobookshelf/integration.md`. Authenticated live-server and user-device validation remain pending.
+- Final-tree full JVM, lint, R8 build, and timestamped APK/hash evidence is recorded in `docs/providers/audiobookshelf/integration.md`. User-device confirmation of M4B player opening is recorded above; the compact-player-first return-to-Browser behavior, authenticated route/progress round-trip, and physical-device download validation remain pending.

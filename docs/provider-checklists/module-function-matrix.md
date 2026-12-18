@@ -225,14 +225,14 @@ Audiobookshelf is integrated as a distinct provider backed by its own server con
 | Library discovery and book catalog | V | `GET /api/libraries`; `GET /api/libraries/{libraryId}/items` | Zero-based paging and audiobook/ebook metadata projection; live pagination pending. |
 | Search, general Series/Author catalogs, Home shelves | N | No provider module implementation | Keep those surfaces hidden/unavailable; do not report a successful empty result as support. |
 | Book detail, file metadata, and covers | V | `GET /api/items/{itemId}?expanded=1&include=progress`; upstream expanded `media.metadata` and file identities | Automated mapping/contracts exist; complete live metadata/cover behavior pending. |
-| Audio online playback | V | `GET /api/items/{itemId}/file/{fileId}` | Authenticated native stream route; live streaming/device behavior pending. |
+| Audio online playback | V | `GET /api/items/{itemId}/file/{fileId}` | Authenticated native stream route; user confirmed one selected M4B opens the player on a physical device (2026-12-18). The compact-first return-to-Browser behavior and authenticated stream/audible playback remain unverified. |
 | EPUB/PDF reader from a completed local download | V | Selected detail file kind/format/file ID/local path reaches the shared Readium reader state; no automatic download-on-open | Local open only; server-saved EPUB/PDF locator restoration is not implemented; authenticated live-server/device validation pending. |
 | Audiobook online progress and read status | V | `GET`/`PATCH`/`DELETE /api/me/progress/...` | Empty HTTP 200 is a successful write; `READ`/`UNREAD` map to finish/delete; live server read-back and player validation pending. |
 | Selected media downloads | V | Audio `/api/items/{itemId}/file/{fileId}`; ebook `/api/items/{itemId}/ebook/{fileId?}`; authenticated account scope derives from `/api/me` stable `id` | Shared staged/profile-scoped transfer is implemented; API 35 tests verify scope and transport reachability, while transfer/storage behavior remains live/device-unverified. |
 | Local Books catalog/offline audiobook playback | N | Local-books resolver explicitly rejects Audiobookshelf; already-downloaded EPUB/PDF may be opened from Book Detail through its local path | No Audiobookshelf Local Books listing or offline audio playback. |
 | Sessions, annotations, bookmarks, ratings, achievements, statistics, provider cache management | N | No provider module implementation | Keep unavailable; do not fall through to BookOrbit. |
 
-Final JVM, focused composition instrumentation, lint, R8 build, and APK hash evidence is recorded in the [Audiobookshelf integration guide](../providers/audiobookshelf/integration.md); no authenticated live-server or physical-device download result is claimed.
+A narrow device confirmation that one selected M4B opens the player is recorded in the [Audiobookshelf checklist](audiobookshelf.md); final JVM, lint, R8 build, and APK hash evidence is in the [integration guide](../providers/audiobookshelf/integration.md). No authenticated live-server progress read-back or physical-device download result is claimed.
 
 ## Blank target-server column template
 
