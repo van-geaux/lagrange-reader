@@ -1729,6 +1729,11 @@ internal data class EpubNavigationChapter(
     val spineIndex: Int
 )
 
+internal data class EpubNavigationChapterList(
+    val chapters: List<EpubNavigationChapter>,
+    val chapterPickerEnabled: Boolean
+)
+
 internal data class EpubNavigationTocEntry(
     val title: String?,
     val href: String
@@ -1739,6 +1744,8 @@ internal data class EpubNavigationChapterSpec(
     val title: String,
     val spineIndex: Int
 )
+
+internal fun shouldEnableEpubChapterPicker(validTocChapterCount: Int): Boolean = validTocChapterCount > 1
 
 private fun chapterResourceHref(href: String): String = href.substringBefore('#')
 
@@ -1777,7 +1784,7 @@ internal fun epubNavigationChapters(
     tableOfContents: List<Link>,
     readingOrder: List<Link>,
     fallbackTitle: (Int) -> String
-): List<EpubNavigationChapter> {
+): EpubNavigationChapterList {
     fun flatten(links: List<Link>): List<Link> {
         val result = mutableListOf<Link>()
         fun visit(items: List<Link>) {
@@ -1795,20 +1802,25 @@ internal fun epubNavigationChapters(
         readingOrderHrefs = readingOrder.map { it.url().toString() },
         fallbackTitle = fallbackTitle
     )
-    if (specs.isNotEmpty()) {
-        return specs.map { spec ->
+    val chapters = if (specs.isNotEmpty()) {
+        specs.map { spec ->
             EpubNavigationChapter(
                 title = spec.title,
                 link = flatToc[spec.tocIndex],
                 spineIndex = spec.spineIndex
             )
         }
+    } else {
+        readingOrder.mapIndexed { index, link ->
+            val title = link.title?.trim()?.takeIf { it.isNotBlank() }
+                ?: fallbackTitle(index)
+            EpubNavigationChapter(title = title, link = link, spineIndex = index)
+        }
     }
-    return readingOrder.mapIndexed { index, link ->
-        val title = link.title?.trim()?.takeIf { it.isNotBlank() }
-            ?: fallbackTitle(index)
-        EpubNavigationChapter(title = title, link = link, spineIndex = index)
-    }
+    return EpubNavigationChapterList(
+        chapters = chapters,
+        chapterPickerEnabled = shouldEnableEpubChapterPicker(specs.size)
+    )
 }
 
 internal fun readiumEpubImageColorOverrideScript(): String = """
@@ -2627,6 +2639,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private var showTapZoneTutorialAfterChanges by mutableStateOf(true)
     private var highContrastTapZoneTutorial = false
     private var chapterTitles by mutableStateOf(emptyList<String>())
+    private var chapterPickerEnabled by mutableStateOf(false)
     private var chapterLinks = emptyList<Link>()
     private var chapterSpineIndices = emptyList<Int>()
     private var currentNavigationChapter by mutableStateOf(0)
@@ -3374,6 +3387,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                         listPositionTitles = chapterTitles,
                         currentListPosition = currentNavigationChapter,
                         onListPositionSelected = ::goToNavigationChapter,
+                        listPositionEnabled = chapterPickerEnabled,
                         secondaryPositionKind = stringResource(R.string.epub_chapter_kind),
                         secondaryCurrentPosition = currentNavigationChapter,
                         secondaryPositionCount = chapterTitles.size,
@@ -3698,9 +3712,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             readingOrder = openedPublication.readingOrder,
             fallbackTitle = { index -> getString(R.string.epub_chapter_fallback, index + 1) }
         )
-        chapterTitles = navigationChapters.map { it.title }
-        chapterLinks = navigationChapters.map { it.link }
-        chapterSpineIndices = navigationChapters.map { it.spineIndex }
+        chapterTitles = navigationChapters.chapters.map { it.title }
+        chapterPickerEnabled = navigationChapters.chapterPickerEnabled
+        chapterLinks = navigationChapters.chapters.map { it.link }
+        chapterSpineIndices = navigationChapters.chapters.map { it.spineIndex }
         currentNavigationChapter = navigationChapterIndexFor(currentChapter)
         val validRequestedLocator = requestedLocator
             ?.takeIf { saved ->

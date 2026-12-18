@@ -1983,6 +1983,7 @@ private data class ReaderBottomAction(
     val label: String,
     val contentDescription: String,
     val icon: ImageVector,
+    val enabled: Boolean = true,
     val onClick: () -> Unit
 )
 
@@ -2006,6 +2007,7 @@ internal fun ReaderLightweightChrome(
     listPositionTitles: List<String> = positionTitles,
     currentListPosition: Int = currentPosition,
     onListPositionSelected: (Int) -> Unit = onPositionSelected,
+    listPositionEnabled: Boolean = true,
     secondaryPositionKind: String? = null,
     secondaryCurrentPosition: Int = 0,
     secondaryPositionCount: Int = 0,
@@ -2077,6 +2079,7 @@ internal fun ReaderLightweightChrome(
                 label = listActionLabel,
                 contentDescription = listActionLabel,
                 icon = Icons.AutoMirrored.Filled.List,
+                enabled = listPositionEnabled,
                 onClick = { showPositionList = true }
             )
         )
@@ -2379,6 +2382,7 @@ internal fun ReaderLightweightChrome(
                         inlineActions.forEach { action ->
                             IconButton(
                                 onClick = action.onClick,
+                                enabled = action.enabled,
                                 modifier = Modifier
                                     .size(READER_BOTTOM_ACTION_TARGET_DP.dp)
                                     .testTag("reader-lightweight-${action.id}")
@@ -2433,6 +2437,7 @@ internal fun ReaderLightweightChrome(
                                                 showMoreActionsMenu = false
                                                 action.onClick()
                                             },
+                                            enabled = action.enabled,
                                             modifier = Modifier.testTag("reader-lightweight-overflow-${action.id}")
                                         )
                                     }

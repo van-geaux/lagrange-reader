@@ -128,6 +128,77 @@ class ReaderLightweightChromeInstrumentedTest {
     }
 
     @Test
+    fun chapterListActionStaysVisibleButDisabledWhenNotSelectable() {
+        composeRule.setContent {
+            ReaderLightweightChrome(
+                title = "Single chapter book",
+                theme = EpubReaderTheme.Sepia,
+                positionKind = "Page",
+                positionTitles = listOf("Page 1"),
+                currentPosition = 0,
+                onBackToReading = {},
+                onCloseBook = {},
+                onOpenSettings = {},
+                onPositionSelected = {},
+                listPositionKind = "Chapter",
+                listPositionTitles = listOf("Only chapter"),
+                listPositionEnabled = false
+            )
+        }
+
+        composeRule.onNodeWithTag("reader-lightweight-position-list")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun comicPageListActionStaysVisibleButDisabledInOverflow() {
+        composeRule.setContent {
+            Box(modifier = Modifier.width(100.dp).height(560.dp)) {
+                ReaderLightweightChrome(
+                    title = "Comic",
+                    theme = EpubReaderTheme.Light,
+                    positionKind = "Page",
+                    positionTitles = listOf("Page 1", "Page 2"),
+                    currentPosition = 0,
+                    onBackToReading = {},
+                    onCloseBook = {},
+                    onOpenSettings = {},
+                    onPositionSelected = {},
+                    listPositionEnabled = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("reader-lightweight-overflow").performClick()
+        composeRule.onNodeWithTag("reader-lightweight-overflow-position-list")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun pageListActionRemainsEnabledByDefault() {
+        composeRule.setContent {
+            ReaderLightweightChrome(
+                title = "PDF",
+                theme = EpubReaderTheme.Light,
+                positionKind = "Page",
+                positionTitles = listOf("Page 1", "Page 2"),
+                currentPosition = 0,
+                onBackToReading = {},
+                onCloseBook = {},
+                onOpenSettings = {},
+                onPositionSelected = {}
+            )
+        }
+
+        composeRule.onNodeWithTag("reader-lightweight-position-list")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+    }
+
+    @Test
     fun epubChromeShowsBookmarkActionOnlyWhenProvided() {
         val openedCount = mutableIntStateOf(0)
         composeRule.setContent {

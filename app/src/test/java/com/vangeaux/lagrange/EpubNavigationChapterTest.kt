@@ -1,6 +1,8 @@
 package com.vangeaux.lagrange
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EpubNavigationChapterTest {
@@ -77,5 +79,31 @@ class EpubNavigationChapterTest {
         val chapters = epubNavigationChapterSpecs(toc, listOf("p-001.xhtml")) { "Fallback $it" }
 
         assertEquals(emptyList<EpubNavigationChapterSpec>(), chapters)
+    }
+
+    @Test
+    fun `chapter picker is enabled only when multiple usable TOC entries exist`() {
+        val readingOrder = listOf("p-001.xhtml", "p-002.xhtml")
+        val noToc = epubNavigationChapterSpecs(emptyList(), readingOrder) { "Fallback $it" }
+        val unusableToc = epubNavigationChapterSpecs(
+            listOf(EpubNavigationTocEntry("Missing", "not-in-spine.xhtml")),
+            readingOrder
+        ) { "Fallback $it" }
+        val oneTocEntry = epubNavigationChapterSpecs(
+            listOf(EpubNavigationTocEntry("Only chapter", "p-001.xhtml")),
+            readingOrder
+        ) { "Fallback $it" }
+        val multipleTocEntries = epubNavigationChapterSpecs(
+            listOf(
+                EpubNavigationTocEntry("Chapter one", "p-001.xhtml"),
+                EpubNavigationTocEntry("Chapter two", "p-002.xhtml")
+            ),
+            readingOrder
+        ) { "Fallback $it" }
+
+        assertFalse(shouldEnableEpubChapterPicker(noToc.size))
+        assertFalse(shouldEnableEpubChapterPicker(unusableToc.size))
+        assertFalse(shouldEnableEpubChapterPicker(oneTocEntry.size))
+        assertTrue(shouldEnableEpubChapterPicker(multipleTocEntries.size))
     }
 }

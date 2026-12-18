@@ -666,6 +666,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                             applyReaderPreferences(readerPreferences.toggledReaderLightDarkMode())
                         },
                         onPositionSelected = ::goToReaderPosition,
+                        // Comic readers have page progress, but no chapter-picker action.
+                        listPositionEnabled = false,
                         modifier = Modifier.fillMaxSize()
                         )
                     }
