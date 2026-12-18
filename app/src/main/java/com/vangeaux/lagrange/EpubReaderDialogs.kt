@@ -57,6 +57,8 @@ internal sealed interface EpubReaderDialogContent {
 
     data class BookmarkDelete(val bookmark: EpubBookmark) : EpubReaderDialogContent
 
+    data class ListenChoices(val choices: List<EpubListenChoice>) : EpubReaderDialogContent
+
     data object TtsPrivacy : EpubReaderDialogContent
 }
 
@@ -73,7 +75,8 @@ internal fun EpubReaderDialogHost(
     onCreateBookmark: (String) -> Unit = {},
     onUpdateBookmark: (EpubBookmark, String, String?) -> Unit = { _, _, _ -> },
     onConfirmDeleteBookmark: (EpubBookmark) -> Unit = {},
-    onTtsContinue: () -> Unit = {}
+    onTtsContinue: () -> Unit = {},
+    onSelectListenChoice: (EpubListenChoice) -> Unit = {}
 ) {
     EpubReaderMaterialTheme(theme) {
         val typography = MaterialTheme.typography
@@ -123,6 +126,12 @@ internal fun EpubReaderDialogHost(
                             onConfirmDelete = onConfirmDeleteBookmark
                         )
 
+                        is EpubReaderDialogContent.ListenChoices -> ListenChoicesDialog(
+                            content = dialog,
+                            onDismiss = onDismiss,
+                            onSelectListenChoice = onSelectListenChoice
+                        )
+
                         EpubReaderDialogContent.TtsPrivacy -> TtsPrivacyDialog(
                             onDismiss = onDismiss,
                             onContinue = onTtsContinue
@@ -132,6 +141,37 @@ internal fun EpubReaderDialogHost(
             }
         }
     }
+}
+
+@Composable
+private fun ListenChoicesDialog(
+    content: EpubReaderDialogContent.ListenChoices,
+    onDismiss: () -> Unit,
+    onSelectListenChoice: (EpubListenChoice) -> Unit
+) {
+    ReaderDialogFrame(title = stringResource(R.string.epub_listen_title)) {
+        content.choices.forEachIndexed { index, choice ->
+            ReaderActionButton(
+                modifier = Modifier.testTag("epub-reader-listen-choice-$index"),
+                label = stringResource(epubListenChoiceLabelResource(choice)),
+                onClick = { onSelectListenChoice(choice) }
+            )
+        }
+        TextButton(
+            modifier = Modifier
+                .align(Alignment.End)
+                .testTag("epub-reader-dialog-cancel"),
+            onClick = onDismiss
+        ) {
+            Text(stringResource(R.string.common_cancel))
+        }
+    }
+}
+
+private fun epubListenChoiceLabelResource(choice: EpubListenChoice): Int = when (choice) {
+    EpubListenChoice.PUBLISHER_NARRATION -> R.string.epub_listen_publisher_narration
+    EpubListenChoice.TTS_FROM_HERE -> R.string.epub_listen_from_here
+    EpubListenChoice.TTS_KEEP_LISTENING -> R.string.epub_listen_keep_listening
 }
 
 @Composable
@@ -434,10 +474,11 @@ private fun TtsPrivacyDialog(
 @Composable
 private fun ReaderActionButton(
     label: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     TextButton(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         onClick = onClick
     ) {
         Text(

@@ -3586,7 +3586,11 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     onCreateBookmark = ::createEpubBookmark,
                     onUpdateBookmark = ::updateEpubBookmark,
                     onConfirmDeleteBookmark = ::deleteEpubBookmark,
-                    onTtsContinue = ::continuePendingTtsPlayback
+                    onTtsContinue = ::continuePendingTtsPlayback,
+                    onSelectListenChoice = { choice ->
+                        dismissEpubReaderDialog()
+                        performListenChoice(choice)
+                    }
                 )
             }
         }
@@ -4212,19 +4216,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             performListenChoice(choices.single())
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.epub_listen_title))
-            .setItems(choices.map(::listenChoiceLabel).toTypedArray()) { _, index ->
-                performListenChoice(choices[index])
-            }
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
-    }
-
-    private fun listenChoiceLabel(choice: EpubListenChoice): String = when (choice) {
-        EpubListenChoice.PUBLISHER_NARRATION -> getString(R.string.epub_listen_publisher_narration)
-        EpubListenChoice.TTS_FROM_HERE -> getString(R.string.epub_listen_from_here)
-        EpubListenChoice.TTS_KEEP_LISTENING -> getString(R.string.epub_listen_keep_listening)
+        setReaderDialog(EpubReaderDialogContent.ListenChoices(choices))
     }
 
     private fun performListenChoice(choice: EpubListenChoice) {

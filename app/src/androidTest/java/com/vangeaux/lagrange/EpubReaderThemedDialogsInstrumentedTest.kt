@@ -1,8 +1,11 @@
 package com.vangeaux.lagrange
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -187,5 +190,63 @@ class EpubReaderThemedDialogsInstrumentedTest {
             assertFalse(dismissed)
         }
         assertTrue(composeRule.onAllNodesWithText("Delete this bookmark?").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun listenChoiceDialogFollowsSelectedReaderPaletteAndDispatchesChoices() {
+        val theme = mutableStateOf(EpubReaderTheme.Light)
+        val dialog = mutableStateOf<EpubReaderDialogContent?>(
+            EpubReaderDialogContent.ListenChoices(
+                listOf(EpubListenChoice.TTS_FROM_HERE, EpubListenChoice.TTS_KEEP_LISTENING)
+            )
+        )
+        var selectedChoice: EpubListenChoice? = null
+        var dismissCount = 0
+
+        composeRule.setContent {
+            EpubReaderDialogHost(
+                theme = theme.value,
+                dialog = dialog.value,
+                onDismiss = {
+                    dismissCount++
+                    dialog.value = null
+                },
+                onSelectListenChoice = { choice ->
+                    selectedChoice = choice
+                    dialog.value = null
+                }
+            )
+        }
+
+        composeRule.onNodeWithText("Listen").assertIsDisplayed()
+        composeRule.onNodeWithText("Listen from here").assertIsDisplayed()
+        composeRule.onNodeWithText("Keep listening").assertIsDisplayed()
+
+        fun assertSurfaceMatchesReaderTheme(readerTheme: EpubReaderTheme) {
+            val pixels = composeRule.onNodeWithTag("epub-reader-dialog-surface")
+                .captureToImage()
+                .toPixelMap()
+            val actual = pixels[pixels.width - 12, pixels.height / 2].toArgb()
+            val expected = readerTheme.readerDialogColorScheme().surface.toArgb()
+            assertEquals(expected, actual)
+        }
+
+        assertSurfaceMatchesReaderTheme(EpubReaderTheme.Light)
+        theme.value = EpubReaderTheme.Dark
+        composeRule.waitForIdle()
+        assertSurfaceMatchesReaderTheme(EpubReaderTheme.Dark)
+        theme.value = EpubReaderTheme.OledBlack
+        composeRule.waitForIdle()
+        assertSurfaceMatchesReaderTheme(EpubReaderTheme.OledBlack)
+
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, dismissCount)
+            dialog.value = EpubReaderDialogContent.ListenChoices(
+                listOf(EpubListenChoice.TTS_FROM_HERE, EpubListenChoice.TTS_KEEP_LISTENING)
+            )
+        }
+        composeRule.onNodeWithText("Keep listening").performClick()
+        composeRule.runOnIdle { assertEquals(EpubListenChoice.TTS_KEEP_LISTENING, selectedChoice) }
     }
 }
