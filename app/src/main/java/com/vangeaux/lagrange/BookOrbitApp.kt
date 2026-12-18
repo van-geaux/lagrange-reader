@@ -79,7 +79,7 @@ import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Battery0Bar
@@ -2086,7 +2086,7 @@ internal fun ReaderLightweightChrome(
                     id = "listen",
                     label = listenLabel,
                     contentDescription = listenNarrationDescription,
-                    icon = Icons.Default.PlayArrow,
+                    icon = Icons.Default.RecordVoiceOver,
                     onClick = { onListenToNarration() }
                 )
             )
@@ -2691,6 +2691,19 @@ internal fun EpubReaderTheme.readerDialogColorScheme() = when {
             outline = Color(palette.outline)
         )
     }
+}
+
+internal fun EpubReaderTheme.readerOverlayColorScheme() = readerDialogColorScheme().let { scheme ->
+    val raisedSurface = if (isOled()) scheme.surface else scheme.surfaceVariant
+    scheme.copy(
+        surfaceDim = scheme.surface,
+        surfaceBright = scheme.surface,
+        surfaceContainerLowest = scheme.surface,
+        surfaceContainerLow = scheme.surface,
+        surfaceContainer = raisedSurface,
+        surfaceContainerHigh = raisedSurface,
+        surfaceContainerHighest = raisedSurface
+    )
 }
 
 @Composable

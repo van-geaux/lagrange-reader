@@ -3539,7 +3539,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         ttsView = ComposeView(this).apply {
             visibility = View.GONE
             setContent {
-                EpubReaderMaterialTheme(selectedTheme) {
+                EpubReaderOverlayTheme(selectedTheme) {
                     EpubTtsControls(
                         settings = ttsSettings,
                         isPlaying = ttsIsPlaying,

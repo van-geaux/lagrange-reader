@@ -9,8 +9,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The read-aloud and read-along panels use [epubReaderOledPanelColors]: pure black on OLED instead
- * of Material3 1.2's filled-card `surfaceVariant` (the grey hairline colour in the OLED scheme).
+ * The EPUB media-overlay narration panel uses [epubReaderOledPanelColors]: pure black on OLED
+ * instead of Material3 1.2's filled-card `surfaceVariant` (the grey hairline colour in the OLED scheme).
  */
 class EpubOledPanelsInstrumentedTest {
     @get:Rule

@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -97,6 +98,25 @@ internal fun EpubReaderMaterialTheme(
         } else {
             content()
         }
+    }
+}
+
+/** Material theme for floating EPUB overlays, using the selected reader palette for every mode. */
+@Composable
+internal fun EpubReaderOverlayTheme(
+    theme: EpubReaderTheme,
+    content: @Composable () -> Unit
+) {
+    EpubReaderMaterialTheme(theme) {
+        val typography = MaterialTheme.typography
+        val shapes = MaterialTheme.shapes
+        val colorScheme = remember(theme) { theme.readerOverlayColorScheme() }
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            shapes = shapes,
+            content = content
+        )
     }
 }
 

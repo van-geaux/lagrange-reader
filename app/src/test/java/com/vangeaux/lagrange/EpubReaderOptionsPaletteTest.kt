@@ -41,8 +41,36 @@ class EpubReaderOptionsPaletteTest {
     }
 
     @Test
+    fun `reader overlay color schemes follow the selected reader palette`() {
+        EpubReaderTheme.values().forEach { theme ->
+            val scheme = theme.readerOverlayColorScheme()
+            val palette = theme.readerOptionsPalette()
+            val container = Color(palette.container)
+            val raisedContainer = if (theme.isOled()) container else Color(palette.surfaceVariant)
+
+            assertEquals("${theme.name} surface", container, scheme.surface)
+            assertEquals("${theme.name} content", Color(palette.content), scheme.onSurface)
+            assertEquals("${theme.name} accent", Color(palette.accent), scheme.primary)
+            assertEquals("${theme.name} surface variant", Color(palette.surfaceVariant), scheme.surfaceVariant)
+            assertEquals("${theme.name} lowest surface container", container, scheme.surfaceContainerLowest)
+            assertEquals("${theme.name} low surface container", container, scheme.surfaceContainerLow)
+            assertEquals("${theme.name} surface container", raisedContainer, scheme.surfaceContainer)
+            assertEquals("${theme.name} high surface container", raisedContainer, scheme.surfaceContainerHigh)
+            assertEquals("${theme.name} highest surface container", raisedContainer, scheme.surfaceContainerHighest)
+        }
+    }
+
+    @Test
     fun `oled reader dialog palette remains true black with white text`() {
         val scheme = EpubReaderTheme.OledBlack.readerDialogColorScheme()
+
+        assertEquals(Color.Black, scheme.surface)
+        assertEquals(Color.White, scheme.onSurface)
+    }
+
+    @Test
+    fun `oled reader overlay palette remains true black with white text`() {
+        val scheme = EpubReaderTheme.OledBlack.readerOverlayColorScheme()
 
         assertEquals(Color.Black, scheme.surface)
         assertEquals(Color.White, scheme.onSurface)
