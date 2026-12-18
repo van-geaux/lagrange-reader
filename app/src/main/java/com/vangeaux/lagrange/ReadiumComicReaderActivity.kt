@@ -264,6 +264,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     private var swipeStartPageIndex: Int? = null
     private var readingDirection by mutableStateOf(LibraryReadingDirection.LEFT_TO_RIGHT)
     private var readerPreferences by mutableStateOf(LibraryReaderPreferences())
+    private var readerOptionsInitialSection by mutableStateOf<String?>(null)
     private var showTapZoneTutorialAfterChanges by mutableStateOf(true)
     private var appThemeMode = AppThemeMode.FOLLOW_SYSTEM
     private val continuousComicPageCache = object : LruCache<String, Bitmap>(
@@ -550,8 +551,9 @@ class ReadiumComicReaderActivity : FragmentActivity() {
     }
 
     private fun createReaderViews() {
-        rootView = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        readerViewport = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val readerSurfaceColor = readerPreferences.theme.backgroundColor
+        rootView = FrameLayout(this).apply { setBackgroundColor(readerSurfaceColor) }
+        readerViewport = FrameLayout(this).apply { setBackgroundColor(readerSurfaceColor) }
 
         rootView.addView(
             readerViewport,
@@ -562,7 +564,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         )
         readerContainer = FrameLayout(this).apply {
             id = readerContainerId
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(readerSurfaceColor)
             setPadding(0, 0, 0, 0)
         }
         readerViewport.addView(
@@ -651,13 +653,18 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                     ModernReaderChromeBackdrop(modifier = Modifier.fillMaxSize()) {
                         ReaderLightweightChrome(
                         title = if (isPreview) getString(R.string.reader_preview_title, displayTitle) else displayTitle,
-                        theme = EpubReaderTheme.Dark,
+                        theme = readerPreferences.theme,
                         positionKind = getString(R.string.reader_page_kind),
                         positionTitles = List(currentPageCount.coerceAtLeast(1)) { index -> getString(R.string.reader_page_number, index + 1) },
                         currentPosition = currentPage,
                         onBackToReading = ::hideChrome,
                         onCloseBook = ::finishReader,
                         onOpenSettings = ::showOptions,
+                        onOpenTypography = { showOptions("typography") },
+                        onOpenAppearance = { showOptions("appearance") },
+                        onToggleDarkLight = {
+                            applyReaderPreferences(readerPreferences.toggledReaderLightDarkMode())
+                        },
                         onPositionSelected = ::goToReaderPosition,
                         modifier = Modifier.fillMaxSize()
                         )
@@ -688,6 +695,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                             onPreferencesChange = ::applyReaderPreferences,
                             showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                             onShowTapZoneTutorialAfterChangesChange = ::updateShowTapZoneTutorialAfterChanges,
+                            initialSection = readerOptionsInitialSection,
                             onApplyToAllLibraries = ::applyCurrentPreferencesToAllLibraries,
                             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         )
@@ -970,6 +978,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         fragment.publicationView.layoutDirection = if (
             readingDirection == LibraryReadingDirection.RIGHT_TO_LEFT
         ) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        fragment.publicationView.setBackgroundColor(readerPreferences.theme.backgroundColor)
         fragment.addInputListener(
             LibraryDirectionalNavigationAdapter(
                 navigator = fragment,
@@ -2049,6 +2058,10 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         val continuousNavigationChanged =
             normalized.continuousAutoNavigation != readerPreferences.continuousAutoNavigation
         readerPreferences = normalized
+        rootView.setBackgroundColor(normalized.theme.backgroundColor)
+        readerViewport.setBackgroundColor(normalized.theme.backgroundColor)
+        readerContainer.setBackgroundColor(normalized.theme.backgroundColor)
+        navigator?.publicationView?.setBackgroundColor(normalized.theme.backgroundColor)
         readingDirection = normalized.readingDirection
         syncProgressFooter()
         val store = AppPreferencesStore(this)
@@ -2125,7 +2138,8 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         syncProgressFooter()
     }
 
-    private fun showOptions() {
+    private fun showOptions(section: String? = null) {
+        readerOptionsInitialSection = section
         optionsView.visibility = View.VISIBLE
         optionsView.bringToFront()
     }

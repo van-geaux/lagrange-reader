@@ -7694,37 +7694,43 @@ private enum class PageMarginSide(@StringRes val labelRes: Int) {
 private fun CollapsibleReaderSettingsGroup(
     title: String,
     testTag: String,
+    initiallyExpanded: Boolean = false,
+    visible: Boolean = true,
+    headerVisible: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(role = Role.Button) { expanded = !expanded }
-                .testTag(testTag)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+    if (!visible) return
+    var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
+    if (headerVisible) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Icon(
-                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = stringResource(
-                    if (expanded) R.string.settings_reader_group_collapse
-                    else R.string.settings_reader_group_expand,
-                    title
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .testTag(testTag)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-            )
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = stringResource(
+                        if (expanded) R.string.settings_reader_group_collapse
+                        else R.string.settings_reader_group_expand,
+                        title
+                    )
+                )
+            }
         }
     }
     if (expanded) {
@@ -8586,11 +8592,14 @@ internal fun ReaderConfigurationControls(
     format: ReaderConfigurationFormat = ReaderConfigurationFormat.EPUB,
     onCustomFontRequest: () -> Unit = {},
     onCustomFontRemove: () -> Unit = {},
-    onApplyToAllLibraries: (() -> Unit)? = null
+    onApplyToAllLibraries: (() -> Unit)? = null,
+    initialSection: String? = null
 ) {
     CollapsibleReaderSettingsGroup(
         title = stringResource(R.string.settings_reader_group_navigation_and_tap_zones),
-        testTag = "$testTagPrefix-section-navigation"
+        testTag = "$testTagPrefix-section-navigation",
+        initiallyExpanded = initialSection == "navigation",
+        visible = initialSection == null || initialSection == "navigation"
     ) {
     AppPreferenceSwitchRow(
         title = stringResource(R.string.settings_volume_page_navigation),
@@ -8675,7 +8684,9 @@ internal fun ReaderConfigurationControls(
     }
     CollapsibleReaderSettingsGroup(
         title = stringResource(R.string.settings_reader_group_display),
-        testTag = "$testTagPrefix-section-display"
+        testTag = "$testTagPrefix-section-display",
+        initiallyExpanded = initialSection == "display",
+        visible = initialSection == null || initialSection == "display"
     ) {
     AppPreferenceSwitchRow(
         title = stringResource(R.string.settings_show_header),
@@ -8749,13 +8760,16 @@ internal fun ReaderConfigurationControls(
     }
     CollapsibleReaderSettingsGroup(
         title = stringResource(R.string.settings_reader_group_appearance),
-        testTag = "$testTagPrefix-section-appearance"
+        testTag = "$testTagPrefix-section-appearance",
+        initiallyExpanded = initialSection == "appearance",
+        visible = initialSection == null || initialSection == "appearance",
+        headerVisible = initialSection != "appearance"
     ) {
     ReaderAppearanceSettings(
         value = value,
         onPreferencesChange = onPreferencesChange,
         testTagPrefix = testTagPrefix,
-        showOptionsTheme = format != ReaderConfigurationFormat.COMIC,
+        showOptionsTheme = true,
         showBackgroundTheme = format == ReaderConfigurationFormat.EPUB
     )
     if (format == ReaderConfigurationFormat.EPUB) {
@@ -8769,7 +8783,10 @@ internal fun ReaderConfigurationControls(
     if (format != ReaderConfigurationFormat.COMIC) {
         CollapsibleReaderSettingsGroup(
             title = stringResource(R.string.settings_reader_group_typography),
-            testTag = "$testTagPrefix-section-typography"
+            testTag = "$testTagPrefix-section-typography",
+            initiallyExpanded = initialSection == "typography",
+            visible = initialSection == null || initialSection == "typography",
+            headerVisible = initialSection != "typography"
         ) {
             ReaderTextSizeControls(value, testTagPrefix, onPreferencesChange)
             if (format == ReaderConfigurationFormat.EPUB) {
@@ -8922,27 +8939,23 @@ internal fun ReaderConfigurationControls(
             )
         }
         EpubTypesettingSettings(value, testTagPrefix, onPreferencesChange)
+        ReaderPageMarginsSettings(
+            padding = value.padding,
+            marginTapZoneExclusionPercent = value.marginTapZoneExclusionPercent,
+            testTagPrefix = testTagPrefix,
+            onPaddingChange = { onPreferencesChange(value.copy(padding = it)) },
+            onMarginTapZoneExclusionChange = {
+                onPreferencesChange(value.copy(marginTapZoneExclusionPercent = it))
+            }
+        )
         }
     }
     }
     if (format == ReaderConfigurationFormat.EPUB) {
         CollapsibleReaderSettingsGroup(
-            title = stringResource(R.string.settings_reader_group_page_layout),
-            testTag = "$testTagPrefix-section-page-layout"
-        ) {
-            ReaderPageMarginsSettings(
-                padding = value.padding,
-                marginTapZoneExclusionPercent = value.marginTapZoneExclusionPercent,
-                testTagPrefix = testTagPrefix,
-                onPaddingChange = { onPreferencesChange(value.copy(padding = it)) },
-                onMarginTapZoneExclusionChange = {
-                    onPreferencesChange(value.copy(marginTapZoneExclusionPercent = it))
-                }
-            )
-        }
-        CollapsibleReaderSettingsGroup(
             title = stringResource(R.string.settings_reader_group_epub_options),
-            testTag = "$testTagPrefix-section-epub"
+            testTag = "$testTagPrefix-section-epub",
+            visible = initialSection == null
         ) {
             ReaderSpreadSettings(
                 value = value,
@@ -8955,8 +8968,11 @@ internal fun ReaderConfigurationControls(
     }
     if (format == ReaderConfigurationFormat.PDF) {
         CollapsibleReaderSettingsGroup(
-            title = stringResource(R.string.settings_reader_group_page_layout),
-            testTag = "$testTagPrefix-section-page-layout"
+            title = stringResource(R.string.settings_reader_group_typography),
+            testTag = "$testTagPrefix-section-typography",
+            initiallyExpanded = initialSection == "typography",
+            visible = initialSection == null || initialSection == "typography",
+            headerVisible = initialSection != "typography"
         ) {
             ReaderPageGapSettings(
                 layoutMode = value.pdfLayoutMode,
@@ -8967,7 +8983,8 @@ internal fun ReaderConfigurationControls(
         }
         CollapsibleReaderSettingsGroup(
             title = stringResource(R.string.settings_reader_group_pdf_options),
-            testTag = "$testTagPrefix-section-pdf"
+            testTag = "$testTagPrefix-section-pdf",
+            visible = initialSection == null
         ) {
             AppPreferenceSwitchRow(
                 title = stringResource(R.string.settings_remove_page_gap),
@@ -8988,8 +9005,11 @@ internal fun ReaderConfigurationControls(
     }
     if (format == ReaderConfigurationFormat.COMIC) {
         CollapsibleReaderSettingsGroup(
-            title = stringResource(R.string.settings_reader_group_page_layout),
-            testTag = "$testTagPrefix-section-page-layout"
+            title = stringResource(R.string.settings_reader_group_typography),
+            testTag = "$testTagPrefix-section-typography",
+            initiallyExpanded = initialSection == "typography",
+            visible = initialSection == null || initialSection == "typography",
+            headerVisible = initialSection != "typography"
         ) {
             ReaderPageGapSettings(
                 layoutMode = value.comicLayoutMode,
@@ -9000,7 +9020,8 @@ internal fun ReaderConfigurationControls(
         }
         CollapsibleReaderSettingsGroup(
             title = stringResource(R.string.settings_reader_group_comic_options),
-            testTag = "$testTagPrefix-section-comic"
+            testTag = "$testTagPrefix-section-comic",
+            visible = initialSection == null
         ) {
             ReaderSpreadSettings(
                 value = value,

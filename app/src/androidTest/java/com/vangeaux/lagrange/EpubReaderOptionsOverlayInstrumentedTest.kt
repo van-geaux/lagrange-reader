@@ -131,6 +131,49 @@ class EpubReaderOptionsOverlayInstrumentedTest {
     }
 
     @Test
+    fun directReaderCategoryShowsOnlyItsControls() {
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                ReaderConfigurationControls(
+                    value = LibraryReaderPreferences(),
+                    onPreferencesChange = {},
+                    format = ReaderConfigurationFormat.EPUB,
+                    initialSection = "appearance"
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("reader-options-reading-section-appearance").assertDoesNotExist()
+        composeRule.onNodeWithTag("reader-options-reading-theme-dropdown").assertIsDisplayed()
+        composeRule.onNodeWithTag("reader-options-reading-theme-quick-light").assertDoesNotExist()
+        composeRule.onNodeWithTag("reader-options-reading-section-typography").assertDoesNotExist()
+        composeRule.onNodeWithTag("reader-options-reading-margin-top").assertDoesNotExist()
+        composeRule.onNodeWithTag("reader-options-reading-section-navigation").assertDoesNotExist()
+    }
+
+    @Test
+    fun categorySheetsUseTheirOwnHeadings() {
+        val section = mutableStateOf("typography")
+        composeRule.setContent {
+            EpubReaderOptionsBottomSheet(
+                title = "Heading test",
+                status = "Chapter 1/1 · Page 1/1",
+                preferences = LibraryReaderPreferences(),
+                onContinueReading = {},
+                onCloseBook = {},
+                onPreferencesChange = {},
+                initialSection = section.value
+            )
+        }
+
+        composeRule.onNodeWithText("Typography").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Reader options").assertCountEquals(0)
+        composeRule.runOnIdle { section.value = "appearance" }
+        composeRule.onNodeWithText("Appearance").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Reader options").assertCountEquals(0)
+    }
+
+    @Test
     fun readerThemeDropdownsFitWhenAvailableWidthIsNarrow() {
         composeRule.setContent {
             Box(modifier = Modifier.size(width = 180.dp, height = 1200.dp)) {
@@ -173,8 +216,10 @@ class EpubReaderOptionsOverlayInstrumentedTest {
             ),
             "display" to listOf("reader-options-reading-show-header"),
             "appearance" to listOf("reader-options-reading-theme-dropdown"),
-            "typography" to listOf("reader-options-reading-font-family-dropdown"),
-            "page-layout" to listOf("reader-options-reading-margin-top"),
+            "typography" to listOf(
+                "reader-options-reading-font-family-dropdown",
+                "reader-options-reading-margin-top"
+            ),
             "epub" to listOf("reader-options-reading-epub-two-page-spread")
         ).forEach { (section, hiddenControls) ->
             composeRule.onNodeWithTag("reader-options-reading-section-$section")
@@ -318,7 +363,7 @@ class EpubReaderOptionsOverlayInstrumentedTest {
         composeRule.onNodeWithTag("reader-options-reading-section-navigation").assertIsDisplayed()
         composeRule.onAllNodesWithTag("reader-options-reading-comic-layout-paginated")
             .assertCountEquals(0)
-        composeRule.onNodeWithTag("reader-options-reading-section-page-layout")
+        composeRule.onNodeWithTag("reader-options-reading-section-typography")
             .assertIsDisplayed()
         composeRule.onAllNodesWithTag("reader-options-reading-comic-page-gap")
             .assertCountEquals(0)
@@ -335,7 +380,7 @@ class EpubReaderOptionsOverlayInstrumentedTest {
         composeRule.runOnIdle {
             assertEquals(ReaderLayoutMode.CONTINUOUS, profile.value.comicLayoutMode)
         }
-        expandReaderSettingsSection("page-layout")
+        expandReaderSettingsSection("typography")
         composeRule.onNodeWithTag("reader-options-reading-comic-page-gap")
             .performScrollTo()
             .assertIsDisplayed()
@@ -589,7 +634,7 @@ class EpubReaderOptionsOverlayInstrumentedTest {
         composeRule.onNodeWithTag("reader-options-reading-section-navigation").assertIsDisplayed()
         composeRule.onAllNodesWithTag("reader-options-reading-pdf-layout-paginated")
             .assertCountEquals(0)
-        composeRule.onNodeWithTag("reader-options-reading-section-page-layout").assertIsDisplayed()
+        composeRule.onNodeWithTag("reader-options-reading-section-typography").assertIsDisplayed()
         composeRule.onAllNodesWithTag("reader-options-reading-pdf-page-gap")
             .assertCountEquals(0)
         composeRule.onNodeWithTag("reader-options-reading-section-pdf").assertIsDisplayed()
@@ -612,7 +657,7 @@ class EpubReaderOptionsOverlayInstrumentedTest {
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
-        expandReaderSettingsSection("page-layout")
+        expandReaderSettingsSection("typography")
         composeRule.onNodeWithTag("reader-options-reading-pdf-page-gap")
             .performScrollTo()
             .assertIsDisplayed()

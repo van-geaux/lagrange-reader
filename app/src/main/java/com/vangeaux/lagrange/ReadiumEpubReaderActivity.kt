@@ -2601,6 +2601,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private var readingDirection by mutableStateOf(LibraryReadingDirection.LEFT_TO_RIGHT)
     private var epubLayoutMode by mutableStateOf(ReaderLayoutMode.PAGINATED)
     private var readerPreferences by mutableStateOf(LibraryReaderPreferences())
+    private var readerOptionsInitialSection by mutableStateOf<String?>(null)
     private val windowTracker by lazy { ReaderWindowTracker(this) }
     // Fixed for the navigator's lifetime: Readium CSS properties are set at fragment creation.
     private var twoPageSpreadActive = false
@@ -3346,6 +3347,11 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                         onBackToReading = ::hideChrome,
                         onCloseBook = ::finishReader,
                         onOpenSettings = ::showOptions,
+                        onOpenTypography = { showOptions("typography") },
+                        onOpenAppearance = { showOptions("appearance") },
+                        onToggleDarkLight = {
+                            applyReaderPreferences(readerPreferences.toggledReaderLightDarkMode())
+                        },
                         onPositionSelected = ::goToPage,
                         onProgressionSelected = ::goToProgression,
                         listPositionKind = stringResource(R.string.epub_chapter_kind),
@@ -3419,6 +3425,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                             onCustomFontRequest = ::chooseCustomFont,
                             onCustomFontRemove = ::removeCustomFont,
                             onApplyToAllLibraries = ::applyCurrentPreferencesToAllLibraries,
+                            initialSection = readerOptionsInitialSection,
                             bookLanguage = remember(bookLanguageOverride, publication) { bookLanguageChoice() },
                             onBookLanguageChange = ::setBookLanguage,
                             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -6616,7 +6623,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         syncProgressFooter()
     }
 
-    private fun showOptions() {
+    private fun showOptions(section: String? = null) {
+        readerOptionsInitialSection = section
         optionsView.visibility = View.VISIBLE
         optionsView.bringToFront()
     }

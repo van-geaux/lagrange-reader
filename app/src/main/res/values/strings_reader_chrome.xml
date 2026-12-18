@@ -33,6 +33,11 @@
     <string name="chrome_listen_narration">Listen to narration</string>
     <string name="chrome_listen">Listen</string>
     <string name="chrome_reader_settings">Reader settings</string>
+    <string name="chrome_typography">Typography</string>
+    <string name="chrome_appearance">Appearance</string>
+    <string name="chrome_light_mode">Light mode</string>
+    <string name="chrome_dark_mode">Dark mode</string>
+    <string name="chrome_reader_mode_toggle_accessibility">%1$s is active. Tap to switch to %2$s.</string>
     <string name="chrome_footer_page_of">Page %1$d of %2$d</string>
     <string name="chrome_footer_comic_page_of">Comic page %1$d of %2$d</string>
     <string name="chrome_footer_pages_of">Pages %1$d–%2$d of %3$d</string>

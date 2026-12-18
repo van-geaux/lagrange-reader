@@ -1,11 +1,40 @@
 package com.vangeaux.lagrange
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReaderCustomBackgroundTest {
+    @Test
+    fun `light dark toggle updates page theme and background and disables but preserves custom background`() {
+        val original = LibraryReaderPreferences(
+            theme = EpubReaderTheme.Light,
+            backgroundTheme = EpubReaderTheme.Arctic,
+            customBackgroundColor = 0xFF123456.toInt(),
+            useCustomBackground = true,
+            customTextColor = 0xFF654321.toInt(),
+            useCustomTextColor = true
+        )
+
+        val dark = original.toggledReaderLightDarkMode()
+        assertEquals(EpubReaderTheme.Dark, dark.theme)
+        assertEquals(EpubReaderTheme.Dark, dark.backgroundTheme)
+        assertFalse(dark.useCustomBackground)
+        assertFalse(dark.useCustomTextColor)
+        assertEquals(0xFF123456.toInt(), dark.customBackgroundColor)
+        assertEquals(0xFF654321.toInt(), dark.customTextColor)
+
+        val light = dark.toggledReaderLightDarkMode()
+        assertEquals(EpubReaderTheme.Light, light.theme)
+        assertEquals(EpubReaderTheme.Light, light.backgroundTheme)
+        assertFalse(light.useCustomBackground)
+        assertFalse(light.useCustomTextColor)
+        assertEquals(0xFF123456.toInt(), light.customBackgroundColor)
+        assertEquals(0xFF654321.toInt(), light.customTextColor)
+    }
+
     @Test
     fun `parses six digit hex colors with or without a hash prefix`() {
         assertEquals(0xFF0A141E.toInt(), parseCustomReaderHex("#0A141E"))

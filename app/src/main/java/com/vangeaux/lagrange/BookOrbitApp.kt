@@ -35,6 +35,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -72,6 +74,10 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
@@ -1168,6 +1174,20 @@ internal fun EpubReaderTheme.usesDarkStatusBarIcons(): Boolean =
 internal fun EpubReaderTheme.usesDarkReaderChrome(): Boolean =
     !isLightCustomReaderBackground(backgroundColor)
 
+internal fun LibraryReaderPreferences.toggledReaderLightDarkMode(): LibraryReaderPreferences {
+    val nextTheme = if (theme.usesDarkReaderChrome()) {
+        EpubReaderTheme.Light
+    } else {
+        EpubReaderTheme.Dark
+    }
+    return copy(
+        theme = nextTheme,
+        backgroundTheme = nextTheme,
+        useCustomBackground = false,
+        useCustomTextColor = false
+    )
+}
+
 internal data class EpubReaderProgressStatus(
     val completionPercent: Float,
     val chapterNumber: Int,
@@ -1955,6 +1975,7 @@ internal fun ViewOnlyModeBanner(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderLightweightChrome(
     title: String,
@@ -1966,6 +1987,9 @@ internal fun ReaderLightweightChrome(
     onBackToReading: () -> Unit,
     onCloseBook: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTypography: () -> Unit = onOpenSettings,
+    onOpenAppearance: () -> Unit = onOpenSettings,
+    onToggleDarkLight: () -> Unit = {},
     onPositionSelected: (Int) -> Unit,
     onProgressionSelected: ((Float) -> Unit)? = null,
     listPositionKind: String = positionKind,
@@ -2016,6 +2040,20 @@ internal fun ReaderLightweightChrome(
     } else null
     val listenNarrationDescription = stringResource(R.string.chrome_listen_narration)
     val readerSettingsDescription = stringResource(R.string.chrome_reader_settings)
+    val typographyDescription = stringResource(R.string.chrome_typography)
+    val appearanceDescription = stringResource(R.string.chrome_appearance)
+    val readerModeIsDark = theme.usesDarkReaderChrome()
+    val readerModeLabel = stringResource(
+        if (readerModeIsDark) R.string.chrome_dark_mode else R.string.chrome_light_mode
+    )
+    val nextReaderModeLabel = stringResource(
+        if (readerModeIsDark) R.string.chrome_light_mode else R.string.chrome_dark_mode
+    )
+    val readerModeToggleDescription = stringResource(
+        R.string.chrome_reader_mode_toggle_accessibility,
+        readerModeLabel,
+        nextReaderModeLabel
+    )
     val listActionLabel = stringResource(
         if (listPositionKind == "Chapter" || listPositionKind == chapterKind) {
             R.string.chrome_chapters
@@ -2113,6 +2151,14 @@ internal fun ReaderLightweightChrome(
                         ) {
                             Icon(Icons.Default.Bookmark, contentDescription = null)
                         }
+                    }
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .testTag("reader-lightweight-settings")
+                            .semantics { contentDescription = readerSettingsDescription }
+                    ) {
+                        Icon(Icons.Default.Settings, contentDescription = null)
                     }
                 }
             }
@@ -2259,31 +2305,28 @@ internal fun ReaderLightweightChrome(
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 shadowElevation = 5.dp
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 58.dp)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     androidx.compose.material3.FilledTonalButton(
                         onClick = { showPositionList = true },
                         modifier = Modifier
-                            .weight(1f)
                             .testTag("reader-lightweight-position-list")
                             .semantics { contentDescription = listActionLabel },
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
-                        Text(
-                            text = listActionLabel,
-                            modifier = Modifier.padding(start = 4.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                     if (onListenToNarration != null) {
-                        TextButton(
+                        androidx.compose.material3.FilledTonalButton(
                             onClick = { onListenToNarration() },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
                                 .testTag("reader-lightweight-listen")
                                 .semantics { contentDescription = listenNarrationDescription },
                             contentPadding = PaddingValues(horizontal = 10.dp)
@@ -2293,15 +2336,52 @@ internal fun ReaderLightweightChrome(
                         }
                     }
                     androidx.compose.material3.FilledTonalButton(
-                        onClick = onOpenSettings,
+                        onClick = onOpenTypography,
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("reader-lightweight-settings")
-                            .semantics { contentDescription = readerSettingsDescription },
+                            .testTag("reader-lightweight-typography")
+                            .semantics { contentDescription = typographyDescription },
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
+                        Icon(Icons.Default.FormatSize, contentDescription = null)
                         Text(
-                            text = stringResource(R.string.settings_title),
+                            stringResource(R.string.chrome_typography),
+                            modifier = Modifier.padding(start = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onOpenAppearance,
+                        modifier = Modifier
+                            .testTag("reader-lightweight-appearance")
+                            .semantics { contentDescription = appearanceDescription },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Palette, contentDescription = null)
+                        Text(
+                            stringResource(R.string.chrome_appearance),
+                            modifier = Modifier.padding(start = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onToggleDarkLight,
+                        modifier = Modifier
+                            .testTag("reader-lightweight-dark-light")
+                            .semantics {
+                                contentDescription = readerModeToggleDescription
+                                stateDescription = readerModeLabel
+                            },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (readerModeIsDark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                            contentDescription = null
+                        )
+                        Text(
+                            readerModeLabel,
+                            modifier = Modifier.padding(start = 4.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2538,6 +2618,7 @@ internal fun EpubReaderOptionsBottomSheet(
     onApplyToAllLibraries: (() -> Unit)? = null,
     bookLanguage: EpubBookLanguageChoice? = null,
     onBookLanguageChange: (String?) -> Unit = {},
+    initialSection: String? = null,
     modifier: Modifier = Modifier
 ) {
     val parentTypography = MaterialTheme.typography
@@ -2645,7 +2726,13 @@ internal fun EpubReaderOptionsBottomSheet(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                stringResource(R.string.sheet_reader_options),
+                                stringResource(
+                                    when (initialSection) {
+                                        "typography" -> R.string.settings_reader_group_typography
+                                        "appearance" -> R.string.settings_reader_group_appearance
+                                        else -> R.string.sheet_reader_options
+                                    }
+                                ),
                                 modifier = Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.titleLarge
                             )
@@ -2693,6 +2780,7 @@ internal fun EpubReaderOptionsBottomSheet(
                             showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                             onShowTapZoneTutorialAfterChangesChange = onShowTapZoneTutorialAfterChangesChange,
                             format = ReaderConfigurationFormat.EPUB,
+                            initialSection = initialSection,
                             onCustomFontRequest = onCustomFontRequest,
                             onCustomFontRemove = onCustomFontRemove,
                             onApplyToAllLibraries = onApplyToAllLibraries
@@ -2889,25 +2977,47 @@ internal fun ComicReaderOptionsBottomSheet(
     onShowTapZoneTutorialAfterChangesChange: (Boolean) -> Unit = {},
     onApplyToAllLibraries: (() -> Unit)? = null,
     format: ReaderConfigurationFormat = ReaderConfigurationFormat.COMIC,
+    initialSection: String? = null,
     modifier: Modifier = Modifier
 ) {
     val parentTypography = MaterialTheme.typography
     val parentShapes = MaterialTheme.shapes
-    val palette = remember { EpubReaderTheme.Dark.readerOptionsPalette() }
+    val colors = remember(preferences.theme) {
+        val palette = preferences.theme.readerOptionsPalette()
+        if (preferences.theme.isOled()) {
+            oledReaderColorScheme()
+        } else if (preferences.theme.usesDarkReaderChrome()) {
+            darkColorScheme(
+                primary = Color(palette.accent),
+                onPrimary = Color(palette.onAccent),
+                primaryContainer = Color(palette.surfaceVariant),
+                onPrimaryContainer = Color(palette.content),
+                background = Color(palette.container),
+                onBackground = Color(palette.content),
+                surface = Color(palette.container),
+                onSurface = Color(palette.content),
+                surfaceVariant = Color(palette.surfaceVariant),
+                onSurfaceVariant = Color(palette.mutedContent),
+                outline = Color(palette.outline)
+            )
+        } else {
+            lightColorScheme(
+                primary = Color(palette.accent),
+                onPrimary = Color(palette.onAccent),
+                primaryContainer = Color(palette.surfaceVariant),
+                onPrimaryContainer = Color(palette.content),
+                background = Color(palette.container),
+                onBackground = Color(palette.content),
+                surface = Color(palette.container),
+                onSurface = Color(palette.content),
+                surfaceVariant = Color(palette.surfaceVariant),
+                onSurfaceVariant = Color(palette.mutedContent),
+                outline = Color(palette.outline)
+            )
+        }
+    }
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(palette.accent),
-            onPrimary = Color(palette.onAccent),
-            primaryContainer = Color(palette.surfaceVariant),
-            onPrimaryContainer = Color(palette.content),
-            background = Color(palette.container),
-            onBackground = Color(palette.content),
-            surface = Color(palette.container),
-            onSurface = Color(palette.content),
-            surfaceVariant = Color(palette.surfaceVariant),
-            onSurfaceVariant = Color(palette.mutedContent),
-            outline = Color(palette.outline)
-        ),
+        colorScheme = colors,
         typography = parentTypography,
         shapes = parentShapes
     ) {
@@ -2942,7 +3052,13 @@ internal fun ComicReaderOptionsBottomSheet(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        stringResource(R.string.sheet_reader_options),
+                        stringResource(
+                            when (initialSection) {
+                                "typography" -> R.string.settings_reader_group_typography
+                                "appearance" -> R.string.settings_reader_group_appearance
+                                else -> R.string.sheet_reader_options
+                            }
+                        ),
                         modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleLarge
                     )
@@ -2980,6 +3096,7 @@ internal fun ComicReaderOptionsBottomSheet(
                     showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                     onShowTapZoneTutorialAfterChangesChange = onShowTapZoneTutorialAfterChangesChange,
                     format = format,
+                    initialSection = initialSection,
                     onApplyToAllLibraries = onApplyToAllLibraries
                 )
             }
