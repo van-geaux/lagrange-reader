@@ -83,14 +83,15 @@ internal fun sanitizeEpubDocument(
     allowPublisherScripts: Boolean
 ): EpubDocumentSanitizationResult {
     val normalized = normalizeMalformedXhtmlAttributes(source)
+    val toc = normalizeTocTouchTargets(normalized.content)
     val scripts = if (allowPublisherScripts) {
-        PublisherScriptSanitizationResult(normalized.content, changed = false)
+        PublisherScriptSanitizationResult(toc.content, changed = false)
     } else {
-        sanitizePublisherScripts(normalized.content)
+        sanitizePublisherScripts(toc.content)
     }
     return EpubDocumentSanitizationResult(
         content = scripts.content,
-        changed = normalized.changed || scripts.changed,
+        changed = normalized.changed || toc.changed || scripts.changed,
         scriptsChanged = scripts.changed
     )
 }
