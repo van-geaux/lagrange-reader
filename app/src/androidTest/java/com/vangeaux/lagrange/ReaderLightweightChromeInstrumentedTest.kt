@@ -153,7 +153,7 @@ class ReaderLightweightChromeInstrumentedTest {
     }
 
     @Test
-    fun readerModeButtonShowsActiveThemeAndTogglesMode() {
+    fun readerModeCanBeChangedFromLabeledOverflowMenu() {
         val activeTheme = mutableStateOf(EpubReaderTheme.Sepia)
         composeRule.setContent {
             ReaderLightweightChrome(
@@ -176,24 +176,29 @@ class ReaderLightweightChromeInstrumentedTest {
             )
         }
 
-        composeRule.onNodeWithContentDescription(
-            "Light mode is active. Tap to switch to Dark mode."
-        ).assertIsDisplayed().performClick()
-        val darkModeStateDescription = composeRule.onNodeWithTag("reader-lightweight-dark-light")
+        val moreButton = composeRule.onNodeWithTag("reader-lightweight-overflow")
             .assertIsDisplayed()
             .assertHasClickAction()
+        val initialMode = moreButton.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertEquals("Light mode", initialMode)
+        moreButton.performClick()
+        val lightModeItem = composeRule.onNodeWithTag("reader-lightweight-overflow-light-mode")
+            .assertIsDisplayed()
             .fetchSemanticsNode()
-            .config[SemanticsProperties.StateDescription]
-        assertEquals("Dark mode", darkModeStateDescription)
-        composeRule.onNodeWithContentDescription(
-            "Dark mode is active. Tap to switch to Light mode."
-        ).assertIsDisplayed()
-        composeRule.onAllNodesWithText("Light mode").assertCountEquals(0)
+        assertTrue(lightModeItem.config[SemanticsProperties.Selected])
+        val darkModeItem = composeRule.onNodeWithTag("reader-lightweight-overflow-dark-mode")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertTrue(!darkModeItem.config[SemanticsProperties.Selected])
+        composeRule.onNodeWithTag("reader-lightweight-overflow-dark-mode").performClick()
+        val activeMode = composeRule.onNodeWithTag("reader-lightweight-overflow")
+            .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertEquals("Dark mode", activeMode)
         composeRule.onAllNodesWithText("Dark mode").assertCountEquals(0)
     }
 
     @Test
-    fun readerBottomActionsWrapAndStayInsideNarrowViewport() {
+    fun readerBottomActionsStayInOneRowAndUseLabeledOverflow() {
         composeRule.setContent {
             Box(modifier = Modifier.width(320.dp).height(560.dp).testTag("reader-narrow-root")) {
                 ReaderLightweightChrome(
@@ -219,7 +224,7 @@ class ReaderLightweightChromeInstrumentedTest {
             "reader-lightweight-listen",
             "reader-lightweight-typography",
             "reader-lightweight-appearance",
-            "reader-lightweight-dark-light"
+            "reader-lightweight-overflow"
         )
         val bounds = actionTags.associateWith { tag ->
             val node = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
@@ -232,10 +237,50 @@ class ReaderLightweightChromeInstrumentedTest {
             assertTrue(actionBounds.left >= rootBounds.left)
             assertTrue(actionBounds.right <= rootBounds.right)
         }
+        assertEquals(1, bounds.values.map { it.top }.distinct().size)
         assertTrue(
-            bounds.getValue("reader-lightweight-dark-light").top >
-                bounds.getValue("reader-lightweight-position-list").top
+            bounds.getValue("reader-lightweight-overflow").left >
+                bounds.getValue("reader-lightweight-appearance").right
         )
+
+        composeRule.onNodeWithTag("reader-lightweight-overflow").performClick()
+        composeRule.onNodeWithText("Light mode").assertIsDisplayed()
+        composeRule.onNodeWithText("Dark mode").assertIsDisplayed()
+    }
+
+    @Test
+    fun narrowReaderActionsMoveTrailingControlsIntoLabeledOverflow() {
+        composeRule.setContent {
+            Box(modifier = Modifier.width(240.dp).height(560.dp).testTag("reader-extra-narrow-root")) {
+                ReaderLightweightChrome(
+                    title = "Extra narrow mode test",
+                    theme = EpubReaderTheme.Light,
+                    positionKind = "Page",
+                    positionTitles = listOf("Page 1"),
+                    currentPosition = 0,
+                    onBackToReading = {},
+                    onCloseBook = {},
+                    onOpenSettings = {},
+                    onPositionSelected = {},
+                    onListenToNarration = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        val inlineTags = listOf(
+            "reader-lightweight-position-list",
+            "reader-lightweight-listen",
+            "reader-lightweight-typography",
+            "reader-lightweight-overflow"
+        )
+        val inlineBounds = inlineTags.map { tag ->
+            composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals(1, inlineBounds.map { it.top }.distinct().size)
+        composeRule.onAllNodesWithTag("reader-lightweight-appearance").assertCountEquals(0)
+        composeRule.onNodeWithTag("reader-lightweight-overflow").performClick()
+        composeRule.onNodeWithText("Appearance").assertIsDisplayed()
     }
 
     @Test

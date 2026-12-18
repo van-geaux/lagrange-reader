@@ -35,8 +35,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -69,14 +67,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.FormatSize
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -143,6 +141,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -1975,7 +1974,16 @@ internal fun ViewOnlyModeBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private const val READER_BOTTOM_ACTION_TARGET_DP = 48
+
+private data class ReaderBottomAction(
+    val id: String,
+    val label: String,
+    val contentDescription: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit
+)
+
 @Composable
 internal fun ReaderLightweightChrome(
     title: String,
@@ -2021,6 +2029,7 @@ internal fun ReaderLightweightChrome(
     }
     val hasContinuousProgression = progressionState.enabled
     var showPositionList by remember { mutableStateOf(false) }
+    var showMoreActionsMenu by remember { mutableStateOf(false) }
     val chapterKind = stringResource(R.string.chrome_chapter_kind)
     val closeBookDescription = stringResource(R.string.chrome_close_book)
     val previousPositionDescription = stringResource(R.string.chrome_previous_position, positionKind.lowercase())
@@ -2042,18 +2051,12 @@ internal fun ReaderLightweightChrome(
     val readerSettingsDescription = stringResource(R.string.chrome_reader_settings)
     val typographyDescription = stringResource(R.string.chrome_typography)
     val appearanceDescription = stringResource(R.string.chrome_appearance)
+    val listenLabel = stringResource(R.string.chrome_listen)
     val readerModeIsDark = theme.usesDarkReaderChrome()
-    val readerModeLabel = stringResource(
-        if (readerModeIsDark) R.string.chrome_dark_mode else R.string.chrome_light_mode
-    )
-    val nextReaderModeLabel = stringResource(
-        if (readerModeIsDark) R.string.chrome_light_mode else R.string.chrome_dark_mode
-    )
-    val readerModeToggleDescription = stringResource(
-        R.string.chrome_reader_mode_toggle_accessibility,
-        readerModeLabel,
-        nextReaderModeLabel
-    )
+    val lightModeLabel = stringResource(R.string.chrome_light_mode)
+    val darkModeLabel = stringResource(R.string.chrome_dark_mode)
+    val readerModeLabel = if (readerModeIsDark) darkModeLabel else lightModeLabel
+    val moreReaderActionsDescription = stringResource(R.string.chrome_more_reader_actions)
     val listActionLabel = stringResource(
         if (listPositionKind == "Chapter" || listPositionKind == chapterKind) {
             R.string.chrome_chapters
@@ -2061,6 +2064,46 @@ internal fun ReaderLightweightChrome(
             R.string.chrome_pages
         }
     )
+    val bottomActions = buildList {
+        add(
+            ReaderBottomAction(
+                id = "position-list",
+                label = listActionLabel,
+                contentDescription = listActionLabel,
+                icon = Icons.AutoMirrored.Filled.List,
+                onClick = { showPositionList = true }
+            )
+        )
+        if (onListenToNarration != null) {
+            add(
+                ReaderBottomAction(
+                    id = "listen",
+                    label = listenLabel,
+                    contentDescription = listenNarrationDescription,
+                    icon = Icons.Default.PlayArrow,
+                    onClick = { onListenToNarration() }
+                )
+            )
+        }
+        add(
+            ReaderBottomAction(
+                id = "typography",
+                label = typographyDescription,
+                contentDescription = typographyDescription,
+                icon = Icons.Default.FormatSize,
+                onClick = onOpenTypography
+            )
+        )
+        add(
+            ReaderBottomAction(
+                id = "appearance",
+                label = appearanceDescription,
+                contentDescription = appearanceDescription,
+                icon = Icons.Default.Palette,
+                onClick = onOpenAppearance
+            )
+        )
+    }
     val bookmarksDescription = stringResource(R.string.epub_bookmarks_title)
     val palette = theme.readerOptionsPalette()
     val parentTypography = MaterialTheme.typography
@@ -2293,79 +2336,94 @@ internal fun ReaderLightweightChrome(
                 }
             }
 
-            Surface(
+            BoxWithConstraints(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(bottom = EPUB_READER_PROGRESS_FOOTER_HEIGHT)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
-                    .testTag("reader-lightweight-bottom-bar"),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = chromeSurfaceAlpha),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shadowElevation = 5.dp
+                    .testTag("reader-lightweight-bottom-bar")
             ) {
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 58.dp)
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically
+                val availableSlots = (maxWidth / READER_BOTTOM_ACTION_TARGET_DP.dp).toInt()
+                val inlineActionCount = (availableSlots - 1).coerceIn(0, bottomActions.size)
+                val inlineActions = bottomActions.take(inlineActionCount)
+                val overflowActions = bottomActions.drop(inlineActionCount)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = { showPositionList = true },
-                        modifier = Modifier
-                            .testTag("reader-lightweight-position-list")
-                            .semantics { contentDescription = listActionLabel },
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
-                    }
-                    if (onListenToNarration != null) {
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = { onListenToNarration() },
+                    inlineActions.forEach { action ->
+                        IconButton(
+                            onClick = action.onClick,
                             modifier = Modifier
-                                .testTag("reader-lightweight-listen")
-                                .semantics { contentDescription = listenNarrationDescription },
-                            contentPadding = PaddingValues(horizontal = 10.dp)
+                                .size(READER_BOTTOM_ACTION_TARGET_DP.dp)
+                                .testTag("reader-lightweight-${action.id}")
+                                .semantics { contentDescription = action.contentDescription }
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Icon(action.icon, contentDescription = null)
                         }
                     }
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = onOpenTypography,
-                        modifier = Modifier
-                            .testTag("reader-lightweight-typography")
-                            .semantics { contentDescription = typographyDescription },
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Icon(Icons.Default.FormatSize, contentDescription = null)
-                    }
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = onOpenAppearance,
-                        modifier = Modifier
-                            .testTag("reader-lightweight-appearance")
-                            .semantics { contentDescription = appearanceDescription },
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Icon(Icons.Default.Palette, contentDescription = null)
-                    }
-                    androidx.compose.material3.FilledTonalButton(
-                        onClick = onToggleDarkLight,
-                        modifier = Modifier
-                            .testTag("reader-lightweight-dark-light")
-                            .semantics {
-                                contentDescription = readerModeToggleDescription
-                                stateDescription = readerModeLabel
-                            },
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (readerModeIsDark) Icons.Default.DarkMode else Icons.Default.LightMode,
-                            contentDescription = null
-                        )
+                    Box {
+                        IconButton(
+                            onClick = { showMoreActionsMenu = true },
+                            modifier = Modifier
+                                .size(READER_BOTTOM_ACTION_TARGET_DP.dp)
+                                .testTag("reader-lightweight-overflow")
+                                .semantics {
+                                    contentDescription = moreReaderActionsDescription
+                                    stateDescription = readerModeLabel
+                                }
+                        ) {
+                            Icon(Icons.Default.MoreVert, contentDescription = null)
+                        }
+                        DropdownMenu(
+                            expanded = showMoreActionsMenu,
+                            onDismissRequest = { showMoreActionsMenu = false }
+                        ) {
+                            overflowActions.forEach { action ->
+                                DropdownMenuItem(
+                                    text = { Text(action.label) },
+                                    onClick = {
+                                        showMoreActionsMenu = false
+                                        action.onClick()
+                                    },
+                                    modifier = Modifier.testTag("reader-lightweight-overflow-${action.id}")
+                                )
+                            }
+                            if (overflowActions.isNotEmpty()) HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(lightModeLabel) },
+                                onClick = {
+                                    showMoreActionsMenu = false
+                                    if (readerModeIsDark) onToggleDarkLight()
+                                },
+                                modifier = Modifier
+                                    .testTag("reader-lightweight-overflow-light-mode")
+                                    .semantics { selected = !readerModeIsDark },
+                                trailingIcon = if (!readerModeIsDark) {
+                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(darkModeLabel) },
+                                onClick = {
+                                    showMoreActionsMenu = false
+                                    if (!readerModeIsDark) onToggleDarkLight()
+                                },
+                                modifier = Modifier
+                                    .testTag("reader-lightweight-overflow-dark-mode")
+                                    .semantics { selected = readerModeIsDark },
+                                trailingIcon = if (readerModeIsDark) {
+                                    { Icon(Icons.Default.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                }
+                            )
+                        }
                     }
                 }
             }
