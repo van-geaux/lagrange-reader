@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -175,14 +176,20 @@ class ReaderLightweightChromeInstrumentedTest {
             )
         }
 
-        composeRule.onNodeWithText("Light mode").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("reader-lightweight-dark-light")
+        composeRule.onNodeWithContentDescription(
+            "Light mode is active. Tap to switch to Dark mode."
+        ).assertIsDisplayed().performClick()
+        val darkModeStateDescription = composeRule.onNodeWithTag("reader-lightweight-dark-light")
             .assertIsDisplayed()
             .assertHasClickAction()
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.StateDescription]
+        assertEquals("Dark mode", darkModeStateDescription)
         composeRule.onNodeWithContentDescription(
             "Dark mode is active. Tap to switch to Light mode."
         ).assertIsDisplayed()
-        composeRule.onNodeWithText("Dark mode").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Light mode").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Dark mode").assertCountEquals(0)
     }
 
     @Test
@@ -217,6 +224,9 @@ class ReaderLightweightChromeInstrumentedTest {
         val bounds = actionTags.associateWith { tag ->
             val node = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
             node.boundsInRoot
+        }
+        listOf("Listen", "Typography", "Appearance", "Light mode", "Dark mode").forEach { label ->
+            composeRule.onAllNodesWithText(label).assertCountEquals(0)
         }
         bounds.values.forEach { actionBounds ->
             assertTrue(actionBounds.left >= rootBounds.left)
@@ -293,8 +303,10 @@ class ReaderLightweightChromeInstrumentedTest {
         }
 
         composeRule.onNodeWithTag("reader-lightweight-listen").assertIsDisplayed()
-        composeRule.onNodeWithText("Listen").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Listen to narration").performClick()
+        composeRule.onAllNodesWithText("Listen").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Listen to narration")
+            .assertIsDisplayed()
+            .performClick()
         composeRule.runOnIdle { assertEquals(1, listenCount.intValue) }
     }
 

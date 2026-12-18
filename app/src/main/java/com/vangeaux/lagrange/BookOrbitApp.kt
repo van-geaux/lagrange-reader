@@ -2332,7 +2332,6 @@ internal fun ReaderLightweightChrome(
                             contentPadding = PaddingValues(horizontal = 10.dp)
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Text(stringResource(R.string.chrome_listen), modifier = Modifier.padding(start = 4.dp))
                         }
                     }
                     androidx.compose.material3.FilledTonalButton(
@@ -2343,12 +2342,6 @@ internal fun ReaderLightweightChrome(
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         Icon(Icons.Default.FormatSize, contentDescription = null)
-                        Text(
-                            stringResource(R.string.chrome_typography),
-                            modifier = Modifier.padding(start = 4.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                     androidx.compose.material3.FilledTonalButton(
                         onClick = onOpenAppearance,
@@ -2358,12 +2351,6 @@ internal fun ReaderLightweightChrome(
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         Icon(Icons.Default.Palette, contentDescription = null)
-                        Text(
-                            stringResource(R.string.chrome_appearance),
-                            modifier = Modifier.padding(start = 4.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                     androidx.compose.material3.FilledTonalButton(
                         onClick = onToggleDarkLight,
@@ -2378,12 +2365,6 @@ internal fun ReaderLightweightChrome(
                         Icon(
                             imageVector = if (readerModeIsDark) Icons.Default.DarkMode else Icons.Default.LightMode,
                             contentDescription = null
-                        )
-                        Text(
-                            readerModeLabel,
-                            modifier = Modifier.padding(start = 4.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
