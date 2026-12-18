@@ -8593,7 +8593,8 @@ internal fun ReaderConfigurationControls(
     onCustomFontRequest: () -> Unit = {},
     onCustomFontRemove: () -> Unit = {},
     onApplyToAllLibraries: (() -> Unit)? = null,
-    initialSection: String? = null
+    initialSection: String? = null,
+    showTypographyAndAppearanceSections: Boolean = true
 ) {
     CollapsibleReaderSettingsGroup(
         title = stringResource(R.string.settings_reader_group_navigation_and_tap_zones),
@@ -8762,7 +8763,8 @@ internal fun ReaderConfigurationControls(
         title = stringResource(R.string.settings_reader_group_appearance),
         testTag = "$testTagPrefix-section-appearance",
         initiallyExpanded = initialSection == "appearance",
-        visible = initialSection == null || initialSection == "appearance",
+        visible = showTypographyAndAppearanceSections &&
+            (initialSection == null || initialSection == "appearance"),
         headerVisible = initialSection != "appearance"
     ) {
     ReaderAppearanceSettings(
@@ -8785,7 +8787,8 @@ internal fun ReaderConfigurationControls(
             title = stringResource(R.string.settings_reader_group_typography),
             testTag = "$testTagPrefix-section-typography",
             initiallyExpanded = initialSection == "typography",
-            visible = initialSection == null || initialSection == "typography",
+            visible = showTypographyAndAppearanceSections &&
+                (initialSection == null || initialSection == "typography"),
             headerVisible = initialSection != "typography"
         ) {
             ReaderTextSizeControls(value, testTagPrefix, onPreferencesChange)
@@ -8971,7 +8974,8 @@ internal fun ReaderConfigurationControls(
             title = stringResource(R.string.settings_reader_group_typography),
             testTag = "$testTagPrefix-section-typography",
             initiallyExpanded = initialSection == "typography",
-            visible = initialSection == null || initialSection == "typography",
+            visible = showTypographyAndAppearanceSections &&
+                (initialSection == null || initialSection == "typography"),
             headerVisible = initialSection != "typography"
         ) {
             ReaderPageGapSettings(
@@ -9008,7 +9012,8 @@ internal fun ReaderConfigurationControls(
             title = stringResource(R.string.settings_reader_group_typography),
             testTag = "$testTagPrefix-section-typography",
             initiallyExpanded = initialSection == "typography",
-            visible = initialSection == null || initialSection == "typography",
+            visible = showTypographyAndAppearanceSections &&
+                (initialSection == null || initialSection == "typography"),
             headerVisible = initialSection != "typography"
         ) {
             ReaderPageGapSettings(

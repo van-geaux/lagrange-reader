@@ -690,8 +690,6 @@ class ReadiumComicReaderActivity : FragmentActivity() {
                             currentPage = currentPage,
                             pageCount = currentPageCount,
                             preferences = readerPreferences,
-                            onContinueReading = ::continueReading,
-                            onCloseBook = ::finishReader,
                             onPreferencesChange = ::applyReaderPreferences,
                             showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                             onShowTapZoneTutorialAfterChangesChange = ::updateShowTapZoneTutorialAfterChanges,
@@ -2146,11 +2144,6 @@ class ReadiumComicReaderActivity : FragmentActivity() {
 
     private fun hideOptions() {
         optionsView.visibility = View.GONE
-    }
-
-    private fun continueReading() {
-        hideOptions()
-        hideChrome()
     }
 
     private fun enableReadMode() {

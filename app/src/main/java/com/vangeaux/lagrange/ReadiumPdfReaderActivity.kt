@@ -436,8 +436,6 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
                             currentPage = currentPage,
                             pageCount = currentPageCount,
                             preferences = readerPreferences,
-                            onContinueReading = ::hideOptions,
-                            onCloseBook = ::finishReader,
                             onPreferencesChange = ::applyReaderPreferences,
                             showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                             onShowTapZoneTutorialAfterChangesChange = ::updateShowTapZoneTutorialAfterChanges,

@@ -3417,8 +3417,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                                 currentPageCount.coerceAtLeast(1)
                             ),
                             preferences = readerPreferences,
-                            onContinueReading = ::continueReading,
-                            onCloseBook = ::finishReader,
                             onPreferencesChange = ::applyReaderPreferences,
                             showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                             onShowTapZoneTutorialAfterChangesChange = ::updateShowTapZoneTutorialAfterChanges,
@@ -6637,11 +6635,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             // sheet is closed so the final typography/layout pagination is applied in one pass.
             recreate()
         }
-    }
-
-    private fun continueReading() {
-        hideOptions()
-        hideChrome()
     }
 
     private fun showEpubBookmarks() {

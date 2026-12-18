@@ -2,8 +2,6 @@
 <resources>
     <!-- Reader options bottom sheet (EPUB and comic/PDF) -->
     <string name="sheet_reader_options">Настройки читалки</string>
-    <string name="sheet_continue_reading">Продолжить чтение</string>
-    <string name="sheet_close_book">Закрыть книгу</string>
     <string name="sheet_reading_configuration">Параметры чтения</string>
     <string name="sheet_this_book">Эта книга</string>
     <string name="sheet_book_language_description">Язык для озвучки и переносов слов</string>

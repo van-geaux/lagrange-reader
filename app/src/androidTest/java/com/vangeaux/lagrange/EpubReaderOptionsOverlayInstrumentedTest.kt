@@ -67,8 +67,6 @@ class EpubReaderOptionsOverlayInstrumentedTest {
                     title = "Resize test",
                     status = "Chapter 1/1 · Page 1/1",
                     preferences = LibraryReaderPreferences(),
-                    onContinueReading = {},
-                    onCloseBook = {},
                     onPreferencesChange = {},
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
@@ -159,8 +157,6 @@ class EpubReaderOptionsOverlayInstrumentedTest {
                 title = "Heading test",
                 status = "Chapter 1/1 · Page 1/1",
                 preferences = LibraryReaderPreferences(),
-                onContinueReading = {},
-                onCloseBook = {},
                 onPreferencesChange = {},
                 initialSection = section.value
             )
@@ -168,9 +164,13 @@ class EpubReaderOptionsOverlayInstrumentedTest {
 
         composeRule.onNodeWithText("Typography").assertIsDisplayed()
         composeRule.onAllNodesWithText("Reader options").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Continue reading").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Close book").assertCountEquals(0)
         composeRule.runOnIdle { section.value = "appearance" }
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
         composeRule.onAllNodesWithText("Reader options").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Continue reading").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Close book").assertCountEquals(0)
     }
 
     @Test
@@ -292,10 +292,8 @@ class EpubReaderOptionsOverlayInstrumentedTest {
     }
 
     @Test
-    fun bottomSheetSeparatesContinueReadingFromClosingTheBook() {
+    fun readerOptionsSheetOmitsReaderExitButtonsAndDedicatedCategories() {
         val dismissCount = mutableIntStateOf(0)
-        val continueCount = mutableIntStateOf(0)
-        val closeBookCount = mutableIntStateOf(0)
 
         composeRule.setContent {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -304,22 +302,20 @@ class EpubReaderOptionsOverlayInstrumentedTest {
                     title = "Test Book",
                     status = "Chapter 1/2 · Page 3/4",
                     preferences = LibraryReaderPreferences(),
-                    onContinueReading = { continueCount.intValue++ },
-                    onCloseBook = { closeBookCount.intValue++ },
                     onPreferencesChange = {}
                 )
             }
         }
 
         composeRule.onAllNodesWithText("Back").assertCountEquals(0)
-        composeRule.onAllNodesWithText("Continue reading").assertCountEquals(1)
-        composeRule.onAllNodesWithText("Close book").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Continue reading").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Close book").assertCountEquals(0)
         composeRule.onNodeWithText("Reader options").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("reader-options-reading-section-appearance").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("reader-options-reading-section-typography").assertCountEquals(0)
         composeRule.onAllNodesWithText("Reading position").assertCountEquals(0)
         composeRule.onAllNodesWithText("Choose chapter").assertCountEquals(0)
         composeRule.onAllNodesWithText("Page 3 of 4").assertCountEquals(0)
-        composeRule.onNodeWithText("Continue reading").performClick()
-        composeRule.onNodeWithText("Close book").performClick()
         val dismissScrim = composeRule
             .onNodeWithContentDescription("Dismiss reader options and continue reading")
         val scrimBounds = dismissScrim.fetchSemanticsNode().boundsInRoot
@@ -333,14 +329,12 @@ class EpubReaderOptionsOverlayInstrumentedTest {
             }
 
         composeRule.runOnIdle {
-            assertEquals(1, continueCount.intValue)
-            assertEquals(1, closeBookCount.intValue)
             assertEquals(1, dismissCount.intValue)
         }
     }
 
     @Test
-    fun comicOptionsDoNotDuplicateTheOuterPageSlider() {
+    fun comicOptionsDoNotDuplicateDedicatedCategoriesOrTheOuterPageSlider() {
         val profile = mutableStateOf(LibraryReaderPreferences())
         composeRule.setContent {
             ComicReaderOptionsBottomSheet(
@@ -348,8 +342,6 @@ class EpubReaderOptionsOverlayInstrumentedTest {
                 currentPage = 2,
                 pageCount = 5,
                 preferences = profile.value,
-                onContinueReading = {},
-                onCloseBook = {},
                 onPreferencesChange = { profile.value = it }
             )
         }
@@ -363,14 +355,18 @@ class EpubReaderOptionsOverlayInstrumentedTest {
         composeRule.onNodeWithTag("reader-options-reading-section-navigation").assertIsDisplayed()
         composeRule.onAllNodesWithTag("reader-options-reading-comic-layout-paginated")
             .assertCountEquals(0)
-        composeRule.onNodeWithTag("reader-options-reading-section-typography")
-            .assertIsDisplayed()
+        composeRule.onAllNodesWithTag("reader-options-reading-section-appearance")
+            .assertCountEquals(0)
+        composeRule.onAllNodesWithTag("reader-options-reading-section-typography")
+            .assertCountEquals(0)
         composeRule.onAllNodesWithTag("reader-options-reading-comic-page-gap")
             .assertCountEquals(0)
         composeRule.onNodeWithTag("reader-options-reading-section-comic")
             .assertIsDisplayed()
         composeRule.onAllNodesWithTag("reader-options-reading-comic-spread-cover-alone")
             .assertCountEquals(0)
+        composeRule.onAllNodesWithText("Continue reading").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Close book").assertCountEquals(0)
 
         expandReaderSettingsSection("navigation")
         composeRule.onNodeWithText("CBR/CBZ layout").performScrollTo().assertIsDisplayed()
@@ -380,10 +376,6 @@ class EpubReaderOptionsOverlayInstrumentedTest {
         composeRule.runOnIdle {
             assertEquals(ReaderLayoutMode.CONTINUOUS, profile.value.comicLayoutMode)
         }
-        expandReaderSettingsSection("typography")
-        composeRule.onNodeWithTag("reader-options-reading-comic-page-gap")
-            .performScrollTo()
-            .assertIsDisplayed()
         expandReaderSettingsSection("comic")
         composeRule.onNodeWithTag("reader-options-reading-comic-spread-cover-alone")
             .performScrollTo()
@@ -392,6 +384,51 @@ class EpubReaderOptionsOverlayInstrumentedTest {
         composeRule.onAllNodesWithText("Accessibility fonts").assertCountEquals(0)
         composeRule.onAllNodesWithText("Text alignment").assertCountEquals(0)
         composeRule.onAllNodesWithText("Hyphenation").assertCountEquals(0)
+    }
+
+    @Test
+    fun comicTypographyCategoryShowsPageGapWithoutReaderExitButtons() {
+        composeRule.setContent {
+            ComicReaderOptionsBottomSheet(
+                title = "Test Comic",
+                currentPage = 2,
+                pageCount = 5,
+                preferences = LibraryReaderPreferences(),
+                onPreferencesChange = {},
+                initialSection = "typography"
+            )
+        }
+
+        composeRule.onNodeWithText("Typography").assertIsDisplayed()
+        composeRule.onNodeWithTag("reader-options-reading-comic-page-gap")
+            .assertIsDisplayed()
+        composeRule.onAllNodesWithTag("reader-options-reading-section-appearance")
+            .assertCountEquals(0)
+        composeRule.onAllNodesWithText("Continue reading").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Close book").assertCountEquals(0)
+    }
+
+    @Test
+    fun pdfTypographyCategoryShowsPageGapWithoutReaderExitButtons() {
+        composeRule.setContent {
+            ComicReaderOptionsBottomSheet(
+                title = "Test PDF",
+                currentPage = 2,
+                pageCount = 5,
+                preferences = LibraryReaderPreferences(),
+                onPreferencesChange = {},
+                format = ReaderConfigurationFormat.PDF,
+                initialSection = "typography"
+            )
+        }
+
+        composeRule.onNodeWithText("Typography").assertIsDisplayed()
+        composeRule.onNodeWithTag("reader-options-reading-pdf-page-gap")
+            .assertIsDisplayed()
+        composeRule.onAllNodesWithTag("reader-options-reading-section-appearance")
+            .assertCountEquals(0)
+        composeRule.onAllNodesWithText("Continue reading").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Close book").assertCountEquals(0)
     }
 
     @Test
@@ -409,16 +446,14 @@ class EpubReaderOptionsOverlayInstrumentedTest {
         )
         composeRule.setContent {
             EpubReaderOptionsBottomSheet(
-                title = "Font test",
+                title = "Reader",
                 status = "Chapter 1/1 · Page 1/1",
                 preferences = profile.value,
-                onContinueReading = {},
-                onCloseBook = {},
+                initialSection = "typography",
                 onPreferencesChange = { profile.value = it }
             )
         }
 
-        expandReaderSettingsSection("typography")
         composeRule.onNodeWithText("Fonts")
             .performScrollTo()
             .assertIsDisplayed()
@@ -468,16 +503,14 @@ class EpubReaderOptionsOverlayInstrumentedTest {
         )
         composeRule.setContent {
             EpubReaderOptionsBottomSheet(
-                title = "Typesetting test",
+                title = "Reader",
                 status = "Chapter 1/1 · Page 1/1",
                 preferences = profile.value,
-                onContinueReading = {},
-                onCloseBook = {},
+                initialSection = "typography",
                 onPreferencesChange = { profile.value = it }
             )
         }
 
-        expandReaderSettingsSection("typography")
         composeRule.onNodeWithText("Text alignment").performScrollTo().assertIsDisplayed()
         composeRule.runOnIdle {
             assertFalse(profile.value.preferServerProgressOnReopen)
@@ -527,8 +560,6 @@ class EpubReaderOptionsOverlayInstrumentedTest {
                 title = "Language test",
                 status = "Chapter 1/1 · Page 1/1",
                 preferences = LibraryReaderPreferences(),
-                onContinueReading = {},
-                onCloseBook = {},
                 onPreferencesChange = {},
                 bookLanguage = epubBookLanguageChoice(
                     override = override.value,
@@ -573,8 +604,6 @@ class EpubReaderOptionsOverlayInstrumentedTest {
                 currentPage = 0,
                 pageCount = 1,
                 preferences = profile.value,
-                onContinueReading = {},
-                onCloseBook = {},
                 onPreferencesChange = { profile.value = it },
                 showTapZoneTutorialAfterChanges = showTutorialAfterChanges.value,
                 onShowTapZoneTutorialAfterChangesChange = { showTutorialAfterChanges.value = it }

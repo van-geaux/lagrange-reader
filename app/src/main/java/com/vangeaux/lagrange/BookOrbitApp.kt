@@ -2662,8 +2662,6 @@ internal fun EpubReaderOptionsBottomSheet(
     title: String,
     status: String,
     preferences: LibraryReaderPreferences,
-    onContinueReading: () -> Unit,
-    onCloseBook: () -> Unit,
     onPreferencesChange: (LibraryReaderPreferences) -> Unit,
     showTapZoneTutorialAfterChanges: Boolean = true,
     onShowTapZoneTutorialAfterChangesChange: (Boolean) -> Unit = {},
@@ -2802,23 +2800,6 @@ internal fun EpubReaderOptionsBottomSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = onContinueReading,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(stringResource(R.string.sheet_continue_reading))
-                            }
-                            OutlinedButton(
-                                onClick = onCloseBook,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(stringResource(R.string.sheet_close_book))
-                            }
-                        }
                         if (bookLanguage != null) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                             EpubBookLanguageSettings(bookLanguage, onBookLanguageChange)
@@ -2834,6 +2815,8 @@ internal fun EpubReaderOptionsBottomSheet(
                             showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                             onShowTapZoneTutorialAfterChangesChange = onShowTapZoneTutorialAfterChangesChange,
                             format = ReaderConfigurationFormat.EPUB,
+                            showTypographyAndAppearanceSections =
+                                initialSection == "typography" || initialSection == "appearance",
                             initialSection = initialSection,
                             onCustomFontRequest = onCustomFontRequest,
                             onCustomFontRemove = onCustomFontRemove,
@@ -3024,8 +3007,6 @@ internal fun ComicReaderOptionsBottomSheet(
     currentPage: Int,
     pageCount: Int,
     preferences: LibraryReaderPreferences,
-    onContinueReading: () -> Unit,
-    onCloseBook: () -> Unit,
     onPreferencesChange: (LibraryReaderPreferences) -> Unit,
     showTapZoneTutorialAfterChanges: Boolean = true,
     onShowTapZoneTutorialAfterChangesChange: (Boolean) -> Unit = {},
@@ -3128,17 +3109,6 @@ internal fun ComicReaderOptionsBottomSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(onClick = onContinueReading, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.sheet_continue_reading))
-                    }
-                    OutlinedButton(onClick = onCloseBook, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.sheet_close_book))
-                    }
-                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                 Text(
                     stringResource(R.string.sheet_reading_configuration),
@@ -3150,6 +3120,8 @@ internal fun ComicReaderOptionsBottomSheet(
                     showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                     onShowTapZoneTutorialAfterChangesChange = onShowTapZoneTutorialAfterChangesChange,
                     format = format,
+                    showTypographyAndAppearanceSections =
+                        initialSection == "typography" || initialSection == "appearance",
                     initialSection = initialSection,
                     onApplyToAllLibraries = onApplyToAllLibraries
                 )
