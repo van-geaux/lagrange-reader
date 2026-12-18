@@ -16,6 +16,12 @@ internal data class PublisherScriptSanitizationResult(
     val changed: Boolean
 )
 
+internal data class EpubDocumentSanitizationResult(
+    val content: String,
+    val changed: Boolean,
+    val scriptsChanged: Boolean
+)
+
 private val PUBLISHER_SCRIPT_CANDIDATE = Regex(
     """<script\b|\son[a-z0-9_:-]+\s*=|(?:javascript|vbscript)\s*:""",
     RegexOption.IGNORE_CASE
@@ -72,6 +78,23 @@ internal fun sanitizePublisherScripts(source: String): PublisherScriptSanitizati
     )
 }
 
+internal fun sanitizeEpubDocument(
+    source: String,
+    allowPublisherScripts: Boolean
+): EpubDocumentSanitizationResult {
+    val normalized = normalizeMalformedXhtmlAttributes(source)
+    val scripts = if (allowPublisherScripts) {
+        PublisherScriptSanitizationResult(normalized.content, changed = false)
+    } else {
+        sanitizePublisherScripts(normalized.content)
+    }
+    return EpubDocumentSanitizationResult(
+        content = scripts.content,
+        changed = normalized.changed || scripts.changed,
+        scriptsChanged = scripts.changed
+    )
+}
+
 private fun stripScriptRefreshMeta(source: String): String =
     META_TAG.replace(source) { match ->
         val tag = match.value
@@ -123,8 +146,9 @@ internal fun isPublisherScriptDocumentPath(path: String): Boolean {
         normalized.endsWith(".svg")
 }
 
-internal fun publisherScriptSafeContainer(
+internal fun epubDocumentSafeContainer(
     container: Container<Resource>,
+    allowPublisherScripts: Boolean,
     onScriptsBlocked: () -> Unit
 ): Container<Resource> = TransformingContainer(container) { url, resource ->
     if (!isPublisherScriptDocument(url)) {
@@ -133,11 +157,11 @@ internal fun publisherScriptSafeContainer(
         TransformingResource(resource) { bytes ->
             val source = decodePublisherDocument(bytes, MAX_PUBLISHER_SCRIPT_DOCUMENT_BYTES)
                 ?: return@TransformingResource Try.success(bytes)
-            val sanitized = sanitizePublisherScripts(source)
+            val sanitized = sanitizeEpubDocument(source, allowPublisherScripts)
             if (!sanitized.changed) {
                 Try.success(bytes)
             } else {
-                onScriptsBlocked()
+                if (sanitized.scriptsChanged) onScriptsBlocked()
                 Try.success(sanitized.content.toByteArray(StandardCharsets.UTF_8))
             }
         }

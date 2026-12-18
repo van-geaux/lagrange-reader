@@ -560,6 +560,40 @@ class ReadiumEpubOpenInstrumentedTest {
     }
 
     @Test
+    fun malformedHtmlAttributesAreRepairedDuringPublicationReadWithoutSourceMutation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val epub = File(context.cacheDir, "readium-malformed-xhtml.epub")
+        writeMalformedXhtmlEpub(epub)
+
+        val opened = openReadiumEpub(context, epub) as ReadiumEpubOpenResult.Opened
+        try {
+            val link = opened.publication.readingOrder.first()
+            val resource = requireNotNull(opened.publication.get(link))
+            val bytes = try {
+                requireNotNull(readContinuousComicPageBytes(resource))
+            } finally {
+                resource.close()
+            }
+            val content = String(bytes, Charsets.UTF_8)
+            assertTrue(content.contains("""<img src="../Images/cover.gif" alt="" class="cover" />"""))
+            assertTrue(content.contains("""<p class="text">Repaired</p>"""))
+        } finally {
+            opened.publication.close()
+        }
+
+        ZipFile(epub).use { zip ->
+            val sourceBytes = zip.getInputStream(zip.getEntry("OEBPS/Text/chapter.xhtml")).use {
+                it.readBytes()
+            }
+            val source = String(sourceBytes, Charsets.UTF_8)
+            assertTrue(source.contains("alt class=\"cover\""))
+            assertTrue(!source.contains("alt=\"\""))
+        }
+        epub.delete()
+        Unit
+    }
+
+    @Test
     fun resolvedReadiumImageHrefLoadsAndDecodesFromPublication() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val epub = File(context.cacheDir, "readium-image-resource.epub")
@@ -1211,6 +1245,58 @@ class ReadiumEpubOpenInstrumentedTest {
             )
             zip.writeDeflated(
                 "OEBPS/Images/divider.gif",
+                byteArrayOf(0x47, 0x49, 0x46, 0x38, 0x39, 0x61)
+            )
+        }
+    }
+
+    private fun writeMalformedXhtmlEpub(target: File) {
+        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+            zip.writeStored("mimetype", "application/epub+zip".toByteArray())
+            zip.writeDeflated(
+                "META-INF/container.xml",
+                """
+                <?xml version="1.0"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles>
+                    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+                  </rootfiles>
+                </container>
+                """.trimIndent().toByteArray()
+            )
+            zip.writeDeflated(
+                "OEBPS/content.opf",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:identifier id="book-id">readium-malformed-xhtml</dc:identifier>
+                    <dc:title>Malformed XHTML</dc:title>
+                    <dc:language>en</dc:language>
+                    <meta property="dcterms:modified">2026-12-18T00:00:00Z</meta>
+                  </metadata>
+                  <manifest>
+                    <item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="cover" href="Images/cover.gif" media-type="image/gif"/>
+                  </manifest>
+                  <spine><itemref idref="chapter"/></spine>
+                </package>
+                """.trimIndent().toByteArray()
+            )
+            zip.writeDeflated(
+                "OEBPS/Text/chapter.xhtml",
+                """
+                <html xmlns="http://www.w3.org/1999/xhtml">
+                  <head><title>Malformed XHTML</title></head>
+                  <body>
+                    <img src="../Images/cover.gif" alt class="cover" />
+                    <p onclick class="text">Repaired</p>
+                  </body>
+                </html>
+                """.trimIndent().toByteArray()
+            )
+            zip.writeDeflated(
+                "OEBPS/Images/cover.gif",
                 byteArrayOf(0x47, 0x49, 0x46, 0x38, 0x39, 0x61)
             )
         }
