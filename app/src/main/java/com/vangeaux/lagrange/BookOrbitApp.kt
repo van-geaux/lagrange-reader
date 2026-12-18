@@ -2657,6 +2657,42 @@ internal fun EpubReaderTheme.readerOptionsPalette(): EpubReaderOptionsPalette = 
     )
 }
 
+internal fun EpubReaderTheme.readerDialogColorScheme() = when {
+    isOled() -> oledReaderColorScheme()
+    usesDarkReaderChrome() -> {
+        val palette = readerOptionsPalette()
+        darkColorScheme(
+            primary = Color(palette.accent),
+            onPrimary = Color(palette.onAccent),
+            primaryContainer = Color(palette.surfaceVariant),
+            onPrimaryContainer = Color(palette.content),
+            background = Color(palette.container),
+            onBackground = Color(palette.content),
+            surface = Color(palette.container),
+            onSurface = Color(palette.content),
+            surfaceVariant = Color(palette.surfaceVariant),
+            onSurfaceVariant = Color(palette.mutedContent),
+            outline = Color(palette.outline)
+        )
+    }
+    else -> {
+        val palette = readerOptionsPalette()
+        lightColorScheme(
+            primary = Color(palette.accent),
+            onPrimary = Color(palette.onAccent),
+            primaryContainer = Color(palette.surfaceVariant),
+            onPrimaryContainer = Color(palette.content),
+            background = Color(palette.container),
+            onBackground = Color(palette.content),
+            surface = Color(palette.container),
+            onSurface = Color(palette.content),
+            surfaceVariant = Color(palette.surfaceVariant),
+            onSurfaceVariant = Color(palette.mutedContent),
+            outline = Color(palette.outline)
+        )
+    }
+}
+
 @Composable
 internal fun EpubReaderOptionsBottomSheet(
     title: String,

@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,6 +25,27 @@ class EpubReaderOptionsPaletteTest {
             assertContrast(theme, "secondary text", palette.mutedContent, palette.container)
             assertContrast(theme, "primary action", palette.onAccent, palette.accent)
         }
+    }
+
+    @Test
+    fun `reader dialog color schemes follow the selected reader palette`() {
+        EpubReaderTheme.values().forEach { theme ->
+            val scheme = theme.readerDialogColorScheme()
+            val palette = theme.readerOptionsPalette()
+
+            assertEquals("${theme.name} surface", Color(palette.container), scheme.surface)
+            assertEquals("${theme.name} content", Color(palette.content), scheme.onSurface)
+            assertEquals("${theme.name} accent", Color(palette.accent), scheme.primary)
+            assertEquals("${theme.name} surface variant", Color(palette.surfaceVariant), scheme.surfaceVariant)
+        }
+    }
+
+    @Test
+    fun `oled reader dialog palette remains true black with white text`() {
+        val scheme = EpubReaderTheme.OledBlack.readerDialogColorScheme()
+
+        assertEquals(Color.Black, scheme.surface)
+        assertEquals(Color.White, scheme.onSurface)
     }
 
     @Test
