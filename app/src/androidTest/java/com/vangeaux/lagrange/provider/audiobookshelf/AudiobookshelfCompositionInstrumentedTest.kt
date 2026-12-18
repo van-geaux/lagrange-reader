@@ -546,10 +546,23 @@ class AudiobookshelfCompositionInstrumentedTest {
                 assertEquals("epub", restoredEpubState.book.format)
                 assertEquals(downloadedEpub.canonicalFile, restoredEpubState.localFile?.canonicalFile)
 
-                val missingEbook = runCatching {
-                    readerModule.buildReaderState(selectedEpub, localOnly = false)
+                val remoteEpubState = readerModule.buildReaderState(
+                    selectedEpub,
+                    localOnly = false,
+                    serverProgressFetched = true
+                )
+                assertEquals("ebook-1", remoteEpubState.book.fileId)
+                assertEquals(
+                    audiobookshelfDownloadEndpoint(base, "item-1", "ebook-1", MediaKind.EPUB),
+                    remoteEpubState.book.downloadUrl
+                )
+                assertEquals(remoteEpubState.book.downloadUrl, remoteEpubState.remotePublicationUrl)
+                assertNull(remoteEpubState.localFile)
+
+                val missingOfflineEbook = runCatching {
+                    readerModule.buildReaderState(selectedEpub, localOnly = true)
                 }.exceptionOrNull()
-                assertTrue(missingEbook is UserFacingException)
+                assertTrue(missingOfflineEbook is UserFacingException)
                 assertTrue(requestPaths.none { it.contains("/api/items/item-1/ebook/") || it.contains("/file/") })
 
                 val downloadedPdf = java.io.File.createTempFile("audiobookshelf-reader-", ".pdf", context.cacheDir)

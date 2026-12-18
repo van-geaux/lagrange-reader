@@ -208,17 +208,25 @@ class AudiobookshelfRepository(
             MediaKind.EPUB, MediaKind.PDF -> {
                 val file = resolved.localPath?.let(::File)
                     ?.takeIf { it.isFile && it.length() > 0L }
-                    ?: throw UserFacingException(
+                val remotePublicationUrl = if (!localOnly && resolved.mediaKind == MediaKind.EPUB) {
+                    resolved.downloadUrl?.takeIf(String::isNotBlank)
+                } else {
+                    null
+                }
+                if (file == null && remotePublicationUrl == null) {
+                    throw UserFacingException(
                         "Download this Audiobookshelf ebook or PDF before opening it."
                     )
+                }
                 val updated = if (localOnly || serverProgressFetched) {
                     resolved
                 } else {
                     loadReaderProgress(resolved, detail?.availableFiles.orEmpty())
                 }
                 return ReaderState(
-                    book = updated.copy(localPath = file.absolutePath),
+                    book = updated.copy(localPath = file?.absolutePath),
                     localFile = file,
+                    remotePublicationUrl = remotePublicationUrl,
                     lastKnownPosition = updated.progressPositionMs ?: 0L,
                     pageIndex = updated.serverProgressPageIndex ?: updated.progressPageIndex ?: 0,
                     readerPageIndex = updated.readerPageIndex ?: 0,

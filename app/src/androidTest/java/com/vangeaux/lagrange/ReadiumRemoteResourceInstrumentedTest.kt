@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange
 
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
@@ -12,6 +13,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,6 +88,115 @@ class ReadiumRemoteResourceInstrumentedTest {
             assertEquals("Bearer stale", first.getHeader("Authorization"))
             assertEquals("Bearer current", second.getHeader("Authorization"))
             assertEquals("bytes=0-0", second.getHeader("Range"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun remoteEpubIntentCarriesPublicationUrlWithoutInventingLocalFile() {
+        val context = ApplicationProvider.getApplicationContext<BookOrbitApplication>()
+        val url = "https://books.example/api/items/book-1/ebook/ebook-1"
+        val intent = ReadiumEpubReaderActivity.createIntent(
+            context = context,
+            file = null,
+            remotePublicationUrl = url,
+            title = "Remote EPUB",
+            readerKey = "remote-epub-intent",
+            launchMode = ReaderLaunchMode.NORMAL,
+            initialChapter = 0,
+            initialPage = 0
+        )
+
+        assertEquals(url, ReadiumEpubReaderActivity.readRemotePublicationUrl(intent))
+        assertNull(ReadiumEpubReaderActivity.readLocalPublicationFile(intent))
+    }
+
+    @Test
+    fun authenticatedRemoteEpubOpensSelectedAudiobookshelfFileThroughReadium() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<BookOrbitApplication>()
+        val epubBytes = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("Lagrange-Footnote-Test.epub")
+            .use { it.readBytes() }
+        val requests = java.util.concurrent.CopyOnWriteArrayList<RecordedRequest>()
+        val server = MockWebServer()
+        var firstResponse = true
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests += request
+                if (firstResponse) {
+                    firstResponse = false
+                    return MockResponse().setResponseCode(401)
+                }
+                if (request.getHeader("Authorization") != "Bearer current") {
+                    return MockResponse().setResponseCode(401)
+                }
+                if (request.method == "HEAD") {
+                    return MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Accept-Ranges", "bytes")
+                        .setHeader("Content-Length", epubBytes.size.toString())
+                        .setHeader("Content-Type", "application/epub+zip")
+                }
+                val range = RANGE.matchEntire(request.getHeader("Range").orEmpty())
+                    ?: return MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Accept-Ranges", "bytes")
+                        .setHeader("Content-Type", "application/epub+zip")
+                        .setBody(Buffer().write(epubBytes))
+                val start = range.groupValues[1].toInt()
+                if (start >= epubBytes.size) return MockResponse().setResponseCode(416)
+                val end = (range.groupValues[2].toIntOrNull() ?: epubBytes.lastIndex)
+                    .coerceAtMost(epubBytes.lastIndex)
+                val slice = epubBytes.copyOfRange(start, end + 1)
+                return MockResponse()
+                    .setResponseCode(206)
+                    .setHeader("Accept-Ranges", "bytes")
+                    .setHeader("Content-Range", "bytes $start-$end/${epubBytes.size}")
+                    .setHeader("Content-Length", slice.size.toString())
+                    .setHeader("Content-Type", "application/epub+zip")
+                    .setBody(Buffer().write(slice))
+            }
+        }
+        server.start()
+        try {
+            var token = "stale"
+            var recoveryCount = 0
+            val client = AuthenticatedReadiumHttpClient(
+                delegate = DefaultHttpClient(),
+                headersProvider = { mapOf("Authorization" to "Bearer $token") },
+                recoverAuthentication = {
+                    recoveryCount += 1
+                    token = "current"
+                    true
+                }
+            )
+            val sourceUrl = server.url("/api/items/book-1/ebook/ebook-1").toString()
+            val result = openReadiumEpub(
+                context = context,
+                source = EpubReaderSource.Remote(sourceUrl),
+                httpClient = client
+            )
+            val publication = (result as? ReadiumEpubOpenResult.Opened)?.publication
+                ?: error("Readium did not open the selected remote EPUB: $result")
+            try {
+                assertTrue(publication.conformsTo(org.readium.r2.shared.publication.Publication.Profile.EPUB))
+                assertTrue(publication.readingOrder.isNotEmpty())
+            } finally {
+                publication.close()
+            }
+
+            assertEquals(1, recoveryCount)
+            assertTrue(requests.any { it.method == "GET" })
+            val safePaths = requests.map { it.method to it.path?.substringBefore('?') }
+            assertTrue(
+                "Readium did not request the selected ebook endpoint: $safePaths",
+                safePaths.any { (_, path) ->
+                    path?.trimEnd('/') == "/api/items/book-1/ebook/ebook-1"
+                }
+            )
+            assertEquals("Bearer stale", requests.first().getHeader("Authorization"))
+            assertTrue(requests.takeLast(2).all { it.getHeader("Authorization") == "Bearer current" })
         } finally {
             server.shutdown()
         }

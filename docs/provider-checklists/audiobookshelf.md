@@ -4,12 +4,12 @@
 
 - Provider type: `Audiobookshelf`
 - Server URL/account/catalog: `Live Audiobookshelf profile used by the user; server label/account not recorded`
-- App build/APK: `app/build/outputs/apk/debug/Lagrange-debug-202612181215.apk` (final R8 candidate; SHA-256 `9481da6cfc0a02c563c4b709697872557c8834f66b88a89e538079baae60f172`; copied to the main checkout with matching hash, not yet installed)
-- Device: `Samsung SM-S931B, Android API 37`
+- App build/APK: `app/build/outputs/apk/debug/Lagrange-debug-202612181434.apk` (R8 candidate; SHA-256 `b302d5714105e9fcff82de3ba9eff4066263cd9ac7089bec9d5bc3cfaf1898f0`; copied to the main checkout with matching hash. The user confirmed remote EPUB works but did not identify the tested build.)
+- Device: `Samsung SM-S931B, Android API 37 (prior selected-M4B player-open check; remote-EPUB confirmation device not specified)`
 - Maintainer/requester: `Van Geaux`
-- Manual validation: `2026-12-18: user confirmed selected M4B Play opens the full player on device. This predates the compact-player-first return-to-Browser change; that behavior remains pending device validation.`
+- Manual validation: `2026-12-18: user confirmed selected M4B Play opens the full player on Samsung SM-S931B (Android API 37) using Lagrange-debug-202612181125.apk. The user later confirmed Audiobookshelf online streaming, compact-player-first return-to-Browser behavior, and remote EPUB reading; exact build/device/server/item details for those latter confirmations were not supplied. The separate downloaded-M4B detail-screen retest remains pending.`
 - Result key: `[x] Pass  [!] Fail  [-] Blocked / unavailable  [ ] Not tested`
-- [x] Automated verification: the current full JVM, focused API 35 composition, lint, R8 build, APK path, and SHA-256 are recorded in the [Audiobookshelf integration guide](../providers/audiobookshelf/integration.md). No authenticated live API/progress round-trip or physical-device download validation has been recorded.
+- [x] Automated verification: current remote EPUB source/reader tests, API 35 composition coverage, and the final build/hash evidence are recorded in the [Audiobookshelf integration guide](../providers/audiobookshelf/integration.md). User confirms remote EPUB works; the exact tested build/server/device are not recorded. Live progress round-trips and physical-device download validation remain unverified; the remote-open no-managed-download side effect is not separately recorded as a device observation.
 
 Do not mark an item passed from source inspection, compilation, or a MockWebServer test alone. Record the exact build, server label, device, media kind, and observed result when manually validating.
 
@@ -32,27 +32,30 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 
 ## 3. Media, downloads, and offline files
 
-- [ ] Audio playback requests the selected file using `GET /api/items/{itemId}/file/{fileId}` with bearer auth, preserving the configured proxy prefix.
+- [x] User confirmed Audiobookshelf online audio streaming. This confirms the online playback path only; the separate downloaded-M4B detail-screen retest remains pending.
+- [ ] The audio stream request uses the selected file via `GET /api/items/{itemId}/file/{fileId}` with bearer auth and preserves the configured proxy prefix. The request contract has automated coverage; the exact live request details were not captured.
 - [ ] Ebook downloads use the selected ebook route and its exact file identity; a selected file never silently falls back to a different attachment. The active profile must resolve an authenticated account scope before a media request is sent.
 - [ ] 401/403 on media routes enter the provider's established session-recovery flow; a public cover response is not used to infer public media access.
-- [ ] Selected media streams/downloads through the authenticated provider module with progress/cancellation/error handling and provider/profile/file identity; failed or cancelled replacement leaves an existing completed copy usable. Local Books browsing and offline Audiobookshelf audio playback are unavailable. An EPUB/PDF already present in the selected file's local path can open through Readium; this is not automatic download-on-open or offline catalog support.
+- [ ] Selected media streams/downloads through the authenticated provider module with progress/cancellation/error handling and provider/profile/file identity; failed or cancelled replacement leaves an existing completed copy usable. Local Books browsing and offline Audiobookshelf audio playback are unavailable. A usable local EPUB is preferred; when none exists, an online EPUB opens via authenticated Readium without enqueuing a managed download. PDFs remain local-only.
 - [ ] Local deletion removes only the selected Audiobookshelf download record/file and does not affect another profile/provider.
 
 ## 4. Progress and completion
 
 - [ ] Progress read maps `GET /api/me/progress/{itemId}`; HTTP 404 is treated as no saved progress, not as a successful empty payload.
 - [ ] Audiobook progress reads/writes use the exact media progress route; successful progress PATCH returns empty HTTP 200 and is not parsed as JSON.
-- [ ] Selected EPUB/PDF opens through the shared Readium reader only when a non-empty local file already exists; no remote ebook stream or download-on-open is attempted. This boundary has focused API 35 composition coverage but is not manually validated with a live Audiobookshelf server.
+- [ ] EPUB/PDF source selection prefers a usable local EPUB and otherwise opens online EPUB through the selected authenticated ebook route; PDFs remain local-only. Opening remotely does not schedule a managed download according to source/tests. Live manual details are recorded below.
+- [x] User confirmed that Audiobookshelf remote EPUB reading works. The exact build, server, device, and item were not specified in the latest confirmation.
+- [ ] Separately verify on-device that remote EPUB opening creates no managed download entry/file.
 - [ ] `READ` marks an audiobook finished via supported progress fields; `UNREAD` removes only the active progress record by progress-record ID. Other shared read statuses stay unavailable, and a live read-back confirms both transitions.
 - [ ] Live server read-back verifies audiobook player progress and `READ`/`UNREAD`.
-- [-] Server-saved EPUB/PDF locator restoration is not implemented; this is separate from opening an already-downloaded local file through Readium.
+- [-] Server-saved EPUB/PDF locator restoration is not implemented; this is separate from local app-owned reader-position persistence.
 - [ ] Logout, account switching, and offline operation do not leak or misattribute progress.
 
 ## 5. Automated/source checks (not manual validation)
 
 - Audiobookshelf upstream server source is the contract authority; Dexxicon is only an integration example.
 - JVM contract tests cover auth/API requests, catalog/detail parsing, progress behavior, selected audio/ebook routes, streaming download auth/recovery, and explicit HTTP failures.
-- The provider preserves the selected media kind, format, and file identity in reader state: Audiobookshelf audio produces an authenticated playback state, while an already-downloaded EPUB/PDF reaches the shared local Readium reader. Remote ebook streaming, download-on-open, Local Books browsing, and offline audiobook playback remain unavailable.
+- The provider preserves selected media kind, format, and file identity in reader state: Audiobookshelf audio uses authenticated playback, remote EPUB opens through authenticated Readium when no local copy exists, and PDFs remain local-only. Opening remote EPUB does not schedule download-on-open. Local Books browsing and offline audiobook playback remain unavailable.
 - The 14-test Audiobookshelf composition instrumentation class passed earlier in this follow-up on `emulator-5554` (Android 15/API 35), before the current coordinator player-presentation changes. Its final rerun did not execute any tests: Gradle UTP failed while installing `app-debug.apk` with `Cannot install split APKs with API level < 21` (result XML: 0 tests). This is a test-installation blocker, not evidence of an assertion failure.
 - The full Android instrumentation suite was not run for this follow-up. A separate earlier 359-test invocation timed out after 10 minutes at 42 tests, with activity, notification, and catalog UI test failures; that older run is not evidence about this final tree.
-- Final-tree full JVM, lint, R8 build, and timestamped APK/hash evidence is recorded in `docs/providers/audiobookshelf/integration.md`. User-device confirmation of M4B player opening is recorded above; the compact-player-first return-to-Browser behavior, authenticated route/progress round-trip, and physical-device download validation remain pending.
+- Final-tree full JVM, lint, R8 build, and timestamped APK/hash evidence is recorded in `docs/providers/audiobookshelf/integration.md`. User-confirmed online streaming, compact-player-first behavior, and remote EPUB reading are recorded above; the downloaded-M4B detail-screen retest remains pending. The no-managed-download side effect, authenticated live progress read-back, and physical-device download result remain unverified.

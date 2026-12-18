@@ -32,6 +32,8 @@ On 2026-11-24, Van Geaux reported that the previously reproduced EPUB progress m
 
 On 2026-11-30, Van Geaux reported that OPDS covers show but load much more slowly than covers from other providers. The exact server, device, build, and affected format were not supplied. Record this only as the user observation that covers eventually appear; performance, cause, format coverage, and remediation remain unverified.
 
+On 2026-12-18, Van Geaux confirmed that Audiobookshelf remote EPUB reading works. The latest message did not specify the app build, server label, device, media item, or evidence location. Source/tests cover the no-managed-download behavior, but the user did not separately confirm that side effect. The downloaded-M4B detail-screen retest remains pending.
+
 ## Status legend
 
 - `S` Supported and implemented for the target provider.
@@ -225,14 +227,14 @@ Audiobookshelf is integrated as a distinct provider backed by its own server con
 | Library discovery and book catalog | V | `GET /api/libraries`; `GET /api/libraries/{libraryId}/items` | Zero-based paging and audiobook/ebook metadata projection; live pagination pending. |
 | Search, general Series/Author catalogs, Home shelves | N | No provider module implementation | Keep those surfaces hidden/unavailable; do not report a successful empty result as support. |
 | Book detail, file metadata, and covers | V | `GET /api/items/{itemId}?expanded=1&include=progress`; upstream expanded `media.metadata` and file identities | Automated mapping/contracts exist; complete live metadata/cover behavior pending. |
-| Audio online playback | V | `GET /api/items/{itemId}/file/{fileId}` | Authenticated native stream route; user confirmed one selected M4B opens the player on a physical device (2026-12-18). The compact-first return-to-Browser behavior and authenticated stream/audible playback remain unverified. |
-| EPUB/PDF reader from a completed local download | V | Selected detail file kind/format/file ID/local path reaches the shared Readium reader state; no automatic download-on-open | Local open only; server-saved EPUB/PDF locator restoration is not implemented; authenticated live-server/device validation pending. |
+| Audio online playback | S | `GET /api/items/{itemId}/file/{fileId}` | User confirmed Audiobookshelf online streaming; a selected M4B was previously confirmed to open the player on Samsung SM-S931B / Android API 37 with `Lagrange-debug-202612181125.apk` (2026-12-18). Exact server/build details for the streaming confirmation were not supplied in the latest update. The downloaded-M4B detail-screen retest remains pending. |
+| EPUB/PDF reader routing | P | Selected detail file kind/format/file ID and local path or remote `GET /api/items/{itemId}/ebook/{fileId?}` route reaches shared Readium | User confirmed remote EPUB reading works, but did not specify build/server/device/item details. Local EPUB is preferred; PDFs remain local-only. Source/tests show remote open does not enqueue a managed download; that side effect is not separately user-verified. Server-saved locator restoration is unsupported. |
 | Audiobook online progress and read status | V | `GET`/`PATCH`/`DELETE /api/me/progress/...` | Empty HTTP 200 is a successful write; `READ`/`UNREAD` map to finish/delete; live server read-back and player validation pending. |
 | Selected media downloads | V | Audio `/api/items/{itemId}/file/{fileId}`; ebook `/api/items/{itemId}/ebook/{fileId?}`; authenticated account scope derives from `/api/me` stable `id` | Shared staged/profile-scoped transfer is implemented; API 35 tests verify scope and transport reachability, while transfer/storage behavior remains live/device-unverified. |
 | Local Books catalog/offline audiobook playback | N | Local-books resolver explicitly rejects Audiobookshelf; already-downloaded EPUB/PDF may be opened from Book Detail through its local path | No Audiobookshelf Local Books listing or offline audio playback. |
 | Sessions, annotations, bookmarks, ratings, achievements, statistics, provider cache management | N | No provider module implementation | Keep unavailable; do not fall through to BookOrbit. |
 
-A narrow device confirmation that one selected M4B opens the player is recorded in the [Audiobookshelf checklist](audiobookshelf.md); final JVM, lint, R8 build, and APK hash evidence is in the [integration guide](../providers/audiobookshelf/integration.md). No authenticated live-server progress read-back or physical-device download result is claimed.
+- The user confirmed Audiobookshelf online streaming, compact-player-first behavior, and remote EPUB reading; exact build/server/device/item details for the remote EPUB confirmation are not recorded. The separate downloaded-M4B detail-screen retest remains pending. Final source/test/build evidence is in the [integration guide](../providers/audiobookshelf/integration.md), and manual checks are in the [Audiobookshelf checklist](audiobookshelf.md). No download behavior or live progress read-back is claimed.
 
 ## Blank target-server column template
 
