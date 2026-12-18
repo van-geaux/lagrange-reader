@@ -48,7 +48,7 @@ internal class AudiobookshelfModuleSet(private val repository: AudiobookshelfRep
         override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean) =
             repository.buildReaderState(book, localOnly)
         override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean, serverProgressFetched: Boolean) =
-            repository.buildReaderState(book, localOnly)
+            repository.buildReaderState(book, localOnly, serverProgressFetched)
         override suspend fun prepareEpubImageLibrarySource(book: BookSummary, allowRemoteCache: Boolean) =
             EpubImageLibrarySourceResult.Unavailable("Audiobookshelf EPUB reading is not available in this integration yet.")
         override suspend fun restoreActiveReaderState(session: ActiveReaderSession, localOnly: Boolean) =

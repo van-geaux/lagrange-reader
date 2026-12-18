@@ -296,6 +296,50 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `Audiobookshelf selected M4B reaches the coordinator playback opener`() = runTest {
+        val streamUrl = "https://audiobooks.example.test/api/items/item-1/file/audio-1"
+        val selectedBook = book.copy(
+            id = "item-1",
+            fileId = "audio-1",
+            title = "Selected Audiobook",
+            format = "m4b",
+            mediaKind = MediaKind.AUDIO,
+            streamUrl = streamUrl
+        )
+        val selectedFile = BookFileOption(
+            book = selectedBook,
+            filename = "Selected Audiobook.m4b",
+            durationMs = 120_000L,
+            role = "content"
+        )
+        val repository = FakeBookOrbitDataSource(
+            bookDetailResult = BookDetailInfo(
+                book = selectedBook,
+                durationSeconds = 120L,
+                availableFiles = listOf(selectedFile)
+            ),
+            buildReaderResult = ReaderState(book = selectedBook, streamUrl = streamUrl)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        var openedState: ReaderState? = null
+        val opener = audioPlaybackOpenerForRepositoryType(AudiobookshelfRepository::class.java) { state, _ ->
+            openedState = state
+            true
+        }
+
+        coordinator.setAudioPlaybackOpener(requireNotNull(opener))
+        coordinator.openBook(selectedBook)
+        advanceUntilIdle()
+
+        assertEquals("audio-1", openedState?.book?.fileId)
+        assertEquals("m4b", openedState?.book?.format)
+        assertEquals(streamUrl, openedState?.streamUrl)
+        assertEquals(listOf("audio-1"), openedState?.audioFiles?.map { it.fileId })
+        assertEquals(120_000L, openedState?.audioTotalDurationMs)
+        assertEquals("audio-1", coordinator.fullAudioPlayerBook.value?.fileId)
+    }
+
+    @Test
     fun `cached grouped audiobook passes complete local-capable playlist to playback`() = runTest {
         val selectedBook = book.copy(
             id = "audio-1",
@@ -2213,6 +2257,7 @@ class AppCoordinatorTest {
         assertEquals(true, requestedAutoPlay)
         assertEquals(listOf(audiobook), repository.savedActiveReaders)
         assertEquals(1, repository.clearActiveReaderCalls)
+        assertNull(coordinator.fullAudioPlayerBook.value)
     }
 
     @Test

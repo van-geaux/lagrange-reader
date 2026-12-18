@@ -4,7 +4,7 @@
 
 - Provider type: `Audiobookshelf`
 - Server URL/account/catalog: `Not used; no live server credentials or fixture supplied`
-- App build/APK: `app/build/outputs/apk/debug/Lagrange-debug-202612172204.apk` (fresh R8 handoff build; SHA-256 is recorded in the integration guide)
+- App build/APK: `app/build/outputs/apk/debug/Lagrange-debug-202612180507.apk` (fresh R8 handoff build; SHA-256 is recorded in the integration guide)
 - Device: `emulator-5554, sdk_gphone64_x86_64, Android 15 / API 35`
 - Maintainer/requester: `Van Geaux`
 - Manual validation: `Not performed`
@@ -35,23 +35,24 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 - [ ] Audio playback requests the selected file using `GET /api/items/{itemId}/file/{fileId}` with bearer auth, preserving the configured proxy prefix.
 - [ ] Ebook downloads use the selected ebook route and its exact file identity; a selected file never silently falls back to a different attachment. The active profile must resolve an authenticated account scope before a media request is sent.
 - [ ] 401/403 on media routes enter the provider's established session-recovery flow; a public cover response is not used to infer public media access.
-- [ ] Selected media streams to app-private or portable storage with progress/cancellation/error handling and provider/profile/file identity. Preserve an existing completed copy after a failed or cancelled transfer. Local Books/offline reopening is unavailable in this integration.
+- [ ] Selected media streams/downloads through the authenticated provider module with progress/cancellation/error handling and provider/profile/file identity; failed or cancelled replacement leaves an existing completed copy usable. Local Books browsing and offline Audiobookshelf audio playback are unavailable. An EPUB/PDF already present in the selected file's local path can open through Readium; this is not automatic download-on-open or offline catalog support.
 - [ ] Local deletion removes only the selected Audiobookshelf download record/file and does not affect another profile/provider.
 
 ## 4. Progress and completion
 
 - [ ] Progress read maps `GET /api/me/progress/{itemId}`; HTTP 404 is treated as no saved progress, not as a successful empty payload.
 - [ ] Audiobook progress reads/writes use the exact media progress route; successful progress PATCH returns empty HTTP 200 and is not parsed as JSON.
-- [-] Online EPUB/PDF reading and ebook locator progress are not available in the current adapter; the ebook byte/download route does not imply reader support.
+- [ ] Selected EPUB/PDF opens through the shared Readium reader only when a non-empty local file already exists; no remote ebook stream or download-on-open is attempted. This boundary has focused API 35 composition coverage but is not manually validated with a live Audiobookshelf server.
 - [ ] `READ` marks an audiobook finished via supported progress fields; `UNREAD` removes only the active progress record by progress-record ID. Other shared read statuses stay unavailable, and a live read-back confirms both transitions.
-- [-] Local Books/offline reading and playback are not integrated for Audiobookshelf; do not infer offline support from a completed download.
-- [ ] Online player/reader progress is read back from the server; logout, account switching, and offline operation do not leak or misattribute progress.
+- [ ] Live server read-back verifies audiobook player progress and `READ`/`UNREAD`.
+- [-] Server-saved EPUB/PDF locator restoration is not implemented; this is separate from opening an already-downloaded local file through Readium.
+- [ ] Logout, account switching, and offline operation do not leak or misattribute progress.
 
 ## 5. Automated/source checks (not manual validation)
 
 - Audiobookshelf upstream server source is the contract authority; Dexxicon is only an integration example.
 - JVM contract tests cover auth/API requests, catalog/detail parsing, progress behavior, selected audio/ebook routes, streaming download auth/recovery, and explicit HTTP failures.
-- The provider currently opens audiobooks online; EPUB/PDF reader/progress and Local Books/offline open are not integrated, even though the download module can transfer media.
-- Android composition instrumentation verifies the composed Audiobookshelf modules on API 35 (12 tests, 0 failures), including cancellation-safe session cleanup and profile-switch isolation.
-- The full Android instrumentation suite has not been rerun after the account-scope correction; an earlier 359-test run timed out after 10 minutes at 42 tests, with activity, notification, and catalog UI test failures. The focused Audiobookshelf class passed separately.
+- The provider preserves the selected media kind, format, and file identity in reader state: Audiobookshelf audio produces an authenticated playback state, while an already-downloaded EPUB/PDF reaches the shared local Readium reader. Remote ebook streaming, download-on-open, Local Books browsing, and offline audiobook playback remain unavailable.
+- The Audiobookshelf composition instrumentation class passed earlier in this follow-up on `emulator-5554` (Android 15/API 35, 14 tests, 0 failures). Its final rerun after the full-player coordinator change did not execute any tests: Gradle UTP failed while installing `app-debug.apk` with `Cannot install split APKs with API level < 21` (result XML: 0 tests). This is a test-installation blocker, not evidence of an assertion failure.
+- The full Android instrumentation suite was not run for this follow-up. A separate earlier 359-test invocation timed out after 10 minutes at 42 tests, with activity, notification, and catalog UI test failures; that older run is not evidence about this final tree.
 - Final-tree full JVM, lint, R8 build, and timestamped APK/hash evidence is recorded in `docs/providers/audiobookshelf/integration.md`. Authenticated live-server and user-device validation remain pending.

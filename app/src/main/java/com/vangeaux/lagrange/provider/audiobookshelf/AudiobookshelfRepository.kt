@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import com.vangeaux.lagrange.*
 import okhttp3.OkHttpClient
 import org.json.JSONObject
+import java.io.File
 
 class AudiobookshelfRepository(
     context: Context,
@@ -137,6 +138,7 @@ class AudiobookshelfRepository(
     override suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? {
         val baseUrl = getServerUrl() ?: throw AuthenticationRequiredException()
         return audiobookshelfDetailInfo(book.libraryId, api.item(book.id), baseUrl)
+            .withAudiobookshelfSelectedFile(book)
     }
 
     override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = null
@@ -164,24 +166,72 @@ class AudiobookshelfRepository(
     override suspend fun loadBookCover(book: BookSummary): ByteArray? = api.coverBytes(book.id)
     override suspend fun loadCatalogImage(url: String): ByteArray? = api.imageBytes(url)
 
-    override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState {
-        if (localOnly) throw UserFacingException("Audiobookshelf offline reading and playback are not available in this integration.")
-        val detail = loadBookDetail(book) ?: throw UserFacingException("Audiobookshelf could not load this item's details.")
-        val resolved = detail.book
-        if (resolved.mediaKind != MediaKind.AUDIO) {
-            throw UserFacingException("Audiobookshelf EPUB/PDF reading is not available in this integration.")
+    override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState =
+        buildReaderState(book, localOnly, serverProgressFetched = false)
+
+    override suspend fun buildReaderState(
+        book: BookSummary,
+        localOnly: Boolean,
+        serverProgressFetched: Boolean
+    ): ReaderState {
+        val detail = if (localOnly) {
+            null
+        } else {
+            loadBookDetail(book) ?: throw UserFacingException("Audiobookshelf could not load this item's details.")
         }
-        val updated = loadReaderProgress(resolved, detail.availableFiles)
-        val audioFiles = detail.availableFiles.filter { it.mediaKind == MediaKind.AUDIO }
-        return ReaderState(
-            book = updated,
-            streamUrl = audioFiles.firstOrNull()?.book?.streamUrl,
-            audioFiles = audioFiles,
-            audioTotalDurationMs = detail.durationSeconds?.times(1000L),
-            lastKnownPosition = updated.progressPositionMs ?: 0L,
-            progressPercent = updated.progressPercent,
-            serverProgressAuthoritative = true
-        )
+        val resolved = detail?.book ?: book
+        when (resolved.mediaKind) {
+            MediaKind.AUDIO -> {
+                if (localOnly) {
+                    throw UserFacingException("Audiobookshelf offline playback is not available in this integration.")
+                }
+                val currentDetail = requireNotNull(detail)
+                val updated = if (serverProgressFetched) {
+                    resolved
+                } else {
+                    loadReaderProgress(resolved, currentDetail.availableFiles)
+                }
+                val audioFiles = AudiobookTimeline.selectedPlaybackAudioFiles(
+                    currentDetail.availableFiles,
+                    resolved.fileId
+                )
+                return ReaderState(
+                    book = updated,
+                    streamUrl = resolved.streamUrl ?: audioFiles.firstOrNull()?.book?.streamUrl,
+                    audioFiles = audioFiles,
+                    audioTotalDurationMs = currentDetail.durationSeconds?.times(1000L),
+                    lastKnownPosition = updated.progressPositionMs ?: 0L,
+                    progressPercent = updated.progressPercent,
+                    serverProgressAuthoritative = true
+                )
+            }
+            MediaKind.EPUB, MediaKind.PDF -> {
+                val file = resolved.localPath?.let(::File)
+                    ?.takeIf { it.isFile && it.length() > 0L }
+                    ?: throw UserFacingException(
+                        "Download this Audiobookshelf ebook or PDF before opening it."
+                    )
+                val updated = if (localOnly || serverProgressFetched) {
+                    resolved
+                } else {
+                    loadReaderProgress(resolved, detail?.availableFiles.orEmpty())
+                }
+                return ReaderState(
+                    book = updated.copy(localPath = file.absolutePath),
+                    localFile = file,
+                    lastKnownPosition = updated.progressPositionMs ?: 0L,
+                    pageIndex = updated.serverProgressPageIndex ?: updated.progressPageIndex ?: 0,
+                    readerPageIndex = updated.readerPageIndex ?: 0,
+                    progressPercent = updated.progressPercent,
+                    serverProgressAuthoritative = !localOnly &&
+                        (updated.serverProgressPercent != null || updated.serverProgressPageIndex != null),
+                    initialLocatorJson = updated.readerLocatorJson
+                )
+            }
+            else -> throw UserFacingException(
+                "Audiobookshelf cannot open this file format."
+            )
+        }
     }
 
     override suspend fun saveActiveReader(book: BookSummary, launchMode: ReaderLaunchMode) {
@@ -190,6 +240,11 @@ class AudiobookshelfRepository(
             putString("${prefix}book", book.id)
             putString("${prefix}library", book.libraryId)
             putString("${prefix}title", book.title)
+            putString("${prefix}fileId", book.fileId)
+            putString("${prefix}filename", book.filename)
+            putString("${prefix}format", book.format)
+            putString("${prefix}mediaKind", book.mediaKind.name)
+            putString("${prefix}localPath", book.localPath)
         }
     }
 
@@ -199,6 +254,11 @@ class AudiobookshelfRepository(
             remove("${prefix}book")
             remove("${prefix}library")
             remove("${prefix}title")
+            remove("${prefix}fileId")
+            remove("${prefix}filename")
+            remove("${prefix}format")
+            remove("${prefix}mediaKind")
+            remove("${prefix}localPath")
         }
     }
 
@@ -207,9 +267,19 @@ class AudiobookshelfRepository(
         val id = preferences.getString("${prefix}book", null) ?: return null
         val library = preferences.getString("${prefix}library", null) ?: return null
         val baseUrl = getServerUrl() ?: return null
+        val title = preferences.getString("${prefix}title", id)
         val row = JSONObject().put("id", id).put("mediaType", "book")
-            .put("media", JSONObject().put("metadata", JSONObject().put("title", preferences.getString("${prefix}title", id))))
-        val book = audiobookshelfBookSummary(library, row, baseUrl) ?: return null
+            .put("media", JSONObject().put("metadata", JSONObject().put("title", title)))
+        val selectedMediaKind = preferences.getString("${prefix}mediaKind", null)
+            ?.let { value -> runCatching { MediaKind.valueOf(value) }.getOrNull() }
+            ?: MediaKind.UNKNOWN
+        val book = audiobookshelfBookSummary(library, row, baseUrl)?.copy(
+            fileId = preferences.getString("${prefix}fileId", null),
+            filename = preferences.getString("${prefix}filename", null),
+            format = preferences.getString("${prefix}format", null),
+            mediaKind = selectedMediaKind,
+            localPath = preferences.getString("${prefix}localPath", null)
+        ) ?: return null
         return buildReaderState(book, localOnly)
     }
 

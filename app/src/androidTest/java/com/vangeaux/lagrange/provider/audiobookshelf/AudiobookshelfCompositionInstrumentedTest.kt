@@ -9,7 +9,11 @@ import com.vangeaux.lagrange.HttpRequestException
 import com.vangeaux.lagrange.MediaKind
 import com.vangeaux.lagrange.PROVIDER_AUDIOBOOKSHELF
 import com.vangeaux.lagrange.PROVIDER_GRIMMORY
+import com.vangeaux.lagrange.ReaderLaunchMode
+import com.vangeaux.lagrange.ReaderState
 import com.vangeaux.lagrange.ServerCheckResult
+import com.vangeaux.lagrange.audioPlaybackOpenerForRepositoryType
+import com.vangeaux.lagrange.shouldUseReadiumEpubReader
 import com.vangeaux.lagrange.ServerProfile
 import com.vangeaux.lagrange.ServerProfileStore
 import com.vangeaux.lagrange.SessionState
@@ -21,6 +25,7 @@ import com.vangeaux.lagrange.provider.resolveProviderCollectionCatalogModule
 import com.vangeaux.lagrange.provider.resolveProviderDownloadModule
 import com.vangeaux.lagrange.provider.resolveProviderLibraryModule
 import com.vangeaux.lagrange.provider.resolveProviderLocalBooksModule
+import com.vangeaux.lagrange.provider.resolveProviderReaderModule
 import com.vangeaux.lagrange.provider.resolveProviderSeriesCatalogModule
 import com.vangeaux.lagrange.provider.resolveProviderSmartScopeModule
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +39,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -463,6 +469,141 @@ class AudiobookshelfCompositionInstrumentedTest {
     }
 
     @Test
+    fun detailForSelectedFilePreservesReaderKindAndIdentityForMixedItem() = runBlocking {
+        val fixture = """{"id":"item-1","mediaType":"book","media":{"duration":120,"metadata":{"title":"Mixed Item"},"tracks":[{"ino":"audio-1","duration":120,"metadata":{"filename":"book.m4b","format":"m4b","size":4096}}],"ebookFile":{"ino":"ebook-1","ebookFormat":"epub","metadata":{"filename":"book.epub","size":2048}}}}"""
+        val requestPaths = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requestPaths += request.path.orEmpty()
+                return when {
+                    request.method == "POST" && request.path?.endsWith("/login") == true ->
+                        MockResponse().setBody("""{"user":{"accessToken":"access-token","refreshToken":"refresh-token"}}""")
+                    request.method == "GET" && request.path?.endsWith("/api/me") == true ->
+                        MockResponse().setBody("""{"id":"reader-id"}""")
+                    request.method == "GET" && request.path?.contains("/api/items/item-1?") == true ->
+                        MockResponse().setBody(fixture)
+                    request.method == "GET" && request.path?.endsWith("/api/me/progress/item-1") == true ->
+                        MockResponse().setResponseCode(404)
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val profiles = ServerProfileStore(context)
+        val previousProfile = profiles.active()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val readerModule = resolveProviderReaderModule(repository)
+        val base = server.url("/reader-route/${java.util.UUID.randomUUID()}/").toString()
+        var testProfileId: String? = null
+        try {
+            repository.setServerUrl(base)
+            testProfileId = profiles.active()?.id
+            repository.login("reader", "password")
+            val selectedEpub = BookSummary(
+                libraryId = "lib-1",
+                id = "item-1",
+                fileId = "ebook-1",
+                title = "Mixed Item",
+                filename = "book.epub",
+                format = "epub",
+                mediaKind = MediaKind.EPUB
+            )
+            val epubDetail = requireNotNull(repository.loadBookDetail(selectedEpub))
+            assertEquals(MediaKind.EPUB, epubDetail.book.mediaKind)
+            assertEquals("ebook-1", epubDetail.book.fileId)
+            assertEquals("epub", epubDetail.book.format)
+
+            val selectedAudio = epubDetail.availableFiles.single { it.mediaKind == MediaKind.AUDIO }.book
+            val audioDetail = requireNotNull(repository.loadBookDetail(selectedAudio))
+            assertEquals(MediaKind.AUDIO, audioDetail.book.mediaKind)
+            assertEquals("audio-1", audioDetail.book.fileId)
+            assertEquals("m4b", audioDetail.book.format)
+            assertTrue(audioDetail.book.streamUrl!!.endsWith("/api/items/item-1/file/audio-1"))
+
+            val downloadedEpub = java.io.File.createTempFile("audiobookshelf-reader-", ".epub", context.cacheDir)
+            downloadedEpub.writeBytes(byteArrayOf(1))
+            try {
+                val epubState = readerModule.buildReaderState(
+                    selectedEpub.copy(localPath = downloadedEpub.absolutePath),
+                    localOnly = false
+                )
+                assertEquals(MediaKind.EPUB, epubState.book.mediaKind)
+                assertEquals("ebook-1", epubState.book.fileId)
+                assertEquals("epub", epubState.book.format)
+                assertEquals(downloadedEpub.canonicalFile, epubState.localFile?.canonicalFile)
+                assertTrue(epubState.audioFiles.isEmpty())
+                assertTrue(shouldUseReadiumEpubReader(epubState.book.mediaKind))
+
+                repository.saveActiveReader(
+                    selectedEpub.copy(localPath = downloadedEpub.absolutePath),
+                    ReaderLaunchMode.NORMAL
+                )
+                val restoredEpubState = requireNotNull(repository.restoreActiveReaderState(localOnly = false))
+                assertEquals(MediaKind.EPUB, restoredEpubState.book.mediaKind)
+                assertEquals("ebook-1", restoredEpubState.book.fileId)
+                assertEquals("epub", restoredEpubState.book.format)
+                assertEquals(downloadedEpub.canonicalFile, restoredEpubState.localFile?.canonicalFile)
+
+                val missingEbook = runCatching {
+                    readerModule.buildReaderState(selectedEpub, localOnly = false)
+                }.exceptionOrNull()
+                assertTrue(missingEbook is UserFacingException)
+                assertTrue(requestPaths.none { it.contains("/api/items/item-1/ebook/") || it.contains("/file/") })
+
+                val downloadedPdf = java.io.File.createTempFile("audiobookshelf-reader-", ".pdf", context.cacheDir)
+                downloadedPdf.writeBytes(byteArrayOf(1))
+                try {
+                    val pdf = selectedEpub.copy(
+                        fileId = "ebook-pdf-1",
+                        filename = "book.pdf",
+                        format = "pdf",
+                        mediaKind = MediaKind.PDF,
+                        localPath = downloadedPdf.absolutePath
+                    )
+                    val pdfState = readerModule.buildReaderState(pdf, localOnly = true)
+                    assertEquals(MediaKind.PDF, pdfState.book.mediaKind)
+                    assertEquals("ebook-pdf-1", pdfState.book.fileId)
+                    assertEquals(downloadedPdf.canonicalFile, pdfState.localFile?.canonicalFile)
+                } finally {
+                    downloadedPdf.delete()
+                }
+
+                val audioState = readerModule.buildReaderState(selectedAudio, localOnly = false)
+                assertEquals(MediaKind.AUDIO, audioState.book.mediaKind)
+                assertEquals("audio-1", audioState.book.fileId)
+                assertEquals("m4b", audioState.book.format)
+                assertTrue(audioState.streamUrl!!.endsWith("/api/items/item-1/file/audio-1"))
+                assertEquals("audio-1", audioState.audioFiles.single().fileId)
+                assertFalse(shouldUseReadiumEpubReader(audioState.book.mediaKind))
+                var openedAudioState: ReaderState? = null
+                val audioOpener = requireNotNull(
+                    audioPlaybackOpenerForRepositoryType(AudiobookshelfRepository::class.java) { state, _ ->
+                        openedAudioState = state
+                        true
+                    }
+                )
+                assertTrue(audioOpener(audioState, true))
+                assertEquals("audio-1", openedAudioState?.book?.fileId)
+                assertTrue(openedAudioState?.streamUrl!!.endsWith("/api/items/item-1/file/audio-1"))
+
+                repository.saveActiveReader(selectedAudio, ReaderLaunchMode.NORMAL)
+                val restoredAudioState = requireNotNull(repository.restoreActiveReaderState(localOnly = false))
+                assertEquals(MediaKind.AUDIO, restoredAudioState.book.mediaKind)
+                assertEquals("audio-1", restoredAudioState.book.fileId)
+                assertEquals("m4b", restoredAudioState.book.format)
+                assertTrue(restoredAudioState.streamUrl!!.endsWith("/api/items/item-1/file/audio-1"))
+            } finally {
+                downloadedEpub.delete()
+            }
+        } finally {
+            cleanupTestProfile(context, repository, testProfileId, previousProfile)
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun unsupportedLocalBooksCapabilityFailsExplicitlyInsteadOfReturningEmptySuccess() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val repository = AudiobookshelfRepository(context, OkHttpClient())
@@ -490,6 +631,108 @@ class AudiobookshelfCompositionInstrumentedTest {
             runCatching { resolveProviderSeriesCatalogModule(repository).loadSeriesDetail("series-1") }.exceptionOrNull()
         )
         assertTrue(errors.all { it is UnsupportedOperationException })
+    }
+
+    @Test
+    fun selectedEpubReaderReusesProgressFetchedByCoordinator() = runBlocking {
+        val fixture = """{"id":"item-1","mediaType":"book","media":{"duration":120,"metadata":{"title":"Mixed Item"},"tracks":[{"ino":"audio-1","duration":120,"metadata":{"filename":"book.m4b","format":"m4b","size":4096}}],"ebookFile":{"ino":"ebook-1","ebookFormat":"epub","metadata":{"filename":"book.epub","size":2048}}}}"""
+        val progressRequests = java.util.concurrent.atomic.AtomicInteger()
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.method == "POST" && request.path?.endsWith("/login") == true ->
+                    MockResponse().setBody("""{"user":{"accessToken":"access-token","refreshToken":"refresh-token"}}""")
+                request.method == "GET" && request.path?.endsWith("/api/me") == true ->
+                    MockResponse().setBody("""{"id":"reader-id"}""")
+                request.method == "GET" && request.path?.contains("/api/items/item-1?") == true ->
+                    MockResponse().setBody(fixture)
+                request.method == "GET" && request.path?.endsWith("/api/me/progress/item-1") == true -> {
+                    progressRequests.incrementAndGet()
+                    MockResponse().setResponseCode(404)
+                }
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val profiles = ServerProfileStore(context)
+        val previousProfile = profiles.active()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val base = server.url("/reader-progress/${java.util.UUID.randomUUID()}/").toString()
+        var testProfileId: String? = null
+        val downloadedEpub = java.io.File.createTempFile("audiobookshelf-progress-", ".epub", context.cacheDir)
+        downloadedEpub.writeBytes(byteArrayOf(1))
+        try {
+            repository.setServerUrl(base)
+            testProfileId = profiles.active()?.id
+            repository.login("reader", "password")
+            val selectedEpub = BookSummary(
+                libraryId = "lib-1",
+                id = "item-1",
+                fileId = "ebook-1",
+                title = "Mixed Item",
+                filename = "book.epub",
+                format = "epub",
+                mediaKind = MediaKind.EPUB,
+                localPath = downloadedEpub.absolutePath
+            )
+            val readerModule = resolveProviderReaderModule(repository)
+            val detail = requireNotNull(repository.loadBookDetail(selectedEpub))
+
+            val progressBook = readerModule.loadReaderProgress(selectedEpub, detail.availableFiles)
+            assertEquals(1, progressRequests.get())
+            val readerState = readerModule.buildReaderState(
+                progressBook,
+                localOnly = false,
+                serverProgressFetched = true
+            )
+
+            assertEquals(1, progressRequests.get())
+            assertEquals("ebook-1", readerState.book.fileId)
+            assertEquals(MediaKind.EPUB, readerState.book.mediaKind)
+            assertEquals(downloadedEpub.canonicalFile, readerState.localFile?.canonicalFile)
+
+            val selectedAudio = detail.availableFiles.single { it.mediaKind == MediaKind.AUDIO }.book
+            val audioProgress = readerModule.loadReaderProgress(selectedAudio, detail.availableFiles)
+            assertEquals(2, progressRequests.get())
+            val audioState = readerModule.buildReaderState(
+                audioProgress,
+                localOnly = false,
+                serverProgressFetched = true
+            )
+            assertEquals(2, progressRequests.get())
+            assertEquals("audio-1", audioState.book.fileId)
+            assertEquals(MediaKind.AUDIO, audioState.book.mediaKind)
+            assertTrue(audioState.streamUrl!!.endsWith("/api/items/item-1/file/audio-1"))
+        } finally {
+            downloadedEpub.delete()
+            cleanupTestProfile(context, repository, testProfileId, previousProfile)
+            server.shutdown()
+        }
+    }
+
+    private suspend fun cleanupTestProfile(
+        context: android.content.Context,
+        repository: AudiobookshelfRepository,
+        testProfileId: String?,
+        previousProfile: ServerProfile?
+    ) {
+        val profiles = ServerProfileStore(context)
+        testProfileId?.let { profileId ->
+            profiles.markActive(profileId)
+            repository.clearActiveReader()
+            EncryptedAudiobookshelfTokenStore(context).clear(profileId)
+            AuthenticatedAccountScopeStore(context).clear(profileId)
+            profiles.remove(profileId)
+        }
+        if (previousProfile != null) {
+            profiles.upsert(previousProfile, makeActive = true)
+        } else {
+            context.getSharedPreferences("server_profiles", android.content.Context.MODE_PRIVATE)
+                .edit()
+                .remove("active_profile_id")
+                .apply()
+        }
     }
 
 }

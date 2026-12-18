@@ -98,6 +98,46 @@ internal fun audiobookshelfDetailInfo(libraryId: String, root: JSONObject, baseU
     )
 }
 
+internal fun BookDetailInfo.withAudiobookshelfSelectedFile(requested: BookSummary): BookDetailInfo {
+    val exactFile = requested.fileId?.let { fileId -> availableFiles.firstOrNull { it.fileId == fileId } }
+    val uniqueFormatMatch = if (requested.fileId == null && requested.mediaKind != MediaKind.UNKNOWN) {
+        availableFiles.filter { option ->
+            option.mediaKind == requested.mediaKind &&
+                (requested.format.isNullOrBlank() || option.format.equals(requested.format, ignoreCase = true))
+        }.singleOrNull()
+    } else {
+        null
+    }
+    val selectedBook = (exactFile ?: uniqueFormatMatch)?.book
+        ?: requested.takeUnless { it.mediaKind == MediaKind.UNKNOWN }
+        ?: book
+    return copy(
+        book = selectedBook.copy(
+            localPath = requested.localPath ?: selectedBook.localPath,
+            progressLabel = requested.progressLabel ?: selectedBook.progressLabel,
+            progressPercent = requested.progressPercent ?: selectedBook.progressPercent,
+            progressPositionMs = requested.progressPositionMs ?: selectedBook.progressPositionMs,
+            audioProgressPosition = requested.audioProgressPosition ?: selectedBook.audioProgressPosition,
+            progressPageIndex = requested.progressPageIndex ?: selectedBook.progressPageIndex,
+            lastReadAtMillis = requested.lastReadAtMillis ?: selectedBook.lastReadAtMillis,
+            readStatus = requested.readStatus ?: selectedBook.readStatus,
+            isRead = requested.isRead || selectedBook.isRead,
+            updatedAtMillis = requested.updatedAtMillis ?: selectedBook.updatedAtMillis,
+            downloadedSourceUpdatedAtMillis = requested.downloadedSourceUpdatedAtMillis
+                ?: selectedBook.downloadedSourceUpdatedAtMillis,
+            serverProgressPercent = requested.serverProgressPercent ?: selectedBook.serverProgressPercent,
+            serverProgressPageIndex = requested.serverProgressPageIndex ?: selectedBook.serverProgressPageIndex,
+            readerPageIndex = requested.readerPageIndex ?: selectedBook.readerPageIndex,
+            readerPageCount = requested.readerPageCount ?: selectedBook.readerPageCount,
+            readerLocatorJson = requested.readerLocatorJson ?: selectedBook.readerLocatorJson,
+            audioChapters = selectedBook.audioChapters.ifEmpty { audioChapters.ifEmpty { requested.audioChapters } },
+            audiobookCoverUrl = selectedBook.audiobookCoverUrl ?: book.audiobookCoverUrl
+                ?: selectedBook.coverUrl.takeIf { selectedBook.mediaKind == MediaKind.AUDIO },
+            availableFormats = selectedBook.availableFormats.ifEmpty { book.availableFormats }
+        )
+    )
+}
+
 private fun JSONArray?.mapChapters(): List<AudiobookChapter> {
     if (this == null) return emptyList()
     return buildList {
