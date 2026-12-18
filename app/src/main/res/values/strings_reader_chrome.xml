@@ -37,6 +37,8 @@
     <string name="chrome_appearance">Appearance</string>
     <string name="chrome_light_mode">Light mode</string>
     <string name="chrome_dark_mode">Dark mode</string>
+    <string name="chrome_switch_to_light_mode">Switch to light mode</string>
+    <string name="chrome_switch_to_dark_mode">Switch to dark mode</string>
     <string name="chrome_more_reader_actions">More reader actions</string>
     <string name="chrome_footer_page_of">Page %1$d of %2$d</string>
     <string name="chrome_footer_comic_page_of">Comic page %1$d of %2$d</string>

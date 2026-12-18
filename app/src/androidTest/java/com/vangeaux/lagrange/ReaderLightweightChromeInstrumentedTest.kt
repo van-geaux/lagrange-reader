@@ -153,7 +153,7 @@ class ReaderLightweightChromeInstrumentedTest {
     }
 
     @Test
-    fun readerModeCanBeChangedFromLabeledOverflowMenu() {
+    fun readerModeCanBeChangedFromDedicatedToggleButton() {
         val activeTheme = mutableStateOf(EpubReaderTheme.Sepia)
         composeRule.setContent {
             ReaderLightweightChrome(
@@ -176,29 +176,28 @@ class ReaderLightweightChromeInstrumentedTest {
             )
         }
 
-        val moreButton = composeRule.onNodeWithTag("reader-lightweight-overflow")
+        val modeToggle = composeRule.onNodeWithTag("reader-lightweight-mode-toggle")
             .assertIsDisplayed()
             .assertHasClickAction()
-        val initialMode = moreButton.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-        assertEquals("Light mode", initialMode)
-        moreButton.performClick()
-        val lightModeItem = composeRule.onNodeWithTag("reader-lightweight-overflow-light-mode")
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-        assertTrue(lightModeItem.config[SemanticsProperties.Selected])
-        val darkModeItem = composeRule.onNodeWithTag("reader-lightweight-overflow-dark-mode")
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-        assertTrue(!darkModeItem.config[SemanticsProperties.Selected])
-        composeRule.onNodeWithTag("reader-lightweight-overflow-dark-mode").performClick()
-        val activeMode = composeRule.onNodeWithTag("reader-lightweight-overflow")
-            .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-        assertEquals("Dark mode", activeMode)
-        composeRule.onAllNodesWithText("Dark mode").assertCountEquals(0)
+        var modeSemantics = modeToggle.fetchSemanticsNode().config
+        assertEquals(
+            listOf("Switch to dark mode"),
+            modeSemantics[SemanticsProperties.ContentDescription]
+        )
+        assertEquals("Light mode", modeSemantics[SemanticsProperties.StateDescription])
+
+        modeToggle.performClick()
+        modeSemantics = composeRule.onNodeWithTag("reader-lightweight-mode-toggle")
+            .fetchSemanticsNode().config
+        assertEquals(
+            listOf("Switch to light mode"),
+            modeSemantics[SemanticsProperties.ContentDescription]
+        )
+        assertEquals("Dark mode", modeSemantics[SemanticsProperties.StateDescription])
     }
 
     @Test
-    fun readerBottomActionsStayInOneRowAndUseLabeledOverflow() {
+    fun readerBottomActionsStayInOneRowWhenAllActionsFit() {
         composeRule.setContent {
             Box(modifier = Modifier.width(320.dp).height(560.dp).testTag("reader-narrow-root")) {
                 ReaderLightweightChrome(
@@ -224,7 +223,7 @@ class ReaderLightweightChromeInstrumentedTest {
             "reader-lightweight-listen",
             "reader-lightweight-typography",
             "reader-lightweight-appearance",
-            "reader-lightweight-overflow"
+            "reader-lightweight-mode-toggle"
         )
         val bounds = actionTags.associateWith { tag ->
             val node = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
@@ -233,23 +232,16 @@ class ReaderLightweightChromeInstrumentedTest {
         listOf("Listen", "Typography", "Appearance", "Light mode", "Dark mode").forEach { label ->
             composeRule.onAllNodesWithText(label).assertCountEquals(0)
         }
+        composeRule.onNodeWithTag("reader-lightweight-overflow").assertDoesNotExist()
         bounds.values.forEach { actionBounds ->
             assertTrue(actionBounds.left >= rootBounds.left)
             assertTrue(actionBounds.right <= rootBounds.right)
         }
         assertEquals(1, bounds.values.map { it.top }.distinct().size)
-        assertTrue(
-            bounds.getValue("reader-lightweight-overflow").left >
-                bounds.getValue("reader-lightweight-appearance").right
-        )
-
-        composeRule.onNodeWithTag("reader-lightweight-overflow").performClick()
-        composeRule.onNodeWithText("Light mode").assertIsDisplayed()
-        composeRule.onNodeWithText("Dark mode").assertIsDisplayed()
     }
 
     @Test
-    fun narrowReaderActionsMoveTrailingControlsIntoLabeledOverflow() {
+    fun narrowReaderActionsKeepModeToggleInlineAndOverflowTypographyAndAppearance() {
         composeRule.setContent {
             Box(modifier = Modifier.width(240.dp).height(560.dp).testTag("reader-extra-narrow-root")) {
                 ReaderLightweightChrome(
@@ -271,16 +263,27 @@ class ReaderLightweightChromeInstrumentedTest {
         val inlineTags = listOf(
             "reader-lightweight-position-list",
             "reader-lightweight-listen",
-            "reader-lightweight-typography",
+            "reader-lightweight-mode-toggle",
             "reader-lightweight-overflow"
         )
-        val inlineBounds = inlineTags.map { tag ->
+        val inlineBounds = inlineTags.associateWith { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         }
-        assertEquals(1, inlineBounds.map { it.top }.distinct().size)
+        assertEquals(1, inlineBounds.values.map { it.top }.distinct().size)
+        assertTrue(
+            inlineBounds.getValue("reader-lightweight-mode-toggle").right <
+                inlineBounds.getValue("reader-lightweight-overflow").left
+        )
+        composeRule.onAllNodesWithTag("reader-lightweight-typography").assertCountEquals(0)
         composeRule.onAllNodesWithTag("reader-lightweight-appearance").assertCountEquals(0)
+
         composeRule.onNodeWithTag("reader-lightweight-overflow").performClick()
+        composeRule.onNodeWithText("Typography").assertIsDisplayed()
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Light mode").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Dark mode").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("reader-lightweight-overflow-light-mode").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("reader-lightweight-overflow-dark-mode").assertCountEquals(0)
     }
 
     @Test

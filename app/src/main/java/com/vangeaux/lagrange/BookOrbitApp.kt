@@ -69,6 +69,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -2056,6 +2058,10 @@ internal fun ReaderLightweightChrome(
     val lightModeLabel = stringResource(R.string.chrome_light_mode)
     val darkModeLabel = stringResource(R.string.chrome_dark_mode)
     val readerModeLabel = if (readerModeIsDark) darkModeLabel else lightModeLabel
+    val modeToggleDescription = stringResource(
+        if (readerModeIsDark) R.string.chrome_switch_to_light_mode else R.string.chrome_switch_to_dark_mode
+    )
+    val modeToggleIcon = if (readerModeIsDark) Icons.Default.LightMode else Icons.Default.DarkMode
     val moreReaderActionsDescription = stringResource(R.string.chrome_more_reader_actions)
     val listActionLabel = stringResource(
         if (listPositionKind == "Chapter" || listPositionKind == chapterKind) {
@@ -2346,7 +2352,12 @@ internal fun ReaderLightweightChrome(
             ) {
                 val contentWidth = (maxWidth - 8.dp).coerceAtLeast(0.dp)
                 val availableSlots = (contentWidth / READER_BOTTOM_ACTION_TARGET_DP.dp).toInt()
-                val inlineActionCount = (availableSlots - 1).coerceIn(0, bottomActions.size)
+                val allActionsFit = availableSlots >= bottomActions.size + 1
+                val inlineActionCount = if (allActionsFit) {
+                    bottomActions.size
+                } else {
+                    (availableSlots - 2).coerceIn(0, bottomActions.size)
+                }
                 val inlineActions = bottomActions.take(inlineActionCount)
                 val overflowActions = bottomActions.drop(inlineActionCount)
 
@@ -2380,68 +2391,52 @@ internal fun ReaderLightweightChrome(
                                 )
                             }
                         }
-                        Box {
-                            IconButton(
-                                onClick = { showMoreActionsMenu = true },
-                                modifier = Modifier
-                                    .size(READER_BOTTOM_ACTION_TARGET_DP.dp)
-                                    .testTag("reader-lightweight-overflow")
-                                    .semantics {
-                                        contentDescription = moreReaderActionsDescription
-                                        stateDescription = readerModeLabel
-                                    }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showMoreActionsMenu,
-                                onDismissRequest = { showMoreActionsMenu = false }
-                            ) {
-                                overflowActions.forEach { action ->
-                                    DropdownMenuItem(
-                                        text = { Text(action.label) },
-                                        onClick = {
-                                            showMoreActionsMenu = false
-                                            action.onClick()
-                                        },
-                                        modifier = Modifier.testTag("reader-lightweight-overflow-${action.id}")
+                        IconButton(
+                            onClick = onToggleDarkLight,
+                            modifier = Modifier
+                                .size(READER_BOTTOM_ACTION_TARGET_DP.dp)
+                                .testTag("reader-lightweight-mode-toggle")
+                                .semantics {
+                                    contentDescription = modeToggleDescription
+                                    stateDescription = readerModeLabel
+                                }
+                        ) {
+                            Icon(
+                                imageVector = modeToggleIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        if (overflowActions.isNotEmpty()) {
+                            Box {
+                                IconButton(
+                                    onClick = { showMoreActionsMenu = true },
+                                    modifier = Modifier
+                                        .size(READER_BOTTOM_ACTION_TARGET_DP.dp)
+                                        .testTag("reader-lightweight-overflow")
+                                        .semantics { contentDescription = moreReaderActionsDescription }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(28.dp)
                                     )
                                 }
-                                if (overflowActions.isNotEmpty()) HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text(lightModeLabel) },
-                                    onClick = {
-                                        showMoreActionsMenu = false
-                                        if (readerModeIsDark) onToggleDarkLight()
-                                    },
-                                    modifier = Modifier
-                                        .testTag("reader-lightweight-overflow-light-mode")
-                                        .semantics { selected = !readerModeIsDark },
-                                    trailingIcon = if (!readerModeIsDark) {
-                                        { Icon(Icons.Default.Check, contentDescription = null) }
-                                    } else {
-                                        null
+                                DropdownMenu(
+                                    expanded = showMoreActionsMenu,
+                                    onDismissRequest = { showMoreActionsMenu = false }
+                                ) {
+                                    overflowActions.forEach { action ->
+                                        DropdownMenuItem(
+                                            text = { Text(action.label) },
+                                            onClick = {
+                                                showMoreActionsMenu = false
+                                                action.onClick()
+                                            },
+                                            modifier = Modifier.testTag("reader-lightweight-overflow-${action.id}")
+                                        )
                                     }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(darkModeLabel) },
-                                    onClick = {
-                                        showMoreActionsMenu = false
-                                        if (!readerModeIsDark) onToggleDarkLight()
-                                    },
-                                    modifier = Modifier
-                                        .testTag("reader-lightweight-overflow-dark-mode")
-                                        .semantics { selected = readerModeIsDark },
-                                    trailingIcon = if (readerModeIsDark) {
-                                        { Icon(Icons.Default.Check, contentDescription = null) }
-                                    } else {
-                                        null
-                                    }
-                                )
+                                }
                             }
                         }
                     }
