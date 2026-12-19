@@ -84,6 +84,31 @@ internal fun audiobookshelfBookSummary(
     )
 }
 
+internal fun audiobookshelfInProgressBookSummaries(
+    rows: List<JSONObject>,
+    baseUrl: String,
+    coverAspectRatios: Map<String, CoverAspectRatio>
+): List<BookSummary> = rows.mapNotNull { row ->
+    val mediaType = row.stringOrNull("mediaType") ?: row.objOrNull("media")?.stringOrNull("mediaType")
+    if (mediaType != null && !mediaType.equals("book", ignoreCase = true)) return@mapNotNull null
+
+    val itemId = row.stringOrNull("id") ?: "<unknown>"
+    val libraryId = row.stringOrNull("libraryId")
+        ?: throw AudiobookshelfContractException("Audiobookshelf in-progress item $itemId is missing libraryId.")
+    val book = audiobookshelfBookSummary(
+        libraryId = libraryId,
+        row = row,
+        baseUrl = baseUrl,
+        coverAspectRatio = coverAspectRatios[libraryId] ?: CoverAspectRatio.PORTRAIT
+    ) ?: return@mapNotNull null
+    val progressUpdatedAt = row.longOrNull("progressLastUpdate")
+    book.copy(
+        lastReadAtMillis = progressUpdatedAt,
+        serverLastReadAtMillis = progressUpdatedAt
+    )
+}.distinctBy { it.libraryId to it.id }
+    .mapIndexed { index, book -> book.copy(currentlyReadingTieOrder = index) }
+
 internal fun audiobookshelfSeriesName(row: JSONObject): String =
     row.objOrNull("metadata")?.stringOrNull("name") ?: row.stringOrNull("name") ?: row.optString("id")
 

@@ -12,6 +12,35 @@ import com.vangeaux.lagrange.CoverAspectRatio
 
 class AudiobookshelfApiContractTest {
     @Test
+    fun userInProgressItemsUseFirstPartyRouteAndAuthenticatedDefaultLimit() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse().setBody(
+                """{"libraryItems":[{"id":"item-1","libraryId":"lib-1","mediaType":"book","progressLastUpdate":1700000000000}]}"""
+            )
+        )
+        server.start()
+        try {
+            val api = AudiobookshelfApi(
+                OkHttpClient(),
+                { mapOf("Authorization" to "Bearer test") },
+                { server.url("/abs/").toString() }
+            )
+
+            val items = api.itemsInProgress()
+
+            assertEquals("item-1", items.single().getString("id"))
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/abs/api/me/items-in-progress", request.requestUrl?.encodedPath)
+            assertEquals("25", request.requestUrl?.queryParameter("limit"))
+            assertEquals("Bearer test", request.getHeader("Authorization"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun listPaginationAndDetailUseUpstreamPathsAndBearerAuth() = runBlocking {
         val server = MockWebServer()
         server.enqueue(MockResponse().setBody("""{"libraries":[{"id":"lib","name":"Audio","mediaType":"book"}]}"""))

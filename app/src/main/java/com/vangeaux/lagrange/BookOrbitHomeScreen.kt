@@ -1449,7 +1449,7 @@ internal fun homeSectionSourceBooks(
 ): List<BookSummary> {
     val shelves = homeFeedShelves(state.homeShelves, state.selectedLibraryId.takeUnless { serverWide })
     shelves.seriesBySection[section]?.let { return it }
-    if (shelves.isServerProvided && section in shelves.booksBySection.keys) {
+    if (section in shelves.booksBySection) {
         return shelves.booksBySection[section].orEmpty()
     }
     return if (serverWide) state.homeBooks else state.books
@@ -10039,12 +10039,12 @@ internal fun ReadingHomeScreen(
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit
 ) {
     val readingBooks = remember(state.homeShelves, state.homeBooks) {
-        val books = if (state.homeShelves.isServerProvided) {
-            sortCurrentlyReadingBooks(state.homeShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty())
-        } else {
-            currentlyReadingBooks(state.homeBooks, limit = null)
-        }
-        books.distinctBy { it.libraryId to it.id }
+        homeCurrentlyReadingBooks(
+            books = state.homeBooks,
+            providerShelves = state.homeShelves,
+            downloadedLocalBooks = emptyList(),
+            usesLocalBooksAsHome = false
+        ).distinctBy { it.libraryId to it.id }
     }
     var artworkRound by remember { mutableIntStateOf(0) }
     val artworkSession = remember(state.serverUrl, state.profileId, artworkRound, state.isOfflineSnapshot) {
@@ -10604,13 +10604,12 @@ private fun HomeFeed(
         hasProviderOwnedShelves = serverShelves.isServerProvided
     )
     val currentlyReadingAll = remember(libraryScopedBooks, serverShelves) {
-        if (serverShelves.isServerProvided) {
-            sortCurrentlyReadingBooks(
-                serverShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty()
-            )
-        } else {
-            currentlyReadingBooks(libraryScopedBooks, limit = null)
-        }
+        homeCurrentlyReadingBooks(
+            books = libraryScopedBooks,
+            providerShelves = serverShelves,
+            downloadedLocalBooks = emptyList(),
+            usesLocalBooksAsHome = false
+        )
     }
     val onDeckAll = remember(
         libraryScopedBooks,
@@ -17773,7 +17772,7 @@ internal fun homeCurrentlyReadingBooks(
     usesLocalBooksAsHome: Boolean
 ): List<BookSummary> = when {
     usesLocalBooksAsHome -> currentlyReadingBooks(downloadedLocalBooks, limit = null)
-    providerShelves.isServerProvided ->
+    providerShelves.providesBooks(HomeSection.CURRENTLY_READING) ->
         sortCurrentlyReadingBooks(providerShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty())
     else -> currentlyReadingBooks(books, limit = null)
 }

@@ -88,6 +88,19 @@ class AudiobookshelfRepository(
             coverAspectRatio = libraryCoverAspectRatios[libraryId] ?: CoverAspectRatio.PORTRAIT
         )
 
+    override suspend fun loadHomeShelves(): HomeShelfData {
+        val serverUrl = getServerUrl() ?: throw AuthenticationRequiredException()
+        val books = audiobookshelfInProgressBookSummaries(
+            rows = api.itemsInProgress(),
+            baseUrl = serverUrl,
+            coverAspectRatios = libraryCoverAspectRatios
+        )
+        return HomeShelfData(
+            booksBySection = mapOf(HomeSection.CURRENTLY_READING to books),
+            isAggregatedAcrossLibraries = true
+        )
+    }
+
     override suspend fun loadBooks(libraryId: String): List<BookSummary> {
         val first = api.items(libraryId, page = 0)
         val pages = mutableListOf(first)

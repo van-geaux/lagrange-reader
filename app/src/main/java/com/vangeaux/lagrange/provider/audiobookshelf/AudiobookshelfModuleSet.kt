@@ -85,7 +85,7 @@ internal class AudiobookshelfModuleSet(private val repository: AudiobookshelfRep
     val home = object : HomeShelfModule {
         override val deferInitialCatalogLoad = false
         override suspend fun loadCachedHomeBooks() = emptyList<BookSummary>()
-        override suspend fun loadHomeShelves(): HomeShelfData = HomeShelfData()
+        override suspend fun loadHomeShelves() = repository.loadHomeShelves()
     }
     val featureAvailability = ProviderFeatureAvailability(
         serverHostedSignIn = false,

@@ -68,6 +68,29 @@ class AudiobookshelfMappersTest {
     }
 
     @Test
+    fun mapsServerInProgressBooksByLibraryAndActivityTimeAndExcludesPodcasts() {
+        val rows = listOf(
+            JSONObject("""{"id":"same","libraryId":"lib-a","mediaType":"book","progressLastUpdate":300,"media":{"metadata":{"title":"First"},"numTracks":1}}"""),
+            JSONObject("""{"id":"same","libraryId":"lib-a","mediaType":"book","progressLastUpdate":200,"media":{"metadata":{"title":"Duplicate"},"numTracks":1}}"""),
+            JSONObject("""{"id":"same","libraryId":"lib-b","mediaType":"book","progressLastUpdate":100,"media":{"metadata":{"title":"Other library"},"numTracks":1}}"""),
+            JSONObject("""{"id":"podcast","libraryId":"lib-a","mediaType":"podcast","progressLastUpdate":400,"media":{"metadata":{"title":"Podcast"}}}""")
+        )
+
+        val mapped = audiobookshelfInProgressBookSummaries(
+            rows = rows,
+            baseUrl = "https://abs.example/",
+            coverAspectRatios = mapOf("lib-a" to CoverAspectRatio.SQUARE)
+        )
+
+        assertEquals(listOf("lib-a" to "same", "lib-b" to "same"), mapped.map { it.libraryId to it.id })
+        assertEquals(listOf(0, 1), mapped.map { it.currentlyReadingTieOrder })
+        assertEquals(listOf("First", "Other library"), mapped.map { it.title })
+        assertEquals(listOf(300L, 100L), mapped.map { it.lastReadAtMillis })
+        assertEquals(listOf(300L, 100L), mapped.map { it.serverLastReadAtMillis })
+        assertEquals(CoverAspectRatio.SQUARE, mapped.first().coverAspectRatio)
+    }
+
+    @Test
     fun rejectsInvalidCatalogEntriesRatherThanDroppingThem() {
         val error = runCatching {
             audiobookshelfBookSummary("lib-1", JSONObject("""{"mediaType":"book","media":{}}"""), "https://abs.example/")

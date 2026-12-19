@@ -31,7 +31,8 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 - [ ] Reusing the same series ID in another library reloads that library's ordered members rather than reusing stale series state.
 - [x] From a book with series metadata, open its library-scoped Series detail and use previous/next from a non-first book; Van Geaux confirmed the reported navigation works on 2026-12-19 with `Lagrange-debug-202612191912.apk` on Samsung SM-S931B (Android API 37). Exact server label/item were not recorded. First/last UI boundary behavior remains covered by automated instrumentation, not separately user-reported.
 - [ ] Provider switching does not show stale catalog/detail data from BookOrbit or a different Audiobookshelf profile.
-- [ ] Search, Home shelves, the top-level Series/Author catalogs, statuses other than `READ`/`UNREAD`, sessions, annotations, bookmarks, achievements, statistics, and provider-cache controls are hidden or explicitly unavailable unless implemented.
+- [ ] Home Currently Reading uses authenticated server in-progress membership across accessible libraries, preserves newest-first order, and filters to the selected library in Recommended; verify live account data on-device. The endpoint is bounded to its default 25 items.
+- [ ] Search, the top-level Series/Author catalogs, status mutations other than `READ`/`UNREAD`, sessions, annotations, bookmarks, achievements, statistics, and provider-cache controls are hidden or explicitly unavailable. Home currently has only the server-backed Currently Reading section; other shelves retain existing shared fallback sources and are not claimed as Audiobookshelf-owned.
 
 ## 3. Media, downloads, and offline files
 
@@ -57,7 +58,7 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 ## 5. Automated/source checks (not manual validation)
 
 - Audiobookshelf upstream server source is the contract authority; Dexxicon is only an integration example.
-- JVM contract tests cover auth/API requests, catalog/detail parsing, progress behavior, selected audio/ebook routes, streaming download auth/recovery, and explicit HTTP failures.
+- JVM contract tests cover auth/API requests, catalog/detail parsing, progress behavior, selected audio/ebook routes, streaming download auth/recovery, explicit HTTP failures, and authenticated `/api/me/items-in-progress` route/query/response parsing. Mapper/Home/coordinator tests verify book-only membership, library identity, newest-first timestamps, duplicate handling, selected-library scoping, and refresh of a partial Currently Reading shelf after a status update. These are controlled tests, not live-server validation.
 - The provider preserves selected media kind, format, and file identity in reader state: Audiobookshelf audio uses authenticated playback, remote EPUB opens through authenticated Readium when no local copy exists, and PDFs remain local-only. Opening remote EPUB does not schedule download-on-open. Local Books browsing and offline audiobook playback remain unavailable.
 - The 14-test Audiobookshelf composition instrumentation class passed earlier in this follow-up on `emulator-5554` (Android 15/API 35), before the current coordinator player-presentation changes. Its final rerun did not execute any tests: Gradle UTP failed while installing `app-debug.apk` with `Cannot install split APKs with API level < 21` (result XML: 0 tests). This is a test-installation blocker, not evidence of an assertion failure.
 - The full Android instrumentation suite was not run for this follow-up. A separate earlier 359-test invocation timed out after 10 minutes at 42 tests, with activity, notification, and catalog UI test failures; that older run is not evidence about this final tree.

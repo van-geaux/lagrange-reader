@@ -3508,7 +3508,12 @@ class AppCoordinator internal constructor(
 
     private suspend fun refreshProviderHomeShelves() {
         val shelves = runCatching { homeShelfModule()?.loadHomeShelves() }.getOrNull() ?: return
-        if (!shelves.providesBooks(HomeSection.ON_DECK)) return
+        if (
+            !shelves.isServerProvided &&
+            shelves.booksBySection.isEmpty() &&
+            shelves.seriesBySection.isEmpty() &&
+            shelves.hiddenSections.isEmpty()
+        ) return
         val current = lastBrowserState ?: return
         showBrowser(current.copy(homeShelves = mergeKnownProgress(shelves)))
     }

@@ -105,6 +105,14 @@ internal class AudiobookshelfApi(
         return parsePage(root, "results", page, pageSize)
     }
 
+    suspend fun itemsInProgress(limit: Int = 25): List<JSONObject> {
+        require(limit > 0)
+        val root = get("/api/me/items-in-progress", mapOf("limit" to limit.toString()))
+        val rows = root.optJSONArray("libraryItems")
+            ?: throw AudiobookshelfContractException("Audiobookshelf in-progress response is missing libraryItems.")
+        return rows.mapObjects("libraryItems")
+    }
+
     suspend fun progress(itemId: String): AudiobookshelfProgress? {
         val response = request("GET", "/api/me/progress/${segment(itemId)}")
         if (response.first == 404) return null

@@ -4845,6 +4845,48 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `mark as read refreshes a partial Currently Reading provider shelf`() = runTest {
+        val current = book.copy(
+            readStatus = BookReadStatus.READING,
+            progressPercent = 42f
+        )
+        val replacement = book.copy(id = "book-2", title = "Next book")
+        val repository = FakeBookOrbitDataSource(
+            homeShelvesResult = HomeShelfData(
+                booksBySection = mapOf(HomeSection.CURRENTLY_READING to listOf(replacement)),
+                isAggregatedAcrossLibraries = true
+            )
+        )
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            homeShelfModuleResolver = { resolveProviderHomeShelfModule(it) }
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(current),
+                homeShelves = HomeShelfData(
+                    booksBySection = mapOf(HomeSection.CURRENTLY_READING to listOf(current)),
+                    isAggregatedAcrossLibraries = true
+                )
+            )
+        )
+
+        coordinator.markBookAsRead(current)
+        advanceUntilIdle()
+
+        val browser = coordinator.screen.value as AppScreen.Browser
+        assertEquals(1, repository.loadHomeShelvesCalls)
+        assertEquals(
+            listOf(replacement),
+            browser.browserState.homeShelves.booksBySection[HomeSection.CURRENTLY_READING]
+        )
+    }
+
+    @Test
     fun `selecting an intermediate status updates repository and browser without clearing progress`() = runTest {
         val current = book.copy(
             progressLabel = "42%",
