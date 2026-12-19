@@ -1449,7 +1449,7 @@ internal fun homeSectionSourceBooks(
 ): List<BookSummary> {
     val shelves = homeFeedShelves(state.homeShelves, state.selectedLibraryId.takeUnless { serverWide })
     shelves.seriesBySection[section]?.let { return it }
-    if (shelves.isServerProvided && section in shelves.booksBySection.keys) {
+    if (section in shelves.booksBySection) {
         return shelves.booksBySection[section].orEmpty()
     }
     return if (serverWide) state.homeBooks else state.books
@@ -1606,7 +1606,14 @@ internal fun seriesBookNeighbors(
     }
     val sameSeries = (candidates + current)
         .filter { candidate -> booksShareSeries(current, candidate) }
-        .distinctBy { it.id }
+        .groupBy(BookSummary::id)
+        .map { (id, versions) ->
+            when {
+                id == current.id && current.seriesIndex != null -> current
+                id == current.id -> versions.firstOrNull { it.seriesIndex != null } ?: current
+                else -> versions.firstOrNull { it.seriesIndex != null } ?: versions.first()
+            }
+        }
     val slots = (
         sameSeries.filter { it.seriesIndex != null }.groupBy { it.seriesIndex }.values +
             sameSeries.filter { it.seriesIndex == null }.map { listOf(it) }
@@ -1616,13 +1623,7 @@ internal fun seriesBookNeighbors(
                 .thenBy { it.first().title.lowercase() }
                 .thenBy { it.first().id }
         )
-    val currentSlotIndex = slots.indexOfFirst { slot ->
-        if (current.seriesIndex != null) {
-            slot.first().seriesIndex == current.seriesIndex
-        } else {
-            slot.any { it.id == current.id }
-        }
-    }
+    val currentSlotIndex = slots.indexOfFirst { slot -> slot.any { it.id == current.id } }
     return SeriesBookNeighbors(
         previous = slots.getOrNull(currentSlotIndex - 1)?.let { bestSeriesTarget(current, it, libraryOrder) },
         next = slots.getOrNull(currentSlotIndex + 1)?.let { bestSeriesTarget(current, it, libraryOrder) },
@@ -1693,11 +1694,14 @@ internal fun NativeLibraryBrowserScreen(
     userRatingAvailable: Boolean = true,
     seriesDetailLoader: suspend (String) -> SeriesDetailInfo?,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
+    seriesDetailLibraryLoader: suspend (String, String?) -> SeriesDetailInfo? =
+        { seriesId, _ -> seriesDetailLoader(seriesId) },
     libraryBookCatalogAvailable: Boolean = true,
     libraryRecommendationsAvailable: Boolean = true,
     libraryCatalogNavigationAvailable: Boolean = false,
     homeUsesLocalBooksAsHome: Boolean = false,
     seriesCatalogAvailable: Boolean = true,
+    seriesDetailAvailable: Boolean = seriesCatalogAvailable,
     smartScopesLoader: suspend () -> List<SmartScope> = { emptyList() },
     smartScopesAvailable: Boolean = true,
     collectionsLoader: suspend () -> List<BookCollection> = { emptyList() },
@@ -1838,6 +1842,7 @@ internal fun NativeLibraryBrowserScreen(
 
     LaunchedEffect(
         seriesCatalogAvailable,
+        seriesDetailAvailable,
         authorsAvailable,
         annotationsAvailable,
         statisticsAvailable,
@@ -1847,6 +1852,7 @@ internal fun NativeLibraryBrowserScreen(
         installNavigation(
             navigation.sanitizedForCapabilities(
                 seriesCatalogAvailable = seriesCatalogAvailable,
+                seriesDetailAvailable = seriesDetailAvailable,
                 authorsAvailable = authorsAvailable,
                 annotationsAvailable = annotationsAvailable,
                 statisticsAvailable = statisticsAvailable,
@@ -1992,23 +1998,27 @@ internal fun NativeLibraryBrowserScreen(
         }
     }
 
-    fun openSeries(seriesKey: String, seriesName: String? = null) {
-        navigateTo(SeriesDetailDestination(seriesKey), BrowserEntrySeed.Series(seriesName))
+    fun openSeries(seriesKey: String, seriesName: String? = null, libraryId: String? = null) {
+        if (!seriesDetailAvailable) return
+        navigateTo(SeriesDetailDestination(seriesKey, libraryId), BrowserEntrySeed.Series(seriesName))
     }
 
     fun openSeriesByKey(seriesKey: String) {
+        if (!seriesDetailAvailable) return
         val fallbackName = seriesKey.removePrefix("name:").takeIf {
             seriesKey.startsWith("name:")
         }
-        val name = (state.books + state.homeBooks + state.homeShelves.booksBySection.values.flatten())
+        val matchedBook = (state.books + state.homeBooks + state.homeShelves.booksBySection.values.flatten())
             .firstOrNull { book ->
                 book.seriesId == seriesKey ||
                     book.seriesName == seriesKey ||
                     book.seriesName == fallbackName
             }
-            ?.seriesName
-            ?: fallbackName
-        openSeries(seriesKey, name)
+        openSeries(
+            seriesKey = seriesKey,
+            seriesName = matchedBook?.seriesName ?: fallbackName,
+            libraryId = matchedBook?.libraryId ?: state.selectedLibraryId
+        )
     }
 
     fun openAuthor(author: AuthorSummary) {
@@ -2616,7 +2626,9 @@ internal fun NativeLibraryBrowserScreen(
                                 catalogImageLoader = catalogImageLoader,
                                 coverLoader = coverLoader,
                                 onBookSelected = { book -> openBook(book) },
-                                onSeriesSelected = { seriesKey -> openSeriesByKey(seriesKey) },
+                                onSeriesSelected = if (seriesDetailAvailable) {
+                                    { seriesKey -> openSeriesByKey(seriesKey) }
+                                } else null,
                                 onDownload = requestDownload,
                                 onCancelDownload = onCancelDownload,
                                 onClearFailedDownload = onClearFailedDownload,
@@ -2650,7 +2662,9 @@ internal fun NativeLibraryBrowserScreen(
                                 onContinueBook = onContinueBook,
                                 localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
                                 onHomeSectionSelected = { section -> openHomeSection(section, null) },
-                                onSeriesSelected = { seriesKey -> openSeriesByKey(seriesKey) },
+                                onSeriesSelected = if (seriesDetailAvailable) {
+                                    { seriesKey -> openSeriesByKey(seriesKey) }
+                                } else null,
                                 onDownload = requestDownload,
                                 onCancelDownload = onCancelDownload,
                                 onClearFailedDownload = onClearFailedDownload,
@@ -2685,13 +2699,15 @@ internal fun NativeLibraryBrowserScreen(
                             localBooksLoader = localBooksLoader,
                             coverLoader = coverLoader,
                             onBookSelected = { book -> openBook(book) },
-                            onSeriesSelected = { seriesKey, seriesName ->
-                                if (seriesName == null) {
-                                    openSeriesByKey(seriesKey)
-                                } else {
-                                    openSeries(seriesKey, seriesName)
+                            onSeriesSelected = if (seriesDetailAvailable) {
+                                { seriesKey, seriesName ->
+                                    if (seriesName == null) {
+                                        openSeriesByKey(seriesKey)
+                                    } else {
+                                        openSeries(seriesKey, seriesName)
+                                    }
                                 }
-                            },
+                            } else null,
                             onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
                             onDownload = requestDownload,
                             onBulkDownload = requestBulkDownload,
@@ -2844,9 +2860,9 @@ internal fun NativeLibraryBrowserScreen(
                             smartScopeBooksPageLoader = smartScopeBooksPageLoader,
                             coverLoader = coverLoader,
                             onBookSelected = { book -> openBook(book) },
-                            onSeriesSelected = { seriesKey, seriesName ->
-                                openSeries(seriesKey, seriesName)
-                            },
+                            onSeriesSelected = if (seriesDetailAvailable) {
+                                { seriesKey, seriesName -> openSeries(seriesKey, seriesName) }
+                            } else null,
                             onDownload = requestDownload,
                             onCancelDownload = onCancelDownload,
                             onClearFailedDownload = onClearFailedDownload,
@@ -2912,8 +2928,16 @@ internal fun NativeLibraryBrowserScreen(
                                 serverReadingAttemptsLoader = serverReadingAttemptsLoader,
                                 onBookUserRatingChange = onBookUserRatingChange,
                                 userRatingAvailable = userRatingAvailable,
-                                seriesDetailLoader = seriesDetailLoader,
-                                onRead = onBookOpen,
+                                seriesDetailLoader = { seriesId ->
+                                    seriesDetailLibraryLoader(seriesId, resolvedBook.libraryId)
+                                },
+                                seriesDetailAvailable = seriesDetailAvailable,
+                                onRead = { selectedBook ->
+                                    routeBookDetailReadAction(
+                                        book = selectedBook,
+                                        onBookOpen = onBookOpen
+                                    )
+                                },
                                 onPreview = onPreview,
                                 onDownload = requestDownload,
                                 onDownloadSingleFile = requestSingleFileDownload,
@@ -2929,7 +2953,7 @@ internal fun NativeLibraryBrowserScreen(
                                 },
                                 readingStatusOptions = readingStatusOptions,
                                 onSeriesSelected = { seriesKey ->
-                                    openSeries(seriesKey, resolvedBook.seriesName)
+                                    openSeries(seriesKey, resolvedBook.seriesName, resolvedBook.libraryId)
                                 },
                                 onAuthorSelected = { authorName ->
                                     val sourceEntryId = entry.id
@@ -2993,7 +3017,9 @@ internal fun NativeLibraryBrowserScreen(
                             },
                             modifier = Modifier.padding(contentPadding),
                             coverLoader = coverLoader,
-                            detailLoader = seriesDetailLoader,
+                            detailLoader = { seriesId ->
+                                seriesDetailLibraryLoader(seriesId, destination.libraryId)
+                            },
                             bookDetailLoader = bookDetailLoader,
                             onBookSelected = { book -> openBook(book) },
                             onDeleteLocalCopy = requestLocalDelete,
@@ -3074,7 +3100,9 @@ internal fun NativeLibraryBrowserScreen(
                         modifier = Modifier.padding(contentPadding),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
-                        onSeriesSelected = { series -> openSeries(series.id, series.name) }
+                        onSeriesSelected = if (seriesDetailAvailable) {
+                            { series -> openSeries(series.id, series.name) }
+                        } else null
                     )
 
                     is SeriesGenreListDestination -> SeriesCatalogScreen(
@@ -3091,7 +3119,9 @@ internal fun NativeLibraryBrowserScreen(
                         modifier = Modifier.padding(contentPadding),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
-                        onSeriesSelected = { series -> openSeries(series.id, series.name) }
+                        onSeriesSelected = if (seriesDetailAvailable) {
+                            { series -> openSeries(series.id, series.name) }
+                        } else null
                     )
 
                     AuthorsCatalogDestination -> AuthorsCatalogScreen(
@@ -3225,9 +3255,9 @@ internal fun NativeLibraryBrowserScreen(
                                     modifier = Modifier.padding(contentPadding),
                                     loader = seriesCatalogLoader,
                                     imageLoader = catalogImageLoader,
-                                    onSeriesSelected = { series ->
-                                        openSeries(series.id, series.name)
-                                    }
+                                    onSeriesSelected = if (seriesDetailAvailable) {
+                                        { series -> openSeries(series.id, series.name) }
+                                    } else null
                                 )
                             } else {
                                 HomeSeriesSectionScreen(
@@ -3243,9 +3273,9 @@ internal fun NativeLibraryBrowserScreen(
                                     seriesCatalogLoader = seriesCatalogLoader,
                                     modifier = Modifier.padding(contentPadding),
                                     imageLoader = catalogImageLoader,
-                                    onSeriesSelected = { series ->
-                                        openSeries(series.id, series.name)
-                                    }
+                                    onSeriesSelected = if (seriesDetailAvailable) {
+                                        { series -> openSeries(series.id, series.name) }
+                                    } else null
                                 )
                             }
                         } else {
@@ -3278,6 +3308,7 @@ internal fun NativeLibraryBrowserScreen(
                                             item,
                                             coverLoader,
                                             displayTitle = name,
+                                            enabled = seriesDetailAvailable,
                                             useBookAspectRatioForSlot = true,
                                             onClick = { openSeries(item.seriesId ?: name, name) }
                                         )
@@ -4318,7 +4349,7 @@ private fun SeriesCatalogScreen(
     modifier: Modifier,
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
-    onSeriesSelected: (SeriesSummary) -> Unit
+    onSeriesSelected: ((SeriesSummary) -> Unit)?
 ): Unit = key(catalogScope, sessionGeneration, persistenceKey) {
     val lockedFilter = appPreferences.lockedSeriesFilters[persistenceKey]
         ?.let(::seriesCatalogFilterFromStorage)
@@ -4678,11 +4709,14 @@ private fun SeriesCatalogScreen(
         items(sourceItems.size, key = { "catalog-series-${sourceItems[it].id}" }) { index ->
             val source = sourceItems[index]
             val series = if (hasLocalBooks) projection?.displayItem(index, source) ?: source else source
+            val selectModifier = onSeriesSelected?.let { select ->
+                Modifier.clickable { select(series) }
+            } ?: Modifier
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("series_card_${series.id}")
-                    .clickable { onSeriesSelected(series) },
+                    .then(selectModifier),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 BookCardCoverSlot(
@@ -10035,7 +10069,7 @@ internal fun ReadingHomeScreen(
     onContinueBook: (BookSummary) -> Unit,
     localOnDeckEnabled: Boolean,
     onHomeSectionSelected: (HomeSection) -> Unit,
-    onSeriesSelected: (String) -> Unit,
+    onSeriesSelected: ((String) -> Unit)?,
     onDownload: (BookSummary) -> Unit,
     onCancelDownload: (BookSummary) -> Unit,
     onClearFailedDownload: (BookSummary) -> Unit,
@@ -10046,12 +10080,12 @@ internal fun ReadingHomeScreen(
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit
 ) {
     val readingBooks = remember(state.homeShelves, state.homeBooks) {
-        val books = if (state.homeShelves.isServerProvided) {
-            sortCurrentlyReadingBooks(state.homeShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty())
-        } else {
-            currentlyReadingBooks(state.homeBooks, limit = null)
-        }
-        books.distinctBy { it.libraryId to it.id }
+        homeCurrentlyReadingBooks(
+            books = state.homeBooks,
+            providerShelves = state.homeShelves,
+            downloadedLocalBooks = emptyList(),
+            usesLocalBooksAsHome = false
+        ).distinctBy { it.libraryId to it.id }
     }
     var artworkRound by remember { mutableIntStateOf(0) }
     val artworkSession = remember(state.serverUrl, state.profileId, artworkRound, state.isOfflineSnapshot) {
@@ -10479,7 +10513,7 @@ private fun PagedHomeFeed(
     catalogImageLoader: suspend (String) -> ByteArray?,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
-    onSeriesSelected: (String) -> Unit,
+    onSeriesSelected: ((String) -> Unit)?,
     onDownload: (BookSummary) -> Unit,
     onCancelDownload: (BookSummary) -> Unit,
     onClearFailedDownload: (BookSummary) -> Unit,
@@ -10541,7 +10575,9 @@ private fun PagedHomeFeed(
                     seriesCatalogLoader = seriesCatalogLoader,
                     modifier = Modifier.fillMaxSize(),
                     imageLoader = catalogImageLoader,
-                    onSeriesSelected = { series -> onSeriesSelected(series.id) }
+                    onSeriesSelected = onSeriesSelected?.let { select ->
+                        { series -> select(series.id) }
+                    }
                 )
             } else {
                 HomeSectionScreen(
@@ -10581,7 +10617,7 @@ private fun HomeFeed(
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
-    onSeriesSelected: (String) -> Unit,
+    onSeriesSelected: ((String) -> Unit)?,
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit,
     onDownload: ((BookSummary) -> Unit)? = null,
     onCancelDownload: ((BookSummary) -> Unit)? = null,
@@ -10609,13 +10645,12 @@ private fun HomeFeed(
         hasProviderOwnedShelves = serverShelves.isServerProvided
     )
     val currentlyReadingAll = remember(libraryScopedBooks, serverShelves) {
-        if (serverShelves.isServerProvided) {
-            sortCurrentlyReadingBooks(
-                serverShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty()
-            )
-        } else {
-            currentlyReadingBooks(libraryScopedBooks, limit = null)
-        }
+        homeCurrentlyReadingBooks(
+            books = libraryScopedBooks,
+            providerShelves = serverShelves,
+            downloadedLocalBooks = emptyList(),
+            usesLocalBooksAsHome = false
+        )
     }
     val onDeckAll = remember(
         libraryScopedBooks,
@@ -10888,7 +10923,7 @@ private fun SeriesShelf(
     title: String,
     series: List<Pair<String, BookSummary>>,
     coverLoader: suspend (BookSummary) -> ByteArray?,
-    onSeriesSelected: (String) -> Unit,
+    onSeriesSelected: ((String) -> Unit)?,
     onSeeAll: (() -> Unit)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -10902,7 +10937,9 @@ private fun SeriesShelf(
                     book = book,
                     displayTitle = name,
                     coverLoader = coverLoader,
-                    onClick = { onSeriesSelected(book.seriesId ?: name) }
+                    onClick = onSeriesSelected?.let { select ->
+                        { select(book.seriesId ?: name) }
+                    }
                 )
             }
         }
@@ -10939,7 +10976,7 @@ private fun ShelfBookCard(
     book: BookSummary,
     displayTitle: String = book.title,
     coverLoader: suspend (BookSummary) -> ByteArray?,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     downloadState: CardDownloadState = CardDownloadState(),
     onDownload: (() -> Unit)? = null,
     onCancelDownload: (() -> Unit)? = null,
@@ -10962,10 +10999,15 @@ private fun ShelfBookCard(
     var showActions by remember(book.id) { mutableStateOf(false) }
     var showStatusMenu by remember(book.id) { mutableStateOf(false) }
     val hasActions = onRemoveFromCurrentlyReading != null || onMarkAsStatus != null || onMarkAsRead != null || onMarkAsUnread != null || (book.isDownloaded && onDeleteLocalCopy != null) || (onDownload != null && !book.isServerMissing) || isDownloading || failed
-    val bookTap = Modifier.testTag("book_card_${book.id}").then(modifier).combinedClickable(
-        onClick = onClick,
-        onLongClick = if (hasActions) ({ showActions = true }) else null
-    )
+    val bookTapModifier = Modifier.testTag("book_card_${book.id}").then(modifier)
+    val bookTap = if (onClick == null) {
+        bookTapModifier
+    } else {
+        bookTapModifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = if (hasActions) ({ showActions = true }) else null
+        )
+    }
     val actions: @Composable () -> Unit = {
             if (hasActions) {
                 Box(modifier = Modifier) {
@@ -11461,7 +11503,7 @@ private fun LibraryContentScreen(
     localBooksLoader: suspend () -> List<BookSummary>?,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
-    onSeriesSelected: (String, String?) -> Unit,
+    onSeriesSelected: ((String, String?) -> Unit)?,
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit,
     onDownload: ((BookSummary) -> Unit)? = null,
     onBulkDownload: ((String, List<BookSummary>) -> Unit)? = null,
@@ -11645,8 +11687,8 @@ private fun LibraryContentScreen(
                         modifier = Modifier.fillMaxSize(),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
-                        onSeriesSelected = { series ->
-                            onSeriesSelected(series.id, series.name)
+                        onSeriesSelected = onSeriesSelected?.let { select ->
+                            { series -> select(series.id, series.name) }
                         }
                     )
                 } else {
@@ -11659,8 +11701,8 @@ private fun LibraryContentScreen(
                         libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
                         coverLoader = coverLoader,
                         onBookSelected = onBookSelected,
-                        onSeriesSelected = { seriesKey ->
-                            onSeriesSelected(seriesKey, null)
+                        onSeriesSelected = onSeriesSelected?.let { select ->
+                            { seriesKey -> select(seriesKey, null) }
                         },
                         onDownload = onDownload,
                         onCancelDownload = onCancelDownload,
@@ -11778,8 +11820,8 @@ private fun LibraryContentScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 coverLoader = coverLoader,
                                 onBookSelected = onBookSelected,
-                                onSeriesSelected = { seriesKey ->
-                                    onSeriesSelected(seriesKey, null)
+                                onSeriesSelected = onSeriesSelected?.let { select ->
+                                    { seriesKey -> select(seriesKey, null) }
                                 },
                                 onRemoveFromCurrentlyReading = onRemoveFromCurrentlyReading,
                                 onDownload = onDownload,
@@ -12097,7 +12139,7 @@ private fun CollectionBooksScreen(
     smartScopeBooksPageLoader: suspend (Long, Int) -> LibraryBooksPage,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
-    onSeriesSelected: (String, String?) -> Unit,
+    onSeriesSelected: ((String, String?) -> Unit)?,
     onDownload: ((BookSummary) -> Unit)?,
     onCancelDownload: ((BookSummary) -> Unit)?,
     onClearFailedDownload: ((BookSummary) -> Unit)?,
@@ -12196,13 +12238,15 @@ private fun CollectionBooksScreen(
             modifier = Modifier.weight(1f),
             coverLoader = coverLoader,
             onBookSelected = onBookSelected,
-            onSeriesSelected = { seriesKey ->
-                val seriesName = books.firstOrNull {
-                    it.seriesId == seriesKey || it.seriesName == seriesKey
-                }?.seriesName ?: seriesKey.removePrefix("name:").takeIf {
-                    seriesKey.startsWith("name:")
+            onSeriesSelected = onSeriesSelected?.let { select ->
+                { seriesKey ->
+                    val seriesName = books.firstOrNull {
+                        it.seriesId == seriesKey || it.seriesName == seriesKey
+                    }?.seriesName ?: seriesKey.removePrefix("name:").takeIf {
+                        seriesKey.startsWith("name:")
+                    }
+                    select(seriesKey, seriesName)
                 }
-                onSeriesSelected(seriesKey, seriesName)
             },
             titleOverride = collection.name,
             emptyMessage = stringResource(R.string.browse_collection_no_books),
@@ -12274,7 +12318,7 @@ private fun HomeSeriesSectionScreen(
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     modifier: Modifier,
     imageLoader: suspend (String) -> ByteArray?,
-    onSeriesSelected: (SeriesSummary) -> Unit
+    onSeriesSelected: ((SeriesSummary) -> Unit)?
 ) {
     var sourceBooks by remember(books, section) { mutableStateOf(books) }
     var authoritativeSeries by remember(books, section, serverWide) {
@@ -12370,11 +12414,14 @@ private fun HomeSeriesSectionScreen(
             }
         }
         gridItems(displaySeries, key = { "home-series-${section.name}-${it.id}" }) { item ->
+            val selectModifier = onSeriesSelected?.let { select ->
+                Modifier.clickable { select(item) }
+            } ?: Modifier
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("series_card_${item.id}")
-                    .clickable { onSeriesSelected(item) },
+                    .then(selectModifier),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 BookCardCoverSlot(
@@ -12597,7 +12644,7 @@ internal fun LibraryBrowseScreen(
     onLoadMoreLibraryBooks: () -> Unit = {},
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
-    onSeriesSelected: (String) -> Unit,
+    onSeriesSelected: ((String) -> Unit)?,
     onDownload: ((BookSummary) -> Unit)? = null,
     onCancelDownload: ((BookSummary) -> Unit)? = null,
     onClearFailedDownload: ((BookSummary) -> Unit)? = null,
@@ -12849,7 +12896,7 @@ private fun LibraryBooks(
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
-    onSeriesSelected: (String) -> Unit = {},
+    onSeriesSelected: ((String) -> Unit)? = null,
     titleOverride: String? = null,
     emptyMessage: String? = null,
     allowSeriesCollapse: Boolean = true,
@@ -13124,7 +13171,11 @@ private fun LibraryBooks(
                 } else null,
                 useBookAspectRatioForSlot = true,
                 onClick = {
-                    if (seriesKey != null) onSeriesSelected(seriesKey) else onBookSelected(book)
+                    if (seriesKey != null && onSeriesSelected != null) {
+                        onSeriesSelected(seriesKey)
+                    } else {
+                        onBookSelected(book)
+                    }
                 }
             )
         }
@@ -14362,6 +14413,7 @@ internal fun BookDetails(
     onBookUserRatingChange: suspend (BookSummary, Int?) -> BookDetailInfo?,
     userRatingAvailable: Boolean = true,
     seriesDetailLoader: suspend (String) -> SeriesDetailInfo?,
+    seriesDetailAvailable: Boolean = true,
     onRead: (BookSummary) -> Unit,
     onPreview: (BookSummary) -> Unit,
     onDownload: (BookSummary) -> Unit,
@@ -14645,22 +14697,27 @@ internal fun BookDetails(
     val permissionDenied = fileId != null && fileId in state.permissionDeniedDownloadFileIds
     val unavailableOffline = state.isOfflineSnapshot && !displayBook.isDownloaded
     val seriesKey = displayBook.seriesId ?: displayBook.seriesName
+    val seriesDetailKey = seriesDetailCacheKey(seriesKey, displayBook.libraryId)
     val localSeriesBooks = remember(state.books, state.homeBooks, displayBook, seriesKey) {
         (state.books + state.homeBooks + displayBook)
             .distinctBy { it.id }
             .filter { candidate -> booksShareSeries(displayBook, candidate) }
     }
-    var loadedSeriesBooks by remember(seriesKey) { mutableStateOf<List<BookSummary>?>(null) }
-    LaunchedEffect(seriesKey, state.isOfflineSnapshot) {
-        if (seriesKey != null && !state.isOfflineSnapshot && loadedSeriesBooks == null) {
+    var loadedSeriesBooks by remember(seriesDetailKey) { mutableStateOf<List<BookSummary>?>(null) }
+    LaunchedEffect(seriesDetailKey, state.isOfflineSnapshot, seriesDetailAvailable) {
+        if (seriesDetailAvailable && seriesKey != null && !state.isOfflineSnapshot && loadedSeriesBooks == null) {
             loadedSeriesBooks = seriesDetailLoader(seriesKey)?.books?.takeIf { it.isNotEmpty() }
         }
     }
     val seriesBooks = remember(localSeriesBooks, loadedSeriesBooks) {
-        (localSeriesBooks + loadedSeriesBooks.orEmpty()).distinctBy { it.id }
+        (loadedSeriesBooks.orEmpty() + localSeriesBooks).distinctBy { it.id }
     }
-    val seriesNeighbors = remember(displayBook, seriesBooks, state.libraries) {
-        seriesBookNeighbors(displayBook, seriesBooks, state.libraries.map { it.id })
+    val seriesNeighbors = remember(displayBook, seriesBooks, state.libraries, seriesDetailAvailable) {
+        if (seriesDetailAvailable) {
+            seriesBookNeighbors(displayBook, seriesBooks, state.libraries.map { it.id })
+        } else {
+            SeriesBookNeighbors(previous = null, next = null, total = 0)
+        }
     }
     val otherVersions = remember(displayBook, seriesBooks) {
         bookDetailOtherVersions(displayBook, seriesBooks)
@@ -14805,9 +14862,20 @@ internal fun BookDetails(
                             R.string.browse_open_series,
                             seriesName
                         )
+                        val seriesLabel = displayBook.seriesIndex?.let { index ->
+                            stringResource(
+                                R.string.browse_series_label_with_index,
+                                seriesName,
+                                formatSeriesIndex(index)
+                            )
+                        } ?: seriesName
                         OrbitEyebrow(
-                            text = "$seriesName${displayBook.seriesIndex?.let(::formatSeriesIndex)?.let { " #$it" }.orEmpty()}  ›",
-                            modifier = if (seriesKey != null) {
+                            text = if (seriesDetailAvailable && seriesKey != null) {
+                                stringResource(R.string.browse_series_label_link, seriesLabel)
+                            } else {
+                                seriesLabel
+                            },
+                            modifier = if (seriesDetailAvailable && seriesKey != null) {
                                 Modifier
                                     .clickable { onSeriesSelected(seriesKey) }
                                     .semantics {
@@ -17773,7 +17841,7 @@ internal fun homeCurrentlyReadingBooks(
     usesLocalBooksAsHome: Boolean
 ): List<BookSummary> = when {
     usesLocalBooksAsHome -> currentlyReadingBooks(downloadedLocalBooks, limit = null)
-    providerShelves.isServerProvided ->
+    providerShelves.providesBooks(HomeSection.CURRENTLY_READING) ->
         sortCurrentlyReadingBooks(providerShelves.booksBySection[HomeSection.CURRENTLY_READING].orEmpty())
     else -> currentlyReadingBooks(books, limit = null)
 }

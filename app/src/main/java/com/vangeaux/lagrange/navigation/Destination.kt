@@ -67,7 +67,8 @@ internal data class SeriesGenreListDestination(
 ) : AppDestination
 
 internal data class SeriesDetailDestination(
-    val seriesKey: String
+    val seriesKey: String,
+    val libraryId: String? = null
 ) : AppDestination
 
 internal data object AuthorsCatalogDestination : AppDestination

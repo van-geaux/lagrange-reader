@@ -29,6 +29,13 @@ class ProviderModuleContractTest {
     }
 
     @Test
+    fun seriesDetailAvailabilityDefaultsToSeriesCatalogButCanBeIndependent() {
+        assertTrue(ProviderFeatureAvailability().seriesDetail)
+        assertFalse(ProviderFeatureAvailability(seriesCatalog = false).seriesDetail)
+        assertTrue(ProviderFeatureAvailability(seriesCatalog = false, seriesDetail = true).seriesDetail)
+    }
+
+    @Test
     fun annotationsAreOnlyAdvertisedByProvidersThatImplementThem() {
         assertTrue(ProviderFeatureAvailability().annotations)
         assertFalse(opdsFeatureAvailability(legacyCwa = false).annotations)

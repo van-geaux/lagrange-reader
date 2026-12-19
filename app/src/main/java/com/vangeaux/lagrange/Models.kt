@@ -948,6 +948,7 @@ data class ContinuousComicReaderSource(
 data class ReaderState(
     val book: BookSummary,
     val localFile: File? = null,
+    val remotePublicationUrl: String? = null,
     val streamUrl: String? = null,
     val comicPagesUrl: String? = null,
     val comicPageCount: Int? = null,
