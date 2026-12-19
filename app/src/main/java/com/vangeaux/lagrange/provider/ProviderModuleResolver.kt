@@ -286,12 +286,7 @@ internal fun resolveProviderBookCatalogModule(repository: BookOrbitDataSource): 
 internal fun resolveProviderSeriesCatalogModule(repository: BookOrbitDataSource): SeriesCatalogModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).seriesCatalog
-        is AudiobookshelfRepository -> object : SeriesCatalogModule {
-            override suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int): SeriesCatalogPage =
-                throw UnsupportedOperationException("Audiobookshelf Series browsing is not available.")
-            override suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo? =
-                throw UnsupportedOperationException("Audiobookshelf Series browsing is not available.")
-        }
+        is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).seriesCatalog
         is KomgaRepository -> KomgaModuleSet(repository).seriesCatalog
         is KavitaRepository -> KavitaModuleSet(repository).modules.seriesCatalog
         is OpdsRepository -> OpdsModuleSet(repository).seriesCatalog

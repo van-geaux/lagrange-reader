@@ -52,6 +52,8 @@ interface BookCatalogModule {
 interface SeriesCatalogModule {
     suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int = 0): SeriesCatalogPage
     suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo?
+    suspend fun loadSeriesDetail(seriesId: String, libraryId: String?): SeriesDetailInfo? =
+        loadSeriesDetail(seriesId)
 }
 
 interface HomeShelfModule {
@@ -227,6 +229,7 @@ data class ProviderFeatureAvailability(
     val libraryBookCatalog: Boolean = true,
     val libraryRecommendations: Boolean = true,
     val seriesCatalog: Boolean = true,
+    val seriesDetail: Boolean = seriesCatalog,
     val annotations: Boolean = true,
     val achievements: Boolean = true,
     val statistics: Boolean = true,

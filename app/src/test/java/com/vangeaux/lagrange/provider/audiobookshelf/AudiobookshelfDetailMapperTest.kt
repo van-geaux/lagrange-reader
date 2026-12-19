@@ -10,6 +10,19 @@ import org.junit.Test
 
 class AudiobookshelfDetailMapperTest {
     @Test
+    fun filteredSeriesItemMapsSeriesSequenceObject() {
+        val item = JSONObject(
+            """{"id":"item-4","mediaType":"book","media":{"metadata":{"title":"Fourth Book","series":{"id":"series-1","name":"Saga","sequence":"4.5"}},"ebookFile":{"ino":"ebook-4","ebookFormat":"epub"}}}"""
+        )
+
+        val mapped = audiobookshelfBookSummary("lib", item, "https://abs.example/")
+
+        assertEquals("series-1", mapped?.seriesId)
+        assertEquals("Saga", mapped?.seriesName)
+        assertEquals(4.5, mapped?.seriesIndex ?: Double.NaN, 0.0)
+    }
+
+    @Test
     fun expandedDetailMapsTrackInodesDurationsChaptersAndEbookFileIdentity() {
         val detail = JSONObject(
             """{"id":"item-1","mediaType":"book","media":{"duration":120,"size":7000,"metadata":{"title":"Title","authors":[{"id":"author-1","name":"Author"}],"series":[{"id":"series-1","name":"Saga","sequence":"2"}],"narrators":["Narrator"],"description":"Synopsis","genres":["Fantasy"]},"audioFiles":[{"ino":"track-1","metadata":{"filename":"01.mp3","format":"mp3","size":3000}},{"ino":"track-2","metadata":{"filename":"02.mp3","format":"mp3","size":3000}}],"tracks":[{"ino":"track-1","title":"01.mp3","duration":70,"startOffset":0,"metadata":{"filename":"01.mp3","format":"mp3","size":3000}},{"ino":"track-2","title":"02.mp3","duration":50,"startOffset":70,"metadata":{"filename":"02.mp3","format":"mp3","size":3000}}],"chapters":[{"title":"Start","start":0},{"title":"Next","start":60}],"ebookFile":{"ino":"ebook-9","ebookFormat":"epub","metadata":{"filename":"book.epub","size":1000}}}}"""

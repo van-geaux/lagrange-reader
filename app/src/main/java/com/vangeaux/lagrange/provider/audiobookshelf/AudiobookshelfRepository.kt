@@ -135,6 +135,46 @@ class AudiobookshelfRepository(
 
     override suspend fun loadCachedBrowserState(libraryId: String?): BrowserState? = null
 
+    suspend fun loadSeriesDetail(seriesId: String, libraryId: String? = null): SeriesDetailInfo? {
+        val resolvedLibraryId = libraryId?.takeIf(String::isNotBlank)
+            ?: getSelectedLibraryId()
+            ?: return null
+        val baseUrl = getServerUrl() ?: throw AuthenticationRequiredException()
+        val series = api.seriesDetail(resolvedLibraryId, seriesId)
+        val progress = series.optJSONObject("progress")
+        val finishedIds = progress?.optJSONArray("libraryItemIdsFinished")
+            ?.let { ids -> (0 until ids.length()).mapNotNull { ids.optString(it).takeIf(String::isNotBlank) }.toSet() }
+            .orEmpty()
+        val firstPage = api.seriesItems(resolvedLibraryId, seriesId, page = 0)
+        val rows = firstPage.items.toMutableList()
+        val pageSize = firstPage.limit.takeIf { it > 0 } ?: 40
+        var page = firstPage.page + 1
+        while (rows.size < firstPage.total && page < 10000) {
+            val next = api.seriesItems(resolvedLibraryId, seriesId, page = page, pageSize = pageSize)
+            if (next.items.isEmpty()) break
+            rows += next.items
+            page++
+        }
+        val name = audiobookshelfSeriesName(series)
+        val books = rows.mapNotNull { audiobookshelfBookSummary(resolvedLibraryId, it, baseUrl) }
+            .map { book ->
+                val isRead = book.id in finishedIds
+                book.copy(
+                    seriesId = book.seriesId ?: seriesId,
+                    seriesName = book.seriesName ?: name,
+                    isRead = isRead,
+                    readStatus = if (isRead) BookReadStatus.READ else BookReadStatus.UNREAD
+                )
+            }
+        return SeriesDetailInfo(
+            id = series.optString("id").takeIf(String::isNotBlank) ?: seriesId,
+            name = name,
+            bookCount = firstPage.total,
+            readCount = books.count(BookSummary::isRead),
+            books = books
+        )
+    }
+
     override suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? {
         val baseUrl = getServerUrl() ?: throw AuthenticationRequiredException()
         return audiobookshelfDetailInfo(book.libraryId, api.item(book.id), baseUrl)

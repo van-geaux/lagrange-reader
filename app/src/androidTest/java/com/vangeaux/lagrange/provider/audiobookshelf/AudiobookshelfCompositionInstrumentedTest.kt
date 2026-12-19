@@ -14,6 +14,7 @@ import com.vangeaux.lagrange.ReaderState
 import com.vangeaux.lagrange.ServerCheckResult
 import com.vangeaux.lagrange.audioPlaybackOpenerForRepositoryType
 import com.vangeaux.lagrange.shouldUseReadiumEpubReader
+import com.vangeaux.lagrange.seriesBookNeighbors
 import com.vangeaux.lagrange.ServerProfile
 import com.vangeaux.lagrange.ServerProfileStore
 import com.vangeaux.lagrange.SessionState
@@ -26,6 +27,7 @@ import com.vangeaux.lagrange.provider.resolveProviderDownloadModule
 import com.vangeaux.lagrange.provider.resolveProviderLibraryModule
 import com.vangeaux.lagrange.provider.resolveProviderLocalBooksModule
 import com.vangeaux.lagrange.provider.resolveProviderReaderModule
+import com.vangeaux.lagrange.provider.resolveProviderFeatureAvailability
 import com.vangeaux.lagrange.provider.resolveProviderSeriesCatalogModule
 import com.vangeaux.lagrange.provider.resolveProviderSmartScopeModule
 import kotlinx.coroutines.Dispatchers
@@ -640,8 +642,7 @@ class AudiobookshelfCompositionInstrumentedTest {
             runCatching { resolveProviderCollectionCatalogModule(repository).loadBooksPage("collection-1", 0) }.exceptionOrNull(),
             runCatching { resolveProviderAuthorModule(repository).loadAuthorsCatalog(null, 0) }.exceptionOrNull(),
             runCatching { resolveProviderAuthorModule(repository).loadAuthorBooks("author-1", 0) }.exceptionOrNull(),
-            runCatching { resolveProviderSeriesCatalogModule(repository).loadSeriesCatalog(com.vangeaux.lagrange.SeriesCatalogFilter(), 0) }.exceptionOrNull(),
-            runCatching { resolveProviderSeriesCatalogModule(repository).loadSeriesDetail("series-1") }.exceptionOrNull()
+            runCatching { resolveProviderSeriesCatalogModule(repository).loadSeriesCatalog(com.vangeaux.lagrange.SeriesCatalogFilter(), 0) }.exceptionOrNull()
         )
         assertTrue(errors.all { it is UnsupportedOperationException })
     }
@@ -719,6 +720,148 @@ class AudiobookshelfCompositionInstrumentedTest {
             assertTrue(audioState.streamUrl!!.endsWith("/api/items/item-1/file/audio-1"))
         } finally {
             downloadedEpub.delete()
+            cleanupTestProfile(context, repository, testProfileId, previousProfile)
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun seriesDetailLoadsAuthenticatedOrderedBookPagesAndFinishedState() = runBlocking {
+        val server = MockWebServer()
+        val items = (1..41).map { index ->
+            org.json.JSONObject()
+                .put("id", "item-$index")
+                .put("mediaType", "book")
+                .put(
+                    "media",
+                    org.json.JSONObject().put(
+                        "metadata",
+                        org.json.JSONObject()
+                            .put("title", "Book $index")
+                            .put(
+                                "series",
+                                org.json.JSONObject()
+                                    .put("id", "series-1")
+                                    .put("name", "Saga")
+                                    .put("sequence", index.toString())
+                            )
+                    )
+                )
+        }
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-token","refreshToken":"refresh-token"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"reader-id"}"""))
+        server.enqueue(
+            MockResponse().setBody(
+                org.json.JSONObject()
+                    .put("id", "series-1")
+                    .put("name", "Saga")
+                    .put(
+                        "progress",
+                        org.json.JSONObject()
+                            .put("libraryItemIds", org.json.JSONArray((1..41).map { "item-$it" }))
+                            .put("libraryItemIdsFinished", org.json.JSONArray().put("item-41"))
+                            .put("isFinished", false)
+                    )
+                    .toString()
+            )
+        )
+        fun pageResponse(page: Int, pageItems: List<org.json.JSONObject>) =
+            org.json.JSONObject()
+                .put("results", org.json.JSONArray(pageItems))
+                .put("total", 41)
+                .put("limit", 40)
+                .put("page", page)
+                .toString()
+        server.enqueue(MockResponse().setBody(pageResponse(0, items.take(40))))
+        server.enqueue(MockResponse().setBody(pageResponse(1, items.drop(40))))
+        server.start()
+
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val profiles = ServerProfileStore(context)
+        val previousProfile = profiles.active()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/series/${java.util.UUID.randomUUID()}"
+        var testProfileId: String? = null
+        try {
+            repository.setServerUrl(server.url("$mount/").toString())
+            testProfileId = profiles.active()?.id
+            repository.login("reader", "password")
+            repository.setSelectedLibraryId("lib-1")
+            val availability = resolveProviderFeatureAvailability(repository)
+            assertFalse(availability.seriesCatalog)
+            assertTrue(availability.seriesDetail)
+
+            val result = runCatching {
+                resolveProviderSeriesCatalogModule(repository).loadSeriesDetail("series-1", "lib-1")
+            }
+            assertTrue("Audiobookshelf series detail should be available for a selected library.", result.isSuccess)
+            val detail = requireNotNull(result.getOrNull())
+            assertEquals("Saga", detail.name)
+            assertEquals(41, detail.bookCount)
+            assertEquals(1, detail.readCount)
+            assertEquals(41, detail.books.size)
+            assertEquals("item-1", detail.books.first().id)
+            assertEquals("item-41", detail.books.last().id)
+            assertEquals(1.0, detail.books.first().seriesIndex!!, 0.0)
+            assertEquals(41.0, detail.books.last().seriesIndex!!, 0.0)
+            assertTrue(detail.books.last().isRead)
+            val neighbors = seriesBookNeighbors(detail.books[19], detail.books)
+            assertEquals("item-19", neighbors.previous?.id)
+            assertEquals("item-21", neighbors.next?.id)
+
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+            val seriesRequest = server.takeRequest()
+            assertEquals("$mount/api/libraries/lib-1/series/series-1", seriesRequest.requestUrl?.encodedPath)
+            assertEquals("progress", seriesRequest.requestUrl?.queryParameter("include"))
+            assertEquals("Bearer access-token", seriesRequest.getHeader("Authorization"))
+            repeat(2) { page ->
+                val request = server.takeRequest()
+                assertEquals("$mount/api/libraries/lib-1/items", request.requestUrl?.encodedPath)
+                assertEquals(page.toString(), request.requestUrl?.queryParameter("page"))
+                assertEquals("sequence", request.requestUrl?.queryParameter("sort"))
+                assertEquals("0", request.requestUrl?.queryParameter("desc"))
+                assertEquals("series.c2VyaWVzLTE=", request.requestUrl?.queryParameter("filter"))
+                assertEquals("Bearer access-token", request.getHeader("Authorization"))
+            }
+        } finally {
+            cleanupTestProfile(context, repository, testProfileId, previousProfile)
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun seriesDetailPropagatesProviderHttpFailureThroughComposedModule() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-token","refreshToken":"refresh-token"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"reader-id"}"""))
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.start()
+
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val profiles = ServerProfileStore(context)
+        val previousProfile = profiles.active()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/series-error/${java.util.UUID.randomUUID()}"
+        var testProfileId: String? = null
+        try {
+            repository.setServerUrl(server.url("$mount/").toString())
+            testProfileId = profiles.active()?.id
+            repository.login("reader", "password")
+
+            val error = runCatching {
+                resolveProviderSeriesCatalogModule(repository).loadSeriesDetail("series-1", "lib-1")
+            }.exceptionOrNull()
+
+            assertTrue(error is AudiobookshelfHttpException)
+            assertEquals(503, (error as AudiobookshelfHttpException).statusCode)
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+            val seriesRequest = server.takeRequest()
+            assertEquals("$mount/api/libraries/lib-1/series/series-1", seriesRequest.requestUrl?.encodedPath)
+            assertEquals("progress", seriesRequest.requestUrl?.queryParameter("include"))
+            assertEquals("Bearer access-token", seriesRequest.getHeader("Authorization"))
+        } finally {
             cleanupTestProfile(context, repository, testProfileId, previousProfile)
             server.shutdown()
         }

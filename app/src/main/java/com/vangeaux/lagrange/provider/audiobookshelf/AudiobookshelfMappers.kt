@@ -35,7 +35,7 @@ internal fun audiobookshelfBookSummary(libraryId: String, row: JSONObject, baseU
     val fileId = selectedFile?.stringOrNull("ino")
     val format = if (kind == MediaKind.AUDIO) audioFormat else ebookFormat
     val mediaId = id
-    val series = metadata.arrayOrNull("series")?.optJSONObject(0)
+    val series = metadata.objOrNull("series") ?: metadata.arrayOrNull("series")?.optJSONObject(0)
     val seriesName = series?.stringOrNull("name") ?: metadata.stringOrNull("seriesName")
     val cover = audiobookshelfRootEndpoint(baseUrl, "/api/items/$id/cover")
     val trackId = audioFile?.stringOrNull("ino")
@@ -59,7 +59,9 @@ internal fun audiobookshelfBookSummary(libraryId: String, row: JSONObject, baseU
         audiobookCoverUrl = cover.takeIf { kind == MediaKind.AUDIO },
         seriesId = series?.stringOrNull("id"),
         seriesName = seriesName,
-        seriesIndex = series?.doubleOrNull("sequence") ?: metadata.doubleOrNull("seriesSequence"),
+        seriesIndex = series?.doubleOrNull("sequence")
+            ?: row.doubleOrNull("seriesSequence")
+            ?: metadata.doubleOrNull("seriesSequence"),
         addedAtMillis = row.longOrNull("addedAt") ?: row.longOrNull("createdAt"),
         updatedAtMillis = row.longOrNull("updatedAt"),
         availableFormats = listOfNotNull(

@@ -500,13 +500,17 @@ private fun BookOrbitDestination(
             serverReadingAttemptsLoader = coordinator::loadBookReadingAttempts,
             onBookUserRatingChange = coordinator::setBookUserRating,
             userRatingAvailable = coordinator.userRatingAvailable(),
-            seriesDetailLoader = coordinator::loadSeriesDetail,
+            seriesDetailLoader = { seriesId -> coordinator.loadSeriesDetail(seriesId) },
             seriesCatalogLoader = coordinator::loadSeriesCatalog,
+            seriesDetailLibraryLoader = { seriesId, libraryId ->
+                coordinator.loadSeriesDetail(seriesId, libraryId)
+            },
             libraryBookCatalogAvailable = coordinator.libraryBookCatalogAvailable(),
             libraryRecommendationsAvailable = coordinator.libraryRecommendationsAvailable(),
             libraryCatalogNavigationAvailable = coordinator.libraryCatalogNavigationAvailable(),
             homeUsesLocalBooksAsHome = coordinator.homeUsesLocalBooksAsHome(),
             seriesCatalogAvailable = coordinator.seriesCatalogAvailable(),
+            seriesDetailAvailable = coordinator.seriesDetailAvailable(),
             smartScopesLoader = coordinator::loadSmartScopes,
             smartScopesAvailable = coordinator.smartScopesAvailable(),
             collectionsLoader = coordinator::loadCollections,

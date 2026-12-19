@@ -146,6 +146,7 @@ internal data class NavigationState(
 
     fun sanitizedForCapabilities(
         seriesCatalogAvailable: Boolean,
+        seriesDetailAvailable: Boolean = seriesCatalogAvailable,
         authorsAvailable: Boolean,
         annotationsAvailable: Boolean,
         statisticsAvailable: Boolean,
@@ -153,8 +154,8 @@ internal data class NavigationState(
     ): NavigationState {
         fun available(destination: AppDestination): Boolean = when (destination) {
             is SeriesCatalogDestination,
-            is SeriesGenreListDestination,
-            is SeriesDetailDestination -> seriesCatalogAvailable
+            is SeriesGenreListDestination -> seriesCatalogAvailable
+            is SeriesDetailDestination -> seriesDetailAvailable
             AuthorsCatalogDestination, is AuthorDetailDestination -> authorsAvailable
             AnnotationsDestination -> annotationsAvailable
             StatisticsDestination -> statisticsAvailable

@@ -20,6 +20,20 @@ class SeriesNavigationTest {
     }
 
     @Test
+    fun `current indexed detail overrides stale unindexed candidate with the same id`() {
+        val first = book("first", "First", 1.0)
+        val current = book("current", "Current", 2.0)
+        val staleCurrent = current.copy(seriesIndex = null)
+        val next = book("next", "Next", 3.0)
+
+        val neighbors = seriesBookNeighbors(current, listOf(staleCurrent, next, first))
+
+        assertEquals(first, neighbors.previous)
+        assertEquals(next, neighbors.next)
+        assertEquals(3, neighbors.total)
+    }
+
+    @Test
     fun `other versions contain only distinct books at the same series index`() {
         val current = book("current", "Current", 2.0)
         val printVersion = book("print", "Current Print", 2.0).copy(format = "epub")

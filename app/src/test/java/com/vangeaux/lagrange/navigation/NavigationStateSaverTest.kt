@@ -17,7 +17,7 @@ class NavigationStateSaverTest {
             .navigate(CollectionDetailDestination(BookCollectionKind.SMART_SCOPE, "scope-2"))
             .navigate(SeriesCatalogDestination("series:all", "lib-1"))
             .navigate(SeriesGenreListDestination("fantasy"))
-            .navigate(SeriesDetailDestination("series-1"))
+            .navigate(SeriesDetailDestination("series-1", "lib-1"))
             .navigate(AuthorsCatalogDestination)
             .navigate(AuthorDetailDestination("author-1"))
             .navigate(AnnotationsDestination)

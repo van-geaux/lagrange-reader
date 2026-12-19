@@ -2,6 +2,7 @@ package com.vangeaux.lagrange
 
 import com.vangeaux.lagrange.core.ActiveReaderSession
 import com.vangeaux.lagrange.core.BookCatalogModule
+import com.vangeaux.lagrange.core.SeriesCatalogModule
 import com.vangeaux.lagrange.core.ProviderSessionModule
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
 import com.vangeaux.lagrange.core.ReadingProgressModule
@@ -131,6 +132,34 @@ class AppCoordinatorTest {
         )
 
         assertFalse(coordinator.librarySearchAvailable())
+    }
+
+    @Test
+    fun `series detail request keeps its library scope`() = runTest {
+        var requestedLibraryId: String? = null
+        val detail = SeriesDetailInfo(id = "series-1", name = "Saga", bookCount = 1, readCount = 0)
+        val seriesModule = object : SeriesCatalogModule {
+            override suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int) =
+                SeriesCatalogPage()
+
+            override suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo? =
+                error("The coordinator should use the library-scoped overload.")
+
+            override suspend fun loadSeriesDetail(seriesId: String, libraryId: String?): SeriesDetailInfo? {
+                requestedLibraryId = libraryId
+                return detail
+            }
+        }
+        val coordinator = AppCoordinator(
+            repository = FakeBookOrbitDataSource(),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            seriesCatalogModuleResolver = { seriesModule }
+        )
+
+        val result = coordinator.loadSeriesDetail("series-1", "lib-1")
+
+        assertSame(detail, result)
+        assertEquals("lib-1", requestedLibraryId)
     }
 
     @Test

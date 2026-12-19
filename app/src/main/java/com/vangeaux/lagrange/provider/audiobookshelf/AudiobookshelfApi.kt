@@ -13,6 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.Base64
 
 internal data class AudiobookshelfLibrary(val id: String, val name: String, val mediaType: String?)
 internal data class AudiobookshelfPage(
@@ -56,9 +57,36 @@ internal class AudiobookshelfApi(
         return parsePage(root, "results", page, pageSize)
     }
 
+    suspend fun seriesItems(
+        libraryId: String,
+        seriesId: String,
+        page: Int,
+        pageSize: Int = DEFAULT_PAGE_SIZE
+    ): AudiobookshelfPage {
+        require(page >= 0 && pageSize > 0)
+        val encodedSeriesId = Base64.getEncoder().encodeToString(seriesId.toByteArray(Charsets.UTF_8))
+        val root = get(
+            "/api/libraries/${segment(libraryId)}/items",
+            mapOf(
+                "limit" to pageSize.toString(),
+                "page" to page.toString(),
+                "minified" to "1",
+                "sort" to "sequence",
+                "desc" to "0",
+                "filter" to "series.$encodedSeriesId"
+            )
+        )
+        return parsePage(root, "results", page, pageSize)
+    }
+
     suspend fun item(itemId: String): JSONObject = get(
         "/api/items/${segment(itemId)}",
         mapOf("expanded" to "1", "include" to "progress")
+    )
+
+    suspend fun seriesDetail(libraryId: String, seriesId: String): JSONObject = get(
+        "/api/libraries/${segment(libraryId)}/series/${segment(seriesId)}",
+        mapOf("include" to "progress")
     )
 
     suspend fun series(libraryId: String, page: Int, pageSize: Int = DEFAULT_PAGE_SIZE): AudiobookshelfPage {

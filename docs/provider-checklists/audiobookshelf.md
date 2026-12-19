@@ -7,7 +7,7 @@
 - App build/APK: `app/build/outputs/apk/debug/Lagrange-debug-202612181434.apk` (R8 candidate; SHA-256 `b302d5714105e9fcff82de3ba9eff4066263cd9ac7089bec9d5bc3cfaf1898f0`; copied to the main checkout with matching hash. The user confirmed remote EPUB works but did not identify the tested build.)
 - Device: `Samsung SM-S931B, Android API 37 (prior selected-M4B player-open check; remote-EPUB confirmation device not specified)`
 - Maintainer/requester: `Van Geaux`
-- Manual validation: `2026-12-18: user confirmed selected M4B Play opens the full player on Samsung SM-S931B (Android API 37) using Lagrange-debug-202612181125.apk. The user later confirmed Audiobookshelf online streaming, compact-player-first return-to-Browser behavior, and remote EPUB reading; exact build/device/server/item details for those latter confirmations were not supplied. The separate downloaded-M4B detail-screen retest remains pending.`
+- Manual validation: `2026-12-18: user confirmed selected M4B Play opens the full player on Samsung SM-S931B (Android API 37) using Lagrange-debug-202612181125.apk. The user later confirmed Audiobookshelf online streaming, compact-player-first return-to-Browser behavior, and remote EPUB reading; exact build/device/server/item details for those latter confirmations were not supplied. On 2026-12-19, the user confirmed the reported previous/next navigation from a non-first series book works with Lagrange-debug-202612191912.apk on Samsung SM-S931B (Android API 37); exact server label/item was not recorded. The downloaded-M4B detail-screen retest remains pending.`
 - Result key: `[x] Pass  [!] Fail  [-] Blocked / unavailable  [ ] Not tested`
 - [x] Automated verification: current remote EPUB source/reader tests, API 35 composition coverage, and the final build/hash evidence are recorded in the [Audiobookshelf integration guide](../providers/audiobookshelf/integration.md). User confirms remote EPUB works; the exact tested build/server/device are not recorded. Live progress round-trips and physical-device download validation remain unverified; the remote-open no-managed-download side effect is not separately recorded as a device observation.
 
@@ -27,8 +27,9 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 - [ ] `GET /api/libraries` lists accessible non-podcast book libraries and library selection is profile/server scoped.
 - [ ] Catalog paging uses `GET /api/libraries/{libraryId}/items`, zero-based pages, explicit limits, and `results`/`total` metadata; load-more, empty, error, and refresh states behave correctly.
 - [ ] Item detail uses `GET /api/items/{itemId}?expanded=1&include=progress` and maps nested `media.metadata`, authors, series, cover, and file identities without confusing item IDs with file IDs.
+- [x] From a book with series metadata, open its library-scoped Series detail and use previous/next from a non-first book; Van Geaux confirmed the reported navigation works on 2026-12-19 with `Lagrange-debug-202612191912.apk` on Samsung SM-S931B (Android API 37). Exact server label/item were not recorded. First/last UI boundary behavior remains covered by automated instrumentation, not separately user-reported.
 - [ ] Provider switching does not show stale catalog/detail data from BookOrbit or a different Audiobookshelf profile.
-- [ ] Search, Home shelves, general Series/Author catalogs, statuses other than `READ`/`UNREAD`, sessions, annotations, bookmarks, achievements, statistics, and provider-cache controls are hidden or explicitly unavailable unless implemented.
+- [ ] Search, Home shelves, the top-level Series/Author catalogs, statuses other than `READ`/`UNREAD`, sessions, annotations, bookmarks, achievements, statistics, and provider-cache controls are hidden or explicitly unavailable unless implemented.
 
 ## 3. Media, downloads, and offline files
 

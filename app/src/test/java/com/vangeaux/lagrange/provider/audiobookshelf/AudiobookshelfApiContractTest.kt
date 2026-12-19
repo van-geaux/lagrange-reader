@@ -34,6 +34,49 @@ class AudiobookshelfApiContractTest {
     }
 
     @Test
+    fun seriesMembersUseLibraryScopedEncodedFilterAndSequenceOrder() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"results":[{"id":"first"},{"id":"second"}],"total":2,"limit":20,"page":0}"""))
+        server.start()
+        try {
+            val api = AudiobookshelfApi(OkHttpClient(), { mapOf("Authorization" to "Bearer test") }, { server.url("/abs/").toString() })
+            val page = api.seriesItems("lib", "series-1", page = 0, pageSize = 20)
+
+            assertEquals(listOf("first", "second"), page.items.map { it.getString("id") })
+            assertEquals(2, page.total)
+            val request = server.takeRequest()
+            assertEquals("/abs/api/libraries/lib/items", request.requestUrl?.encodedPath)
+            assertEquals("20", request.requestUrl?.queryParameter("limit"))
+            assertEquals("0", request.requestUrl?.queryParameter("page"))
+            assertEquals("1", request.requestUrl?.queryParameter("minified"))
+            assertEquals("sequence", request.requestUrl?.queryParameter("sort"))
+            assertEquals("0", request.requestUrl?.queryParameter("desc"))
+            assertEquals("series.c2VyaWVzLTE=", request.requestUrl?.queryParameter("filter"))
+            assertEquals("Bearer test", request.getHeader("Authorization"))
+        } finally { server.shutdown() }
+    }
+
+    @Test
+    fun seriesDetailIncludesFirstPartyProgressForItsLibrary() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"id":"series-1","name":"Series","progress":{"libraryItemIds":["li-1","li-2"],"libraryItemIdsFinished":["li-1"],"isFinished":false}}"""))
+        server.start()
+        try {
+            val api = AudiobookshelfApi(OkHttpClient(), { mapOf("Authorization" to "Bearer test") }, { server.url("/abs/").toString() })
+            val detail = api.seriesDetail("lib", "series-1")
+
+            assertEquals("series-1", detail.getString("id"))
+            val finishedIds = detail.getJSONObject("progress").getJSONArray("libraryItemIdsFinished")
+            assertEquals(1, finishedIds.length())
+            assertEquals("li-1", finishedIds.getString(0))
+            val request = server.takeRequest()
+            assertEquals("/abs/api/libraries/lib/series/series-1", request.requestUrl?.encodedPath)
+            assertEquals("progress", request.requestUrl?.queryParameter("include"))
+            assertEquals("Bearer test", request.getHeader("Authorization"))
+        } finally { server.shutdown() }
+    }
+
+    @Test
     fun progressReadWriteDeleteRoutesMatchUpstream() = runBlocking {
         val server = MockWebServer()
         server.enqueue(MockResponse().setResponseCode(404))

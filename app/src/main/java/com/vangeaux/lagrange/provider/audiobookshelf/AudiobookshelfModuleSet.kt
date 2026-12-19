@@ -32,6 +32,13 @@ internal class AudiobookshelfModuleSet(private val repository: AudiobookshelfRep
             throw UnsupportedOperationException("Audiobookshelf search is not available in this integration.")
         override suspend fun isSearchAvailable() = false
     }
+    val seriesCatalog = object : SeriesCatalogModule {
+        override suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int): SeriesCatalogPage =
+            throw UnsupportedOperationException("Audiobookshelf Series browsing is not available.")
+        override suspend fun loadSeriesDetail(seriesId: String) = repository.loadSeriesDetail(seriesId)
+        override suspend fun loadSeriesDetail(seriesId: String, libraryId: String?) =
+            repository.loadSeriesDetail(seriesId, libraryId)
+    }
     val detail = object : BookDetailModule {
         override suspend fun loadBookDetail(book: BookSummary) = repository.loadBookDetail(book)
         override suspend fun loadCachedBookDetail(book: BookSummary) = repository.loadCachedBookDetail(book)
@@ -84,6 +91,7 @@ internal class AudiobookshelfModuleSet(private val repository: AudiobookshelfRep
         serverHostedSignIn = false,
         libraryRecommendations = false,
         seriesCatalog = false,
+        seriesDetail = true,
         annotations = false,
         achievements = false,
         statistics = false,
