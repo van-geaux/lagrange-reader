@@ -6632,7 +6632,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         } else {
             View.VISIBLE
         }
-        if (controlsVisible) footerView.bringToFront()
         applyReaderPadding()
         syncReaderHeader()
     }

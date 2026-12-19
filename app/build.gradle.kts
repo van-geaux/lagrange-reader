@@ -27,8 +27,8 @@ android {
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Release marker: update versionCode and versionName together for every distributed build.
-        versionCode = 37
-        versionName = "2.3.1"
+        versionCode = 38
+        versionName = "2.3.2-issue-541-test.1"
     }
 
     signingConfigs {
