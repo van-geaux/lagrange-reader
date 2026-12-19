@@ -79,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color as ComposeColor
@@ -1728,6 +1729,11 @@ internal data class EpubNavigationChapter(
     val spineIndex: Int
 )
 
+internal data class EpubNavigationChapterList(
+    val chapters: List<EpubNavigationChapter>,
+    val chapterPickerEnabled: Boolean
+)
+
 internal data class EpubNavigationTocEntry(
     val title: String?,
     val href: String
@@ -1738,6 +1744,8 @@ internal data class EpubNavigationChapterSpec(
     val title: String,
     val spineIndex: Int
 )
+
+internal fun shouldEnableEpubChapterPicker(validTocChapterCount: Int): Boolean = validTocChapterCount > 1
 
 private fun chapterResourceHref(href: String): String = href.substringBefore('#')
 
@@ -1776,7 +1784,7 @@ internal fun epubNavigationChapters(
     tableOfContents: List<Link>,
     readingOrder: List<Link>,
     fallbackTitle: (Int) -> String
-): List<EpubNavigationChapter> {
+): EpubNavigationChapterList {
     fun flatten(links: List<Link>): List<Link> {
         val result = mutableListOf<Link>()
         fun visit(items: List<Link>) {
@@ -1794,20 +1802,25 @@ internal fun epubNavigationChapters(
         readingOrderHrefs = readingOrder.map { it.url().toString() },
         fallbackTitle = fallbackTitle
     )
-    if (specs.isNotEmpty()) {
-        return specs.map { spec ->
+    val chapters = if (specs.isNotEmpty()) {
+        specs.map { spec ->
             EpubNavigationChapter(
                 title = spec.title,
                 link = flatToc[spec.tocIndex],
                 spineIndex = spec.spineIndex
             )
         }
+    } else {
+        readingOrder.mapIndexed { index, link ->
+            val title = link.title?.trim()?.takeIf { it.isNotBlank() }
+                ?: fallbackTitle(index)
+            EpubNavigationChapter(title = title, link = link, spineIndex = index)
+        }
     }
-    return readingOrder.mapIndexed { index, link ->
-        val title = link.title?.trim()?.takeIf { it.isNotBlank() }
-            ?: fallbackTitle(index)
-        EpubNavigationChapter(title = title, link = link, spineIndex = index)
-    }
+    return EpubNavigationChapterList(
+        chapters = chapters,
+        chapterPickerEnabled = shouldEnableEpubChapterPicker(specs.size)
+    )
 }
 
 internal fun readiumEpubImageColorOverrideScript(): String = """
@@ -2562,6 +2575,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private lateinit var tapZoneTutorialView: ComposeView
     private lateinit var mediaOverlayView: ComposeView
     private lateinit var ttsView: ComposeView
+    private lateinit var readerDialogHostView: ComposeView
     private var updateReaderViewportOverlaySpace: (() -> Unit)? = null
 
     private lateinit var readerKey: String
@@ -2589,6 +2603,20 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         )
     ) }
     private var epubBookmarks by mutableStateOf(emptyList<EpubBookmark>())
+    private data class PendingEpubBookmarkCreation(
+        val bookId: String,
+        val readerFileId: String,
+        val position: EpubBookmarkPosition
+    )
+    private data class PendingTtsPrivacyRequest(
+        val choice: EpubListenChoice,
+        val restoredLocator: Locator?,
+        val selectionText: String?,
+        val playWhenReady: Boolean
+    )
+    private var pendingEpubBookmarkCreation: PendingEpubBookmarkCreation? = null
+    private var pendingTtsPrivacyRequest: PendingTtsPrivacyRequest? = null
+    private var epubReaderDialog by mutableStateOf<EpubReaderDialogContent?>(null)
     private val highlightAnnotations = mutableMapOf<String, BookAnnotation>()
     private val highlightLocators = mutableMapOf<String, Locator>()
     private var selectedTheme by mutableStateOf(EpubReaderTheme.Sepia)
@@ -2601,6 +2629,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private var readingDirection by mutableStateOf(LibraryReadingDirection.LEFT_TO_RIGHT)
     private var epubLayoutMode by mutableStateOf(ReaderLayoutMode.PAGINATED)
     private var readerPreferences by mutableStateOf(LibraryReaderPreferences())
+    private var readerOptionsInitialSection by mutableStateOf<String?>(null)
     private val windowTracker by lazy { ReaderWindowTracker(this) }
     // Fixed for the navigator's lifetime: Readium CSS properties are set at fragment creation.
     private var twoPageSpreadActive = false
@@ -2610,6 +2639,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     private var showTapZoneTutorialAfterChanges by mutableStateOf(true)
     private var highContrastTapZoneTutorial = false
     private var chapterTitles by mutableStateOf(emptyList<String>())
+    private var chapterPickerEnabled by mutableStateOf(false)
     private var chapterLinks = emptyList<Link>()
     private var chapterSpineIndices = emptyList<Int>()
     private var currentNavigationChapter by mutableStateOf(0)
@@ -3346,12 +3376,18 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                         onBackToReading = ::hideChrome,
                         onCloseBook = ::finishReader,
                         onOpenSettings = ::showOptions,
+                        onOpenTypography = { showOptions("typography") },
+                        onOpenAppearance = { showOptions("appearance") },
+                        onToggleDarkLight = {
+                            applyReaderPreferences(readerPreferences.toggledReaderLightDarkMode())
+                        },
                         onPositionSelected = ::goToPage,
                         onProgressionSelected = ::goToProgression,
                         listPositionKind = stringResource(R.string.epub_chapter_kind),
                         listPositionTitles = chapterTitles,
                         currentListPosition = currentNavigationChapter,
                         onListPositionSelected = ::goToNavigationChapter,
+                        listPositionEnabled = chapterPickerEnabled,
                         secondaryPositionKind = stringResource(R.string.epub_chapter_kind),
                         secondaryCurrentPosition = currentNavigationChapter,
                         secondaryPositionCount = chapterTitles.size,
@@ -3411,14 +3447,13 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                                 currentPageCount.coerceAtLeast(1)
                             ),
                             preferences = readerPreferences,
-                            onContinueReading = ::continueReading,
-                            onCloseBook = ::finishReader,
                             onPreferencesChange = ::applyReaderPreferences,
                             showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                             onShowTapZoneTutorialAfterChangesChange = ::updateShowTapZoneTutorialAfterChanges,
                             onCustomFontRequest = ::chooseCustomFont,
                             onCustomFontRemove = ::removeCustomFont,
                             onApplyToAllLibraries = ::applyCurrentPreferencesToAllLibraries,
+                            initialSection = readerOptionsInitialSection,
                             bookLanguage = remember(bookLanguageOverride, publication) { bookLanguageChoice() },
                             onBookLanguageChange = ::setBookLanguage,
                             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -3518,7 +3553,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         ttsView = ComposeView(this).apply {
             visibility = View.GONE
             setContent {
-                EpubReaderMaterialTheme(selectedTheme) {
+                EpubReaderOverlayTheme(selectedTheme) {
                     EpubTtsControls(
                         settings = ttsSettings,
                         isPlaying = ttsIsPlaying,
@@ -3541,6 +3576,43 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM
+            )
+        )
+        readerDialogHostView = ComposeView(this).apply {
+            visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            isClickable = false
+            isFocusable = false
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                EpubReaderDialogHost(
+                    theme = selectedTheme,
+                    dialog = epubReaderDialog,
+                    onDismiss = ::dismissEpubReaderDialog,
+                    onAddBookmark = ::promptCreateEpubBookmark,
+                    onSelectBookmark = ::showEpubBookmarkActions,
+                    onOpenBookmark = { bookmark ->
+                        dismissEpubReaderDialog()
+                        openEpubBookmark(bookmark)
+                    },
+                    onEditBookmark = ::promptEditEpubBookmark,
+                    onDeleteBookmark = ::confirmDeleteEpubBookmark,
+                    onCreateBookmark = ::createEpubBookmark,
+                    onUpdateBookmark = ::updateEpubBookmark,
+                    onConfirmDeleteBookmark = ::deleteEpubBookmark,
+                    onTtsContinue = ::continuePendingTtsPlayback,
+                    onSelectListenChoice = { choice ->
+                        dismissEpubReaderDialog()
+                        performListenChoice(choice)
+                    }
+                )
+            }
+        }
+        rootView.addView(
+            readerDialogHostView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
         updateReaderViewportOverlaySpace = bindReaderViewportAboveOverlays(
@@ -3582,6 +3654,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     when {
+                        epubReaderDialog != null -> dismissEpubReaderDialog()
                         optionsView.visibility == View.VISIBLE -> hideOptions()
                         chromeView.visibility == View.VISIBLE -> hideChrome()
                         else -> finishReader()
@@ -3639,9 +3712,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             readingOrder = openedPublication.readingOrder,
             fallbackTitle = { index -> getString(R.string.epub_chapter_fallback, index + 1) }
         )
-        chapterTitles = navigationChapters.map { it.title }
-        chapterLinks = navigationChapters.map { it.link }
-        chapterSpineIndices = navigationChapters.map { it.spineIndex }
+        chapterTitles = navigationChapters.chapters.map { it.title }
+        chapterPickerEnabled = navigationChapters.chapterPickerEnabled
+        chapterLinks = navigationChapters.chapters.map { it.link }
+        chapterSpineIndices = navigationChapters.chapters.map { it.spineIndex }
         currentNavigationChapter = navigationChapterIndexFor(currentChapter)
         val validRequestedLocator = requestedLocator
             ?.takeIf { saved ->
@@ -4157,19 +4231,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             performListenChoice(choices.single())
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.epub_listen_title))
-            .setItems(choices.map(::listenChoiceLabel).toTypedArray()) { _, index ->
-                performListenChoice(choices[index])
-            }
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
-    }
-
-    private fun listenChoiceLabel(choice: EpubListenChoice): String = when (choice) {
-        EpubListenChoice.PUBLISHER_NARRATION -> getString(R.string.epub_listen_publisher_narration)
-        EpubListenChoice.TTS_FROM_HERE -> getString(R.string.epub_listen_from_here)
-        EpubListenChoice.TTS_KEEP_LISTENING -> getString(R.string.epub_listen_keep_listening)
+        setReaderDialog(EpubReaderDialogContent.ListenChoices(choices))
     }
 
     private fun performListenChoice(choice: EpubListenChoice) {
@@ -4197,20 +4259,29 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             )
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.tts_privacy_title))
-            .setMessage(getString(R.string.tts_privacy_message))
-            .setPositiveButton(getString(R.string.common_continue)) { _, _ ->
-                preferences.edit().putBoolean(TTS_PRIVACY_ACKNOWLEDGED, true).apply()
-                startTtsPlayback(
-                    choice,
-                    restoredLocator = restoredLocator,
-                    selectionText = selectionText,
-                    playWhenReady = playWhenReady
-                )
-            }
-            .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
+        pendingTtsPrivacyRequest = PendingTtsPrivacyRequest(
+            choice = choice,
+            restoredLocator = restoredLocator,
+            selectionText = selectionText,
+            playWhenReady = playWhenReady
+        )
+        setReaderDialog(EpubReaderDialogContent.TtsPrivacy)
+    }
+
+    private fun continuePendingTtsPlayback() {
+        val request = pendingTtsPrivacyRequest ?: return
+        pendingTtsPrivacyRequest = null
+        setReaderDialog(null)
+        getSharedPreferences(TTS_PRIVACY_PREFERENCES, MODE_PRIVATE)
+            .edit()
+            .putBoolean(TTS_PRIVACY_ACKNOWLEDGED, true)
+            .apply()
+        startTtsPlayback(
+            request.choice,
+            restoredLocator = request.restoredLocator,
+            selectionText = request.selectionText,
+            playWhenReady = request.playWhenReady
+        )
     }
 
     private fun startTtsPlayback(
@@ -6616,7 +6687,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         syncProgressFooter()
     }
 
-    private fun showOptions() {
+    private fun showOptions(section: String? = null) {
+        readerOptionsInitialSection = section
         optionsView.visibility = View.VISIBLE
         optionsView.bringToFront()
     }
@@ -6629,11 +6701,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             // sheet is closed so the final typography/layout pagination is applied in one pass.
             recreate()
         }
-    }
-
-    private fun continueReading() {
-        hideOptions()
-        hideChrome()
     }
 
     private fun showEpubBookmarks() {
@@ -6654,38 +6721,36 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         }
     }
 
-    private fun showEpubBookmarksDialog() {
-        val builder = AlertDialog.Builder(this)
-            .setTitle(R.string.epub_bookmarks_title)
-            .setPositiveButton(R.string.epub_bookmarks_add_current) { _, _ -> promptCreateEpubBookmark() }
-            .setNegativeButton(android.R.string.cancel, null)
-        if (epubBookmarks.isEmpty()) {
-            builder.setMessage(R.string.epub_bookmarks_empty)
-        } else {
-            builder.setItems(epubBookmarks.map { bookmark ->
-                bookmark.note?.takeIf { it.isNotBlank() }?.let { "${bookmark.title}\n$it" } ?: bookmark.title
-            }.toTypedArray()) { _, index ->
-                epubBookmarks.getOrNull(index)?.let(::showEpubBookmarkActions)
-            }
+    private fun setReaderDialog(dialog: EpubReaderDialogContent?) {
+        epubReaderDialog = dialog
+        if (::readerDialogHostView.isInitialized) {
+            readerDialogHostView.visibility = if (dialog == null) View.GONE else View.VISIBLE
+            if (dialog != null) readerDialogHostView.bringToFront()
         }
-        builder.show()
+    }
+
+    private fun dismissEpubReaderDialog() {
+        pendingEpubBookmarkCreation = null
+        pendingTtsPrivacyRequest = null
+        setReaderDialog(null)
+    }
+
+    private fun showEpubBookmarksDialog() {
+        setReaderDialog(
+            EpubReaderDialogContent.BookmarkList(
+                bookmarks = epubBookmarks,
+                supportsEditing = epubBookmarkModule.supportsEditing
+            )
+        )
     }
 
     private fun showEpubBookmarkActions(bookmark: EpubBookmark) {
-        val actions = buildList<Pair<Int, () -> Unit>> {
-            add(R.string.epub_bookmarks_open to { openEpubBookmark(bookmark) })
-            if (epubBookmarkModule.supportsEditing) {
-                add(R.string.epub_bookmarks_edit to { promptEditEpubBookmark(bookmark) })
-            }
-            add(R.string.epub_bookmarks_delete to { confirmDeleteEpubBookmark(bookmark) })
-        }
-        AlertDialog.Builder(this)
-            .setTitle(bookmark.title)
-            .setItems(actions.map { (label, _) -> getString(label) }.toTypedArray()) { _, index ->
-                actions.getOrNull(index)?.second?.invoke()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        setReaderDialog(
+            EpubReaderDialogContent.BookmarkActions(
+                bookmark = bookmark,
+                supportsEditing = epubBookmarkModule.supportsEditing
+            )
+        )
     }
 
     private suspend fun currentEpubBookmarkCfiForHref(expectedHref: String): String? {
@@ -6747,120 +6812,81 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     }
 
     private fun promptCreateEpubBookmark() {
+        setReaderDialog(null)
+        pendingEpubBookmarkCreation = null
         val currentBookId = bookId?.takeIf { it.isNotBlank() } ?: return showBookmarkActionError()
         val readerFileId = intent.getStringExtra(EXTRA_FILE_ID)?.takeIf { it.isNotBlank() }
             ?: return showBookmarkActionError()
         lifecycleScope.launch {
             val position = currentEpubBookmarkPosition() ?: return@launch showBookmarkLocationUnavailable()
-            showEpubBookmarkTitleDialog(currentBookId, readerFileId, position)
+            val title = chapterTitles.getOrNull(currentNavigationChapter)?.takeIf { it.isNotBlank() }
+                ?: getString(R.string.epub_chapter_fallback, currentNavigationChapter + 1)
+            pendingEpubBookmarkCreation = PendingEpubBookmarkCreation(
+                bookId = currentBookId,
+                readerFileId = readerFileId,
+                position = position
+            )
+            setReaderDialog(EpubReaderDialogContent.BookmarkCreate(initialTitle = title))
         }
     }
 
-    private fun showEpubBookmarkTitleDialog(currentBookId: String, readerFileId: String, position: EpubBookmarkPosition) {
-        val titleInput = EditText(this).apply {
-            hint = getString(R.string.epub_bookmarks_title_hint)
-            filters = arrayOf(InputFilter.LengthFilter(500))
-            setText(chapterTitles.getOrNull(currentNavigationChapter)?.takeIf { it.isNotBlank() }
-                ?: getString(R.string.epub_chapter_fallback, currentNavigationChapter + 1))
-            setSingleLine(true)
-        }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dpToPx(24), dpToPx(8), dpToPx(24), 0)
-            addView(titleInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.epub_bookmarks_add_current)
-            .setView(container)
-            .setPositiveButton(R.string.epub_note_save, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val title = titleInput.text?.toString()?.trim().orEmpty()
-            if (title.isBlank()) {
-                titleInput.error = getString(R.string.epub_bookmarks_title_hint)
-                return@setOnClickListener
-            }
-            dialog.dismiss()
-            lifecycleScope.launch {
-                try {
-                    epubBookmarkModule.createBookmark(currentBookId, readerFileId, position, title)
-                    refreshEpubBookmarks(showList = true)
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    showBookmarkActionError()
-                }
+    private fun createEpubBookmark(title: String) {
+        val pending = pendingEpubBookmarkCreation ?: return
+        pendingEpubBookmarkCreation = null
+        setReaderDialog(null)
+        lifecycleScope.launch {
+            try {
+                epubBookmarkModule.createBookmark(
+                    pending.bookId,
+                    pending.readerFileId,
+                    pending.position,
+                    title
+                )
+                refreshEpubBookmarks(showList = true)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                showBookmarkActionError()
             }
         }
     }
 
     private fun promptEditEpubBookmark(bookmark: EpubBookmark) {
-        val titleInput = EditText(this).apply {
-            hint = getString(R.string.epub_bookmarks_title_hint)
-            filters = arrayOf(InputFilter.LengthFilter(500))
-            setText(bookmark.title)
-            setSingleLine(true)
-        }
-        val noteInput = EditText(this).apply {
-            hint = getString(R.string.epub_bookmarks_note_hint)
-            filters = arrayOf(InputFilter.LengthFilter(4000))
-            setText(bookmark.note.orEmpty())
-            minLines = 2
-            maxLines = 4
-        }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dpToPx(24), dpToPx(8), dpToPx(24), 0)
-            addView(titleInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(noteInput, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.epub_bookmarks_edit)
-            .setView(container)
-            .setPositiveButton(R.string.epub_note_save, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val title = titleInput.text?.toString()?.trim().orEmpty()
-            if (title.isBlank()) {
-                titleInput.error = getString(R.string.epub_bookmarks_title_hint)
-                return@setOnClickListener
-            }
-            dialog.dismiss()
-            lifecycleScope.launch {
-                try {
-                    epubBookmarkModule.updateBookmark(
-                        bookmark.bookId,
-                        bookmark.id,
-                        title,
-                        noteInput.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-                    )
-                    refreshEpubBookmarks(showList = true)
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    showBookmarkActionError()
-                }
+        setReaderDialog(EpubReaderDialogContent.BookmarkEdit(bookmark))
+    }
+
+    private fun updateEpubBookmark(bookmark: EpubBookmark, title: String, note: String?) {
+        setReaderDialog(null)
+        lifecycleScope.launch {
+            try {
+                epubBookmarkModule.updateBookmark(
+                    bookmark.bookId,
+                    bookmark.id,
+                    title,
+                    note
+                )
+                refreshEpubBookmarks(showList = true)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                showBookmarkActionError()
             }
         }
     }
 
     private fun confirmDeleteEpubBookmark(bookmark: EpubBookmark) {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.epub_bookmarks_delete)
-            .setMessage(R.string.epub_bookmarks_delete_confirm)
-            .setPositiveButton(R.string.epub_bookmarks_delete) { _, _ ->
-                lifecycleScope.launch {
-                    try {
-                        epubBookmarkModule.deleteBookmark(bookmark.bookId, bookmark.id)
-                        refreshEpubBookmarks(showList = true)
-                    } catch (error: Exception) {
-                        if (error is CancellationException) throw error
-                        showBookmarkActionError()
-                    }
-                }
+        setReaderDialog(EpubReaderDialogContent.BookmarkDelete(bookmark))
+    }
+
+    private fun deleteEpubBookmark(bookmark: EpubBookmark) {
+        setReaderDialog(null)
+        lifecycleScope.launch {
+            try {
+                epubBookmarkModule.deleteBookmark(bookmark.bookId, bookmark.id)
+                refreshEpubBookmarks(showList = true)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                showBookmarkActionError()
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
     }
 
     private fun openEpubBookmark(bookmark: EpubBookmark) {

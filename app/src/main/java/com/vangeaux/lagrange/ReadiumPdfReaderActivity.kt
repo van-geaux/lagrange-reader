@@ -190,6 +190,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private var isPreview by mutableStateOf(false)
     private var readingDirection by mutableStateOf(LibraryReadingDirection.LEFT_TO_RIGHT)
     private var readerPreferences by mutableStateOf(LibraryReaderPreferences())
+    private var readerOptionsInitialSection by mutableStateOf<String?>(null)
     private var showTapZoneTutorialAfterChanges by mutableStateOf(true)
     private var appThemeMode = AppThemeMode.FOLLOW_SYSTEM
     private var currentPage by mutableStateOf(0)
@@ -299,8 +300,9 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     }
 
     private fun createReaderViews() {
-        rootView = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        readerViewport = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val readerSurfaceColor = readerPreferences.theme.backgroundColor
+        rootView = FrameLayout(this).apply { setBackgroundColor(readerSurfaceColor) }
+        readerViewport = FrameLayout(this).apply { setBackgroundColor(readerSurfaceColor) }
 
         rootView.addView(
             readerViewport,
@@ -311,7 +313,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         )
         readerContainer = FrameLayout(this).apply {
             id = readerContainerId
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(readerSurfaceColor)
             setPadding(0, 0, 0, dpToPx(EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP))
         }
         readerViewport.addView(
@@ -397,13 +399,18 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
                     ModernReaderChromeBackdrop(modifier = Modifier.fillMaxSize()) {
                         ReaderLightweightChrome(
                         title = if (isPreview) getString(R.string.reader_preview_title, displayTitle) else displayTitle,
-                        theme = EpubReaderTheme.Dark,
+                        theme = readerPreferences.theme,
                         positionKind = getString(R.string.reader_page_kind),
                         positionTitles = List(currentPageCount.coerceAtLeast(1)) { index -> getString(R.string.reader_page_number, index + 1) },
                         currentPosition = currentPage,
                         onBackToReading = ::hideChrome,
                         onCloseBook = ::finishReader,
                         onOpenSettings = ::showOptions,
+                        onOpenTypography = { showOptions("typography") },
+                        onOpenAppearance = { showOptions("appearance") },
+                        onToggleDarkLight = {
+                            applyReaderPreferences(readerPreferences.toggledReaderLightDarkMode())
+                        },
                         onPositionSelected = ::goToPage,
                         modifier = Modifier.fillMaxSize()
                         )
@@ -429,11 +436,10 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
                             currentPage = currentPage,
                             pageCount = currentPageCount,
                             preferences = readerPreferences,
-                            onContinueReading = ::hideOptions,
-                            onCloseBook = ::finishReader,
                             onPreferencesChange = ::applyReaderPreferences,
                             showTapZoneTutorialAfterChanges = showTapZoneTutorialAfterChanges,
                             onShowTapZoneTutorialAfterChangesChange = ::updateShowTapZoneTutorialAfterChanges,
+                            initialSection = readerOptionsInitialSection,
                             onApplyToAllLibraries = ::applyCurrentPreferencesToAllLibraries,
                             format = ReaderConfigurationFormat.PDF,
                             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -611,6 +617,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             fragment.publicationView.layoutDirection = if (
                 readingDirection == LibraryReadingDirection.RIGHT_TO_LEFT
             ) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            fragment.publicationView.setBackgroundColor(readerPreferences.theme.backgroundColor)
             val directionalNavigation = LibraryDirectionalNavigationAdapter(
                 navigator = fragment,
                 readingDirection = { readingDirection },
@@ -738,6 +745,10 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         val normalized = next.normalized()
         val tapZoneChanged = readerTapZonePreferencesChanged(readerPreferences, normalized)
         readerPreferences = normalized
+        rootView.setBackgroundColor(normalized.theme.backgroundColor)
+        readerViewport.setBackgroundColor(normalized.theme.backgroundColor)
+        readerContainer.setBackgroundColor(normalized.theme.backgroundColor)
+        navigator?.publicationView?.setBackgroundColor(normalized.theme.backgroundColor)
         syncReaderHeader()
         readingDirection = normalized.readingDirection
         navigator?.publicationView?.layoutDirection = if (
@@ -801,7 +812,8 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         chromeView.visibility = View.GONE
     }
 
-    private fun showOptions() {
+    private fun showOptions(section: String? = null) {
+        readerOptionsInitialSection = section
         hideChrome()
         optionsView.visibility = View.VISIBLE
     }

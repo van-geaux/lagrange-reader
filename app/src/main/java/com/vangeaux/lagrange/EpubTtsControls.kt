@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,8 +65,14 @@ internal fun EpubTtsControls(
     val settingsDescription = stringResource(R.string.tts_settings_cd)
     Box(modifier = modifier.fillMaxWidth()) {
         Card(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
-            colors = epubReaderOledPanelColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .testTag("epub-tts-controls-panel"),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
             border = epubReaderOledPanelBorder()
         ) {
             Row(
@@ -197,7 +204,11 @@ private fun EpubTtsSettingsDialog(
     }
 
     AlertDialog(
+        modifier = Modifier.testTag("epub-tts-settings-dialog"),
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         title = { Text(stringResource(R.string.tts_settings_title)) },
         text = {
             Column(
@@ -230,7 +241,9 @@ private fun EpubTtsSettingsDialog(
                 TextButton(
                     onClick = { voiceDialogVisible = true },
                     enabled = voices.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("epub-tts-voice-selector")
                 ) {
                     Text(
                         when {
@@ -432,7 +445,11 @@ private fun EpubTtsSettingsDialog(
     )
     if (voiceDialogVisible) {
         AlertDialog(
+            modifier = Modifier.testTag("epub-tts-voice-dialog"),
             onDismissRequest = { voiceDialogVisible = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
             title = { Text(stringResource(R.string.tts_voice_dialog_title)) },
             text = {
                 Column(

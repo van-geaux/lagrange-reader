@@ -4624,7 +4624,9 @@ class BookOrbitAppInstrumentedTest {
 
         composeRule.onNodeWithContentDescription("Open comic reader options").performClick()
         composeRule.onNodeWithText("Reader options").assertIsDisplayed()
-        composeRule.onNodeWithText("Continue reading").performClick()
+        composeRule
+            .onNodeWithContentDescription("Dismiss reader options and continue reading")
+            .performTouchInput { click(Offset(1f, 1f)) }
         composeRule.onAllNodesWithText("Reader options").assertCountEquals(0)
     }
 

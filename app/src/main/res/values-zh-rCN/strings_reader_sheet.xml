@@ -2,8 +2,6 @@
 <resources>
     <!-- Reader options bottom sheet (EPUB and comic/PDF) -->
     <string name="sheet_reader_options">阅读选项</string>
-    <string name="sheet_continue_reading">继续阅读</string>
-    <string name="sheet_close_book">关闭书籍</string>
     <string name="sheet_reading_configuration">阅读设置</string>
     <string name="sheet_this_book">本书</string>
     <string name="sheet_book_language_description">朗读语音与断字所使用的语言</string>

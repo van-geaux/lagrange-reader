@@ -16,10 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,6 +48,8 @@ class ReaderLightweightChromeInstrumentedTest {
         val backCount = mutableIntStateOf(0)
         val closeCount = mutableIntStateOf(0)
         val settingsCount = mutableIntStateOf(0)
+        val typographyCount = mutableIntStateOf(0)
+        val appearanceCount = mutableIntStateOf(0)
         val selectedPage = mutableIntStateOf(-1)
         val selectedChapter = mutableIntStateOf(-1)
 
@@ -60,6 +64,8 @@ class ReaderLightweightChromeInstrumentedTest {
                     onBackToReading = { backCount.intValue++ },
                     onCloseBook = { closeCount.intValue++ },
                     onOpenSettings = { settingsCount.intValue++ },
+                    onOpenTypography = { typographyCount.intValue++ },
+                    onOpenAppearance = { appearanceCount.intValue++ },
                     onPositionSelected = { selectedPage.intValue = it },
                     listPositionKind = "Chapter",
                     listPositionTitles = listOf("Opening", "Second Chapter", "Finale"),
@@ -89,14 +95,18 @@ class ReaderLightweightChromeInstrumentedTest {
         composeRule.onNodeWithContentDescription("Page jump bar").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Dismiss reader controls and continue reading").performClick()
         composeRule.onNodeWithContentDescription("Close book").performClick()
+        composeRule.onNodeWithContentDescription("Typography").performClick()
+        composeRule.onNodeWithContentDescription("Appearance").performClick()
         composeRule.onNodeWithContentDescription("Reader settings").performClick()
-        composeRule.onNodeWithText("Chapters").performClick()
+        composeRule.onNodeWithContentDescription("Chapters").performClick()
         composeRule.onNodeWithContentDescription("Select chapter 2: Second Chapter").performClick()
 
         composeRule.runOnIdle {
             assertEquals(1, backCount.intValue)
             assertEquals(1, closeCount.intValue)
             assertEquals(1, settingsCount.intValue)
+            assertEquals(1, typographyCount.intValue)
+            assertEquals(1, appearanceCount.intValue)
             assertEquals(2, selectedPage.intValue)
             assertEquals(1, selectedChapter.intValue)
         }
@@ -118,6 +128,117 @@ class ReaderLightweightChromeInstrumentedTest {
     }
 
     @Test
+    fun chapterLabelAndProgressUseSeparateRowsForLargeChapterCounts() {
+        composeRule.setContent {
+            ReaderLightweightChrome(
+                title = "Many chapters",
+                theme = EpubReaderTheme.Light,
+                positionKind = "Page",
+                positionTitles = listOf("Page 1", "Page 2"),
+                currentPosition = 0,
+                onBackToReading = {},
+                onCloseBook = {},
+                onOpenSettings = {},
+                onPositionSelected = {},
+                secondaryPositionKind = "Chapter",
+                secondaryCurrentPosition = 127,
+                secondaryPositionCount = 512,
+                onSecondaryPositionSelected = {}
+            )
+        }
+
+        val chapterLabel = composeRule.onNodeWithTag(
+            "reader-lightweight-secondary-position-label",
+            useUnmergedTree = true
+        )
+        val chapterProgress = composeRule.onNodeWithTag(
+            "reader-lightweight-secondary-position-progress",
+            useUnmergedTree = true
+        )
+        chapterLabel.assertIsDisplayed()
+        chapterProgress.assertIsDisplayed()
+        val labelBounds = chapterLabel.fetchSemanticsNode().boundsInRoot
+        val progressBounds = chapterProgress.fetchSemanticsNode().boundsInRoot
+        assertTrue("Chapter label and count should occupy separate lines", labelBounds.top < progressBounds.top)
+        assertTrue(
+            "Large chapter count should fit the 64dp control interior",
+            progressBounds.width <= with(composeRule.density) { 64.dp.toPx() } + 1f
+        )
+        composeRule.onNodeWithContentDescription("Chapter 128/512").assertIsDisplayed()
+    }
+
+    @Test
+    fun chapterListActionStaysVisibleButDisabledWhenNotSelectable() {
+        composeRule.setContent {
+            ReaderLightweightChrome(
+                title = "Single chapter book",
+                theme = EpubReaderTheme.Sepia,
+                positionKind = "Page",
+                positionTitles = listOf("Page 1"),
+                currentPosition = 0,
+                onBackToReading = {},
+                onCloseBook = {},
+                onOpenSettings = {},
+                onPositionSelected = {},
+                listPositionKind = "Chapter",
+                listPositionTitles = listOf("Only chapter"),
+                listPositionEnabled = false
+            )
+        }
+
+        composeRule.onNodeWithTag("reader-lightweight-position-list")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun comicPageListActionStaysVisibleButDisabledInOverflow() {
+        composeRule.setContent {
+            Box(modifier = Modifier.width(100.dp).height(560.dp)) {
+                ReaderLightweightChrome(
+                    title = "Comic",
+                    theme = EpubReaderTheme.Light,
+                    positionKind = "Page",
+                    positionTitles = listOf("Page 1", "Page 2"),
+                    currentPosition = 0,
+                    onBackToReading = {},
+                    onCloseBook = {},
+                    onOpenSettings = {},
+                    onPositionSelected = {},
+                    listPositionEnabled = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("reader-lightweight-overflow").performClick()
+        composeRule.onNodeWithTag("reader-lightweight-overflow-position-list")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun pageListActionRemainsEnabledByDefault() {
+        composeRule.setContent {
+            ReaderLightweightChrome(
+                title = "PDF",
+                theme = EpubReaderTheme.Light,
+                positionKind = "Page",
+                positionTitles = listOf("Page 1", "Page 2"),
+                currentPosition = 0,
+                onBackToReading = {},
+                onCloseBook = {},
+                onOpenSettings = {},
+                onPositionSelected = {}
+            )
+        }
+
+        composeRule.onNodeWithTag("reader-lightweight-position-list")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+    }
+
+    @Test
     fun epubChromeShowsBookmarkActionOnlyWhenProvided() {
         val openedCount = mutableIntStateOf(0)
         composeRule.setContent {
@@ -136,7 +257,144 @@ class ReaderLightweightChromeInstrumentedTest {
         }
 
         composeRule.onNodeWithContentDescription("Bookmarks").assertIsDisplayed().performClick()
+        val bookmarkBounds = composeRule.onNodeWithContentDescription("Bookmarks").fetchSemanticsNode().boundsInRoot
+        val settingsBounds = composeRule.onNodeWithTag("reader-lightweight-settings").fetchSemanticsNode().boundsInRoot
+        assertTrue(settingsBounds.left > bookmarkBounds.right)
         composeRule.runOnIdle { assertEquals(1, openedCount.intValue) }
+    }
+
+    @Test
+    fun readerModeCanBeChangedFromDedicatedToggleButton() {
+        val activeTheme = mutableStateOf(EpubReaderTheme.Sepia)
+        composeRule.setContent {
+            ReaderLightweightChrome(
+                title = "Mode test",
+                theme = activeTheme.value,
+                positionKind = "Page",
+                positionTitles = listOf("Page 1"),
+                currentPosition = 0,
+                onBackToReading = {},
+                onCloseBook = {},
+                onOpenSettings = {},
+                onPositionSelected = {},
+                onToggleDarkLight = {
+                    activeTheme.value = if (activeTheme.value.usesDarkReaderChrome()) {
+                        EpubReaderTheme.Light
+                    } else {
+                        EpubReaderTheme.Dark
+                    }
+                }
+            )
+        }
+
+        val modeToggle = composeRule.onNodeWithTag("reader-lightweight-mode-toggle")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+        var modeSemantics = modeToggle.fetchSemanticsNode().config
+        assertEquals(
+            listOf("Switch to dark mode"),
+            modeSemantics[SemanticsProperties.ContentDescription]
+        )
+        assertEquals("Light mode", modeSemantics[SemanticsProperties.StateDescription])
+
+        modeToggle.performClick()
+        modeSemantics = composeRule.onNodeWithTag("reader-lightweight-mode-toggle")
+            .fetchSemanticsNode().config
+        assertEquals(
+            listOf("Switch to light mode"),
+            modeSemantics[SemanticsProperties.ContentDescription]
+        )
+        assertEquals("Dark mode", modeSemantics[SemanticsProperties.StateDescription])
+    }
+
+    @Test
+    fun readerBottomActionsStayInOneRowWhenAllActionsFit() {
+        composeRule.setContent {
+            Box(modifier = Modifier.width(320.dp).height(560.dp).testTag("reader-narrow-root")) {
+                ReaderLightweightChrome(
+                    title = "Narrow mode test",
+                    theme = EpubReaderTheme.Light,
+                    positionKind = "Page",
+                    positionTitles = listOf("Page 1"),
+                    currentPosition = 0,
+                    onBackToReading = {},
+                    onCloseBook = {},
+                    onOpenSettings = {},
+                    onPositionSelected = {},
+                    onListenToNarration = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        val rootBounds = composeRule.onNodeWithTag("reader-narrow-root")
+            .fetchSemanticsNode().boundsInRoot
+        val actionTags = listOf(
+            "reader-lightweight-position-list",
+            "reader-lightweight-listen",
+            "reader-lightweight-typography",
+            "reader-lightweight-appearance",
+            "reader-lightweight-mode-toggle"
+        )
+        val bounds = actionTags.associateWith { tag ->
+            val node = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
+            node.boundsInRoot
+        }
+        listOf("Listen", "Typography", "Appearance", "Light mode", "Dark mode").forEach { label ->
+            composeRule.onAllNodesWithText(label).assertCountEquals(0)
+        }
+        composeRule.onNodeWithTag("reader-lightweight-overflow").assertDoesNotExist()
+        bounds.values.forEach { actionBounds ->
+            assertTrue(actionBounds.left >= rootBounds.left)
+            assertTrue(actionBounds.right <= rootBounds.right)
+        }
+        assertEquals(1, bounds.values.map { it.top }.distinct().size)
+    }
+
+    @Test
+    fun narrowReaderActionsKeepModeToggleInlineAndOverflowTypographyAndAppearance() {
+        composeRule.setContent {
+            Box(modifier = Modifier.width(240.dp).height(560.dp).testTag("reader-extra-narrow-root")) {
+                ReaderLightweightChrome(
+                    title = "Extra narrow mode test",
+                    theme = EpubReaderTheme.Light,
+                    positionKind = "Page",
+                    positionTitles = listOf("Page 1"),
+                    currentPosition = 0,
+                    onBackToReading = {},
+                    onCloseBook = {},
+                    onOpenSettings = {},
+                    onPositionSelected = {},
+                    onListenToNarration = {},
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        val inlineTags = listOf(
+            "reader-lightweight-position-list",
+            "reader-lightweight-listen",
+            "reader-lightweight-mode-toggle",
+            "reader-lightweight-overflow"
+        )
+        val inlineBounds = inlineTags.associateWith { tag ->
+            composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals(1, inlineBounds.values.map { it.top }.distinct().size)
+        assertTrue(
+            inlineBounds.getValue("reader-lightweight-mode-toggle").right <
+                inlineBounds.getValue("reader-lightweight-overflow").left
+        )
+        composeRule.onAllNodesWithTag("reader-lightweight-typography").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("reader-lightweight-appearance").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("reader-lightweight-overflow").performClick()
+        composeRule.onNodeWithText("Typography").assertIsDisplayed()
+        composeRule.onNodeWithText("Appearance").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Light mode").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Dark mode").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("reader-lightweight-overflow-light-mode").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("reader-lightweight-overflow-dark-mode").assertCountEquals(0)
     }
 
     @Test
@@ -155,7 +413,7 @@ class ReaderLightweightChromeInstrumentedTest {
             )
         }
 
-        composeRule.onNodeWithText("Pages").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Pages").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Previous page").assertIsEnabled()
         composeRule.onNodeWithContentDescription("Next page").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Page jump bar").assertIsDisplayed()
@@ -204,8 +462,10 @@ class ReaderLightweightChromeInstrumentedTest {
         }
 
         composeRule.onNodeWithTag("reader-lightweight-listen").assertIsDisplayed()
-        composeRule.onNodeWithText("Listen").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Listen to narration").performClick()
+        composeRule.onAllNodesWithText("Listen").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Listen to narration")
+            .assertIsDisplayed()
+            .performClick()
         composeRule.runOnIdle { assertEquals(1, listenCount.intValue) }
     }
 

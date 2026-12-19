@@ -2,8 +2,6 @@
 <resources>
     <!-- Reader options bottom sheet (EPUB and comic/PDF) -->
     <string name="sheet_reader_options">Reader options</string>
-    <string name="sheet_continue_reading">Continue reading</string>
-    <string name="sheet_close_book">Close book</string>
     <string name="sheet_reading_configuration">Reading configuration</string>
     <string name="sheet_this_book">This book</string>
     <string name="sheet_book_language_description">Language for read-aloud voices and hyphenation</string>

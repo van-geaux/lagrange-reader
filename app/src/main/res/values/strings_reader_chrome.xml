@@ -24,6 +24,7 @@
     <string name="chrome_jump_bar">%1$s jump bar</string>
     <string name="chrome_position_state">%1$d of %2$d</string>
     <string name="chrome_chapter_position">Chapter %1$d/%2$d</string>
+    <string name="chrome_chapter_progress">%1$d/%2$d</string>
     <string name="chrome_chapters">Chapters</string>
     <string name="chrome_pages">Pages</string>
     <string name="chrome_chapter_kind">Chapter</string>
@@ -33,6 +34,13 @@
     <string name="chrome_listen_narration">Listen to narration</string>
     <string name="chrome_listen">Listen</string>
     <string name="chrome_reader_settings">Reader settings</string>
+    <string name="chrome_typography">Typography</string>
+    <string name="chrome_appearance">Appearance</string>
+    <string name="chrome_light_mode">Light mode</string>
+    <string name="chrome_dark_mode">Dark mode</string>
+    <string name="chrome_switch_to_light_mode">Switch to light mode</string>
+    <string name="chrome_switch_to_dark_mode">Switch to dark mode</string>
+    <string name="chrome_more_reader_actions">More reader actions</string>
     <string name="chrome_footer_page_of">Page %1$d of %2$d</string>
     <string name="chrome_footer_comic_page_of">Comic page %1$d of %2$d</string>
     <string name="chrome_footer_pages_of">Pages %1$d–%2$d of %3$d</string>
