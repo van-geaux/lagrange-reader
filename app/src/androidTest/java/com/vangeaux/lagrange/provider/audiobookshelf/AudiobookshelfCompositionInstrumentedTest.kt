@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vangeaux.lagrange.AuthenticatedAccountScopeStore
 import com.vangeaux.lagrange.AuthenticationRequiredException
 import com.vangeaux.lagrange.BookSummary
+import com.vangeaux.lagrange.CoverAspectRatio
 import com.vangeaux.lagrange.HttpRequestException
 import com.vangeaux.lagrange.MediaKind
 import com.vangeaux.lagrange.PROVIDER_AUDIOBOOKSHELF
@@ -135,6 +136,53 @@ class AudiobookshelfCompositionInstrumentedTest {
             assertEquals("$mount/api/items/item-1/ebook/ebook-1", downloadRequest.path)
             assertEquals("Bearer access-token", downloadRequest.getHeader("Authorization"))
         } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun libraryCoverAspectRatioFlowsIntoCatalogBookSummary() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"user":{"accessToken":"access-token","refreshToken":"refresh-token"}}"""))
+        server.enqueue(MockResponse().setBody("""{"id":"user-cover-ratio"}"""))
+        server.enqueue(
+            MockResponse().setBody(
+                """{"libraries":[{"id":"library-square","name":"Square","mediaType":"book","settings":{"coverAspectRatio":1}}]}"""
+            )
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"results":[{"id":"item-square","mediaType":"book","media":{"ebookFormat":"epub","numTracks":1,"numAudioFiles":1,"metadata":{"title":"Square Book"}}}],"total":1,"limit":20,"page":0}"""
+            )
+        )
+        server.start()
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val profiles = ServerProfileStore(context)
+        val previousProfile = profiles.active()
+        val repository = AudiobookshelfRepository(context, OkHttpClient())
+        val mount = "/mount/${java.util.UUID.randomUUID()}"
+        val base = server.url("$mount/").toString()
+        var testProfileId: String? = null
+        try {
+            repository.setServerUrl(base)
+            testProfileId = profiles.active()?.id
+            repository.login("reader", "password")
+
+            val library = repository.loadLibraries().single()
+            val page = repository.loadBooksPage(library.id, 0)
+
+            assertEquals(CoverAspectRatio.SQUARE, library.coverAspectRatio)
+            assertEquals(CoverAspectRatio.SQUARE, page.items.single().coverAspectRatio)
+            assertEquals(MediaKind.AUDIO, page.items.single().mediaKind)
+            assertEquals("$mount/login", server.takeRequest().path)
+            assertEquals("$mount/api/me", server.takeRequest().path)
+            assertEquals("$mount/api/libraries", server.takeRequest().path)
+            assertEquals(
+                "$mount/api/libraries/library-square/items?limit=20&page=0&minified=1",
+                server.takeRequest().path
+            )
+        } finally {
+            cleanupTestProfile(context, repository, testProfileId, previousProfile)
             server.shutdown()
         }
     }
@@ -503,6 +551,19 @@ class AudiobookshelfCompositionInstrumentedTest {
             repository.setServerUrl(base)
             testProfileId = profiles.active()?.id
             repository.login("reader", "password")
+            val catalogItem = audiobookshelfBookSummary(
+                "lib-1",
+                org.json.JSONObject(
+                    """{"id":"item-1","mediaType":"book","media":{"ebookFormat":"epub","numTracks":1,"numAudioFiles":1,"metadata":{"title":"Mixed Item"}}}"""
+                ),
+                base
+            )!!
+            val defaultDetail = requireNotNull(repository.loadBookDetail(catalogItem))
+            assertEquals(MediaKind.AUDIO, defaultDetail.book.mediaKind)
+            assertEquals("audio-1", defaultDetail.book.fileId)
+            assertEquals("m4b", defaultDetail.book.format)
+            assertTrue(defaultDetail.book.streamUrl!!.endsWith("/api/items/item-1/file/audio-1"))
+
             val selectedEpub = BookSummary(
                 libraryId = "lib-1",
                 id = "item-1",
@@ -603,11 +664,13 @@ class AudiobookshelfCompositionInstrumentedTest {
                 assertEquals("audio-1", openedAudioState?.book?.fileId)
                 assertTrue(openedAudioState?.streamUrl!!.endsWith("/api/items/item-1/file/audio-1"))
 
-                repository.saveActiveReader(selectedAudio, ReaderLaunchMode.NORMAL)
+                val selectedSquareAudio = selectedAudio.copy(coverAspectRatio = CoverAspectRatio.SQUARE)
+                repository.saveActiveReader(selectedSquareAudio, ReaderLaunchMode.NORMAL)
                 val restoredAudioState = requireNotNull(repository.restoreActiveReaderState(localOnly = false))
                 assertEquals(MediaKind.AUDIO, restoredAudioState.book.mediaKind)
                 assertEquals("audio-1", restoredAudioState.book.fileId)
                 assertEquals("m4b", restoredAudioState.book.format)
+                assertEquals(CoverAspectRatio.SQUARE, restoredAudioState.book.coverAspectRatio)
                 assertTrue(restoredAudioState.streamUrl!!.endsWith("/api/items/item-1/file/audio-1"))
             } finally {
                 downloadedEpub.delete()

@@ -24,9 +24,11 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 
 ## 2. Libraries, catalog, and detail
 
-- [ ] `GET /api/libraries` lists accessible non-podcast book libraries and library selection is profile/server scoped.
+- [ ] `GET /api/libraries` lists accessible non-podcast book libraries and library selection is profile/server scoped; `settings.coverAspectRatio` (`1` square, `0` portrait) controls the cover ratio propagated to books.
 - [ ] Catalog paging uses `GET /api/libraries/{libraryId}/items`, zero-based pages, explicit limits, and `results`/`total` metadata; load-more, empty, error, and refresh states behave correctly.
 - [ ] Item detail uses `GET /api/items/{itemId}?expanded=1&include=progress` and maps nested `media.metadata`, authors, series, cover, and file identities without confusing item IDs with file IDs.
+- [ ] A mixed audiobook/ebook item defaults to the audiobook; explicit file selection still opens the selected ebook or audio file.
+- [ ] Reusing the same series ID in another library reloads that library's ordered members rather than reusing stale series state.
 - [x] From a book with series metadata, open its library-scoped Series detail and use previous/next from a non-first book; Van Geaux confirmed the reported navigation works on 2026-12-19 with `Lagrange-debug-202612191912.apk` on Samsung SM-S931B (Android API 37). Exact server label/item were not recorded. First/last UI boundary behavior remains covered by automated instrumentation, not separately user-reported.
 - [ ] Provider switching does not show stale catalog/detail data from BookOrbit or a different Audiobookshelf profile.
 - [ ] Search, Home shelves, the top-level Series/Author catalogs, statuses other than `READ`/`UNREAD`, sessions, annotations, bookmarks, achievements, statistics, and provider-cache controls are hidden or explicitly unavailable unless implemented.

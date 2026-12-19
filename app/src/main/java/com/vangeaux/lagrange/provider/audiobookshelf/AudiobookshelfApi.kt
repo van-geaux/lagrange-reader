@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange.provider.audiobookshelf
 
 import com.vangeaux.lagrange.AuthenticationRequiredException
+import com.vangeaux.lagrange.CoverAspectRatio
 import com.vangeaux.lagrange.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -15,7 +16,12 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.util.Base64
 
-internal data class AudiobookshelfLibrary(val id: String, val name: String, val mediaType: String?)
+internal data class AudiobookshelfLibrary(
+    val id: String,
+    val name: String,
+    val mediaType: String?,
+    val coverAspectRatio: CoverAspectRatio = CoverAspectRatio.PORTRAIT
+)
 internal data class AudiobookshelfPage(
     val items: List<JSONObject>, val total: Int, val page: Int, val limit: Int
 )
@@ -36,7 +42,11 @@ internal class AudiobookshelfApi(
             AudiobookshelfLibrary(
                 id = requiredString(row, "id", "library"),
                 name = row.optString("name").trim().ifBlank { "Library" },
-                mediaType = row.optString("mediaType").takeIf(String::isNotBlank)
+                mediaType = row.optString("mediaType").takeIf(String::isNotBlank),
+                coverAspectRatio = when (row.optJSONObject("settings")?.optInt("coverAspectRatio", 0)) {
+                    1 -> CoverAspectRatio.SQUARE
+                    else -> CoverAspectRatio.PORTRAIT
+                }
             )
         }
     }

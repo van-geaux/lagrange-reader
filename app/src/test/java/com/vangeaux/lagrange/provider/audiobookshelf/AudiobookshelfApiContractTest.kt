@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.vangeaux.lagrange.MediaKind
+import com.vangeaux.lagrange.CoverAspectRatio
 
 class AudiobookshelfApiContractTest {
     @Test
@@ -31,6 +32,31 @@ class AudiobookshelfApiContractTest {
             assertEquals("/abs/api/libraries/lib/items?limit=20&page=1&minified=1", server.takeRequest().path)
             assertEquals("/abs/api/items/item?expanded=1&include=progress", server.takeRequest().path)
         } finally { server.shutdown() }
+    }
+
+    @Test
+    fun libraryCoverAspectRatioMapsSquareAndPortraitSettings() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse().setBody(
+                """{"libraries":[{"id":"square","name":"Square","mediaType":"book","settings":{"coverAspectRatio":1}},{"id":"portrait","name":"Portrait","mediaType":"book","settings":{"coverAspectRatio":0}}]}"""
+            )
+        )
+        server.start()
+        try {
+            val api = AudiobookshelfApi(
+                OkHttpClient(),
+                { mapOf("Authorization" to "Bearer test") },
+                { server.url("/abs/").toString() }
+            )
+
+            assertEquals(
+                listOf(CoverAspectRatio.SQUARE, CoverAspectRatio.PORTRAIT),
+                api.libraries().map { it.coverAspectRatio }
+            )
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test

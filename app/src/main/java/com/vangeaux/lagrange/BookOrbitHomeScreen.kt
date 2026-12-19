@@ -14641,13 +14641,14 @@ internal fun BookDetails(
     val permissionDenied = fileId != null && fileId in state.permissionDeniedDownloadFileIds
     val unavailableOffline = state.isOfflineSnapshot && !displayBook.isDownloaded
     val seriesKey = displayBook.seriesId ?: displayBook.seriesName
+    val seriesDetailKey = seriesDetailCacheKey(seriesKey, displayBook.libraryId)
     val localSeriesBooks = remember(state.books, state.homeBooks, displayBook, seriesKey) {
         (state.books + state.homeBooks + displayBook)
             .distinctBy { it.id }
             .filter { candidate -> booksShareSeries(displayBook, candidate) }
     }
-    var loadedSeriesBooks by remember(seriesKey) { mutableStateOf<List<BookSummary>?>(null) }
-    LaunchedEffect(seriesKey, state.isOfflineSnapshot, seriesDetailAvailable) {
+    var loadedSeriesBooks by remember(seriesDetailKey) { mutableStateOf<List<BookSummary>?>(null) }
+    LaunchedEffect(seriesDetailKey, state.isOfflineSnapshot, seriesDetailAvailable) {
         if (seriesDetailAvailable && seriesKey != null && !state.isOfflineSnapshot && loadedSeriesBooks == null) {
             loadedSeriesBooks = seriesDetailLoader(seriesKey)?.books?.takeIf { it.isNotEmpty() }
         }

@@ -1894,6 +1894,91 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun bookDetailsReloadSeriesMembersWhenSameSeriesChangesLibrary() {
+        fun seriesBook(libraryId: String, id: String, title: String, index: Double) = BookSummary(
+            libraryId = libraryId,
+            id = id,
+            fileId = "file-$id",
+            title = title,
+            seriesId = "shared-series-id",
+            seriesName = "Shared Series",
+            seriesIndex = index,
+            mediaKind = MediaKind.EPUB
+        )
+        val firstLibraryBook = seriesBook("library-a", "first", "First Book", 1.0)
+        val secondLibraryBook = seriesBook("library-b", "second", "Second Book", 2.0)
+        val dataSource = InstrumentedFakeDataSource().apply {
+            bookDetailResultsByBookId = mapOf(
+                firstLibraryBook.id to BookDetailInfo(book = firstLibraryBook),
+                secondLibraryBook.id to BookDetailInfo(book = secondLibraryBook)
+            )
+        }
+        val resultsByLibrary = mapOf(
+            "library-a" to SeriesDetailInfo(
+                id = "shared-series-id",
+                name = "Shared Series",
+                bookCount = 1,
+                readCount = 0,
+                books = listOf(firstLibraryBook)
+            ),
+            "library-b" to SeriesDetailInfo(
+                id = "shared-series-id",
+                name = "Shared Series",
+                bookCount = 1,
+                readCount = 0,
+                books = listOf(secondLibraryBook)
+            )
+        )
+        val requestedLibraries = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        val seriesModule = object : SeriesCatalogModule {
+            override suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int) =
+                SeriesCatalogPage()
+
+            override suspend fun loadSeriesDetail(seriesId: String) = resultsByLibrary["library-a"]
+
+            override suspend fun loadSeriesDetail(seriesId: String, libraryId: String?) =
+                resultsByLibrary[libraryId].also { requestedLibraries += libraryId }
+        }
+        val coordinator = AppCoordinator(
+            repository = dataSource,
+            dispatcher = Dispatchers.Main,
+            seriesCatalogModuleResolver = { seriesModule },
+            featureAvailabilityResolver = {
+                ProviderFeatureAvailability(seriesCatalog = false, seriesDetail = true)
+            }
+        )
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(
+                                LibrarySummary(id = "library-a", name = "Library A"),
+                                LibrarySummary(id = "library-b", name = "Library B")
+                            ),
+                            selectedLibraryId = "library-a",
+                            books = listOf(firstLibraryBook),
+                            homeBooks = listOf(secondLibraryBook)
+                        )
+                    ),
+                    coordinator = coordinator
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        composeRule.onNodeWithContentDescription("First Book").performClick()
+        composeRule.waitUntil { requestedLibraries.contains("library-a") }
+        composeRule.onNodeWithContentDescription("Next book in Shared Series: #2 · Second Book")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { requestedLibraries.contains("library-b") }
+        composeRule.onNodeWithContentDescription("Open full-screen cover for Second Book").assertIsDisplayed()
+    }
+
+    @Test
     fun homeSeriesCardsAreNotClickableWhenSeriesDetailIsUnavailable() {
         val seriesBook = BookSummary(
             libraryId = "lib-series",

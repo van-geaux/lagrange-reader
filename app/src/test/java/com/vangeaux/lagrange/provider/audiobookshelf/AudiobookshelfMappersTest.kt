@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange.provider.audiobookshelf
 
+import com.vangeaux.lagrange.CoverAspectRatio
 import com.vangeaux.lagrange.MediaKind
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -24,6 +25,46 @@ class AudiobookshelfMappersTest {
         assertNull(mapped.streamUrl)
 
         assertNull(audiobookshelfBookSummary("lib-1", JSONObject("""{"id":"pod","mediaType":"podcast","media":{}}"""), "https://abs.example/"))
+    }
+
+    @Test
+    fun librarySummaryPreservesAudiobookshelfCoverAspectRatio() {
+        val library = AudiobookshelfLibrary(
+            id = "library-square",
+            name = "Square Covers",
+            mediaType = "book",
+            coverAspectRatio = CoverAspectRatio.SQUARE
+        )
+
+        assertEquals(CoverAspectRatio.SQUARE, library.toLibrarySummary().coverAspectRatio)
+    }
+
+    @Test
+    fun catalogBookUsesItsAudiobookshelfLibraryCoverAspectRatio() {
+        val mapped = audiobookshelfBookSummary(
+            libraryId = "library-square",
+            row = JSONObject(
+                """{"id":"item-square","mediaType":"book","media":{"metadata":{"title":"Square"},"numTracks":1}}"""
+            ),
+            baseUrl = "https://abs.example/",
+            coverAspectRatio = CoverAspectRatio.SQUARE
+        )!!
+
+        assertEquals(CoverAspectRatio.SQUARE, mapped.coverAspectRatio)
+    }
+
+    @Test
+    fun minifiedMixedItemDefaultsToAudioWhenEbookAndAudioAreBothAvailable() {
+        val mapped = audiobookshelfBookSummary(
+            "lib-1",
+            JSONObject(
+                """{"id":"mixed","mediaType":"book","media":{"ebookFormat":"epub","numTracks":1,"numAudioFiles":1,"metadata":{"title":"Mixed"}}}"""
+            ),
+            "https://abs.example/"
+        )!!
+
+        assertEquals(MediaKind.AUDIO, mapped.mediaKind)
+        assertEquals("https://abs.example/api/items/mixed/cover", mapped.audiobookCoverUrl)
     }
 
     @Test

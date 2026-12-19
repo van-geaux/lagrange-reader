@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange.provider.audiobookshelf
 
 import androidx.media3.common.MimeTypes
+import com.vangeaux.lagrange.CoverAspectRatio
 import com.vangeaux.lagrange.MediaKind
 import com.vangeaux.lagrange.media3AudioMimeType
 import org.json.JSONObject
@@ -29,6 +30,9 @@ class AudiobookshelfDetailMapperTest {
         )
         val mapped = audiobookshelfDetailInfo("lib", detail, "https://abs.example/base/")
         assertEquals(MediaKind.AUDIO, mapped.book.mediaKind)
+        assertEquals("track-1", mapped.book.fileId)
+        assertEquals("mp3", mapped.book.format)
+        assertTrue(mapped.book.streamUrl!!.endsWith("/api/items/item-1/file/track-1"))
         assertEquals("series-1", mapped.book.seriesId)
         assertEquals("Saga", mapped.book.seriesName)
         assertEquals(2, mapped.audioChapters.size)
@@ -54,6 +58,52 @@ class AudiobookshelfDetailMapperTest {
 
         assertEquals("m4b", audioFile.format)
         assertEquals(MimeTypes.AUDIO_MP4, media3AudioMimeType(audioFile.format!!))
+    }
+
+    @Test
+    fun catalogAudiobookDefaultResolvesTheFirstDetailTrack() {
+        val requested = audiobookshelfBookSummary(
+            "lib",
+            JSONObject(
+                """{"id":"item-1","mediaType":"book","media":{"ebookFormat":"epub","numTracks":2,"numAudioFiles":2,"metadata":{"title":"Title"}}}"""
+            ),
+            "https://abs.example/"
+        )!!
+        val detail = audiobookshelfDetailInfo(
+            "lib",
+            JSONObject(
+                """{"id":"item-1","mediaType":"book","media":{"metadata":{"title":"Title"},"tracks":[{"ino":"track-1","metadata":{"filename":"01.mp3","format":"mp3"}},{"ino":"track-2","metadata":{"filename":"02.mp3","format":"mp3"}}],"ebookFile":{"ino":"ebook-1","ebookFormat":"epub","metadata":{"filename":"Title.epub"}}}}"""
+            ),
+            "https://abs.example/"
+        )
+
+        val selected = detail.withAudiobookshelfSelectedFile(requested)
+
+        assertEquals(MediaKind.AUDIO, selected.book.mediaKind)
+        assertEquals("track-1", selected.book.fileId)
+        assertEquals("mp3", selected.book.format)
+        assertTrue(selected.book.streamUrl!!.endsWith("/api/items/item-1/file/track-1"))
+    }
+
+    @Test
+    fun selectedFilePreservesAudiobookshelfLibraryCoverAspectRatio() {
+        val detail = audiobookshelfDetailInfo(
+            "lib",
+            JSONObject(
+                """{"id":"item-1","mediaType":"book","media":{"metadata":{"title":"Title"},"tracks":[{"ino":"track-1","metadata":{"filename":"Title.mp3","format":"mp3"}}],"ebookFile":{"ino":"ebook-1","ebookFormat":"epub","metadata":{"filename":"Title.epub"}}}}"""
+            ),
+            "https://abs.example/"
+        )
+        val requested = detail.book.copy(
+            fileId = "ebook-1",
+            format = "epub",
+            mediaKind = MediaKind.EPUB,
+            coverAspectRatio = CoverAspectRatio.SQUARE
+        )
+
+        val selected = detail.withAudiobookshelfSelectedFile(requested)
+
+        assertEquals(CoverAspectRatio.SQUARE, selected.book.coverAspectRatio)
     }
 
     @Test

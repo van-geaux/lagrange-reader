@@ -116,9 +116,13 @@ internal fun BookDetailInfo.withAudiobookshelfSelectedFile(requested: BookSummar
     } else {
         null
     }
-    val selectedBook = (exactFile ?: uniqueFormatMatch)?.book
-        ?: requested.takeUnless { it.mediaKind == MediaKind.UNKNOWN }
-        ?: book
+    val selectedBook = when {
+        exactFile != null -> exactFile.book
+        uniqueFormatMatch != null -> uniqueFormatMatch.book
+        requested.fileId == null && requested.mediaKind == book.mediaKind -> book
+        requested.mediaKind != MediaKind.UNKNOWN -> requested
+        else -> book
+    }
     return copy(
         book = selectedBook.copy(
             localPath = requested.localPath ?: selectedBook.localPath,
@@ -141,6 +145,7 @@ internal fun BookDetailInfo.withAudiobookshelfSelectedFile(requested: BookSummar
             audioChapters = selectedBook.audioChapters.ifEmpty { audioChapters.ifEmpty { requested.audioChapters } },
             audiobookCoverUrl = selectedBook.audiobookCoverUrl ?: book.audiobookCoverUrl
                 ?: selectedBook.coverUrl.takeIf { selectedBook.mediaKind == MediaKind.AUDIO },
+            coverAspectRatio = requested.coverAspectRatio,
             availableFormats = selectedBook.availableFormats.ifEmpty { book.availableFormats }
         )
     )

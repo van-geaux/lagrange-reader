@@ -20,6 +20,8 @@ class AudiobookshelfRepository(
         serverUrl = { getServerUrl() }
     )
     private val preferences = appContext.getSharedPreferences("audiobookshelf_reader", Context.MODE_PRIVATE)
+    @Volatile
+    private var libraryCoverAspectRatios: Map<String, CoverAspectRatio> = emptyMap()
 
     override suspend fun getServerUrl(): String? = profiles.active()
         ?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF }
@@ -28,6 +30,7 @@ class AudiobookshelfRepository(
     override suspend fun setServerUrl(serverUrl: String) {
         val normalized = normalizeServerUrl(serverUrl)
             ?: throw UserFacingException("Enter a valid Audiobookshelf server URL.")
+        libraryCoverAspectRatios = emptyMap()
         val matching = profiles.readAll().firstOrNull {
             it.providerId == PROVIDER_AUDIOBOOKSHELF && serverUrlsMatch(it.serverUrl, normalized)
         }
@@ -45,13 +48,17 @@ class AudiobookshelfRepository(
     }
 
     override suspend fun clearServer() {
+        libraryCoverAspectRatios = emptyMap()
         val active = profiles.active()?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF } ?: return
         authModule.clearSession()
         clearActiveReader()
         profiles.remove(active.id)
     }
 
-    override suspend fun clearSession() = authModule.clearSession()
+    override suspend fun clearSession() {
+        libraryCoverAspectRatios = emptyMap()
+        authModule.clearSession()
+    }
 
     override suspend fun getSelectedLibraryId(): String? = profiles.active()
         ?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF }
@@ -67,9 +74,19 @@ class AudiobookshelfRepository(
     override suspend fun canReachServer(serverUrl: String) = authModule.canReachServer(serverUrl)
     override suspend fun checkServer(serverUrl: String) = authModule.checkServer(serverUrl)
 
-    override suspend fun loadLibraries(): List<LibrarySummary> = api.libraries()
-        .filterNot { it.mediaType.equals("podcast", ignoreCase = true) }
-        .map { LibrarySummary(it.id, it.name) }
+    override suspend fun loadLibraries(): List<LibrarySummary> {
+        val libraries = api.libraries().filterNot { it.mediaType.equals("podcast", ignoreCase = true) }
+        libraryCoverAspectRatios = libraries.associate { it.id to it.coverAspectRatio }
+        return libraries.map(AudiobookshelfLibrary::toLibrarySummary)
+    }
+
+    private fun mapBookSummary(libraryId: String, row: JSONObject, baseUrl: String): BookSummary? =
+        audiobookshelfBookSummary(
+            libraryId = libraryId,
+            row = row,
+            baseUrl = baseUrl,
+            coverAspectRatio = libraryCoverAspectRatios[libraryId] ?: CoverAspectRatio.PORTRAIT
+        )
 
     override suspend fun loadBooks(libraryId: String): List<BookSummary> {
         val first = api.items(libraryId, page = 0)
@@ -81,7 +98,7 @@ class AudiobookshelfRepository(
             page++
         }
         val baseUrl = getServerUrl() ?: throw AuthenticationRequiredException()
-        return pages.flatMap { it.items }.mapNotNull { audiobookshelfBookSummary(libraryId, it, baseUrl) }
+        return pages.flatMap { it.items }.mapNotNull { mapBookSummary(libraryId, it, baseUrl) }
     }
 
     override suspend fun loadBooksPage(libraryId: String, page: Int): LibraryBooksPage =
@@ -92,7 +109,7 @@ class AudiobookshelfRepository(
         if (filter.isActive) throw UserFacingException("Audiobookshelf does not support these catalog filters yet.")
         val serverUrl = getServerUrl() ?: throw AuthenticationRequiredException()
         val response = api.items(libraryId, page)
-        val items = response.items.mapNotNull { audiobookshelfBookSummary(libraryId, it, serverUrl) }
+        val items = response.items.mapNotNull { mapBookSummary(libraryId, it, serverUrl) }
         val total = response.total.takeIf { it > 0 || response.items.isEmpty() }
         return LibraryBooksPage(
             items = items,
@@ -107,7 +124,7 @@ class AudiobookshelfRepository(
         if (section != HomeSection.RECENTLY_ADDED_BOOKS) return LibraryBooksPage(page = page)
         val serverUrl = getServerUrl() ?: throw AuthenticationRequiredException()
         val response = api.items(libraryId, page, sort = "addedAt", descending = true)
-        val items = response.items.mapNotNull { audiobookshelfBookSummary(libraryId, it, serverUrl) }
+        val items = response.items.mapNotNull { mapBookSummary(libraryId, it, serverUrl) }
         return LibraryBooksPage(
             items = items,
             total = response.total.takeIf { it > 0 || response.items.isEmpty() },
@@ -156,7 +173,7 @@ class AudiobookshelfRepository(
             page++
         }
         val name = audiobookshelfSeriesName(series)
-        val books = rows.mapNotNull { audiobookshelfBookSummary(resolvedLibraryId, it, baseUrl) }
+        val books = rows.mapNotNull { mapBookSummary(resolvedLibraryId, it, baseUrl) }
             .map { book ->
                 val isRead = book.id in finishedIds
                 book.copy(
@@ -292,6 +309,7 @@ class AudiobookshelfRepository(
             putString("${prefix}filename", book.filename)
             putString("${prefix}format", book.format)
             putString("${prefix}mediaKind", book.mediaKind.name)
+            putString("${prefix}coverAspectRatio", book.coverAspectRatio.wireValue)
             putString("${prefix}localPath", book.localPath)
         }
     }
@@ -306,6 +324,7 @@ class AudiobookshelfRepository(
             remove("${prefix}filename")
             remove("${prefix}format")
             remove("${prefix}mediaKind")
+            remove("${prefix}coverAspectRatio")
             remove("${prefix}localPath")
         }
     }
@@ -321,11 +340,14 @@ class AudiobookshelfRepository(
         val selectedMediaKind = preferences.getString("${prefix}mediaKind", null)
             ?.let { value -> runCatching { MediaKind.valueOf(value) }.getOrNull() }
             ?: MediaKind.UNKNOWN
-        val book = audiobookshelfBookSummary(library, row, baseUrl)?.copy(
+        val book = mapBookSummary(library, row, baseUrl)?.copy(
             fileId = preferences.getString("${prefix}fileId", null),
             filename = preferences.getString("${prefix}filename", null),
             format = preferences.getString("${prefix}format", null),
             mediaKind = selectedMediaKind,
+            coverAspectRatio = CoverAspectRatio.fromWireValue(
+                preferences.getString("${prefix}coverAspectRatio", null)
+            ),
             localPath = preferences.getString("${prefix}localPath", null)
         ) ?: return null
         return buildReaderState(book, localOnly)

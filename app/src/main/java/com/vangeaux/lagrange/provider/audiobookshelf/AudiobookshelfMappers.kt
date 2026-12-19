@@ -1,12 +1,22 @@
 package com.vangeaux.lagrange.provider.audiobookshelf
 
 import com.vangeaux.lagrange.BookSummary
+import com.vangeaux.lagrange.CoverAspectRatio
+import com.vangeaux.lagrange.LibrarySummary
 import com.vangeaux.lagrange.MediaKind
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
-internal fun audiobookshelfBookSummary(libraryId: String, row: JSONObject, baseUrl: String): BookSummary? {
+internal fun AudiobookshelfLibrary.toLibrarySummary(): LibrarySummary =
+    LibrarySummary(id = id, name = name, coverAspectRatio = coverAspectRatio)
+
+internal fun audiobookshelfBookSummary(
+    libraryId: String,
+    row: JSONObject,
+    baseUrl: String,
+    coverAspectRatio: CoverAspectRatio = CoverAspectRatio.PORTRAIT
+): BookSummary? {
     val id = row.stringOrNull("id") ?: throw AudiobookshelfContractException("Audiobookshelf catalog item is missing id.")
     val mediaType = row.stringOrNull("mediaType") ?: row.objOrNull("media")?.stringOrNull("mediaType")
     if (mediaType != null && !mediaType.equals("book", ignoreCase = true)) return null
@@ -22,13 +32,15 @@ internal fun audiobookshelfBookSummary(libraryId: String, row: JSONObject, baseU
     val ebookFormat = media.stringOrNull("ebookFormat")
         ?: ebookFile?.stringOrNull("ebookFormat")
         ?: ebookFile?.objOrNull("metadata")?.stringOrNull("format")
+    val hasAudio =
+        !audioFormat.isNullOrBlank() || media.optInt("numTracks", 0) > 0 || media.optInt("numAudioFiles", 0) > 0
     val kind = when {
+        hasAudio -> MediaKind.AUDIO
         !ebookFormat.isNullOrBlank() -> when (ebookFormat.lowercase(Locale.US)) {
             "pdf" -> MediaKind.PDF
             "epub" -> MediaKind.EPUB
             else -> MediaKind.UNKNOWN
         }
-        !audioFormat.isNullOrBlank() || media.optInt("numTracks", 0) > 0 || media.optInt("numAudioFiles", 0) > 0 -> MediaKind.AUDIO
         else -> MediaKind.UNKNOWN
     }
     val selectedFile = if (kind == MediaKind.AUDIO) audioFile else ebookFile
@@ -57,6 +69,7 @@ internal fun audiobookshelfBookSummary(libraryId: String, row: JSONObject, baseU
         },
         coverUrl = cover,
         audiobookCoverUrl = cover.takeIf { kind == MediaKind.AUDIO },
+        coverAspectRatio = coverAspectRatio,
         seriesId = series?.stringOrNull("id"),
         seriesName = seriesName,
         seriesIndex = series?.doubleOrNull("sequence")
