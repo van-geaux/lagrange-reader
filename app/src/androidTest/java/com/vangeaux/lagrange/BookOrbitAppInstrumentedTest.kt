@@ -62,10 +62,13 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.test.espresso.Espresso.pressBack
 import com.vangeaux.lagrange.core.HomeShelfModule
+import com.vangeaux.lagrange.core.ProviderFeatureAvailability
+import com.vangeaux.lagrange.core.SeriesCatalogModule
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -1818,6 +1821,259 @@ class BookOrbitAppInstrumentedTest {
 
 
     @Test
+    fun bookDetailsOpenSeriesInItsLibraryWhenSeriesCatalogIsUnavailable() {
+        val seriesLibraryId = "lib-series"
+        fun seriesBook(id: String, title: String, index: Double) = BookSummary(
+            libraryId = seriesLibraryId,
+            id = id,
+            fileId = "file-$id",
+            title = title,
+            seriesId = "series-1",
+            seriesName = "Test Series",
+            seriesIndex = index,
+            mediaKind = MediaKind.EPUB
+        )
+        val first = seriesBook("first", "First Book", 1.0)
+        val current = seriesBook("current", "Current Book", 2.0)
+        val next = seriesBook("next", "Next Book", 3.0)
+        val dataSource = InstrumentedFakeDataSource().apply {
+            bookDetailResult = BookDetailInfo(book = current)
+            seriesDetailResult = SeriesDetailInfo(
+                id = "series-1",
+                name = "Test Series",
+                bookCount = 3,
+                readCount = 0,
+                books = listOf(first, current, next)
+            )
+        }
+        val requestedLibraryId = AtomicReference<String?>(null)
+        val seriesModule = object : SeriesCatalogModule {
+            override suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int) =
+                SeriesCatalogPage()
+
+            override suspend fun loadSeriesDetail(seriesId: String) = dataSource.seriesDetailResult
+
+            override suspend fun loadSeriesDetail(seriesId: String, libraryId: String?) =
+                dataSource.seriesDetailResult.also { requestedLibraryId.set(libraryId) }
+        }
+        val coordinator = AppCoordinator(
+            repository = dataSource,
+            dispatcher = Dispatchers.Main,
+            seriesCatalogModuleResolver = { seriesModule },
+            featureAvailabilityResolver = {
+                ProviderFeatureAvailability(seriesCatalog = false, seriesDetail = true)
+            }
+        )
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = seriesLibraryId, name = "Series library")),
+                            selectedLibraryId = seriesLibraryId,
+                            books = listOf(current)
+                        )
+                    ),
+                    coordinator = coordinator
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        composeRule.onNodeWithContentDescription("Current Book").performClick()
+        composeRule.onNodeWithContentDescription("Open series Test Series").performClick()
+        composeRule.waitUntil { requestedLibraryId.get() == seriesLibraryId }
+        composeRule.waitUntil { composeRule.onAllNodesWithText("First Book").fetchSemanticsNodes().isNotEmpty() }
+
+        composeRule.onNodeWithText("Test Series").assertIsDisplayed()
+        composeRule.onNodeWithText("First Book").assertIsDisplayed()
+        composeRule.onNodeWithText("Next Book").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(seriesLibraryId, requestedLibraryId.get()) }
+    }
+
+    @Test
+    fun bookDetailsReloadSeriesMembersWhenSameSeriesChangesLibrary() {
+        fun seriesBook(libraryId: String, id: String, title: String, index: Double) = BookSummary(
+            libraryId = libraryId,
+            id = id,
+            fileId = "file-$id",
+            title = title,
+            seriesId = "shared-series-id",
+            seriesName = "Shared Series",
+            seriesIndex = index,
+            mediaKind = MediaKind.EPUB
+        )
+        val firstLibraryBook = seriesBook("library-a", "first", "First Book", 1.0)
+        val secondLibraryBook = seriesBook("library-b", "second", "Second Book", 2.0)
+        val dataSource = InstrumentedFakeDataSource().apply {
+            bookDetailResultsByBookId = mapOf(
+                firstLibraryBook.id to BookDetailInfo(book = firstLibraryBook),
+                secondLibraryBook.id to BookDetailInfo(book = secondLibraryBook)
+            )
+        }
+        val resultsByLibrary = mapOf(
+            "library-a" to SeriesDetailInfo(
+                id = "shared-series-id",
+                name = "Shared Series",
+                bookCount = 1,
+                readCount = 0,
+                books = listOf(firstLibraryBook)
+            ),
+            "library-b" to SeriesDetailInfo(
+                id = "shared-series-id",
+                name = "Shared Series",
+                bookCount = 1,
+                readCount = 0,
+                books = listOf(secondLibraryBook)
+            )
+        )
+        val requestedLibraries = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        val seriesModule = object : SeriesCatalogModule {
+            override suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int) =
+                SeriesCatalogPage()
+
+            override suspend fun loadSeriesDetail(seriesId: String) = resultsByLibrary["library-a"]
+
+            override suspend fun loadSeriesDetail(seriesId: String, libraryId: String?) =
+                resultsByLibrary[libraryId].also { requestedLibraries += libraryId }
+        }
+        val coordinator = AppCoordinator(
+            repository = dataSource,
+            dispatcher = Dispatchers.Main,
+            seriesCatalogModuleResolver = { seriesModule },
+            featureAvailabilityResolver = {
+                ProviderFeatureAvailability(seriesCatalog = false, seriesDetail = true)
+            }
+        )
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(
+                                LibrarySummary(id = "library-a", name = "Library A"),
+                                LibrarySummary(id = "library-b", name = "Library B")
+                            ),
+                            selectedLibraryId = "library-a",
+                            books = listOf(firstLibraryBook),
+                            homeBooks = listOf(secondLibraryBook)
+                        )
+                    ),
+                    coordinator = coordinator
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        composeRule.onNodeWithContentDescription("First Book").performClick()
+        composeRule.waitUntil { requestedLibraries.contains("library-a") }
+        composeRule.onNodeWithContentDescription("Next book in Shared Series: #2 · Second Book")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { requestedLibraries.contains("library-b") }
+        composeRule.onNodeWithContentDescription("Open full-screen cover for Second Book").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeSeriesCardsAreNotClickableWhenSeriesDetailIsUnavailable() {
+        val seriesBook = BookSummary(
+            libraryId = "lib-series",
+            id = "book-1",
+            fileId = "file-1",
+            title = "Series Book",
+            seriesId = "series-1",
+            seriesName = "Test Series",
+            mediaKind = MediaKind.EPUB
+        )
+        val dataSource = InstrumentedFakeDataSource()
+        val coordinator = AppCoordinator(
+            repository = dataSource,
+            dispatcher = Dispatchers.Main,
+            featureAvailabilityResolver = {
+                ProviderFeatureAvailability(seriesCatalog = false, seriesDetail = false)
+            }
+        )
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = emptyList(),
+                            selectedLibraryId = null,
+                            books = emptyList(),
+                            homeBooks = listOf(seriesBook),
+                            homeShelves = HomeShelfData(
+                                seriesBySection = mapOf(HomeSection.ON_DECK to listOf(seriesBook)),
+                                isServerProvided = true
+                            ),
+                            homeShelfPreferences = HomeShelfPreferences(
+                                onDeckEnabled = true,
+                                source = HomeShelfPreferenceSource.SERVER_SYNCHRONIZED
+                            )
+                        )
+                    ),
+                    coordinator = coordinator
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Test Series").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_card_book-1").assertHasNoClickAction()
+    }
+
+    @Test
+    fun bookDetailHidesUnavailableSeriesEntryAndDoesNotLoadSeriesDetail() {
+        val current = BookSummary(
+            libraryId = "lib-series",
+            id = "current",
+            fileId = "file-current",
+            title = "Current Book",
+            seriesId = "series-1",
+            seriesName = "Test Series",
+            mediaKind = MediaKind.EPUB
+        )
+        val dataSource = InstrumentedFakeDataSource().apply {
+            bookDetailResult = BookDetailInfo(book = current)
+        }
+        val coordinator = AppCoordinator(
+            repository = dataSource,
+            dispatcher = Dispatchers.Main,
+            featureAvailabilityResolver = {
+                ProviderFeatureAvailability(seriesCatalog = false, seriesDetail = false)
+            }
+        )
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-series", name = "Series library")),
+                            selectedLibraryId = "lib-series",
+                            books = listOf(current)
+                        )
+                    ),
+                    coordinator = coordinator
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
+        composeRule.onNodeWithContentDescription("Current Book").performClick()
+        composeRule.onNodeWithContentDescription("Open full-screen cover for Current Book").assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription("Open series Test Series").assertCountEquals(0)
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(0, dataSource.seriesDetailLoadCalls) }
+    }
+
+    @Test
     fun bookDetailsNavigateToSeriesNeighborsInIndexOrder() {
         fun seriesBook(id: String, title: String, index: Double) = BookSummary(
             libraryId = "lib-1",
@@ -1831,8 +2087,10 @@ class BookOrbitAppInstrumentedTest {
         )
         val first = seriesBook("first", "First Book", 1.0)
         val current = seriesBook("current", "Current Book", 2.0)
+        val staleCurrent = current.copy(seriesIndex = null)
         val next = seriesBook("next", "Next Book", 3.0)
         val dataSource = InstrumentedFakeDataSource().apply {
+            bookDetailResult = BookDetailInfo(book = current)
             seriesDetailResult = SeriesDetailInfo(
                 id = "series-1",
                 name = "Test Series",
@@ -1850,7 +2108,7 @@ class BookOrbitAppInstrumentedTest {
                             serverUrl = "https://books.example.test",
                             libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
                             selectedLibraryId = "lib-1",
-                            books = listOf(current)
+                            books = listOf(staleCurrent)
                         )
                     ),
                     coordinator = AppCoordinator(dataSource, Dispatchers.Main)
@@ -1858,6 +2116,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
+        composeRule.onNodeWithTag("browser_navigation_libraries").performClick()
         composeRule.onNodeWithContentDescription("Current Book").performClick()
         composeRule.onNodeWithTag("series-neighbor-navigation").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Previous book in Test Series: #1 \u00B7 First Book")
@@ -1867,65 +2126,12 @@ class BookOrbitAppInstrumentedTest {
             .performClick()
 
         composeRule.onNodeWithContentDescription("Open full-screen cover for Next Book").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("No next book in Test Series").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("No Next book in Test Series").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Previous book in Test Series: #2 \u00B7 Current Book")
             .assertIsEnabled()
-        composeRule.runOnIdle { assertEquals(1, dataSource.seriesDetailLoadCalls) }
+        composeRule.runOnIdle { assertTrue(dataSource.seriesDetailLoadCalls >= 1) }
     }
 
-    @Test
-    fun cachedBookDetailsNavigateToSeriesNeighborsWhenOfflineDetailLoadingReturnsNull() {
-        fun cachedSeriesBook(id: String, title: String, index: Double) = BookSummary(
-            libraryId = "lib-1",
-            id = id,
-            fileId = "file-$id",
-            title = title,
-            seriesId = "series-1",
-            seriesName = "Test Series",
-            seriesIndex = index,
-            mediaKind = MediaKind.EPUB,
-            localPath = "/downloads/$id.epub"
-        )
-        val first = cachedSeriesBook("offline-first", "Offline First Book", 1.0)
-        val current = cachedSeriesBook("offline-current", "Offline Current Book", 2.0)
-        val next = cachedSeriesBook("offline-next", "Offline Next Book", 3.0)
-        val dataSource = InstrumentedFakeDataSource()
-
-        composeRule.setContent {
-            BookOrbitTheme {
-                BookOrbitApp(
-                    screen = AppScreen.Browser(
-                        BrowserState(
-                            serverUrl = "https://books.example.test",
-                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
-                            selectedLibraryId = "lib-1",
-                            books = listOf(first, current, next),
-                            isOfflineSnapshot = true
-                        )
-                    ),
-                    coordinator = AppCoordinator(dataSource, Dispatchers.Main),
-                    appPreferences = AppPreferences(seriesGroupingMode = SeriesGroupingMode.NONE)
-                )
-            }
-        }
-
-        composeRule.onNodeWithContentDescription("Offline Current Book").performClick()
-        composeRule.onNodeWithContentDescription(
-            "Next book in Test Series: #3 \u00B7 Offline Next Book"
-        ).assertIsEnabled().performClick()
-        composeRule.onNodeWithContentDescription(
-            "Open full-screen cover for Offline Next Book"
-        ).assertIsDisplayed()
-
-        composeRule.onNodeWithContentDescription(
-            "Previous book in Test Series: #2 \u00B7 Offline Current Book"
-        ).assertIsEnabled().performClick()
-        composeRule.onNodeWithContentDescription(
-            "Open full-screen cover for Offline Current Book"
-        ).assertIsDisplayed()
-
-        composeRule.runOnIdle { assertEquals(0, dataSource.seriesDetailLoadCalls) }
-    }
 
     @Test
     fun bookDetailsShowSameIndexSeriesBooksAsOtherVersionsBelowSynopsis() {

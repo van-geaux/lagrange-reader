@@ -187,6 +187,33 @@ class NavigationStateTest {
     }
 
     @Test
+    fun `series detail capability is independent from the top-level series catalog`() {
+        val detail = NavigationState.initial()
+            .navigate(seriesA)
+            .sanitizedForCapabilities(
+                seriesCatalogAvailable = false,
+                seriesDetailAvailable = true,
+                authorsAvailable = false,
+                annotationsAvailable = false,
+                statisticsAvailable = false,
+                achievementsAvailable = false
+            )
+        val catalog = NavigationState.initial()
+            .navigate(SeriesCatalogDestination("series:all"))
+            .sanitizedForCapabilities(
+                seriesCatalogAvailable = false,
+                seriesDetailAvailable = true,
+                authorsAvailable = false,
+                annotationsAvailable = false,
+                statisticsAvailable = false,
+                achievementsAvailable = false
+            )
+
+        assertEquals(listOf(HomeDestination, seriesA), detail.currentStack.map { it.destination })
+        assertEquals(listOf(HomeDestination), catalog.currentStack.map { it.destination })
+    }
+
+    @Test
     fun `closing modals removes modal detours even when a page follows them`() {
         val state = NavigationState.initial()
             .navigate(bookA)

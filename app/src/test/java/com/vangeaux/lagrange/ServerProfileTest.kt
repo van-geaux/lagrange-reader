@@ -67,6 +67,17 @@ class ServerProfileTest {
     }
 
     @Test
+    fun AudiobookshelfProviderHasAnExplicitProfileIdentityAndDisplayName() {
+        assertEquals("audiobookshelf", PROVIDER_AUDIOBOOKSHELF)
+        assertEquals("Audiobookshelf", serverProviderDisplayName(PROVIDER_AUDIOBOOKSHELF))
+        assertEquals(PROVIDER_AUDIOBOOKSHELF, ServerProfile(
+            id = "profile-audiobookshelf",
+            serverUrl = "https://books.example",
+            providerId = PROVIDER_AUDIOBOOKSHELF
+        ).providerId)
+    }
+
+    @Test
     fun GrimmoryProviderHasAnExplicitProfileIdentityAndDisplayName() {
         assertEquals("grimmory", PROVIDER_GRIMMORY)
         assertEquals("Grimmory", serverProviderDisplayName(PROVIDER_GRIMMORY))

@@ -86,7 +86,11 @@ private fun saveDestination(destination: AppDestination): List<Any?> = when (des
         destination.libraryId
     )
     is SeriesGenreListDestination -> listOf("series_genre_list", destination.genre)
-    is SeriesDetailDestination -> listOf("series_detail", destination.seriesKey)
+    is SeriesDetailDestination -> listOf(
+        "series_detail",
+        destination.seriesKey,
+        destination.libraryId
+    )
     AuthorsCatalogDestination -> listOf("authors_catalog")
     is AuthorDetailDestination -> listOf("author_detail", destination.authorId)
     AnnotationsDestination -> listOf("annotations")
@@ -140,7 +144,8 @@ private fun restoreDestination(saved: Any?): AppDestination? {
             values.getOrNull(1) as? String ?: return null
         )
         "series_detail" -> SeriesDetailDestination(
-            values.getOrNull(1) as? String ?: return null
+            seriesKey = values.getOrNull(1) as? String ?: return null,
+            libraryId = values.getOrNull(2) as? String
         )
         "authors_catalog" -> AuthorsCatalogDestination
         "author_detail" -> AuthorDetailDestination(

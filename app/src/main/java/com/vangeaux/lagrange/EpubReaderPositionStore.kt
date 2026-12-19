@@ -41,6 +41,25 @@ internal fun epubReaderPositionIdentity(
     scope: EpubReaderScope,
     bookId: String,
     fileId: String?,
+    publicationFingerprint: String
+): EpubReaderPosition = EpubReaderPosition(
+    serverUrl = scope.serverUrl,
+    bookId = bookId,
+    fileId = fileId,
+    chapterIndex = 0,
+    pageIndex = 0,
+    pageCount = 1,
+    updatedAtMillis = 0L,
+    profileId = scope.profileId,
+    providerId = scope.providerId,
+    accountScope = scope.accountScope,
+    publicationFingerprint = publicationFingerprint
+)
+
+internal fun epubReaderPositionIdentity(
+    scope: EpubReaderScope,
+    bookId: String,
+    fileId: String?,
     file: File,
     publicationFingerprint: String = epubPublicationFingerprint(file)
 ): EpubReaderPosition = EpubReaderPosition(

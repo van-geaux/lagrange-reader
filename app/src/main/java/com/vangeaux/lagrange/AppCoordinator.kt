@@ -269,6 +269,7 @@ class AppCoordinator internal constructor(
     fun libraryCatalogNavigationAvailable(): Boolean = featureAvailability().libraryCatalogNavigation
     fun homeUsesLocalBooksAsHome(): Boolean = homeShelfModule()?.usesLocalBooksAsHome == true
     fun seriesCatalogAvailable(): Boolean = featureAvailability().seriesCatalog
+    fun seriesDetailAvailable(): Boolean = featureAvailability().seriesDetail
     fun annotationsAvailable(): Boolean = featureAvailability().annotations
     private fun providerSessionModule(): ProviderSessionModule? = providerSessionModuleResolver?.invoke(repository)
     private fun bookOrbitOidcModule(): BookOrbitOidcModule? = bookOrbitOidcModuleResolver?.invoke(repository)
@@ -582,9 +583,18 @@ class AppCoordinator internal constructor(
         }
     }
 
-    suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo? = loadWithSessionRecovery(null) {
-        seriesCatalogModule()?.loadSeriesDetail(seriesId) ?: repository.loadSeriesDetail(seriesId)
-    }
+    suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo? =
+        loadSeriesDetail(seriesId, libraryId = null)
+
+    suspend fun loadSeriesDetail(seriesId: String, libraryId: String?): SeriesDetailInfo? =
+        loadWithSessionRecovery(null) {
+            val module = seriesCatalogModule()
+            if (module != null) {
+                module.loadSeriesDetail(seriesId, libraryId)
+            } else {
+                repository.loadSeriesDetail(seriesId)
+            }
+        }
 
     private suspend fun loadEpubSeriesBooks(current: BookSummary, offline: Boolean): List<BookSummary> {
         val seriesId = current.seriesId?.takeIf(String::isNotBlank) ?: return emptyList()
@@ -606,7 +616,7 @@ class AppCoordinator internal constructor(
             emptyList()
         } else {
             try {
-                loadSeriesDetail(seriesId)?.books.orEmpty()
+                loadSeriesDetail(seriesId, current.libraryId)?.books.orEmpty()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -641,7 +651,7 @@ class AppCoordinator internal constructor(
             current = current,
             offline = offline,
             loadSeriesBooks = {
-                current.book.seriesId?.let { loadSeriesDetail(it)?.books }.orEmpty()
+                current.book.seriesId?.let { loadSeriesDetail(it, current.book.libraryId)?.books }.orEmpty()
             },
             loadCachedBooks = {
                 val cachedCatalog = bookCatalogModule()?.loadCachedLibraryCatalog(libraryId)
@@ -694,7 +704,8 @@ class AppCoordinator internal constructor(
             null
         }?.items.orEmpty()
         val liveSeriesCandidates = if (!offlineOpen) {
-            current.book.seriesId?.takeIf(String::isNotBlank)?.let { loadSeriesDetail(it)?.books }.orEmpty()
+            current.book.seriesId?.takeIf(String::isNotBlank)
+                ?.let { loadSeriesDetail(it, current.book.libraryId)?.books }.orEmpty()
         } else {
             emptyList()
         }
@@ -3497,7 +3508,12 @@ class AppCoordinator internal constructor(
 
     private suspend fun refreshProviderHomeShelves() {
         val shelves = runCatching { homeShelfModule()?.loadHomeShelves() }.getOrNull() ?: return
-        if (!shelves.providesBooks(HomeSection.ON_DECK)) return
+        if (
+            !shelves.isServerProvided &&
+            shelves.booksBySection.isEmpty() &&
+            shelves.seriesBySection.isEmpty() &&
+            shelves.hiddenSections.isEmpty()
+        ) return
         val current = lastBrowserState ?: return
         showBrowser(current.copy(homeShelves = mergeKnownProgress(shelves)))
     }

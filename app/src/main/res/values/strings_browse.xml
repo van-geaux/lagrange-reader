@@ -289,6 +289,8 @@
     <string name="browse_more_options_for">More options for %1$s</string>
     <string name="browse_cover_for">Cover for %1$s</string>
     <string name="browse_book_number">Book %1$s</string>
+    <string name="browse_series_label_with_index">%1$s #%2$s</string>
+    <string name="browse_series_label_link">%1$s  ›</string>
     <string name="browse_narrated_by">Narrated by %1$s</string>
     <string name="browse_file_unknown_format">Unknown</string>
     <string name="browse_file_unnamed">Unnamed file</string>
