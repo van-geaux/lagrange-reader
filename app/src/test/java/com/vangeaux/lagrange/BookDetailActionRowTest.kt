@@ -8,7 +8,7 @@ import org.junit.Test
 
 class BookDetailActionRowTest {
     @Test
-    fun `audiobook Play opens the selected book before returning to Browser`() {
+    fun `audiobook Play starts playback without leaving Book Detail`() {
         val book = BookSummary(
             libraryId = "library-1",
             id = "book-1",
@@ -20,15 +20,14 @@ class BookDetailActionRowTest {
 
         routeBookDetailReadAction(
             book = book,
-            onBookOpen = { events += "open:${it.fileId}" },
-            onReturnToBrowser = { events += "back" }
+            onBookOpen = { events += "open:${it.fileId}" }
         )
 
-        assertEquals(listOf("open:audio-1", "back"), events)
+        assertEquals(listOf("open:audio-1"), events)
     }
 
     @Test
-    fun `non-audiobook Read does not return to Browser`() {
+    fun `non-audiobook Read opens the selected book`() {
         val book = BookSummary(
             libraryId = "library-1",
             id = "book-1",
@@ -40,8 +39,7 @@ class BookDetailActionRowTest {
 
         routeBookDetailReadAction(
             book = book,
-            onBookOpen = { events += "open:${it.fileId}" },
-            onReturnToBrowser = { events += "back" }
+            onBookOpen = { events += "open:${it.fileId}" }
         )
 
         assertEquals(listOf("open:ebook-1"), events)

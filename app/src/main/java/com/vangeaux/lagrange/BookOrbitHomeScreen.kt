@@ -2935,8 +2935,7 @@ internal fun NativeLibraryBrowserScreen(
                                 onRead = { selectedBook ->
                                     routeBookDetailReadAction(
                                         book = selectedBook,
-                                        onBookOpen = onBookOpen,
-                                        onReturnToBrowser = { navigateBack() }
+                                        onBookOpen = onBookOpen
                                     )
                                 },
                                 onPreview = onPreview,
