@@ -53,6 +53,18 @@ class BookCoverLayoutTest {
     }
 
     @Test
+    fun `grid slot follows cover metadata while shelf default remains portrait`() {
+        assertEquals(
+            CoverAspectRatio.SQUARE.widthToHeight,
+            bookCardCoverSlotAspectRatio(CoverAspectRatio.SQUARE, useBookAspectRatio = true)
+        )
+        assertEquals(
+            BOOK_CARD_COVER_SLOT_ASPECT_RATIO,
+            bookCardCoverSlotAspectRatio(CoverAspectRatio.SQUARE, useBookAspectRatio = false)
+        )
+    }
+
+    @Test
     fun `book card cover slot is portrait height with covers bottom aligned`() {
         assertEquals(CoverAspectRatio.PORTRAIT.widthToHeight, BOOK_CARD_COVER_SLOT_ASPECT_RATIO)
         assertSame(Alignment.BottomCenter, BOOK_CARD_COVER_ALIGNMENT)

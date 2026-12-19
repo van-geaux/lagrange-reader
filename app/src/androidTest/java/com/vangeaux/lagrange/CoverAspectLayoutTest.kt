@@ -3,11 +3,19 @@ package com.vangeaux.lagrange
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -135,5 +143,61 @@ class CoverAspectLayoutTest {
             )
             assertEquals(portraitBounds.bottom.value, squareBounds.bottom.value, 0.5f)
         }
+    }
+
+    @Test
+    fun verticalGridRowsUseTheTallestCoverAspectRatioInEachRow() {
+        val books = listOf(
+            BookSummary("audio", "square-a", null, "Square A", coverAspectRatio = CoverAspectRatio.SQUARE),
+            BookSummary("audio", "square-b", null, "Square B", coverAspectRatio = CoverAspectRatio.SQUARE),
+            BookSummary("books", "mixed-portrait", null, "Mixed Portrait"),
+            BookSummary("audio", "mixed-square", null, "Mixed Square", coverAspectRatio = CoverAspectRatio.SQUARE),
+            BookSummary("books", "portrait-a", null, "Portrait A"),
+            BookSummary("books", "portrait-b", null, "Portrait B")
+        )
+        composeRule.setContent {
+            BookOrbitTheme {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.width(240.dp).height(700.dp),
+                    contentPadding = PaddingValues(0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(books, key = { it.id }) { book ->
+                        Box(Modifier.fillMaxWidth().testTag("grid-slot-${book.id}")) {
+                            BookCardCoverSlot(
+                                book = book,
+                                coverLoader = { null },
+                                useBookAspectRatioForSlot = true
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val squareA = composeRule.onNodeWithTag("grid-slot-square-a").getUnclippedBoundsInRoot()
+        val squareB = composeRule.onNodeWithTag("grid-slot-square-b").getUnclippedBoundsInRoot()
+        val mixedPortrait = composeRule.onNodeWithTag("grid-slot-mixed-portrait").getUnclippedBoundsInRoot()
+        val mixedSquare = composeRule.onNodeWithTag("grid-slot-mixed-square").getUnclippedBoundsInRoot()
+        val portraitA = composeRule.onNodeWithTag("grid-slot-portrait-a").getUnclippedBoundsInRoot()
+        val portraitB = composeRule.onNodeWithTag("grid-slot-portrait-b").getUnclippedBoundsInRoot()
+        val squareHeight = (squareA.bottom - squareA.top).value
+        val mixedPortraitHeight = (mixedPortrait.bottom - mixedPortrait.top).value
+        val mixedSquareHeight = (mixedSquare.bottom - mixedSquare.top).value
+        val portraitAHeight = (portraitA.bottom - portraitA.top).value
+        val portraitBHeight = (portraitB.bottom - portraitB.top).value
+
+        assertEquals(squareA.top.value, squareB.top.value, 0.5f)
+        assertEquals(squareA.bottom.value, squareB.bottom.value, 0.5f)
+        assertTrue("Square-only rows should be shorter than portrait rows", squareHeight < portraitAHeight)
+        assertEquals(squareA.bottom.value + 12f, mixedPortrait.top.value, 0.5f)
+
+        assertEquals(mixedPortrait.top.value, mixedSquare.top.value, 0.5f)
+        assertTrue("Mixed rows should be sized by their portrait cover", mixedPortraitHeight > mixedSquareHeight)
+        assertEquals(mixedPortrait.bottom.value + 12f, portraitA.top.value, 0.5f)
+        assertEquals(portraitA.top.value, portraitB.top.value, 0.5f)
+        assertEquals(portraitAHeight, portraitBHeight, 0.5f)
     }
 }

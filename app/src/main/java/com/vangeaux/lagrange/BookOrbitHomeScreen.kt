@@ -3278,6 +3278,7 @@ internal fun NativeLibraryBrowserScreen(
                                             item,
                                             coverLoader,
                                             displayTitle = name,
+                                            useBookAspectRatioForSlot = true,
                                             onClick = { openSeries(item.seriesId ?: name, name) }
                                         )
                                     }
@@ -4693,7 +4694,8 @@ private fun SeriesCatalogScreen(
                         coverUrl = series.coverUrl,
                         coverAspectRatio = series.coverAspectRatio
                     ),
-                    coverLoader = { imageLoader(series.coverUrl.orEmpty()) }
+                    coverLoader = { imageLoader(series.coverUrl.orEmpty()) },
+                    useBookAspectRatioForSlot = true
                 )
                 AvailableFormatsLabel(series.availableFormats, "series-format-label-${series.id}")
                 Text(series.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -5295,7 +5297,8 @@ private fun AuthorDetails(
                 onDeleteLocalCopy = { onDeleteLocalCopy(book) },
                 onMarkAsRead = { onMarkAsRead(book) },
                 onMarkAsUnread = { onMarkAsUnread(book) },
-                onMarkAsStatus = onMarkAsStatus?.let { mark -> { statusBook, status -> mark(statusBook, status) } }
+                onMarkAsStatus = onMarkAsStatus?.let { mark -> { statusBook, status -> mark(statusBook, status) } },
+                useBookAspectRatioForSlot = true
             )
         }
     }
@@ -5505,7 +5508,8 @@ internal fun BookPosterCard(
     onDeleteLocalCopy: (() -> Unit)? = null,
     cardWidth: androidx.compose.ui.unit.Dp? = null,
     isSelected: Boolean = false,
-    onToggleSelection: (() -> Unit)? = null
+    onToggleSelection: (() -> Unit)? = null,
+    useBookAspectRatioForSlot: Boolean = false
 ) {
     if (!LocalShowBookCardDetails.current) {
         MinimalBookPosterCard(
@@ -5514,7 +5518,8 @@ internal fun BookPosterCard(
             displayTitle = displayTitle,
             onClick = onClick,
             enabled = enabled,
-            cardWidth = cardWidth
+            cardWidth = cardWidth,
+            useBookAspectRatioForSlot = useBookAspectRatioForSlot
         )
         return
     }
@@ -5674,7 +5679,12 @@ internal fun BookPosterCard(
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box {
-                BookCardCoverSlot(book, coverLoader, targetWidth = cardWidth)
+                BookCardCoverSlot(
+                    book,
+                    coverLoader,
+                    targetWidth = cardWidth,
+                    useBookAspectRatioForSlot = useBookAspectRatioForSlot
+                )
                 Box(Modifier.align(Alignment.BottomEnd)) { actions() }
             }
             CombinedBookPosterText(
@@ -5694,7 +5704,8 @@ private fun MinimalBookPosterCard(
     displayTitle: String,
     onClick: () -> Unit,
     enabled: Boolean,
-    cardWidth: androidx.compose.ui.unit.Dp?
+    cardWidth: androidx.compose.ui.unit.Dp?,
+    useBookAspectRatioForSlot: Boolean
 ) {
     Column(
         modifier = Modifier
@@ -5704,7 +5715,12 @@ private fun MinimalBookPosterCard(
             .semantics { contentDescription = displayTitle },
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        BookCardCoverSlot(book, coverLoader, targetWidth = cardWidth)
+        BookCardCoverSlot(
+            book,
+            coverLoader,
+            targetWidth = cardWidth,
+            useBookAspectRatioForSlot = useBookAspectRatioForSlot
+        )
         Text(
             displayTitle,
             modifier = Modifier.fillMaxWidth(),
@@ -11139,13 +11155,22 @@ private fun ShelfBookCard(
 private val BOOK_CARD_OVERFLOW_SIZE = 40.dp
 
 internal val BOOK_CARD_COVER_SLOT_ASPECT_RATIO = CoverAspectRatio.PORTRAIT.widthToHeight
+internal fun bookCardCoverSlotAspectRatio(
+    coverAspectRatio: CoverAspectRatio,
+    useBookAspectRatio: Boolean
+): Float = if (useBookAspectRatio) {
+    coverAspectRatio.widthToHeight
+} else {
+    BOOK_CARD_COVER_SLOT_ASPECT_RATIO
+}
 internal val BOOK_CARD_COVER_ALIGNMENT: Alignment = Alignment.BottomCenter
 
 @Composable
 internal fun BookCardCoverSlot(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
-    targetWidth: androidx.compose.ui.unit.Dp? = null
+    targetWidth: androidx.compose.ui.unit.Dp? = null,
+    useBookAspectRatioForSlot: Boolean = false
 ) {
     val density = LocalDensity.current
     val targetSize = remember(targetWidth, book.coverAspectRatio, density) {
@@ -11160,7 +11185,12 @@ internal fun BookCardCoverSlot(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(BOOK_CARD_COVER_SLOT_ASPECT_RATIO),
+            .aspectRatio(
+                bookCardCoverSlotAspectRatio(
+                    coverAspectRatio = book.coverAspectRatio,
+                    useBookAspectRatio = useBookAspectRatioForSlot
+                )
+            ),
         contentAlignment = BOOK_CARD_COVER_ALIGNMENT
     ) {
         Box(
@@ -12356,7 +12386,8 @@ private fun HomeSeriesSectionScreen(
                         coverUrl = item.coverUrl,
                         coverAspectRatio = item.coverAspectRatio
                     ),
-                    coverLoader = { imageLoader(item.coverUrl.orEmpty()) }
+                    coverLoader = { imageLoader(item.coverUrl.orEmpty()) },
+                    useBookAspectRatioForSlot = true
                 )
                 AvailableFormatsLabel(item.availableFormats, "series-format-label-${item.id}")
                 Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -13091,6 +13122,7 @@ private fun LibraryBooks(
                 onToggleSelection = if (seriesKey == null && !state.isOfflineSnapshot) {
                     { selectedBookIds = if (book.id in selectedBookIds) selectedBookIds - book.id else selectedBookIds + book.id }
                 } else null,
+                useBookAspectRatioForSlot = true,
                 onClick = {
                     if (seriesKey != null) onSeriesSelected(seriesKey) else onBookSelected(book)
                 }
@@ -17486,7 +17518,8 @@ private fun SeriesDetails(
                         onDeleteLocalCopy = { onDeleteLocalCopy(book) },
                         showSeriesIndex = true,
                         onMarkAsRead = { onMarkAsRead(book) },
-                        onMarkAsUnread = { onMarkAsUnread(book) }
+                        onMarkAsUnread = { onMarkAsUnread(book) },
+                        useBookAspectRatioForSlot = true
                     )
                 }
             }
