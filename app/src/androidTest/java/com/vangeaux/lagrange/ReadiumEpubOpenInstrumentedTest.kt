@@ -1040,7 +1040,11 @@ class ReadiumEpubOpenInstrumentedTest {
             scenario.onActivity { activity ->
                 controlsVisible = activity.areLightweightControlsVisible()
                 optionsVisible = activity.areReaderOptionsVisible()
-                assertTrue("EPUB progress footer did not overlay reader controls", activity.isProgressFooterVisible())
+                assertTrue("EPUB progress footer was not visible with reader controls", activity.isProgressFooterVisible())
+                assertTrue(
+                    "EPUB reader chrome was drawn behind the progress footer",
+                    readerChromeDrawsAboveProgressFooter(activity)
+                )
                 assertEquals(normalReadingPadding, activity.readerContentBottomPaddingForTest())
                 val paddingBeforeOptions = activity.readerContentBottomPaddingForTest()
                 activity.showReaderOptionsForTest()
@@ -1111,6 +1115,17 @@ class ReadiumEpubOpenInstrumentedTest {
             "container=${container.width}x${container.height} " +
             "padding=[${container.paddingLeft},${container.paddingTop},${container.paddingRight},${container.paddingBottom}] " +
             "translationY=${container.translationY}"
+    }
+
+    private fun readerChromeDrawsAboveProgressFooter(activity: ReadiumEpubReaderActivity): Boolean {
+        val activityClass = activity.javaClass
+        val viewport = activityClass.getDeclaredField("readerViewport").apply { isAccessible = true }
+            .get(activity) as android.view.ViewGroup
+        val footer = activityClass.getDeclaredField("footerView").apply { isAccessible = true }
+            .get(activity) as android.view.View
+        val chrome = activityClass.getDeclaredField("chromeView").apply { isAccessible = true }
+            .get(activity) as android.view.View
+        return viewport.indexOfChild(chrome) > viewport.indexOfChild(footer)
     }
 
     private fun writeMultiResourceEpub(target: File) {
