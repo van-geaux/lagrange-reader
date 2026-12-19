@@ -14804,8 +14804,19 @@ internal fun BookDetails(
                             R.string.browse_open_series,
                             seriesName
                         )
+                        val seriesLabel = displayBook.seriesIndex?.let { index ->
+                            stringResource(
+                                R.string.browse_series_label_with_index,
+                                seriesName,
+                                formatSeriesIndex(index)
+                            )
+                        } ?: seriesName
                         OrbitEyebrow(
-                            text = "$seriesName${displayBook.seriesIndex?.let(::formatSeriesIndex)?.let { " #$it" }.orEmpty()}${if (seriesDetailAvailable && seriesKey != null) "  ›" else ""}",
+                            text = if (seriesDetailAvailable && seriesKey != null) {
+                                stringResource(R.string.browse_series_label_link, seriesLabel)
+                            } else {
+                                seriesLabel
+                            },
                             modifier = if (seriesDetailAvailable && seriesKey != null) {
                                 Modifier
                                     .clickable { onSeriesSelected(seriesKey) }
