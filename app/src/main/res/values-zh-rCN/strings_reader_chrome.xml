@@ -22,6 +22,7 @@
     <string name="chrome_jump_bar">%1$s 跳转条</string>
     <string name="chrome_position_state">%1$d / %2$d</string>
     <string name="chrome_chapter_position">第 %1$d / %2$d 章</string>
+    <string name="chrome_chapter_progress">%1$d/%2$d</string>
     <string name="chrome_chapters">章节</string>
     <string name="chrome_pages">页码</string>
     <string name="chrome_chapter_kind">章节</string>

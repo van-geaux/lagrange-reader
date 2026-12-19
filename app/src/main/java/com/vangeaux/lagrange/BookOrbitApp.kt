@@ -2321,15 +2321,35 @@ internal fun ReaderLightweightChrome(
                                 contentDescription = secondaryPreviousDescription
                             )
                         }
-                        Text(
-                            stringResource(
-                                R.string.chrome_chapter_position,
-                                secondaryPosition.currentIndex + 1,
-                                secondaryPosition.itemCount
-                            ),
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelSmall
+                        val chapterPositionDescription = stringResource(
+                            R.string.chrome_chapter_position,
+                            secondaryPosition.currentIndex + 1,
+                            secondaryPosition.itemCount
                         )
+                        Column(
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                contentDescription = chapterPositionDescription
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
+                        ) {
+                            Text(
+                                text = secondaryPositionKind,
+                                modifier = Modifier.testTag("reader-lightweight-secondary-position-label"),
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.chrome_chapter_progress,
+                                    secondaryPosition.currentIndex + 1,
+                                    secondaryPosition.itemCount
+                                ),
+                                modifier = Modifier.testTag("reader-lightweight-secondary-position-progress"),
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
                         IconButton(
                             enabled = secondaryPosition.canGoNext,
                             onClick = {

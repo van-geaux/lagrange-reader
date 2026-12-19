@@ -128,6 +128,46 @@ class ReaderLightweightChromeInstrumentedTest {
     }
 
     @Test
+    fun chapterLabelAndProgressUseSeparateRowsForLargeChapterCounts() {
+        composeRule.setContent {
+            ReaderLightweightChrome(
+                title = "Many chapters",
+                theme = EpubReaderTheme.Light,
+                positionKind = "Page",
+                positionTitles = listOf("Page 1", "Page 2"),
+                currentPosition = 0,
+                onBackToReading = {},
+                onCloseBook = {},
+                onOpenSettings = {},
+                onPositionSelected = {},
+                secondaryPositionKind = "Chapter",
+                secondaryCurrentPosition = 127,
+                secondaryPositionCount = 512,
+                onSecondaryPositionSelected = {}
+            )
+        }
+
+        val chapterLabel = composeRule.onNodeWithTag(
+            "reader-lightweight-secondary-position-label",
+            useUnmergedTree = true
+        )
+        val chapterProgress = composeRule.onNodeWithTag(
+            "reader-lightweight-secondary-position-progress",
+            useUnmergedTree = true
+        )
+        chapterLabel.assertIsDisplayed()
+        chapterProgress.assertIsDisplayed()
+        val labelBounds = chapterLabel.fetchSemanticsNode().boundsInRoot
+        val progressBounds = chapterProgress.fetchSemanticsNode().boundsInRoot
+        assertTrue("Chapter label and count should occupy separate lines", labelBounds.top < progressBounds.top)
+        assertTrue(
+            "Large chapter count should fit the 64dp control interior",
+            progressBounds.width <= with(composeRule.density) { 64.dp.toPx() } + 1f
+        )
+        composeRule.onNodeWithContentDescription("Chapter 128/512").assertIsDisplayed()
+    }
+
+    @Test
     fun chapterListActionStaysVisibleButDisabledWhenNotSelectable() {
         composeRule.setContent {
             ReaderLightweightChrome(

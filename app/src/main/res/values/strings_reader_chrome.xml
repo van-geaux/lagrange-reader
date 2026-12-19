@@ -24,6 +24,7 @@
     <string name="chrome_jump_bar">%1$s jump bar</string>
     <string name="chrome_position_state">%1$d of %2$d</string>
     <string name="chrome_chapter_position">Chapter %1$d/%2$d</string>
+    <string name="chrome_chapter_progress">%1$d/%2$d</string>
     <string name="chrome_chapters">Chapters</string>
     <string name="chrome_pages">Pages</string>
     <string name="chrome_chapter_kind">Chapter</string>
