@@ -2525,16 +2525,32 @@ class AppCoordinator internal constructor(
     }
 
     fun openBook(book: BookSummary) {
-        openBook(book, ReaderLaunchMode.NORMAL)
+        openBook(book, openFullAudioPlayerOnStart = true)
+    }
+
+    fun openBook(book: BookSummary, openFullAudioPlayerOnStart: Boolean) {
+        openBook(
+            book = book,
+            launchMode = ReaderLaunchMode.NORMAL,
+            openFullAudioPlayerOnStart = openFullAudioPlayerOnStart
+        )
     }
 
     fun continueBook(book: BookSummary) {
+        continueBook(book, openFullAudioPlayerOnStart = true)
+    }
+
+    fun continueBook(book: BookSummary, openFullAudioPlayerOnStart: Boolean) {
         scope.launch {
             val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
             val providerId = serverProfileStore?.active()?.providerId ?: PROVIDER_BOOKORBIT
             val last = lastOpenedFormatStore?.read("$providerId|$serverUrl", book)
             val format = continueFormatCandidate(providerId, book, last)
-            openBook(if (format == null) book else book.withContinueFormat(format), ReaderLaunchMode.NORMAL)
+            openBook(
+                book = if (format == null) book else book.withContinueFormat(format),
+                launchMode = ReaderLaunchMode.NORMAL,
+                openFullAudioPlayerOnStart = openFullAudioPlayerOnStart
+            )
         }
     }
 
@@ -2634,7 +2650,8 @@ class AppCoordinator internal constructor(
         launchMode: ReaderLaunchMode,
         position: ReaderOpenPosition? = null,
         openAtPublicationEnd: Boolean = false,
-        seriesBooksSeed: List<BookSummary>? = null
+        seriesBooksSeed: List<BookSummary>? = null,
+        openFullAudioPlayerOnStart: Boolean = true
     ) {
         scope.launch {
             if (book.mediaKind != MediaKind.AUDIO) {
@@ -2683,6 +2700,7 @@ class AppCoordinator internal constructor(
                         clearActiveReader()
                         throw UserFacingException(AUDIO_OPEN_CANCELLED_MESSAGE)
                     }
+                    _fullAudioPlayerBook.value = readerState.book.takeIf { openFullAudioPlayerOnStart }
                 } else {
                     if (launchMode == ReaderLaunchMode.NORMAL) {
                         lastOpenedFormatStore?.record(activeFormatScope(), readerState.book)

@@ -106,6 +106,7 @@ data class AppPreferences(
     val serverLossFriendlyMode: Boolean = true,
     val confirmAudiobookSeek: Boolean = true,
     val pauseAudiobookForAudioInterruptions: Boolean = true,
+    val openFullAudioPlayerOnStart: Boolean = true,
     val scaleProgressByPlaybackSpeed: Boolean = false,
     val androidAutoTimelineByChapter: Boolean = false, // Added preference field
     val vehicleSkipButtonsJumpChapters: Boolean = false, // Added preference field
@@ -188,6 +189,7 @@ internal class AppPreferencesStore(context: Context) {
         pauseAudiobookForAudioInterruptions = audiobookAudioInterruptionPauseFromStorage(
             preferences.getBoolean(PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY, true)
         ),
+        openFullAudioPlayerOnStart = preferences.getBoolean(OPEN_FULL_AUDIO_PLAYER_ON_START_KEY, true),
         scaleProgressByPlaybackSpeed = preferences.getBoolean(SCALE_PROGRESS_BY_PLAYBACK_SPEED_KEY, false),
         androidAutoTimelineByChapter = androidAutoTimelineByChapterFromStorage(
             preferences.getBoolean(ANDROID_AUTO_TIMELINE_BY_CHAPTER_KEY, false)
@@ -314,6 +316,7 @@ internal class AppPreferencesStore(context: Context) {
                 PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY,
                 value.pauseAudiobookForAudioInterruptions
             )
+            .putBoolean(OPEN_FULL_AUDIO_PLAYER_ON_START_KEY, value.openFullAudioPlayerOnStart)
             .putBoolean(SCALE_PROGRESS_BY_PLAYBACK_SPEED_KEY, value.scaleProgressByPlaybackSpeed)
             .putBoolean(
                 ANDROID_AUTO_TIMELINE_BY_CHAPTER_KEY,
@@ -525,6 +528,7 @@ internal class AppPreferencesStore(context: Context) {
         const val CONFIRM_AUDIOBOOK_SEEK_KEY = "confirm_audiobook_seek"
         const val PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY =
             "pause_audiobook_for_audio_interruptions"
+        const val OPEN_FULL_AUDIO_PLAYER_ON_START_KEY = "open_full_audio_player_on_start"
         const val SCALE_PROGRESS_BY_PLAYBACK_SPEED_KEY = "scale_progress_by_playback_speed"
         const val ANDROID_AUTO_TIMELINE_BY_CHAPTER_KEY = "android_auto_timeline_by_chapter" // Added key constant
         const val VEHICLE_SKIP_BUTTONS_JUMP_CHAPTERS_KEY = "vehicle_skip_buttons_jump_chapters" // Added key constant

@@ -3929,6 +3929,27 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun playbackOptionsControlFullAudiobookPlayerOnStart() {
+        val preferences = mutableStateOf(AppPreferences())
+        composeRule.setContent {
+            BookOrbitTheme {
+                OptionsScreen(
+                    preferences = preferences.value,
+                    onPreferencesChange = { preferences.value = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Playback").performClick()
+        val playerSwitch = composeRule.onNodeWithTag("options-full-audiobook-player-on-start")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.runOnIdle { assertTrue(preferences.value.openFullAudioPlayerOnStart) }
+        playerSwitch.performClick()
+        composeRule.runOnIdle { assertEquals(false, preferences.value.openFullAudioPlayerOnStart) }
+    }
+
+    @Test
     fun optionsExposeDataPoliciesAndSafeCacheClearing() {
         val preferences = mutableStateOf(AppPreferences())
         var clearCount = 0
