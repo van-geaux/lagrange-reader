@@ -226,7 +226,15 @@ data class BookSummary(
     val offlineSizeBytes: Long? = null,
     val genres: List<String> = emptyList(),
     val currentlyReadingTieOrder: Int? = null,
-    val serverLastReadAtMillis: Long? = null
+    val serverLastReadAtMillis: Long? = null,
+    /** File whose server activity most recently established this book-level progress owner. */
+    val progressSourceFileId: String? = null,
+    /** Canonical format label for the progress owner, when the provider can resolve it. */
+    val progressSourceFormat: String? = null,
+    /** Progress percentage from the identified physical file, when supplied by the provider. */
+    val progressSourcePercent: Float? = null,
+    /** Transient file-to-format index from a provider payload, used while resolving activity. */
+    val availableFileFormatsById: Map<String, String> = emptyMap()
 ) {
     val isDownloaded: Boolean get() = !localPath.isNullOrBlank()
     val isLocalOnly: Boolean get() = isLocalOnlyOverride ?: libraryId.isBlank()

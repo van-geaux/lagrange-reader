@@ -211,6 +211,9 @@ private fun BookSummary.toJson(): JSONObject = JSONObject().apply {
     putNullable("addedAtMillis", addedAtMillis)
     putNullable("updatedAtMillis", updatedAtMillis)
     putNullable("lastReadAtMillis", lastReadAtMillis)
+    putNullable("progressSourceFileId", progressSourceFileId)
+    putNullable("progressSourceFormat", progressSourceFormat)
+    putNullable("progressSourcePercent", normalizeStoredProgressPercent(progressSourcePercent))
     put("isServerMissing", isServerMissing)
     putNullable("readerPageIndex", readerPageIndex)
     putNullable("readerPageCount", readerPageCount)
@@ -274,6 +277,9 @@ private fun JSONObject.toBookSummary(): BookSummary = BookSummary(
     addedAtMillis = optionalLong("addedAtMillis"),
     updatedAtMillis = optionalLong("updatedAtMillis"),
     lastReadAtMillis = optionalLong("lastReadAtMillis"),
+    progressSourceFileId = optionalString("progressSourceFileId"),
+    progressSourceFormat = optionalString("progressSourceFormat"),
+    progressSourcePercent = normalizeStoredProgressPercent(optionalFloat("progressSourcePercent")),
     readerPageIndex = optionalInt("readerPageIndex"),
     readerPageCount = optionalInt("readerPageCount"),
     audioChapters = audiobookChapters("audioChapters"),

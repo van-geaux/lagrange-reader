@@ -86,29 +86,93 @@ private val progressSyncMutex = Mutex()
 private val readingSessionSyncMutex = Mutex()
 private val annotationSyncMutex = Mutex()
 
-internal fun loadBookLastReadAt(bookId: String, request: (String) -> String): Long? {
-    val fileIds = BookOrbitPayloadParser.parseReadingActivityFileIds(
-        request("/api/v1/books/$bookId/progress")
-    )
-    return fileIds.mapNotNull { fileId ->
-        BookOrbitPayloadParser.parseFileLastReadAt(
-            request("/api/v1/books/files/$fileId/progress")
-        )
-    }.maxOrNull()
+internal data class BookReadingActivity(
+    val fileId: String,
+    val lastReadAtMillis: Long?,
+    val progressPercent: Float?
+)
+
+internal fun loadBookReadingActivity(
+    bookId: String,
+    request: (String) -> String
+): BookReadingActivity? = BookOrbitPayloadParser.parseLatestReadingActivity(
+    request("/api/v1/books/$bookId/progress")
+)
+
+internal fun loadBookReadingActivity(
+    bookId: String,
+    audioFileIds: List<String>,
+    request: (String) -> String
+): BookReadingActivity? {
+    val fileActivity = loadBookReadingActivity(bookId, request)
+    if (audioFileIds.isEmpty()) return fileActivity
+    val audioActivity = try {
+        val playbackPayload = request("/api/v1/audiobooks/$bookId/playback-state")
+        if (playbackPayload.trim() == "null") {
+            null
+        } else {
+            BookOrbitPayloadParser.parseAudiobookReadingActivity(
+                playbackPayload = playbackPayload,
+                manifestPayload = request("/api/v1/audiobooks/$bookId/manifest"),
+                audioFileIds = audioFileIds
+            )
+        }
+    } catch (error: HttpRequestException) {
+        if (error.code == 404) null else throw error
+    }
+    return combineBookReadingActivities(fileActivity, audioActivity)
 }
 
-private suspend fun loadBookLastReadAtSuspending(
+internal fun combineBookReadingActivities(
+    fileActivity: BookReadingActivity?,
+    audioActivity: BookReadingActivity?
+): BookReadingActivity? = when {
+    audioActivity == null -> fileActivity
+    fileActivity == null -> audioActivity
+    audioActivity.fileId == fileActivity.fileId -> audioActivity.copy(
+        lastReadAtMillis = fileActivity.lastReadAtMillis
+    )
+    else -> null
+}
+
+internal fun loadBookLastReadAt(bookId: String, request: (String) -> String): Long? =
+    loadBookReadingActivity(bookId, request)?.lastReadAtMillis
+
+private suspend fun loadBookReadingActivitySuspending(
     bookId: String,
+    audioFileIds: List<String>,
     request: suspend (String) -> String
-): Long? {
-    val fileIds = BookOrbitPayloadParser.parseReadingActivityFileIds(
+): BookReadingActivity? {
+    val fileActivity = BookOrbitPayloadParser.parseLatestReadingActivity(
         request("/api/v1/books/$bookId/progress")
     )
-    return fileIds.mapNotNull { fileId ->
-        BookOrbitPayloadParser.parseFileLastReadAt(
-            request("/api/v1/books/files/$fileId/progress")
+    if (audioFileIds.isEmpty()) return fileActivity
+    val playbackPayload = try {
+        request("/api/v1/audiobooks/$bookId/playback-state")
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: AuthenticationRequiredException) {
+        throw error
+    } catch (error: HttpRequestException) {
+        if (error.code == 404) return fileActivity else throw error
+    } catch (_: Exception) {
+        return fileActivity
+    }
+    if (playbackPayload.trim() == "null") return fileActivity
+    val audioActivity = try {
+        BookOrbitPayloadParser.parseAudiobookReadingActivity(
+            playbackPayload = playbackPayload,
+            manifestPayload = request("/api/v1/audiobooks/$bookId/manifest"),
+            audioFileIds = audioFileIds
         )
-    }.maxOrNull()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: AuthenticationRequiredException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+    return combineBookReadingActivities(fileActivity, audioActivity)
 }
 
 private object CatalogImageCoordinator {
@@ -1599,19 +1663,23 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
 
     private suspend fun enrichCurrentlyReadingActivity(books: List<BookSummary>): List<BookSummary> {
         val candidates = books.filter {
-            (it.readStatus == BookReadStatus.READING || it.readStatus == BookReadStatus.REREADING) &&
-                it.serverLastReadAtMillis == null
+            it.readStatus == BookReadStatus.READING || it.readStatus == BookReadStatus.REREADING
         }
-        val activity = mutableMapOf<ReadingActivityKey, Long>()
+        val activity = mutableMapOf<ReadingActivityKey, BookReadingActivity>()
         candidates.chunked(LIBRARY_MAX_CONCURRENT_PAGE_REQUESTS).forEach { batch ->
             coroutineScope {
                 batch.map { book ->
                     async {
                         try {
-                            val lastReadAt = loadBookLastReadAtSuspending(book.id) { path ->
-                                request(path, "GET", null)
-                            }
-                            ReadingActivityKey(book.libraryId, book.id) to lastReadAt
+                            val audioFileIds = book.availableFileFormatsById
+                                .filterValues { it == "Audiobook" }
+                                .keys
+                                .toList()
+                            val readingActivity = loadBookReadingActivitySuspending(
+                                bookId = book.id,
+                                audioFileIds = audioFileIds
+                            ) { path -> request(path, "GET", null) }
+                            ReadingActivityKey(book.libraryId, book.id) to readingActivity
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: AuthenticationRequiredException) {
@@ -1627,9 +1695,19 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
             }
         }
         return books.map { book ->
-            activity[ReadingActivityKey(book.libraryId, book.id)]?.let {
-                book.copy(lastReadAtMillis = it, serverLastReadAtMillis = it)
-            } ?: book
+            val readingActivity = activity[ReadingActivityKey(book.libraryId, book.id)]
+            if (readingActivity == null) {
+                book.copy(availableFileFormatsById = emptyMap())
+            } else {
+                book.copy(
+                    lastReadAtMillis = readingActivity.lastReadAtMillis ?: book.lastReadAtMillis,
+                    serverLastReadAtMillis = readingActivity.lastReadAtMillis ?: book.serverLastReadAtMillis,
+                    progressSourceFileId = readingActivity.fileId,
+                    progressSourceFormat = book.availableFileFormatsById[readingActivity.fileId],
+                    progressSourcePercent = readingActivity.progressPercent,
+                    availableFileFormatsById = emptyMap()
+                )
+            }
         }
     }
 
@@ -2484,8 +2562,42 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         } else {
             parsedDetail
         }
-        bookDetailCacheStore.save(serverUrl, book.id, book.fileId, detail, book.updatedAtMillis)
-        return detail
+        val readingActivity = if (
+            book.readStatus == BookReadStatus.READING ||
+            book.readStatus == BookReadStatus.REREADING ||
+            book.progressPercent?.let { it > 0f } == true
+        ) {
+            try {
+                loadBookReadingActivitySuspending(
+                    bookId = book.id,
+                    audioFileIds = detail.availableFiles
+                        .filter { it.mediaKind == MediaKind.AUDIO }
+                        .mapNotNull { it.fileId }
+                ) { path -> request(path, "GET", null) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: AuthenticationRequiredException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        val progressSourceFileId = readingActivity?.fileId ?: book.progressSourceFileId
+        val progressSourceFile = detail.availableFiles.firstOrNull { it.fileId == progressSourceFileId }
+        val sourcedDetail = detail.copy(
+            book = detail.book.copy(
+                lastReadAtMillis = readingActivity?.lastReadAtMillis ?: detail.book.lastReadAtMillis,
+                progressSourceFileId = progressSourceFileId,
+                progressSourceFormat = progressSourceFile?.book?.let { source ->
+                    BookOrbitPayloadParser.progressSourceFormatLabel(source.format, source.mediaKind)
+                } ?: book.progressSourceFormat,
+                progressSourcePercent = readingActivity?.progressPercent ?: book.progressSourcePercent
+            )
+        )
+        bookDetailCacheStore.save(serverUrl, book.id, book.fileId, sourcedDetail, book.updatedAtMillis)
+        return sourcedDetail
     }
 
     private fun applyAudiobookManifest(
@@ -4884,6 +4996,21 @@ internal object BookOrbitPayloadParser {
                         }
                     }
                 )
+                val availableFileFormatsById = buildMap {
+                    val files = obj.optJSONArray("files") ?: return@buildMap
+                    for (fileIndex in 0 until files.length()) {
+                        val file = files.optJSONObject(fileIndex) ?: continue
+                        val fileId = file.stringValue("id", "_id", "fileId") ?: continue
+                        val fileFormat = file.stringValue("format", "mimeType", "mime_type", "extension")
+                        val fileMediaKind = inferMediaKind(
+                            fileFormat,
+                            file.stringValue("name", "title", "path", "filename")
+                        )
+                        progressSourceFormatLabel(fileFormat, fileMediaKind)?.let { label ->
+                            put(fileId, label)
+                        }
+                    }
+                }
                 val mediaKind = inferMediaKind(
                     format = format,
                     title = primaryFile?.stringValue("name", "title", "path", "filename")
@@ -4977,11 +5104,45 @@ internal object BookOrbitPayloadParser {
                         addedAtMillis = obj.timestampValue("createdAt", "addedAt", "dateAdded"),
                         updatedAtMillis = obj.timestampValue("updatedAt", "modifiedAt", "dateModified"),
                         lastReadAtMillis = lastReadAtMillis,
-                        serverLastReadAtMillis = serverLastReadAtMillis
+                        serverLastReadAtMillis = serverLastReadAtMillis,
+                        availableFileFormatsById = availableFileFormatsById
                     )
                 )
             }
         }.withCurrentDownloads(downloads)
+    }
+
+    internal fun progressSourceFormatLabel(format: String?, mediaKind: MediaKind): String? =
+        if (mediaKind == MediaKind.AUDIO) {
+            "Audiobook"
+        } else {
+            normalizedAvailableFormats(listOf(format to mediaKind)).firstOrNull()
+        }
+
+    fun parseLatestReadingActivity(payload: String): BookReadingActivity? {
+        val entries = extractProgressArray(payload, "load reading activity")
+        val activities = buildList {
+            for (index in 0 until entries.length()) {
+                val entry = entries.optJSONObject(index)
+                    ?: throw UserFacingException("The server returned malformed reading activity.")
+                val fileId = entry.stringValue("fileId", "file_id")
+                    ?: throw UserFacingException("The server returned reading activity without a file ID.")
+                if (!fileId.matches(Regex("[0-9]+"))) {
+                    throw UserFacingException("The server returned an invalid reading activity file ID.")
+                }
+                val timestamp = entry.timestampValue("updatedAt", "lastReadAt") ?: continue
+                val percentage = entry.progressPercent()?.let(::normalizeStoredProgressPercent) ?: continue
+                add(
+                    BookReadingActivity(
+                        fileId = fileId,
+                        lastReadAtMillis = timestamp,
+                        progressPercent = percentage
+                    )
+                )
+            }
+        }
+        val latestTimestamp = activities.mapNotNull(BookReadingActivity::lastReadAtMillis).maxOrNull() ?: return null
+        return activities.filter { it.lastReadAtMillis == latestTimestamp }.singleOrNull()
     }
 
     fun parseReaderProgress(
@@ -5101,6 +5262,24 @@ internal object BookOrbitPayloadParser {
             percentage = root.numberValue("percentage")?.toFloat()?.coerceIn(0f, 100f),
             revision = root.numberValue("revision")?.toInt() ?: 0,
             manifestRevision = root.stringValue("manifestRevision", "manifest_revision").orEmpty()
+        )
+    }
+
+    fun parseAudiobookReadingActivity(
+        playbackPayload: String,
+        manifestPayload: String,
+        audioFileIds: List<String>
+    ): BookReadingActivity? {
+        val state = parseAudiobookPlaybackState(playbackPayload) ?: return null
+        val manifest = parseAudiobookManifest(manifestPayload)
+        val assetIndex = manifest.assets.sortedBy(AudiobookManifestAsset::sequence)
+            .indexOfFirst { it.assetId == state.assetId }
+        val fileId = audioFileIds.getOrNull(assetIndex) ?: return null
+        val progressPercent = state.percentage?.let(::normalizeStoredProgressPercent) ?: return null
+        return BookReadingActivity(
+            fileId = fileId,
+            lastReadAtMillis = null,
+            progressPercent = progressPercent
         )
     }
 
