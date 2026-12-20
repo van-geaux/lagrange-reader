@@ -33,6 +33,7 @@
 - downloaded files remain on disk until the user removes them from the browser UI
 - queued progress may remain on disk until it is successfully synced or superseded
 - EPUB text to speech uses the Android speech engine selected on the device; some installed voices require a network service and may send spoken book text to that engine's provider, so the app displays a one-time disclosure before first use
+- PDF read aloud takes the text from the PDF on the device and hands it to the same speech engine, behind the same one-time disclosure; the acknowledgement is shared with EPUB
 
 ## Current gaps
 

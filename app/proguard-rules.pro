@@ -26,6 +26,12 @@
     public float getPageOffset(int, float);
 }
 
+# Read aloud takes this lock by name around its own PDFium text calls: PDFium is not thread-safe
+# and this is the lock the wrapper serialises every other call on.
+-keepclassmembers class com.shockwave.pdfium.PdfiumCore {
+    private static final java.lang.Object lock;
+}
+
 # AndroidX FragmentManager restores this Readium fragment by its fully qualified
 # class name. Preserve it and its constructor for PDF reader recreation.
 -keep class org.readium.r2.navigator.pdf.PdfNavigatorFragment { *; }

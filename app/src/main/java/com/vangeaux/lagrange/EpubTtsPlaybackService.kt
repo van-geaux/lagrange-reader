@@ -29,9 +29,12 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +42,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.readium.navigator.media.tts.AndroidTtsNavigator
@@ -49,6 +53,8 @@ import org.readium.navigator.media.tts.android.AndroidTtsPreferences
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.content.ContentService
+import org.readium.r2.shared.publication.services.positions
 import org.readium.r2.shared.util.Language
 
 internal object EpubTtsAccountSession {
@@ -96,7 +102,9 @@ internal data class EpubTtsSessionSpec(
     val settings: EpubTtsSettings,
     /** Per-book language override for voices; null keeps Readium's book/device language. */
     val languageTag: String? = null,
-    val playWhenReady: Boolean
+    val playWhenReady: Boolean,
+    /** [MediaKind.PDF] to read a PDF's text layer aloud; anything else is an EPUB. */
+    val mediaKind: MediaKind = MediaKind.EPUB
 )
 
 private fun ttsReaderLeaseId(requestId: Long): String = "epub-tts:$requestId"
@@ -117,6 +125,8 @@ internal suspend fun <T> createEpubTtsNavigatorOrNull(
 internal enum class EpubTtsFailureKind {
     LANGUAGE_DATA,
     NETWORK,
+    /** A PDF with no text from the starting page on, such as a scanned book. */
+    NO_TEXT,
     GENERIC
 }
 
@@ -294,6 +304,9 @@ class EpubTtsPlaybackService : Service() {
     private var lastQueuedPercent: Float? = null
     private var lastQueuedChapter = -1
     private var contentPositionIndex: EpubContentPositionIndex? = null
+    /** The reader's locator for each page of the PDF being read aloud; empty for an EPUB. */
+    private var pdfPageLocators: List<Locator> = emptyList()
+    private var lastSavedPdfPage = -1
     private val playbackWakeLock by lazy {
         (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(
             PowerManager.PARTIAL_WAKE_LOCK,
@@ -600,18 +613,26 @@ class EpubTtsPlaybackService : Service() {
         promoteToForeground(spec.title, isPlaying = false)
         openingJob = scope.launch {
             val sourceFile = File(spec.filePath)
-            val verifiedFingerprint = withContext(Dispatchers.IO) {
+            // A PDF is opened on its own path: it has no EPUB fingerprint to verify.
+            val pdf = if (spec.mediaKind == MediaKind.PDF) {
+                openPdfForSpeech(spec, sourceFile, requestGeneration) ?: return@launch
+            } else {
+                null
+            }
+            val verifiedFingerprint = if (pdf != null) null else withContext(Dispatchers.IO) {
                 verifiedEpubPublicationFingerprint(sourceFile)
             }
             if (
-                verifiedFingerprint == null ||
-                (spec.publicationFingerprint != null &&
-                    spec.publicationFingerprint != verifiedFingerprint)
+                pdf == null && (
+                    verifiedFingerprint == null ||
+                        (spec.publicationFingerprint != null &&
+                            spec.publicationFingerprint != verifiedFingerprint)
+                    )
             ) {
                 failSession(requestGeneration, EpubTtsFailureKind.GENERIC)
                 return@launch
             }
-            val opened = when (
+            val opened = pdf?.publication ?: when (
                 val result = openReadiumEpub(
                     this@EpubTtsPlaybackService,
                     sourceFile,
@@ -627,7 +648,7 @@ class EpubTtsPlaybackService : Service() {
                     return@launch
                 }
             }
-            val fingerprintAfterOpen = withContext(Dispatchers.IO) {
+            val fingerprintAfterOpen = if (pdf != null) null else withContext(Dispatchers.IO) {
                 verifiedEpubPublicationFingerprint(sourceFile)
             }
             if (fingerprintAfterOpen != verifiedFingerprint) {
@@ -709,12 +730,15 @@ class EpubTtsPlaybackService : Service() {
             seekTtsToSelection(created, spec.initialLocator, spec.selectionText)
             publication = opened
             navigator = created
+            pdfPageLocators = pdf?.pageLocators.orEmpty()
             positionIndexJob = scope.launch {
+                // Only an EPUB has one; a PDF's progress is its page.
+                val sourceFingerprint = verifiedFingerprint ?: return@launch
                 val index = loadBoundedEpubContentPositionIndex(
                     context = applicationContext,
                     sourceFile = sourceFile,
                     readingOrderHrefs = opened.readingOrder.map { it.url().toString() },
-                    sourceFingerprint = verifiedFingerprint
+                    sourceFingerprint = sourceFingerprint
                 )
                 if (isSessionCurrent(spec, requestGeneration) && publication === opened) {
                     contentPositionIndex = index
@@ -738,6 +762,69 @@ class EpubTtsPlaybackService : Service() {
             if (spec.playWhenReady) binder.play(spec.ownerToken)
             updateNotification()
         }
+    }
+
+    private class PdfForSpeech(val publication: Publication, val pageLocators: List<Locator>)
+
+    /**
+     * Opens a PDF to read aloud from the page in [spec]. Returns null after failing the session:
+     * the file would not open, or has no text from that page on, as a scanned book has none.
+     * Without the check the navigator would search every remaining page and then end in silence.
+     */
+    private suspend fun openPdfForSpeech(
+        spec: EpubTtsSessionSpec,
+        sourceFile: File,
+        requestGeneration: Long
+    ): PdfForSpeech? {
+        // A cancel does not cut the open short: a PDF opened for nobody would never be closed.
+        val result = withContext(NonCancellable) {
+            openReadiumPdf(this@EpubTtsPlaybackService, sourceFile)
+        }
+        val opened = when (result) {
+            is ReadiumPdfOpenResult.Opened -> result.publication
+            is ReadiumPdfOpenResult.Error -> {
+                currentCoroutineContext().ensureActive()
+                failSession(requestGeneration, EpubTtsFailureKind.GENERIC)
+                return null
+            }
+        }
+        // Closed here unless the session takes it over, whatever stops this short.
+        var handedOver = false
+        try {
+            currentCoroutineContext().ensureActive()
+            val text = opened.findService(ContentService::class) as? PdfTextContentService
+            val pageLocators = withContext(Dispatchers.IO) {
+                val firstSpoken = text?.let {
+                    it.firstPageWithSpeech(it.startAt(spec.initialLocator)) { isActive }
+                }
+                if (firstSpoken == null) null else opened.positions()
+            }
+            if (pageLocators == null) {
+                failSession(requestGeneration, EpubTtsFailureKind.NO_TEXT)
+                return null
+            }
+            handedOver = true
+            return PdfForSpeech(opened, pageLocators)
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            android.util.Log.w("EpubTts", "PDF could not be prepared for read aloud", error)
+            failSession(requestGeneration, EpubTtsFailureKind.GENERIC)
+            return null
+        } finally {
+            if (!handedOver) opened.close()
+        }
+    }
+
+    /**
+     * Keeps the PDF reader's own saved place on the page being read aloud, in the form the reader
+     * saves it, so the book reopens there if the app is closed while the screen is off.
+     */
+    private fun savePdfSpeechPage(spec: EpubTtsSessionSpec, locator: Locator) {
+        val page = locator.locations.position?.minus(1) ?: return
+        if (page == lastSavedPdfPage) return
+        val pageLocator = pdfPageLocators.getOrNull(page) ?: return
+        lastSavedPdfPage = page
+        ReadiumPdfLocatorStore(applicationContext).save(spec.readerKey, pageLocator)
     }
 
     private fun submitTtsPreferences(
@@ -857,8 +944,12 @@ class EpubTtsPlaybackService : Service() {
                         closeStaleSession(spec)
                         return@collect
                     }
-                    ReadiumEpubTtsPositionStore(applicationContext).save(spec.readerKey, locator)
-                    ReadiumEpubLocatorStore(applicationContext).save(spec.readerKey, locator)
+                    if (spec.mediaKind == MediaKind.PDF) {
+                        savePdfSpeechPage(spec, locator)
+                    } else {
+                        ReadiumEpubTtsPositionStore(applicationContext).save(spec.readerKey, locator)
+                        ReadiumEpubLocatorStore(applicationContext).save(spec.readerKey, locator)
+                    }
                     if (binder.state.value.isPlaying) updatePlaybackWakeLock(isPlaying = true)
                     binder.publish {
                         it.copy(locator = locator, utterance = location.utterance)
@@ -888,6 +979,8 @@ class EpubTtsPlaybackService : Service() {
         completed: Boolean = false
     ): Job? {
         if (!isSpecCurrent(spec)) return null
+        // The PDF reader follows the page being read aloud and reports its own progress.
+        if (spec.mediaKind == MediaKind.PDF) return null
         val currentBookId = spec.bookId?.takeIf { it.isNotBlank() } ?: return null
         val currentFileId = spec.fileId?.takeIf { it.isNotBlank() } ?: return null
         val chapter = openedPublication.readingOrder.indexOfFirst { link ->
@@ -980,6 +1073,8 @@ class EpubTtsPlaybackService : Service() {
         publication?.close()
         publication = null
         contentPositionIndex = null
+        pdfPageLocators = emptyList()
+        lastSavedPdfPage = -1
         binder.publish {
             it.copy(
                 isPreparing = false,
@@ -1058,6 +1153,8 @@ class EpubTtsPlaybackService : Service() {
         publication?.close()
         publication = null
         contentPositionIndex = null
+        pdfPageLocators = emptyList()
+        lastSavedPdfPage = -1
         activeSpec = null
         closingSpec?.let { spec ->
             LocalBookReaderLeaseStore(applicationContext).release(
@@ -1136,7 +1233,13 @@ class EpubTtsPlaybackService : Service() {
                     )
                     .putString(
                         MediaMetadataCompat.METADATA_KEY_ARTIST,
-                        localizedContext.getString(R.string.tts_media_artist)
+                        localizedContext.getString(
+                            if (activeSpec?.mediaKind == MediaKind.PDF) {
+                                R.string.tts_media_artist_pdf
+                            } else {
+                                R.string.tts_media_artist
+                            }
+                        )
                     )
                     .build()
             }

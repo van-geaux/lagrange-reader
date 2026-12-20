@@ -150,6 +150,7 @@
     <string name="tts_voice_section">Voice</string>
     <string name="tts_no_compatible_voices">No compatible voices available</string>
     <string name="tts_voices_filtered_hint">Voices are filtered to this EPUB\'s language. Network voices may send spoken text to their provider.</string>
+    <string name="tts_voices_filtered_hint_pdf">Voices are filtered to the language this PDF is read in. Network voices may send spoken text to their provider.</string>
     <string name="tts_apply_immediately_hint">Speed and pitch changes apply immediately. Settings below require Apply.</string>
     <string name="tts_punctuation_pauses">Extra punctuation pauses</string>
     <string name="tts_use_custom_pauses">Use custom punctuation pauses</string>
@@ -196,6 +197,7 @@
     <string name="tts_notification_play_short">Play</string>
     <string name="tts_notification_epub_narration">EPUB narration</string>
     <string name="tts_media_artist">EPUB text to speech</string>
+    <string name="tts_media_artist_pdf">PDF text to speech</string>
     <string name="tts_channel_name">EPUB narration</string>
     <string name="tts_channel_description">Keeps book narration playing while the screen is off</string>
 </resources>

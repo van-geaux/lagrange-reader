@@ -46,6 +46,7 @@ import com.github.barteksc.pdfviewer.PDFView
 import com.github.barteksc.pdfviewer.util.FitPolicy
 import com.shockwave.pdfium.PdfiumCore
 import java.io.File
+import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +68,7 @@ import org.readium.r2.navigator.preferences.ReadingProgression as ReadiumReading
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.content.ContentService
 import org.readium.r2.shared.publication.services.positions
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.http.DefaultHttpClient
@@ -104,7 +106,14 @@ internal suspend fun openReadiumPdf(
     )
     val publication = PublicationOpener(publicationParser).open(
         asset = asset,
-        allowUserInteraction = false
+        allowUserInteraction = false,
+        onCreatePublication = {
+            // Readium has no text content for a PDF, which read aloud needs. Nothing is read
+            // from the file for it until read aloud starts.
+            servicesBuilder[ContentService::class] = PdfTextContentServiceFactory(
+                PdfiumPageTextSource(appContext, file)
+            )
+        }
     ).getOrNull()
         ?: return@withContext ReadiumPdfOpenResult.Error(context.getString(R.string.pdf_could_not_open))
     if (!publication.conformsTo(Publication.Profile.PDF)) {
@@ -250,6 +259,9 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private lateinit var footerView: ComposeView
     private lateinit var headerView: ComposeView
     private lateinit var tapZoneTutorialView: ComposeView
+    private lateinit var readAloudView: ComposeView
+    private lateinit var readAloud: PdfReadAloudController
+    private var updateReaderViewportOverlaySpace: (() -> Unit)? = null
 
     private lateinit var readerKey: String
     private lateinit var libraryId: String
@@ -306,7 +318,9 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         )
         val audioPlaybackController =
             (application as BookOrbitApplication).audioPlaybackController
-        if (action == null || !volumeButtonNavigationEnabled(
+        // While the book is read aloud the volume buttons are for its volume.
+        val readingAloud = ::readAloud.isInitialized && readAloud.hasSession
+        if (readingAloud || action == null || !volumeButtonNavigationEnabled(
                 readerEnabled = readerPreferences.volumeButtonPageNavigation,
                 audiobookSessionActive = audioPlaybackController.hasActiveAudiobookSession()
             )
@@ -386,8 +400,27 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             fileId = intent.getStringExtra(EXTRA_FILE_ID),
             enabled = !isPreview
         )
+        // The token stays with the intent, so a recreated reader finds its read-aloud session.
+        val readAloudOwnerToken = intent.getStringExtra(EXTRA_READ_ALOUD_OWNER_TOKEN)
+            ?: UUID.randomUUID().toString().also {
+                intent.putExtra(EXTRA_READ_ALOUD_OWNER_TOKEN, it)
+            }
+        readAloud = PdfReadAloudController(
+            activity = this,
+            ownerToken = readAloudOwnerToken,
+            readerKey = readerKey,
+            libraryId = libraryId,
+            fileId = intent.getStringExtra(EXTRA_FILE_ID),
+            filePath = intent.getStringExtra(EXTRA_FILE_PATH).orEmpty(),
+            title = { displayTitle },
+            currentPageLocator = { pageLocators.getOrNull(currentPage) },
+            onPageSpoken = ::followReadAloud,
+            onControlsVisibilityChanged = ::syncReadAloudControls,
+            onBackgroundPlaybackChanged = ::onReadAloudBackgroundPlayback
+        )
         configureSystemBars()
         createReaderViews()
+        readAloud.bind()
         restoreReaderUi(savedInstanceState)
         discardRestoredNavigatorIfNeeded(savedInstanceState)
         installBackHandler()
@@ -520,6 +553,12 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
                             applyReaderPreferences(readerPreferences.toggledReaderLightDarkMode())
                         },
                         onPositionSelected = ::goToPage,
+                        onListenToNarration = if (isPreview) null else {
+                            {
+                                hideChrome()
+                                readAloud.request()
+                            }
+                        },
                         modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -587,7 +626,45 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             )
         )
         optionsView.bringToFront()
-        addReadiumAudioPlayerOverlay(rootView, readerViewport)
+        val audioPlayerOverlay = addReadiumAudioPlayerOverlay(
+            rootView,
+            readerViewport,
+            bindViewportSpace = false
+        )
+        readAloudView = ComposeView(this).apply {
+            visibility = View.GONE
+            setContent {
+                BookOrbitTheme(themeMode = appThemeMode) {
+                    EpubTtsControls(
+                        settings = readAloud.settings,
+                        isPlaying = readAloud.isPlaying,
+                        canGoPrevious = readAloud.canGoPrevious,
+                        canGoNext = readAloud.canGoNext,
+                        voiceLanguageTag = readAloud.voiceLanguageTag,
+                        voices = readAloud.voices,
+                        onPlayPause = readAloud::togglePlayback,
+                        onPrevious = readAloud::previous,
+                        onNext = readAloud::next,
+                        onSettingsChange = readAloud::applySettings,
+                        onClose = readAloud::close,
+                        forPdf = true
+                    )
+                }
+            }
+        }
+        rootView.addView(
+            readAloudView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
+        )
+        // The page sits above whichever of the two bars is showing.
+        updateReaderViewportOverlaySpace = bindReaderViewportAboveOverlays(
+            readerViewport,
+            listOf(audioPlayerOverlay, readAloudView)
+        )
         setContentView(rootView)
         syncReaderHeader()
     }
@@ -1013,6 +1090,36 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         goToPdfLocator(locator)
     }
 
+    /**
+     * Turns to the page being read aloud. With the reader off screen the viewer is not watched
+     * for its page, so the page is noted here for the progress the reader hands back.
+     */
+    private fun followReadAloud(pageIndex: Int) {
+        if (pageIndex == currentPage) return
+        val locator = pageLocators.getOrNull(pageIndex) ?: return
+        if (!goToPdfLocator(locator)) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            currentPage = pageIndex
+            updateResult()
+        }
+    }
+
+    private fun syncReadAloudControls() {
+        if (!::readAloudView.isInitialized) return
+        readAloudView.visibility = if (readAloud.controlsVisible) View.VISIBLE else View.GONE
+        updateReaderViewportOverlaySpace?.invoke()
+    }
+
+    /** Listening with the screen off still counts as time spent reading the book. */
+    private fun onReadAloudBackgroundPlayback(playing: Boolean) {
+        if (!::readingSessionReporter.isInitialized || publication == null) return
+        if (playing) {
+            readingSessionReporter.resume(currentProgressPercent())
+        } else {
+            readingSessionReporter.pause(currentProgressPercent())
+        }
+    }
+
     private fun applyReaderPreferences(next: LibraryReaderPreferences) {
         val normalized = next.normalized()
         val tapZoneChanged = readerTapZonePreferencesChanged(readerPreferences, normalized)
@@ -1206,7 +1313,11 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
 
     override fun onStop() {
         if (
-            shouldPauseReadingSession(isChangingConfigurations) &&
+            shouldPauseEpubReadingSessionOnStop(
+                isChangingConfigurations = isChangingConfigurations,
+                ttsPlayingInForeground = ::readAloud.isInitialized &&
+                    readAloud.hasSession && readAloud.isPlaying
+            ) &&
             ::readingSessionReporter.isInitialized
         ) {
             readingSessionReporter.pause(currentProgressPercent())
@@ -1216,6 +1327,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::readAloud.isInitialized) readAloud.onReaderResumed()
         if (::readingSessionReporter.isInitialized && publication != null && !isFinishing) {
             readingSessionReporter.resume(currentProgressPercent())
         }
@@ -1231,7 +1343,10 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing && !isChangingConfigurations) endReadingSession()
+        val readerIsClosing = isFinishing && !isChangingConfigurations
+        // Read aloud ends with the reader, as it does for an EPUB.
+        if (::readAloud.isInitialized) readAloud.release(readerIsClosing)
+        if (readerIsClosing) endReadingSession()
         super.onDestroy()
         publication?.close()
         publication = null
@@ -1249,6 +1364,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         private const val EXTRA_INITIAL_PAGE = "readium_pdf_initial_page"
         private const val EXTRA_FOLLOW_INITIAL_PAGE = "readium_pdf_follow_initial_page"
         private const val EXTRA_INITIAL_PERCENT = "readium_pdf_initial_percent"
+        private const val EXTRA_READ_ALOUD_OWNER_TOKEN = "readium_pdf_read_aloud_owner_token"
         private const val EXTRA_RESULT_PAGE = "readium_pdf_result_page"
         private const val EXTRA_RESULT_PAGE_COUNT = "readium_pdf_result_page_count"
         private const val EXTRA_RESULT_PERCENT = "readium_pdf_result_percent"
@@ -1275,6 +1391,8 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_IS_PREVIEW, launchMode == ReaderLaunchMode.PREVIEW)
             .putExtra(EXTRA_INITIAL_PAGE, initialPage)
             .putExtra(EXTRA_FOLLOW_INITIAL_PAGE, followInitialPage)
+            // In the launch intent, so a reader the system rebuilt still owns its read aloud.
+            .putExtra(EXTRA_READ_ALOUD_OWNER_TOKEN, UUID.randomUUID().toString())
 
         internal fun readProgressResult(data: Intent?): ReadiumPdfProgressResult? {
             if (data == null || !data.hasExtra(EXTRA_RESULT_PAGE)) return null

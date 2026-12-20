@@ -28,6 +28,21 @@ The EPUB reader owns publication-specific navigation and overlays. It uses `Epub
 
 The EPUB reader passes both the selected text and a paragraph locator when `Listen from here` is invoked. TTS scans utterances for the normalized selected text first, so a selected word or phrase starts in the sentence containing that text rather than at the paragraph's first sentence or the chapter beginning; the paragraph selector is only a fallback when selected text is unavailable.
 
+## PDF read aloud
+
+A PDF with a text layer is read aloud by the same service, controls, voices, and settings. The session spec carries `mediaKind = MediaKind.PDF`; everything else about requests, account epochs, the notification, and the media session is shared.
+
+- `PdfPageText.kt`: reads one page's text. The PDFium wrapper the viewer ships has no text functions, so the small native library `app/src/main/cpp/pdf_page_text.c` (`liblagrangepdftext.so`) looks up PDFium's `FPDFText_*` functions in the already-loaded `libpdfium.cr.so` and calls them on a page the wrapper opened. PDFium is not thread-safe: every read holds the wrapper's own lock (`PdfiumCore.lock`, kept by name in the R8 rules), so it cannot race the viewer's rendering. If the lock or the functions are ever missing, text reading reports nothing rather than running unguarded.
+- `PdfSpeechText.kt`: turns page text into paragraphs worth speaking. It drops running headers, footers, and lone page numbers that repeat on nearby pages, rejoins words hyphenated across lines, and finishes a sentence that runs over a page break on the page where it starts, so it is spoken in one piece and the page turns after it. The page read aloud is started on is the exception: it is spoken from its first word. A paragraph longer than Android's speech engines accept at once, such as a page of figures with no sentence in it, is cut into shorter pieces. A known limit: a heading that repeats from page to page with only its number changing ("Day 1", "Day 2") cannot be told from a running header and is not spoken.
+- `PdfTextContentService.kt`: the Readium `ContentService` that Readium's PDF support lacks. `openReadiumPdf` registers it for every PDF; nothing is read from the file until read aloud starts. Each paragraph's locator carries its page as `position`.
+- `PdfReadAloud.kt`: the PDF reader's side. `Listen` in the reader controls starts at the page on screen, after the shared privacy notice. The reader turns to the page being spoken; a PDF has no sentence highlight.
+
+The service checks first that some page from the starting page on has text. A scanned PDF has none, and read aloud then stops with a message instead of searching every page and ending in silence. A scan with an OCR text layer is read like any other PDF.
+
+The service keeps the PDF reader's saved page on the page being spoken, so the book reopens there if the app is closed while the screen is off. It does not queue server progress for a PDF: the reader follows the spoken page and reports progress the way it always does. Read aloud ends when the PDF reader closes, as it does for an EPUB.
+
+Not offered for a PDF: a per-book language (the voice follows the PDF's declared language, else the device language), starting from a selected word, and the image options in the settings.
+
 ## Account and lifecycle isolation
 
 TTS request IDs reject stale starts. Account epochs reject work belonging to a previous authenticated session. Server change, logout, and related account-bound cleanup invalidate the TTS account epoch and stop the TTS service before the old session is discarded.
@@ -40,4 +55,4 @@ TTS preferences are stored by `AppPreferencesStore`, separately from server prof
 
 ## Unsupported and deferred behavior
 
-TTS requires a readable EPUB and an available Android/Readium TTS engine. It is unavailable for Preview mode and publications where the engine cannot be created. Unsupported provider progress synchronization must remain unavailable rather than being represented as a successful TTS operation.
+TTS requires a readable EPUB, or a PDF with a text layer, and an available Android/Readium TTS engine. It is unavailable for Preview mode and publications where the engine cannot be created. Unsupported provider progress synchronization must remain unavailable rather than being represented as a successful TTS operation.

@@ -20,6 +20,8 @@ val releaseKeystoreProperties = Properties().apply {
 android {
     namespace = "com.vangeaux.lagrange"
     compileSdk = 37
+    // Builds the small library that reads PDF page text for read aloud.
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.vangeaux.lagrange"
@@ -80,6 +82,13 @@ android {
             reset()
             include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             isUniversalApk = true
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
 
