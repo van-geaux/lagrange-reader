@@ -44,7 +44,7 @@ class BookDetailReadingProgressTest {
     }
 
     @Test
-    fun `progress source is stable across selected file and prefers audio position owner`() {
+    fun `progress source stays independent of selected file when provider identifies owner`() {
         val epub = BookSummary(
             libraryId = "library",
             id = "book",
@@ -53,7 +53,9 @@ class BookDetailReadingProgressTest {
             format = "EPUB",
             mediaKind = MediaKind.EPUB,
             progressPercent = 53.53f,
-            lastReadAtMillis = 1L
+            lastReadAtMillis = 1L,
+            progressSourceFileId = "audio",
+            progressSourceFormat = "Audiobook"
         )
         val audiobook = BookSummary(
             libraryId = "library",
@@ -72,9 +74,87 @@ class BookDetailReadingProgressTest {
 
         assertEquals("audio", source?.fileId)
         assertEquals("Audiobook", bookDetailProgressFormatLabel(source!!))
-        assertEquals("EPUB", bookDetailProgressFormatLabel(epub))
+        assertEquals("Audiobook", bookDetailProgressFormatLabel(epub))
         assertEquals("53.53", bookDetailProgressPercentText(source))
         assertEquals(53.53f, bookDetailCoverProgressPercent(epub, source)!!, 0.001f)
+    }
+
+    @Test
+    fun `explicit latest progress file wins over the primary file timestamp`() {
+        val epub = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "epub",
+            title = "Book",
+            format = "EPUB",
+            mediaKind = MediaKind.EPUB,
+            progressPercent = 8.0f,
+            lastReadAtMillis = 2_000L,
+            progressSourceFileId = "audio",
+            progressSourceFormat = "Audiobook",
+            progressSourcePercent = 53.53f
+        )
+        val audiobook = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "audio",
+            title = "Book",
+            format = "M4B",
+            mediaKind = MediaKind.AUDIO,
+            progressPercent = 53.54f,
+            lastReadAtMillis = 1_000L
+        )
+
+        val source = bookDetailProgressSourceBook(epub, listOf(BookFileOption(epub), BookFileOption(audiobook)))
+
+        assertEquals("audio", source?.fileId)
+        assertEquals("Audiobook", bookDetailProgressFormatLabel(epub))
+        assertEquals("53.53", bookDetailProgressPercentText(epub))
+        assertEquals(53.53f, bookDetailCoverProgressPercent(epub, source)!!, 0.001f)
+    }
+
+    @Test
+    fun `ebook position metadata does not make the progress owner an audiobook`() {
+        val epub = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "epub",
+            title = "Book",
+            format = "EPUB",
+            mediaKind = MediaKind.EPUB,
+            progressPercent = 12.5f,
+            progressPositionMs = 1_234L
+        )
+
+        assertEquals("EPUB", bookDetailProgressFormatLabel(epub))
+    }
+
+    @Test
+    fun `ambiguous multi-file progress has no guessed format owner`() {
+        val epub = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "epub",
+            title = "Book",
+            format = "EPUB",
+            mediaKind = MediaKind.EPUB,
+            availableFormats = listOf("EPUB", "AUDIO"),
+            progressPercent = 53.54f,
+            lastReadAtMillis = 2_000L
+        )
+        val audiobook = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "audio",
+            title = "Book",
+            format = "M4B",
+            mediaKind = MediaKind.AUDIO,
+            progressPercent = 53.54f,
+            lastReadAtMillis = 1_000L
+        )
+
+        assertNull(bookDetailProgressSourceBook(epub, listOf(BookFileOption(epub), BookFileOption(audiobook))))
+        assertEquals("", bookDetailProgressFormatLabel(epub))
     }
 
     @Test

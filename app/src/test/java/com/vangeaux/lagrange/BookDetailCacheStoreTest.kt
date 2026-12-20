@@ -25,7 +25,10 @@ class BookDetailCacheStoreTest {
                     localPath = File(filesDir, "cached.epub").absolutePath,
                     readStatus = BookReadStatus.WANT_TO_READ,
                     coverAspectRatio = CoverAspectRatio.SQUARE,
-                    isServerMissing = true
+                    isServerMissing = true,
+                    progressSourceFileId = "audio-file",
+                    progressSourceFormat = "Audiobook",
+                    progressSourcePercent = 53.53f
                 ),
                 synopsis = "Cached synopsis",
                 genres = listOf("Fiction"),
@@ -73,6 +76,9 @@ class BookDetailCacheStoreTest {
             assertEquals(detail.providerIds, restored?.providerIds)
             assertEquals(detail.availableFiles, restored?.availableFiles)
             assertEquals(BookReadStatus.WANT_TO_READ, restored?.book?.readStatus)
+            assertEquals("audio-file", restored?.book?.progressSourceFileId)
+            assertEquals("Audiobook", restored?.book?.progressSourceFormat)
+            assertEquals(53.53f, restored?.book?.progressSourcePercent)
             assertEquals(CoverAspectRatio.SQUARE, restored?.book?.coverAspectRatio)
             assertTrue(restored?.book?.isServerMissing == true)
             first.save("https://example.test", "book-1", "file-1", detail.copy(userRating = null))
