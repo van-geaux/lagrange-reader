@@ -6442,8 +6442,8 @@ internal fun selectLocalBookMetadata(
 
 internal fun downloadUpdateAvailable(book: BookSummary, record: DownloadRecord): Boolean {
     val currentSourceVersion = book.updatedAtMillis ?: return false
-    val downloadedSourceVersion = record.sourceUpdatedAtMillis
-    return downloadedSourceVersion == null || currentSourceVersion > downloadedSourceVersion
+    val downloadedSourceVersion = record.sourceUpdatedAtMillis ?: return false
+    return currentSourceVersion > downloadedSourceVersion
 }
 
 internal fun downloadedFilePassesIntegrity(book: BookSummary, file: File): Boolean {

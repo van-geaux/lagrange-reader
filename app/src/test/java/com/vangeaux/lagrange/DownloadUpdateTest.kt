@@ -32,11 +32,11 @@ class DownloadUpdateTest {
     }
 
     @Test
-    fun `legacy download gets one update opportunity when catalog has a version`() {
+    fun `unknown downloaded version does not imply an update is available`() {
         val book = downloadedBook(updatedAtMillis = 100L, downloadedSourceUpdatedAtMillis = null)
 
-        assertTrue(book.hasDownloadUpdate)
-        assertTrue(downloadUpdateAvailable(book, downloadRecord(sourceUpdatedAtMillis = null)))
+        assertFalse(book.hasDownloadUpdate)
+        assertFalse(downloadUpdateAvailable(book, downloadRecord(sourceUpdatedAtMillis = null)))
     }
 
     @Test
