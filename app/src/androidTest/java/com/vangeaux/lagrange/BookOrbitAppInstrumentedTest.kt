@@ -2739,7 +2739,7 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
-    fun downloadedBookDetailsKeepDeleteLocalInMore() {
+    fun downloadedBookDetailsShowDirectDeleteWhenItIsTheOnlyOverflowAction() {
         val book = BookSummary(
             libraryId = "lib-1",
             id = "book-downloaded",
@@ -2771,14 +2771,16 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithContentDescription("Downloaded Book").performClick()
-        composeRule.onAllNodesWithText("Delete local").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("book-detail-more").assertCountEquals(0)
+        composeRule.onNodeWithTag("book-detail-delete-local").assertIsDisplayed()
         val actionBounds = composeRule.onNodeWithTag("book-detail-actions")
             .fetchSemanticsNode().boundsInRoot
-        val moreBounds = composeRule.onNodeWithTag("book-detail-more")
+        val deleteBounds = composeRule.onNodeWithTag("book-detail-delete-local")
             .fetchSemanticsNode().boundsInRoot
-        assertEquals(actionBounds.right, moreBounds.right, 1f)
-        composeRule.onNodeWithContentDescription("More book actions").performClick()
-        composeRule.onNodeWithText("Delete local").assertIsDisplayed()
+        assertEquals(actionBounds.right, deleteBounds.right, 1f)
+        composeRule.onNodeWithContentDescription("Delete local").performClick()
+        composeRule.onNodeWithText("Delete local copy?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
     }
 
     @Test
@@ -2816,6 +2818,7 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithContentDescription("Updated Book").performClick()
+        composeRule.onAllNodesWithTag("book-detail-delete-local").assertCountEquals(0)
         composeRule.onAllNodesWithText("Update local").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("More book actions").performClick()
         composeRule.onNodeWithText("Update local").assertIsDisplayed()

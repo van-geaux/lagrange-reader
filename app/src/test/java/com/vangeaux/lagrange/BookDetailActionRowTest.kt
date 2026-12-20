@@ -149,11 +149,12 @@ class BookDetailActionRowTest {
     }
 
     @Test
-    fun localUpdateDeleteAndCancelStayInMore() {
+    fun localUpdateAndCancelStayInMoreWhileStandaloneDeleteMovesDirectly() {
         val update = state(isDownloaded = true, hasDownloadUpdate = true)
         assertNull(update.inlineTransfer)
         assertEquals("Update local", update.overflowTransferLabel)
         assertTrue(update.showDeleteLocal)
+        assertFalse(update.showDeleteLocalDirectly)
         assertTrue(update.hasFixedOverflow)
 
         val active = state(
@@ -163,6 +164,7 @@ class BookDetailActionRowTest {
         )
         assertEquals("Cancel update", active.overflowTransferLabel)
         assertTrue(active.showDeleteLocal)
+        assertFalse(active.showDeleteLocalDirectly)
 
         val offline = state(
             isDownloaded = true,
@@ -171,6 +173,17 @@ class BookDetailActionRowTest {
         )
         assertNull(offline.overflowTransferLabel)
         assertTrue(offline.showDeleteLocal)
+        assertTrue(offline.showDeleteLocalDirectly)
+    }
+
+    @Test
+    fun downloadedBookWithDeleteAsOnlyOverflowActionShowsDirectDelete() {
+        val downloaded = state(isDownloaded = true)
+
+        assertNull(downloaded.overflowTransferLabel)
+        assertTrue(downloaded.showDeleteLocal)
+        assertTrue(downloaded.showDeleteLocalDirectly)
+        assertTrue(downloaded.hasFixedOverflow)
     }
 
     @Test
@@ -180,6 +193,7 @@ class BookDetailActionRowTest {
         assertNull(failedUpdate.inlineTransfer)
         assertEquals("Update local", failedUpdate.overflowTransferLabel)
         assertTrue(failedUpdate.showDeleteLocal)
+        assertFalse(failedUpdate.showDeleteLocalDirectly)
     }
 
     @Test
@@ -207,6 +221,7 @@ class BookDetailActionRowTest {
         assertEquals(BookDetailInlineTransfer.CANCEL_DOWNLOAD, active.inlineTransfer)
         assertNull(active.overflowTransferLabel)
         assertTrue(active.showDeleteLocal)
+        assertTrue(active.showDeleteLocalDirectly)
     }
 
     @Test
