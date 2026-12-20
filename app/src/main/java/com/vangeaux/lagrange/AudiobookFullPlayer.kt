@@ -134,6 +134,58 @@ internal fun fullPlayerPalette(colorScheme: ColorScheme): FullPlayerPalette = Fu
 internal fun fullPlayerLockIcon(playerLocked: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
     if (playerLocked) Icons.Default.Lock else Icons.Default.LockOpen
 
+@Composable
+internal fun FullPlayerHeader(
+    status: String,
+    playerLocked: Boolean,
+    onCollapse: () -> Unit,
+    onTogglePlayerLock: () -> Unit,
+    onClosePlayer: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("audiobook-player-header"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onCollapse,
+            enabled = !playerLocked,
+            modifier = Modifier.testTag("audiobook-player-minimize-button")
+        ) {
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.audio_collapse_player)
+            )
+        }
+        Spacer(Modifier.width(48.dp))
+        Text(
+            text = status,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        IconButton(
+            onClick = onTogglePlayerLock,
+            modifier = Modifier.testTag("audiobook-player-lock-button")
+        ) {
+            Icon(
+                fullPlayerLockIcon(playerLocked),
+                contentDescription = stringResource(
+                    if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player
+                )
+            )
+        }
+        IconButton(
+            onClick = onClosePlayer,
+            enabled = !playerLocked,
+            modifier = Modifier.testTag("audiobook-player-close-button")
+        ) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
+        }
+    }
+}
+
 internal fun audiobookChapterBounds(
     chapters: List<AudiobookChapter>,
     positionMs: Long,
@@ -327,30 +379,15 @@ internal fun ReadiumFullAudioPlayer(
                 .padding(horizontal = contentPadding, vertical = verticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onCollapse, enabled = !playerLocked) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.audio_collapse_player))
-                }
-                Text(
-                    text = stringResource(if (current.book.isDownloaded) R.string.audio_local_file else R.string.audio_stream),
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.titleMedium,
-                    letterSpacing = MaterialTheme.typography.titleMedium.letterSpacing
-                )
-                IconButton(
-                    onClick = { showPlaybackOptions = true },
-                    modifier = Modifier.testTag("audiobook-player-playback-options-button")
-                ) {
-                    Icon(
-                        Icons.Default.Settings,
-                        contentDescription = stringResource(R.string.settings_category_playback)
-                    )
-                }
-                IconButton(onClick = { closePlayer() }, enabled = !playerLocked) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
-                }
-            }
+            FullPlayerHeader(
+                status = stringResource(
+                    if (current.book.isDownloaded) R.string.audio_local_file else R.string.audio_stream
+                ),
+                playerLocked = playerLocked,
+                onCollapse = onCollapse,
+                onTogglePlayerLock = { controller.setPlayerLocked(!playerLocked) },
+                onClosePlayer = { closePlayer() }
+            )
             Spacer(Modifier.height(4.dp))
             BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth(),
@@ -604,14 +641,15 @@ internal fun ReadiumFullAudioPlayer(
                 }
                 Box(Modifier.weight(1f)) {
                     IconButton(
-                        onClick = { controller.setPlayerLocked(!playerLocked) },
-                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        onClick = { showPlaybackOptions = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(secondaryControlSize)
+                            .testTag("audiobook-player-playback-options-button")
                     ) {
                         Icon(
-                            fullPlayerLockIcon(playerLocked),
-                            contentDescription = stringResource(
-                                if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player
-                            )
+                            Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.settings_category_playback)
                         )
                     }
                 }
@@ -1134,29 +1172,15 @@ private fun FullPlayerLandscape(
                 modifier = Modifier.weight(0.58f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(controlGap)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onCollapse, enabled = !playerLocked) {
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.audio_collapse_player))
-                    }
-                    Text(
-                        text = stringResource(if (current.book.isDownloaded) R.string.audio_local_file else R.string.audio_stream),
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    IconButton(
-                        onClick = onShowPlaybackOptions,
-                        modifier = Modifier.testTag("audiobook-player-playback-options-button")
-                    ) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = stringResource(R.string.settings_category_playback)
-                        )
-                    }
-                    IconButton(onClick = { closePlayer() }, enabled = !playerLocked) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
-                    }
-                }
+                FullPlayerHeader(
+                    status = stringResource(
+                        if (current.book.isDownloaded) R.string.audio_local_file else R.string.audio_stream
+                    ),
+                    playerLocked = playerLocked,
+                    onCollapse = onCollapse,
+                    onTogglePlayerLock = { controller.setPlayerLocked(!playerLocked) },
+                    onClosePlayer = { closePlayer() }
+                )
                 Text(
                     text = current.book.title,
                     modifier = Modifier
@@ -1349,14 +1373,15 @@ private fun FullPlayerLandscape(
                     }
                     Box(Modifier.weight(1f)) {
                         IconButton(
-                            onClick = { controller.setPlayerLocked(!playerLocked) },
-                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                            onClick = onShowPlaybackOptions,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(secondaryControlSize)
+                                .testTag("audiobook-player-playback-options-button")
                         ) {
                             Icon(
-                                fullPlayerLockIcon(playerLocked),
-                                contentDescription = stringResource(
-                                    if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player
-                                )
+                                Icons.Default.Settings,
+                                contentDescription = stringResource(R.string.settings_category_playback)
                             )
                         }
                     }

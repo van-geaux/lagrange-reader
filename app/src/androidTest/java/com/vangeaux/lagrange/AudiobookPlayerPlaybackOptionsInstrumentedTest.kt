@@ -2,18 +2,24 @@ package com.vangeaux.lagrange
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -21,6 +27,38 @@ import org.junit.Test
 
 class AudiobookPlayerPlaybackOptionsInstrumentedTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun headerCentersStatusAndPlacesLockBeforeClose() {
+        var playerLocked by mutableStateOf(false)
+
+        compose.setContent {
+            BookOrbitTheme {
+                Box(Modifier.width(360.dp)) {
+                    FullPlayerHeader(
+                        status = "LOCAL FILE",
+                        playerLocked = playerLocked,
+                        onCollapse = {},
+                        onTogglePlayerLock = { playerLocked = !playerLocked },
+                        onClosePlayer = {}
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("audiobook-player-header").assertIsDisplayed()
+        val statusBounds = compose.onNodeWithText("LOCAL FILE").getUnclippedBoundsInRoot()
+        assertEquals(180f, statusBounds.left.value + (statusBounds.right.value - statusBounds.left.value) / 2f, 1f)
+        val lockBounds = compose.onNodeWithTag("audiobook-player-lock-button").getUnclippedBoundsInRoot()
+        val closeBounds = compose.onNodeWithTag("audiobook-player-close-button").getUnclippedBoundsInRoot()
+        assertTrue(lockBounds.left < closeBounds.left)
+        compose.onNodeWithTag("audiobook-player-close-button").assertIsEnabled()
+
+        compose.onNodeWithTag("audiobook-player-lock-button").performClick()
+        compose.onNodeWithTag("audiobook-player-close-button").assertIsNotEnabled()
+        compose.onNodeWithTag("audiobook-player-minimize-button").assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(playerLocked) }
+    }
 
     @Test
     fun playbackOptionsOverlayMirrorsSettingsAndLeavesPlayerOpen() {
