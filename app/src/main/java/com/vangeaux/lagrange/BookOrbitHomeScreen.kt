@@ -6198,6 +6198,17 @@ internal fun OptionsScreen(
                 }
             )
         }
+        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "open-full-audiobook-player") {
+            AppPreferenceSwitchRow(
+                title = stringResource(R.string.settings_open_full_audiobook_player),
+                summary = stringResource(R.string.settings_open_full_audiobook_player_summary),
+                checked = preferences.openFullAudioPlayerOnStart,
+                testTag = "options-full-audiobook-player-on-start",
+                onCheckedChange = {
+                    onPreferencesChange(preferences.copy(openFullAudioPlayerOnStart = it))
+                }
+            )
+        }
         if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "confirm-audiobook-seek") {
             AppPreferenceSwitchRow(
                 title = stringResource(R.string.settings_confirm_audiobook_seek),

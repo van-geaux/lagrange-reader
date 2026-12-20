@@ -235,6 +235,35 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `disabling full player on start keeps direct and continue audiobook starts compact`() = runTest {
+        val audiobook = book.copy(
+            id = "audio-compact-start",
+            fileId = "audio-file-compact-start",
+            title = "Compact-start audiobook",
+            mediaKind = MediaKind.AUDIO
+        )
+        fun coordinator() = AppCoordinator(
+            FakeBookOrbitDataSource(
+                buildReaderResult = ReaderState(
+                    book = audiobook,
+                    streamUrl = "$serverUrl/audio"
+                )
+            ),
+            StandardTestDispatcher(testScheduler)
+        ).also { it.setAudioPlaybackOpener { _, _ -> true } }
+
+        val directCoordinator = coordinator()
+        directCoordinator.openBook(audiobook, openFullAudioPlayerOnStart = false)
+        advanceUntilIdle()
+        assertNull(directCoordinator.fullAudioPlayerBook.value)
+
+        val continueCoordinator = coordinator()
+        continueCoordinator.continueBook(audiobook, openFullAudioPlayerOnStart = false)
+        advanceUntilIdle()
+        assertNull(continueCoordinator.fullAudioPlayerBook.value)
+    }
+
+    @Test
     fun `opening grouped audiobook passes complete selected format to playback`() = runTest {
         val selectedBook = book.copy(
             id = "audio-1",

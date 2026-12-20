@@ -543,8 +543,12 @@ private fun BookOrbitDestination(
             statisticsLoader = coordinator::loadUserStatistics,
             statisticsAvailable = coordinator.statisticsAvailable(),
             catalogImageLoader = coordinator::loadCatalogImage,
-            onBookOpen = coordinator::openBook,
-            onContinueBook = coordinator::continueBook,
+            onBookOpen = { book ->
+                coordinator.openBook(book, appPreferences.openFullAudioPlayerOnStart)
+            },
+            onContinueBook = { book ->
+                coordinator.continueBook(book, appPreferences.openFullAudioPlayerOnStart)
+            },
             onPreview = coordinator::previewBook,
             onDownload = coordinator::downloadBook,
             onDownloadSingleFile = coordinator::downloadSingleFile,

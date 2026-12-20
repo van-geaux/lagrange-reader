@@ -13,6 +13,11 @@ class AppPreferencesStoreTest {
     }
 
     @Test
+    fun `full audiobook player opens by default`() {
+        assertEquals(true, AppPreferences().openFullAudioPlayerOnStart)
+    }
+
+    @Test
     fun `tablet layout mode defaults to automatic`() {
         assertEquals(TabletLayoutMode.AUTO, AppPreferences().tabletLayoutMode)
     }

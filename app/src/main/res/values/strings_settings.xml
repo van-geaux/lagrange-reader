@@ -78,6 +78,8 @@
     <string name="settings_background_refresh_summary">Choose which networks may refresh metadata and covers</string>
     <string name="settings_pause_audiobook">Pause audiobook for audio interruptions</string>
     <string name="settings_pause_audiobook_summary">Pause briefly when another app or system sound takes audio focus</string>
+    <string name="settings_open_full_audiobook_player">Open full audiobook player by default</string>
+    <string name="settings_open_full_audiobook_player_summary">When off, new audiobook playback starts in the compact player</string>
 
     <!-- Automatic book downloads -->
     <string name="settings_auto_download_title">Automatic book downloads</string>

@@ -46,6 +46,7 @@ class AppPreferencesStoreInstrumentedTest {
             backgroundRefreshNetworkPolicy = BackgroundRefreshNetworkPolicy.DISABLED,
             confirmDeleteLocalCopy = false,
             confirmAudiobookSeek = false,
+            openFullAudioPlayerOnStart = false,
             epubImageMinimumDimensionPx = 525,
             seriesGroupingMode = SeriesGroupingMode.FORMAT,
             showDetailedBookCards = false,
@@ -68,6 +69,29 @@ class AppPreferencesStoreInstrumentedTest {
             assertEquals(expected, AppPreferencesStore(context).read())
         } finally {
             store.save(original)
+        }
+    }
+
+    @Test
+    fun fullAudiobookPlayerPreferenceDefaultsToExpanded() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val preferences = context.getSharedPreferences(
+            "app_preferences",
+            android.content.Context.MODE_PRIVATE
+        )
+        val key = "open_full_audio_player_on_start"
+        val hadStoredValue = preferences.contains(key)
+        val originalValue = preferences.getBoolean(key, true)
+
+        try {
+            preferences.edit().remove(key).commit()
+            assertTrue(AppPreferencesStore(context).read().openFullAudioPlayerOnStart)
+        } finally {
+            if (hadStoredValue) {
+                preferences.edit().putBoolean(key, originalValue).commit()
+            } else {
+                preferences.edit().remove(key).commit()
+            }
         }
     }
 
