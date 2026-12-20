@@ -239,8 +239,8 @@ data class BookSummary(
     val isDownloaded: Boolean get() = !localPath.isNullOrBlank()
     val isLocalOnly: Boolean get() = isLocalOnlyOverride ?: libraryId.isBlank()
     val hasDownloadUpdate: Boolean
-        get() = isDownloaded && updatedAtMillis != null &&
-            (downloadedSourceUpdatedAtMillis == null || updatedAtMillis > downloadedSourceUpdatedAtMillis)
+        get() = isDownloaded && downloadedSourceUpdatedAtMillis != null && updatedAtMillis != null &&
+            updatedAtMillis > downloadedSourceUpdatedAtMillis
 }
 
 /**

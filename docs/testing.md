@@ -137,7 +137,9 @@ On Home, Library, Search, Series, Authors, Genre, and Local books, verify:
 - `Clear` and `Clear all` remove failed state without cancelling active transfers;
 - force-closing during a transfer restores a failed row with `Retry` and `Clear`;
 - a failed first download stays out of Local books;
-- a failed update preserves the previous local copy and exposes `Update local` plus `Delete local`.
+- a failed update preserves the previous local copy and exposes `Update local` plus `Delete local`;
+- a downloaded book with missing source-version metadata does not offer `Update local` solely because the catalog version is unknown, while a strictly newer comparable source version does;
+- in Book Detail, a direct trash action replaces More when Delete local is the only trailing action; when Update local or Cancel update is also available, More retains Delete local.
 - after a completed Kavita download, refresh while online and confirm the book remains downloaded; disable network access and open it from Home, Browse, and Local books using the retained local copy;
 - for Kavita PDFs, open an online PDF that is not already downloaded and confirm Readium opens it from a readable local file and a managed download is recorded; reopen the completed local copy while online and offline; if no completed local copy exists in an explicitly offline open, confirm no server request/download starts and an unavailable-offline error is shown;
 - for Kavita, mark one book read and then unread; confirm only that book changes, its progress resets, and the action succeeds without the series-scope error.

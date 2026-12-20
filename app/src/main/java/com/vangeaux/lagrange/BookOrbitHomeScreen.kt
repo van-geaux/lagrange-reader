@@ -15108,22 +15108,34 @@ internal fun BookDetails(
                             )
                         }
                     }
-                    if (actionState.hasFixedOverflow) Box {
-                        IconButton(onClick = { showActionMenu = true }, modifier = Modifier.testTag("book-detail-more")) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.browse_more_book_actions))
-                        }
-                        DropdownMenu(expanded = showActionMenu, onDismissRequest = { showActionMenu = false }) {
-                            actionState.overflowTransferRes?.let { label ->
-                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                                    showActionMenu = false
-                                    if (actionState.overflowTransferIsCancel) cancelSelectedGroupDownloads() else onDownload(displayBook)
-                                })
+                    if (actionState.hasFixedOverflow) {
+                        if (actionState.showDeleteLocalDirectly) {
+                            IconButton(
+                                onClick = { onDeleteLocalCopy(displayBook) },
+                                modifier = Modifier.testTag("book-detail-delete-local")
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.browse_delete_local)
+                                )
                             }
-                            if (actionState.showDeleteLocal) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = {
-                                    showActionMenu = false
-                                    onDeleteLocalCopy(displayBook)
-                                })
+                        } else Box {
+                            IconButton(onClick = { showActionMenu = true }, modifier = Modifier.testTag("book-detail-more")) {
+                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.browse_more_book_actions))
+                            }
+                            DropdownMenu(expanded = showActionMenu, onDismissRequest = { showActionMenu = false }) {
+                                actionState.overflowTransferRes?.let { label ->
+                                    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
+                                        showActionMenu = false
+                                        if (actionState.overflowTransferIsCancel) cancelSelectedGroupDownloads() else onDownload(displayBook)
+                                    })
+                                }
+                                if (actionState.showDeleteLocal) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = {
+                                        showActionMenu = false
+                                        onDeleteLocalCopy(displayBook)
+                                    })
+                                }
                             }
                         }
                     }
@@ -16567,6 +16579,8 @@ internal data class BookDetailActionState(
     @StringRes val overflowTransferRes: Int? = null,
     val overflowTransferIsCancel: Boolean = false
 ) {
+    val showDeleteLocalDirectly: Boolean
+        get() = showDeleteLocal && overflowTransferLabel == null
     val hasFixedOverflow: Boolean
         get() = overflowTransferLabel != null || showDeleteLocal
 }
