@@ -1918,11 +1918,14 @@ internal object AndroidAutoSpeedController {
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
+@Suppress("UNUSED_PARAMETER")
 internal fun audiobookAutoMediaButtonPreferences(
     hasChapters: Boolean = true,
     currentSpeed: Float = 1.0f
 ): List<CommandButton> = buildList {
-    // Primary transport slots flanking Play/Pause: Circular -30s and +30s icons.
+    // Primary Android Auto custom actions: -30s, +30s, and Cycle Playback Speed.
+    // Chapters are exposed via the Queue button (and optionally steering-wheel skip controls),
+    // avoiding duplicate Previous/Next buttons and overflow menus on the playback bar.
     add(
         CommandButton.Builder(CommandButton.ICON_SKIP_BACK_30)
             .setSessionCommand(audiobookAutoSeekBackSessionCommand)
@@ -1937,25 +1940,6 @@ internal fun audiobookAutoMediaButtonPreferences(
             .setEnabled(true)
             .build()
     )
-    // Secondary custom buttons expose Previous Chapter, Next Chapter, and Cycle Playback Speed.
-    if (hasChapters) {
-        add(
-            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                .setSessionCommand(audiobookPreviousChapterSessionCommand)
-                .setDisplayName(
-                    AndroidAutoStrings.get(R.string.auto_previous_chapter, "Previous chapter")
-                )
-                .setEnabled(true)
-                .build()
-        )
-        add(
-            CommandButton.Builder(CommandButton.ICON_NEXT)
-                .setSessionCommand(audiobookNextChapterSessionCommand)
-                .setDisplayName(AndroidAutoStrings.get(R.string.auto_next_chapter, "Next chapter"))
-                .setEnabled(true)
-                .build()
-        )
-    }
     add(AndroidAutoSpeedController.buildCycleSpeedCommandButton(currentSpeed))
 }
 
@@ -1969,11 +1953,10 @@ internal fun audiobookAutoPlayerCommands(
     .remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
     .build()
 
+@androidx.annotation.OptIn(UnstableApi::class)
 internal fun androidAutoSessionExtras(): Bundle = Bundle().apply {
-    putBoolean("android.media.browse.SLOT_RESERVATION_SKIP_TO_PREV", false)
-    putBoolean("android.media.browse.SLOT_RESERVATION_SKIP_TO_NEXT", false)
-    putBoolean("androidx.media.MediaSessionCompat.Extras.KEY_SLOT_RESERVATION_SKIP_TO_PREV", false)
-    putBoolean("androidx.media.MediaSessionCompat.Extras.KEY_SLOT_RESERVATION_SKIP_TO_NEXT", false)
+    putBoolean(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_PREV, false)
+    putBoolean(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_NEXT, false)
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -3521,24 +3504,30 @@ internal fun ReadiumAudioPlaybackService.refreshAndroidAutoCustomLayout(
         ?: AppPreferencesStore(applicationContext).readAudioPlaybackSpeed()
     val hasChapters = hasChaptersOverride ?: activeSessionHasChapters()
     val autoConnected = hasConnectedAndroidAutoController()
-    val activeLayout = if (autoConnected) {
-        audiobookAutoMediaButtonPreferences(
-            hasChapters = hasChapters,
-            currentSpeed = currentSpeed
-        )
-    } else {
-        audiobookMediaButtonPreferences(applicationContext)
-    }
+    val autoLayout = audiobookAutoMediaButtonPreferences(
+        hasChapters = hasChapters,
+        currentSpeed = currentSpeed
+    )
+    val phoneLayout = audiobookMediaButtonPreferences(applicationContext)
     val sessionCommands = audiobookAvailableSessionCommands()
-    val activePlayerCommands = if (autoConnected) {
-        audiobookAutoPlayerCommands(session.player.availableCommands)
-    } else {
-        audiobookExternalPlayerCommands(session.player.availableCommands)
-    }
+    val autoPlayerCommands = audiobookAutoPlayerCommands(session.player.availableCommands)
+    val phonePlayerCommands = audiobookExternalPlayerCommands(session.player.availableCommands)
 
-    session.setCustomLayout(activeLayout)
+    session.setSessionExtras(androidAutoSessionExtras())
+    session.setCustomLayout(if (autoConnected) autoLayout else phoneLayout)
     session.connectedControllers.forEach { controller ->
-        session.setAvailableCommands(controller, sessionCommands, activePlayerCommands)
+        val isAutoController = session.isAutoCompanionController(controller) ||
+            session.isAutomotiveController(controller) ||
+            controller.packageName in KNOWN_AUTOMOTIVE_PACKAGES
+        session.setAvailableCommands(
+            controller,
+            sessionCommands,
+            if (isAutoController) autoPlayerCommands else phonePlayerCommands
+        )
+        session.setCustomLayout(
+            controller,
+            if (isAutoController) autoLayout else phoneLayout
+        )
     }
 }
 
