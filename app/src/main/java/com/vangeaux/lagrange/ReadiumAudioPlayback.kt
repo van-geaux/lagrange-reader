@@ -410,6 +410,9 @@ private class ReadAlongMediaNotificationProvider(
         action: String,
         extras: Bundle
     ): Boolean = audiobookProvider.handleCustomCommand(mediaSession, action, extras)
+
+    override fun getNotificationChannelInfo(): MediaNotification.Provider.NotificationChannelInfo =
+        audiobookProvider.getNotificationChannelInfo()
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
