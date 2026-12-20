@@ -604,13 +604,21 @@ class AppCoordinator internal constructor(
 
     internal suspend fun loadAudiobookSessionHistory(book: BookSummary): List<AudiobookSessionEvent> {
         val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
-        return sessionHistoryStore?.read(serverUrl, book).orEmpty()
+        return if (book.fileId == null) {
+            sessionHistoryStore?.readAcrossFiles(serverUrl, book).orEmpty()
+        } else {
+            sessionHistoryStore?.read(serverUrl, book).orEmpty()
+        }
     }
 
     internal fun clearAudiobookSessionHistory(book: BookSummary) {
         scope.launch {
             val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
-            sessionHistoryStore?.clearBook(serverUrl, book)
+            if (book.fileId == null) {
+                sessionHistoryStore?.clearAcrossFiles(serverUrl, book)
+            } else {
+                sessionHistoryStore?.clearBook(serverUrl, book)
+            }
         }
     }
 
