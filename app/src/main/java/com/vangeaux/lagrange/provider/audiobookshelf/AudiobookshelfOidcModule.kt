@@ -5,6 +5,7 @@ import com.vangeaux.lagrange.BookOrbitOidcCallback
 import com.vangeaux.lagrange.BookOrbitOidcProvider
 import com.vangeaux.lagrange.BookOrbitOidcTransaction
 import com.vangeaux.lagrange.PROVIDER_AUDIOBOOKSHELF
+import com.vangeaux.lagrange.R
 import com.vangeaux.lagrange.ServerProfileStore
 import com.vangeaux.lagrange.core.ServerHostedOidcModule
 import com.vangeaux.lagrange.normalizeServerUrl
@@ -19,7 +20,10 @@ internal class AudiobookshelfOidcModuleImpl(
         val profile = profiles.active()
             ?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF }
             ?: return emptyList()
-        return client.loadProviders(profile.serverUrl)
+        return client.loadProviders(
+            profile.serverUrl,
+            repository.appContext.getString(R.string.provider_audiobookshelf_name)
+        )
     }
 
     override suspend fun createTransaction(

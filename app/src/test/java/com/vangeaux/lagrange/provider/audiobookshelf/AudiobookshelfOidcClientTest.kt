@@ -36,13 +36,14 @@ class AudiobookshelfOidcClientTest {
             server.enqueue(MockResponse().setBody("""{"app":"audiobookshelf","authMethods":["local"]}"""))
 
             val client = AudiobookshelfOidcClient(OkHttpClient())
-            val enabled = client.loadProviders(server.url("/library").toString())
-            val disabled = client.loadProviders(server.url("/library").toString())
+            val providerLabel = "Translated provider label"
+            val enabled = client.loadProviders(server.url("/library").toString(), providerLabel)
+            val disabled = client.loadProviders(server.url("/library").toString(), providerLabel)
 
             assertEquals(1, enabled.size)
             assertEquals("audiobookshelf", enabled.single().slug)
             assertTrue(enabled.single().enabled)
-            assertEquals("Audiobookshelf SSO", enabled.single().label)
+            assertEquals(providerLabel, enabled.single().label)
             assertTrue(disabled.isEmpty())
             assertEquals("/library/status", server.takeRequest().path)
             assertEquals("/library/status", server.takeRequest().path)

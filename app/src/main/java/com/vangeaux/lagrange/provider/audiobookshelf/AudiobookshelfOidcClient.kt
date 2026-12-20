@@ -29,7 +29,7 @@ internal class AudiobookshelfOidcClient(
         .followSslRedirects(false)
         .build()
 
-    suspend fun loadProviders(serverUrl: String): List<BookOrbitOidcProvider> = withContext(Dispatchers.IO) {
+    suspend fun loadProviders(serverUrl: String, displayLabel: String): List<BookOrbitOidcProvider> = withContext(Dispatchers.IO) {
         val base = normalizedBase(serverUrl)
         val request = Request.Builder()
             .url(audiobookshelfStatusUrl(base))
@@ -47,7 +47,7 @@ internal class AudiobookshelfOidcClient(
                 BookOrbitOidcProvider(
                     slug = PROVIDER_SLUG,
                     enabled = true,
-                    label = "Audiobookshelf SSO",
+                    label = displayLabel,
                     clientId = "",
                     scopes = "",
                     authorizationEndpoint = null
