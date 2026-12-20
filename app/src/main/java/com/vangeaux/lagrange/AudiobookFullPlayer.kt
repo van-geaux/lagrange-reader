@@ -7,6 +7,8 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.automirrored.filled.List
@@ -27,7 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-
+import androidx.compose.foundation.layout.widthIn
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -42,7 +44,11 @@ import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Forward30
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -150,6 +156,8 @@ internal fun audiobookChapterEndMs(
 @Composable
 internal fun ReadiumFullAudioPlayer(
     controller: ReadiumAudioPlaybackController,
+    appPreferences: AppPreferences,
+    onAppPreferencesChange: (AppPreferences) -> Unit,
     onCollapse: () -> Unit,
     onBookDetails: (BookSummary) -> Unit,
     onClosePlayer: () -> Unit,
@@ -161,6 +169,7 @@ internal fun ReadiumFullAudioPlayer(
     onConfirmAudiobookSeekChange: (Boolean) -> Unit = {}
 ) {
     val playerLocked by controller.playerLocked.collectAsState()
+    var showPlaybackOptions by remember { mutableStateOf(false) }
     val palette = fullPlayerPalette(MaterialTheme.colorScheme)
     val playerScope = rememberCoroutineScope()
     val closePlayer = {
@@ -222,6 +231,9 @@ internal fun ReadiumFullAudioPlayer(
             chapterPositionMs = chapterPositionMs,
             chapterBoundsAvailable = bounds != null,
             playerLocked = playerLocked,
+            appPreferences = appPreferences,
+            onAppPreferencesChange = onAppPreferencesChange,
+            onShowPlaybackOptions = { showPlaybackOptions = true },
             onCollapse = onCollapse,
             onBookDetails = onBookDetails,
             onClosePlayer = onClosePlayer,
@@ -232,12 +244,19 @@ internal fun ReadiumFullAudioPlayer(
             confirmAudiobookSeek = confirmAudiobookSeek,
             onConfirmAudiobookSeekChange = onConfirmAudiobookSeekChange
         )
+        if (showPlaybackOptions) {
+            FullPlayerPlaybackOptionsDialog(
+                preferences = appPreferences,
+                onPreferencesChange = onAppPreferencesChange,
+                onDismiss = { showPlaybackOptions = false }
+            )
+        }
         return
     }
     val sleepTimer by controller.sleepTimer.collectAsState()
     val context = LocalContext.current
     val preferences = remember { AppPreferencesStore(context) }
-    val scaleBySpeed = remember(playback.speed, playback.positionMs) { preferences.read().scaleProgressByPlaybackSpeed }
+    val scaleBySpeed = appPreferences.scaleProgressByPlaybackSpeed
     var skipBackSeconds by remember { mutableIntStateOf(preferences.readAudioSkipBackSeconds()) }
     var skipForwardSeconds by remember { mutableIntStateOf(preferences.readAudioSkipForwardSeconds()) }
     var intervalDirection by remember { mutableStateOf<SkipDirection?>(null) }
@@ -319,6 +338,15 @@ internal fun ReadiumFullAudioPlayer(
                     style = MaterialTheme.typography.titleMedium,
                     letterSpacing = MaterialTheme.typography.titleMedium.letterSpacing
                 )
+                IconButton(
+                    onClick = { showPlaybackOptions = true },
+                    modifier = Modifier.testTag("audiobook-player-playback-options-button")
+                ) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.settings_category_playback)
+                    )
+                }
                 IconButton(onClick = { closePlayer() }, enabled = !playerLocked) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
                 }
@@ -603,6 +631,13 @@ internal fun ReadiumFullAudioPlayer(
         }
     }
 
+    if (showPlaybackOptions) {
+        FullPlayerPlaybackOptionsDialog(
+            preferences = appPreferences,
+            onPreferencesChange = onAppPreferencesChange,
+            onDismiss = { showPlaybackOptions = false }
+        )
+    }
     if (speedOverlayVisible) {
         AudiobookPlaybackSpeedOverlay(
             speed = playback.speed,
@@ -673,6 +708,140 @@ internal fun ReadiumFullAudioPlayer(
             confirmButton = { TextButton(onClick = { intervalDirection = null }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
+}
+
+@Composable
+internal fun FullPlayerPlaybackOptionsDialog(
+    preferences: AppPreferences,
+    onPreferencesChange: (AppPreferences) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 480.dp)
+                .heightIn(max = 620.dp)
+                .testTag("audiobook-player-playback-options-dialog"),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 8.dp
+        ) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, top = 8.dp, end = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_category_playback),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.common_close))
+                    }
+                }
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.auto_settings_scale_progress_title),
+                    summary = stringResource(R.string.auto_settings_scale_progress_summary),
+                    checked = preferences.scaleProgressByPlaybackSpeed,
+                    testTag = "audiobook-options-scale-progress-speed",
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(scaleProgressByPlaybackSpeed = it))
+                    }
+                )
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.auto_settings_timeline_by_chapter_title),
+                    summary = stringResource(R.string.auto_settings_timeline_by_chapter_summary),
+                    checked = preferences.androidAutoTimelineByChapter,
+                    testTag = "audiobook-options-aa-timeline-by-chapter",
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(androidAutoTimelineByChapter = it))
+                    }
+                )
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.settings_open_audiobook_player_full_screen),
+                    summary = stringResource(R.string.settings_open_audiobook_player_full_screen_summary),
+                    checked = preferences.openAudiobookPlayerFullScreenOnStart,
+                    testTag = "audiobook-options-open-full-player-on-start",
+                    onCheckedChange = {
+                        onPreferencesChange(
+                            preferences.copy(openAudiobookPlayerFullScreenOnStart = it)
+                        )
+                    }
+                )
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.settings_confirm_audiobook_seek),
+                    summary = stringResource(R.string.settings_confirm_audiobook_seek_summary),
+                    checked = preferences.confirmAudiobookSeek,
+                    testTag = "audiobook-options-confirm-seek",
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(confirmAudiobookSeek = it))
+                    }
+                )
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.settings_pause_audiobook),
+                    summary = stringResource(R.string.settings_pause_audiobook_summary),
+                    checked = preferences.pauseAudiobookForAudioInterruptions,
+                    testTag = "audiobook-options-pause-interruptions",
+                    onCheckedChange = {
+                        onPreferencesChange(
+                            preferences.copy(pauseAudiobookForAudioInterruptions = it)
+                        )
+                    }
+                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.auto_settings_steering_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        stringResource(R.string.auto_settings_steering_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.auto_settings_vehicle_skip_title),
+                    summary = stringResource(R.string.auto_settings_vehicle_skip_summary),
+                    checked = preferences.vehicleSkipButtonsJumpChapters,
+                    testTag = "audiobook-options-aa-vehicle-skip-chapters",
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(vehicleSkipButtonsJumpChapters = it))
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullPlayerPreferenceSwitchRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(summary) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag)
+            .clickable { onCheckedChange(!checked) }
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -825,6 +994,9 @@ private fun FullPlayerLandscape(
     chapterPositionMs: Long,
     chapterBoundsAvailable: Boolean,
     playerLocked: Boolean,
+    appPreferences: AppPreferences,
+    onAppPreferencesChange: (AppPreferences) -> Unit,
+    onShowPlaybackOptions: () -> Unit,
     onCollapse: () -> Unit,
     onBookDetails: (BookSummary) -> Unit,
     onClosePlayer: () -> Unit,
@@ -846,7 +1018,7 @@ private fun FullPlayerLandscape(
     BackHandler(onBack = { if (!playerLocked) onCollapse() })
     val context = LocalContext.current
     val preferences = remember { AppPreferencesStore(context) }
-    val scaleBySpeed = remember(playback.speed, playback.positionMs) { preferences.read().scaleProgressByPlaybackSpeed }
+    val scaleBySpeed = appPreferences.scaleProgressByPlaybackSpeed
     val sleepTimer by controller.sleepTimer.collectAsState()
     var showCoverViewer by remember(current.book.id, current.book.fileId) { mutableStateOf(false) }
     var speedOverlayVisible by remember { mutableStateOf(false) }
@@ -972,6 +1144,15 @@ private fun FullPlayerLandscape(
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleMedium
                     )
+                    IconButton(
+                        onClick = onShowPlaybackOptions,
+                        modifier = Modifier.testTag("audiobook-player-playback-options-button")
+                    ) {
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.settings_category_playback)
+                        )
+                    }
                     IconButton(onClick = { closePlayer() }, enabled = !playerLocked) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
                     }
