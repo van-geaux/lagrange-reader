@@ -144,7 +144,7 @@ internal fun ServerSetupScreen(
                         onDismissRequest = { providerMenuExpanded = false },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        listOf(PROVIDER_BOOKORBIT, PROVIDER_KOMGA, PROVIDER_KAVITA, PROVIDER_GRIMMORY, PROVIDER_OPDS).forEach { option ->
+                        listOf(PROVIDER_BOOKORBIT, PROVIDER_KOMGA, PROVIDER_KAVITA, PROVIDER_GRIMMORY, PROVIDER_AUDIOBOOKSHELF, PROVIDER_OPDS).forEach { option ->
                             DropdownMenuItem(
                                 text = { Text(serverProviderDisplayName(option)) },
                                 onClick = {
@@ -575,7 +575,7 @@ internal fun LoginScreen(
                         ) {
                             Text(stringResource(R.string.login_open_server_sign_in))
                         }
-                    } else if (providerId == PROVIDER_BOOKORBIT) {
+                    } else if (providerId == PROVIDER_BOOKORBIT || providerId == PROVIDER_GRIMMORY) {
                         OutlinedButton(
                             onClick = onOpenOidcSignIn,
                             enabled = !isSubmitting,

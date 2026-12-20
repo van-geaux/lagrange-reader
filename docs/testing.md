@@ -83,7 +83,7 @@ The verified issue #411 handoff used `app/build/outputs/apk/debug/Lagrange-debug
 
 On a connected device, switch between configured BookOrbit, Komga, Kavita, and Grimmory servers without restarting the app. Verify each provider rebinds its supported modules, audiobook playback opens only where supported, and unsupported providers show an explicit unavailable state instead of stale callbacks or empty success. Repeat after sign-out/server change and after process recreation.
 
-Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/provider-checklists/kavita.md`](provider-checklists/kavita.md), and [`docs/provider-checklists/grimmory.md`](provider-checklists/grimmory.md) for provider-specific catalog, format, progress, download, authentication, and offline-reader validation. Use [`docs/provider-checklists/module-function-matrix.md`](provider-checklists/module-function-matrix.md) to confirm provider-exclusive actions remain unavailable when the selected provider lacks the capability.
+Use [`docs/provider-checklists/komga.md`](provider-checklists/komga.md), [`docs/provider-checklists/kavita.md`](provider-checklists/kavita.md), [`docs/provider-checklists/grimmory.md`](provider-checklists/grimmory.md), and [`docs/provider-checklists/audiobookshelf.md`](provider-checklists/audiobookshelf.md) for provider-specific catalog, series detail/navigation, format, progress, download, authentication, and offline-reader validation. Use [`docs/provider-checklists/module-function-matrix.md`](provider-checklists/module-function-matrix.md) to confirm provider-exclusive actions remain unavailable when the selected provider lacks the capability.
 
 ### Generic OPDS setup and navigation
 
@@ -144,6 +144,8 @@ On Home, Library, Search, Series, Authors, Genre, and Local books, verify:
 - for BookOrbit, download two adjacent comic volumes in one series. Open each from Local books through Book Detail → Read and confirm its displayed content is the selected volume, then disable network access and reopen both to verify each uses its matching local copy.
 - for Kavita, switch between two profiles that use the same server or server origin; confirm the active profile's JWT/cookie is the only session used, and that restoring one profile cannot authenticate requests as the other.
 - for Kavita background cache warming, verify each continuation advances one catalog page and does not restart a complete-library scan; confirm a server/profile change stops the old worker without writing into the new profile's cache.
+
+For book and series catalogs with multi-column vertical grids, compare square-only rows, portrait-only rows, and mixed rows: square-only rows should advance at square-cover height, portrait-only rows should retain portrait proportions, and mixed rows should match the tallest tile. Confirm horizontal shelves retain portrait slots and bottom alignment, including for square-cover items.
 
 For book thumbnails on Home, Library, Search, Series, Authors, Genre, and Local books, verify that an untouched unread book shows a small yellow folded-corner marker at the top-right of its cover. Books with any reading progress, books marked read, and missing-server books must not show the marker. Confirm the marker does not change thumbnail dimensions, obscure the missing-book overlay, or become a separate click target, and that accessibility semantics identify the book as unread.
 

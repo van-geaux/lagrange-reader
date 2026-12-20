@@ -49,11 +49,29 @@ internal class GrimmoryAuthClient(
         }
     }
 
-    suspend fun requestHeaders(serverUrl: String): Map<String, String> = withContext(Dispatchers.IO) {
-        val tokens = refreshMutex.withLock { currentTokens() } ?: throw AuthenticationRequiredException()
-        val usable = if (tokens.expiresAtMillis != null && tokens.expiresAtMillis <= nowMillis() + TOKEN_REFRESH_SKEW_MS) {
-            refresh(serverUrl, tokens) ?: throw AuthenticationRequiredException()
-        } else tokens
+    suspend fun installTokenSet(tokens: GrimmoryTokenSet, expectedProfileId: String?) = withContext(Dispatchers.IO) {
+        refreshMutex.withLock {
+            val activeId = profileId() ?: throw AuthenticationRequiredException()
+            if (expectedProfileId != null && activeId != expectedProfileId) {
+                throw AuthenticationRequiredException()
+            }
+            store(tokens, activeId)
+        }
+    }
+
+    suspend fun requestHeaders(serverUrl: String, expectedProfileId: String? = null): Map<String, String> = withContext(Dispatchers.IO) {
+        val (tokens, profileAtStart) = refreshMutex.withLock {
+            val activeId = profileId()
+            if (expectedProfileId != null && activeId != expectedProfileId) {
+                throw AuthenticationRequiredException()
+            }
+            currentTokens() to activeId
+        }
+        val sessionTokens = tokens ?: throw AuthenticationRequiredException()
+        val usable = if (sessionTokens.expiresAtMillis != null && sessionTokens.expiresAtMillis <= nowMillis() + TOKEN_REFRESH_SKEW_MS) {
+            refresh(serverUrl, sessionTokens) ?: throw AuthenticationRequiredException()
+        } else sessionTokens
+        if (profileId() != profileAtStart) throw AuthenticationRequiredException()
         mapOf("Authorization" to grimmoryBearerAuthorizationHeader(usable.accessToken))
     }
 
@@ -62,9 +80,10 @@ internal class GrimmoryAuthClient(
         refresh(serverUrl, tokens) != null
     }
 
-    suspend fun clearSession() = withContext(Dispatchers.IO) {
+    suspend fun clearSession(expectedProfileId: String? = null) = withContext(Dispatchers.IO) {
         refreshMutex.withLock {
             val id = profileId()
+            if (expectedProfileId != null && id != expectedProfileId) return@withLock
             id?.let(tokenStore::clear)
             currentTokenSet = null
             loadedProfileId = id

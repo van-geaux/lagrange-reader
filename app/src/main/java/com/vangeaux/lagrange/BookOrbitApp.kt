@@ -508,13 +508,17 @@ private fun BookOrbitDestination(
             serverReadingAttemptsLoader = coordinator::loadBookReadingAttempts,
             onBookUserRatingChange = coordinator::setBookUserRating,
             userRatingAvailable = coordinator.userRatingAvailable(),
-            seriesDetailLoader = coordinator::loadSeriesDetail,
+            seriesDetailLoader = { seriesId -> coordinator.loadSeriesDetail(seriesId) },
             seriesCatalogLoader = coordinator::loadSeriesCatalog,
+            seriesDetailLibraryLoader = { seriesId, libraryId ->
+                coordinator.loadSeriesDetail(seriesId, libraryId)
+            },
             libraryBookCatalogAvailable = coordinator.libraryBookCatalogAvailable(),
             libraryRecommendationsAvailable = coordinator.libraryRecommendationsAvailable(),
             libraryCatalogNavigationAvailable = coordinator.libraryCatalogNavigationAvailable(),
             homeUsesLocalBooksAsHome = coordinator.homeUsesLocalBooksAsHome(),
             seriesCatalogAvailable = coordinator.seriesCatalogAvailable(),
+            seriesDetailAvailable = coordinator.seriesDetailAvailable(),
             smartScopesLoader = coordinator::loadSmartScopes,
             smartScopesAvailable = coordinator.smartScopesAvailable(),
             collectionsLoader = coordinator::loadCollections,
@@ -937,12 +941,16 @@ private fun ReaderScreen(
     val readerProgress: (BookSummary, Long, Int, Float?) -> Unit =
         if (isPreview) onPreviewProgress else onProgress
     if (shouldUseReadiumEpubReader(state.book.mediaKind)) {
-        val readerFile = state.localFile
-        if (readerFile == null || !readerFile.exists()) {
+        val context = LocalContext.current
+        val epubSource = resolveEpubReaderSource(
+            localFile = state.localFile,
+            remotePublicationUrl = state.remotePublicationUrl
+        )
+        if (epubSource == null) {
             ReaderMessage(stringResource(R.string.shell_reader_epub_unpreparable))
         } else {
-            val context = LocalContext.current
-            val activeProfile = remember(readerFile, state.book.id, state.book.fileId) {
+            val readerFile = (epubSource as? EpubReaderSource.Local)?.file
+            val activeProfile = remember(epubSource, state.book.id, state.book.fileId) {
                 ServerProfileStore(context).active()
             }
             val accountScope = activeProfile?.id?.let { AuthenticatedAccountScopeStore(context).read(it) }
@@ -961,15 +969,21 @@ private fun ReaderScreen(
             }
             val publicationFingerprint by produceState<String?>(
                 initialValue = null,
-                readerFile.absolutePath,
-                readerFile.length(),
-                readerFile.lastModified()
+                epubSource,
+                readerFile?.absolutePath.orEmpty(),
+                readerFile?.length() ?: 0L,
+                readerFile?.lastModified() ?: 0L
             ) {
                 value = withContext(Dispatchers.IO) {
-                    runCatching { epubPublicationFingerprint(readerFile) }.getOrDefault("")
+                    when (epubSource) {
+                        is EpubReaderSource.Local -> runCatching {
+                            epubPublicationFingerprint(epubSource.file)
+                        }.getOrDefault("")
+                        is EpubReaderSource.Remote -> remoteEpubPublicationFingerprint(epubSource.url)
+                    }
                 }
             }
-            val unavailableFingerprint = remember(readerFile.absolutePath) {
+            val unavailableFingerprint = remember(epubSource) {
                 "unavailable-${UUID.randomUUID()}"
             }
             val resolvedFingerprint = publicationFingerprint
@@ -986,17 +1000,20 @@ private fun ReaderScreen(
             if (resolvedFingerprint == null) {
                 ReaderMessage(stringResource(R.string.epub_reader_preparing))
             } else ReadiumEpubReaderLauncher(
-                file = readerFile,
+                source = epubSource,
                 fileId = state.book.fileId,
                 bookId = state.book.id,
                 title = state.book.title,
                 author = state.book.author,
                 readerKey = epubReaderPersistenceKey(
-                    profile = activeProfile,
+                    profileId = activeProfile?.id.orEmpty(),
+                    providerId = activeProfile?.providerId.orEmpty(),
                     accountScope = readerAccountScope,
+                    serverUrl = activeProfile?.let { profile ->
+                        normalizeServerUrl(profile.serverUrl) ?: profile.serverUrl
+                    }.orEmpty(),
                     bookId = state.book.id,
                     fileId = state.book.fileId,
-                    file = readerFile,
                     publicationFingerprint = resolvedFingerprint.takeIf(String::isNotBlank)
                         ?: unavailableFingerprint
                 ),

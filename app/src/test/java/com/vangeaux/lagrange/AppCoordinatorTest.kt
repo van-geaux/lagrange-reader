@@ -2,12 +2,14 @@ package com.vangeaux.lagrange
 
 import com.vangeaux.lagrange.core.ActiveReaderSession
 import com.vangeaux.lagrange.core.BookCatalogModule
+import com.vangeaux.lagrange.core.SeriesCatalogModule
 import com.vangeaux.lagrange.core.ProviderSessionModule
 import com.vangeaux.lagrange.core.ReaderLifecycleModule
 import com.vangeaux.lagrange.core.ReadingProgressModule
 import com.vangeaux.lagrange.core.ReaderModule
 import com.vangeaux.lagrange.provider.resolveProviderHomeShelfModule
 import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
+import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfRepository
 import com.vangeaux.lagrange.provider.kavita.KavitaRepository
 import com.vangeaux.lagrange.provider.komga.KomgaRepository
 
@@ -130,6 +132,34 @@ class AppCoordinatorTest {
         )
 
         assertFalse(coordinator.librarySearchAvailable())
+    }
+
+    @Test
+    fun `series detail request keeps its library scope`() = runTest {
+        var requestedLibraryId: String? = null
+        val detail = SeriesDetailInfo(id = "series-1", name = "Saga", bookCount = 1, readCount = 0)
+        val seriesModule = object : SeriesCatalogModule {
+            override suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int) =
+                SeriesCatalogPage()
+
+            override suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo? =
+                error("The coordinator should use the library-scoped overload.")
+
+            override suspend fun loadSeriesDetail(seriesId: String, libraryId: String?): SeriesDetailInfo? {
+                requestedLibraryId = libraryId
+                return detail
+            }
+        }
+        val coordinator = AppCoordinator(
+            repository = FakeBookOrbitDataSource(),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            seriesCatalogModuleResolver = { seriesModule }
+        )
+
+        val result = coordinator.loadSeriesDetail("series-1", "lib-1")
+
+        assertSame(detail, result)
+        assertEquals("lib-1", requestedLibraryId)
     }
 
     @Test
@@ -288,9 +318,54 @@ class AppCoordinatorTest {
         assertEquals("M4B", openedState?.book?.format)
         assertEquals(streamUrl, openedState?.streamUrl)
         assertNotNull(audioPlaybackOpenerForRepositoryType(BookOrbitRepository::class.java) { _, _ -> true })
+        assertNotNull(audioPlaybackOpenerForRepositoryType(AudiobookshelfRepository::class.java) { _, _ -> true })
         assertNull(audioPlaybackOpenerForRepositoryType(KomgaRepository::class.java) { _, _ -> true })
         assertNull(audioPlaybackOpenerForRepositoryType(KavitaRepository::class.java) { _, _ -> true })
 
+    }
+
+    @Test
+    fun `Audiobookshelf selected M4B reaches the coordinator playback opener`() = runTest {
+        val streamUrl = "https://audiobooks.example.test/api/items/item-1/file/audio-1"
+        val selectedBook = book.copy(
+            id = "item-1",
+            fileId = "audio-1",
+            title = "Selected Audiobook",
+            format = "m4b",
+            mediaKind = MediaKind.AUDIO,
+            streamUrl = streamUrl
+        )
+        val selectedFile = BookFileOption(
+            book = selectedBook,
+            filename = "Selected Audiobook.m4b",
+            durationMs = 120_000L,
+            role = "content"
+        )
+        val repository = FakeBookOrbitDataSource(
+            bookDetailResult = BookDetailInfo(
+                book = selectedBook,
+                durationSeconds = 120L,
+                availableFiles = listOf(selectedFile)
+            ),
+            buildReaderResult = ReaderState(book = selectedBook, streamUrl = streamUrl)
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        var openedState: ReaderState? = null
+        val opener = audioPlaybackOpenerForRepositoryType(AudiobookshelfRepository::class.java) { state, _ ->
+            openedState = state
+            true
+        }
+
+        coordinator.setAudioPlaybackOpener(requireNotNull(opener))
+        coordinator.openBook(selectedBook)
+        advanceUntilIdle()
+
+        assertEquals("audio-1", openedState?.book?.fileId)
+        assertEquals("m4b", openedState?.book?.format)
+        assertEquals(streamUrl, openedState?.streamUrl)
+        assertEquals(listOf("audio-1"), openedState?.audioFiles?.map { it.fileId })
+        assertEquals(120_000L, openedState?.audioTotalDurationMs)
+        assertNull(coordinator.fullAudioPlayerBook.value)
     }
 
     @Test
@@ -2211,6 +2286,7 @@ class AppCoordinatorTest {
         assertEquals(true, requestedAutoPlay)
         assertEquals(listOf(audiobook), repository.savedActiveReaders)
         assertEquals(1, repository.clearActiveReaderCalls)
+        assertNull(coordinator.fullAudioPlayerBook.value)
     }
 
     @Test
@@ -4765,6 +4841,48 @@ class AppCoordinatorTest {
         assertEquals(
             listOf(replacement),
             browser.browserState.homeShelves.booksBySection[HomeSection.ON_DECK]
+        )
+    }
+
+    @Test
+    fun `mark as read refreshes a partial Currently Reading provider shelf`() = runTest {
+        val current = book.copy(
+            readStatus = BookReadStatus.READING,
+            progressPercent = 42f
+        )
+        val replacement = book.copy(id = "book-2", title = "Next book")
+        val repository = FakeBookOrbitDataSource(
+            homeShelvesResult = HomeShelfData(
+                booksBySection = mapOf(HomeSection.CURRENTLY_READING to listOf(replacement)),
+                isAggregatedAcrossLibraries = true
+            )
+        )
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            homeShelfModuleResolver = { resolveProviderHomeShelfModule(it) }
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(current),
+                homeShelves = HomeShelfData(
+                    booksBySection = mapOf(HomeSection.CURRENTLY_READING to listOf(current)),
+                    isAggregatedAcrossLibraries = true
+                )
+            )
+        )
+
+        coordinator.markBookAsRead(current)
+        advanceUntilIdle()
+
+        val browser = coordinator.screen.value as AppScreen.Browser
+        assertEquals(1, repository.loadHomeShelvesCalls)
+        assertEquals(
+            listOf(replacement),
+            browser.browserState.homeShelves.booksBySection[HomeSection.CURRENTLY_READING]
         )
     }
 

@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import java.io.File
 
 internal fun shouldUseReadiumEpubReader(mediaKind: MediaKind): Boolean =
     mediaKind == MediaKind.EPUB
@@ -38,7 +37,7 @@ internal fun dispatchReadiumEpubReaderResult(
 
 @Composable
 internal fun ReadiumEpubReaderLauncher(
-    file: File,
+    source: EpubReaderSource,
     fileId: String? = null,
     bookId: String? = null,
     title: String,
@@ -102,15 +101,20 @@ internal fun ReadiumEpubReaderLauncher(
             onFinished = latestOnFinished
         )
     }
-    LaunchedEffect(file, title, readerKey, libraryId, launchMode) {
-        val token = listOf(file.absolutePath, readerKey, launchMode.name).joinToString("|")
+    LaunchedEffect(source, title, readerKey, libraryId, launchMode) {
+        val sourceIdentity = when (source) {
+            is EpubReaderSource.Local -> source.file.absolutePath
+            is EpubReaderSource.Remote -> remoteEpubPublicationFingerprint(source.url)
+        }
+        val token = listOf(sourceIdentity, readerKey, launchMode.name).joinToString("|")
         val claim = claimReaderLaunch(launchState, token)
         if (claim.shouldLaunch) {
             launchState = claim.state
             launcher.launch(
                 ReadiumEpubReaderActivity.createIntent(
                     context = context,
-                    file = file,
+                    file = (source as? EpubReaderSource.Local)?.file,
+                    remotePublicationUrl = (source as? EpubReaderSource.Remote)?.url,
                     fileId = fileId,
                     bookId = bookId,
                     title = title,

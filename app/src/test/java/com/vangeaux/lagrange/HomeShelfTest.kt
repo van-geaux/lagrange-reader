@@ -243,6 +243,27 @@ class HomeShelfTest {
     }
 
     @Test
+    fun `provider currently reading shelf renders books without local reading status`() {
+        val serverBook = seriesBook("server-progress", 1.0, status = BookReadStatus.UNREAD)
+            .copy(lastReadAtMillis = 900L, serverLastReadAtMillis = 900L)
+        val localReading = seriesBook("local-reading", 2.0, status = BookReadStatus.READING)
+        val shelves = HomeShelfData(
+            booksBySection = mapOf(HomeSection.CURRENTLY_READING to listOf(serverBook)),
+            isAggregatedAcrossLibraries = true
+        )
+
+        assertEquals(
+            listOf(serverBook),
+            homeCurrentlyReadingBooks(
+                books = listOf(localReading),
+                providerShelves = shelves,
+                downloadedLocalBooks = emptyList(),
+                usesLocalBooksAsHome = false
+            )
+        )
+    }
+
+    @Test
     fun `local-books Home currently-reading shelf uses downloaded progress only`() {
         val catalogBook = seriesBook("catalog-book", 1.0, status = BookReadStatus.READING)
             .copy(lastReadAtMillis = 100L)
@@ -502,6 +523,35 @@ class HomeShelfTest {
             listOf("book-1"),
             homeSectionSourceBooks(state, HomeSection.CURRENTLY_READING, serverWide = false).map { it.id }
         )
+    }
+
+    @Test
+    fun `partial currently reading shelf stays library scoped and preserves fallback sections`() {
+        val currentA = BookSummary("library-a", "reading-a", "file-a", "Server A")
+        val currentB = BookSummary("library-b", "reading-b", "file-b", "Server B")
+        val wantToRead = seriesBook("want-to-read", 1.0, status = BookReadStatus.WANT_TO_READ)
+            .copy(libraryId = "library-b")
+        val state = BrowserState(
+            serverUrl = "https://example.test",
+            libraries = listOf(LibrarySummary("library-a", "A"), LibrarySummary("library-b", "B")),
+            selectedLibraryId = "library-b",
+            books = listOf(wantToRead),
+            homeBooks = listOf(wantToRead),
+            homeShelves = HomeShelfData(
+                booksBySection = mapOf(HomeSection.CURRENTLY_READING to listOf(currentA, currentB)),
+                isAggregatedAcrossLibraries = true
+            )
+        )
+
+        assertEquals(
+            listOf("reading-a", "reading-b"),
+            homeSectionSourceBooks(state, HomeSection.CURRENTLY_READING, serverWide = true).map { it.id }
+        )
+        assertEquals(
+            listOf("reading-b"),
+            homeSectionSourceBooks(state, HomeSection.CURRENTLY_READING, serverWide = false).map { it.id }
+        )
+        assertEquals(listOf(wantToRead), aggregateHomeReadingShelf(state, HomeSection.WANT_TO_READ, localOnDeckEnabled = true))
     }
 
     @Test

@@ -849,6 +849,55 @@ internal suspend fun <T> loadEpubPositionsSafely(
 
 internal suspend fun openReadiumEpub(
     context: Context,
+    source: EpubReaderSource,
+    httpClient: org.readium.r2.shared.util.http.HttpClient? = null,
+    ttsImageSettings: EpubTtsImageSettings? = null,
+    allowPublisherScripts: Boolean = false,
+    onPublisherScriptsBlocked: (() -> Unit)? = null
+): ReadiumEpubOpenResult = withContext(Dispatchers.IO) {
+    when (source) {
+        is EpubReaderSource.Local -> openReadiumEpub(
+            context = context,
+            file = source.file,
+            ttsImageSettings = ttsImageSettings,
+            allowPublisherScripts = allowPublisherScripts,
+            onPublisherScriptsBlocked = onPublisherScriptsBlocked
+        )
+        is EpubReaderSource.Remote -> {
+            val url = AbsoluteUrl(source.url)
+                ?: return@withContext ReadiumEpubOpenResult.Error(
+                    context.getString(R.string.epub_open_error_read_failed)
+                )
+            val appContext = context.applicationContext
+            val client = httpClient ?: com.vangeaux.lagrange.provider
+                .resolveActiveProviderAuthenticatedMediaModule(appContext)
+                .let { media ->
+                    AuthenticatedReadiumHttpClient(
+                        delegate = DefaultHttpClient(),
+                        headersProvider = { requestUrl -> media.requestHeaders(requestUrl.toString()) },
+                        recoverAuthentication = media::recoverAuthentication
+                    )
+                }
+            val assetRetriever = AssetRetriever(appContext.contentResolver, client)
+            val asset = assetRetriever.retrieve(url, MediaType.EPUB).getOrNull()
+                ?: return@withContext ReadiumEpubOpenResult.Error(
+                    context.getString(R.string.epub_open_error_read_failed)
+                )
+            openReadiumEpubAsset(
+                context = context,
+                asset = asset,
+                assetRetriever = assetRetriever,
+                httpClient = client,
+                ttsImageSettings = ttsImageSettings,
+                allowPublisherScripts = allowPublisherScripts,
+                onPublisherScriptsBlocked = onPublisherScriptsBlocked
+            )
+        }
+    }
+}
+
+internal suspend fun openReadiumEpub(
+    context: Context,
     file: File,
     ttsImageSettings: EpubTtsImageSettings? = null,
     allowPublisherScripts: Boolean = false,
@@ -863,11 +912,31 @@ internal suspend fun openReadiumEpub(
     val appContext = context.applicationContext
     val httpClient = DefaultHttpClient()
     val assetRetriever = AssetRetriever(appContext.contentResolver, httpClient)
-    val assetResult = assetRetriever.retrieve(file, MediaType.EPUB)
-    val asset = assetResult.getOrNull()
+    val asset = assetRetriever.retrieve(file, MediaType.EPUB).getOrNull()
         ?: return@withContext ReadiumEpubOpenResult.Error(
             context.getString(R.string.epub_open_error_read_failed)
         )
+    openReadiumEpubAsset(
+        context = context,
+        asset = asset,
+        assetRetriever = assetRetriever,
+        httpClient = httpClient,
+        ttsImageSettings = ttsImageSettings,
+        allowPublisherScripts = allowPublisherScripts,
+        onPublisherScriptsBlocked = onPublisherScriptsBlocked
+    )
+}
+
+private suspend fun openReadiumEpubAsset(
+    context: Context,
+    asset: org.readium.r2.shared.util.asset.Asset,
+    assetRetriever: AssetRetriever,
+    httpClient: org.readium.r2.shared.util.http.HttpClient,
+    ttsImageSettings: EpubTtsImageSettings?,
+    allowPublisherScripts: Boolean,
+    onPublisherScriptsBlocked: (() -> Unit)?
+): ReadiumEpubOpenResult = withContext(Dispatchers.IO) {
+    val appContext = context.applicationContext
     val publicationParser = DefaultPublicationParser(
         context = appContext,
         httpClient = httpClient,
@@ -2902,16 +2971,23 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         discardRestoredNavigatorIfNeeded(savedInstanceState)
         installBackHandler()
 
-        val file = intent.getStringExtra(EXTRA_FILE_PATH)?.let(::File)
-        if (file == null) {
+        val readerSource = resolveEpubReaderSource(
+            localFile = readLocalPublicationFile(intent),
+            remotePublicationUrl = readRemotePublicationUrl(intent)
+        )
+        if (readerSource == null) {
             showError(getString(R.string.epub_reader_file_unavailable))
             return
         }
+        val sourceFile = (readerSource as? EpubReaderSource.Local)?.file
         lifecycleScope.launch {
             val persistenceScope = intent.epubReaderPersistenceScope()
             val launchFingerprint = publicationFingerprint
-            val verifiedFingerprint = withContext(Dispatchers.IO) {
-                verifiedEpubPublicationFingerprint(file)
+            val verifiedFingerprint = when (readerSource) {
+                is EpubReaderSource.Local -> withContext(Dispatchers.IO) {
+                    verifiedEpubPublicationFingerprint(readerSource.file)
+                }
+                is EpubReaderSource.Remote -> remoteEpubPublicationFingerprint(readerSource.url)
             }
             publicationFingerprint = verifiedFingerprint
             if (
@@ -2949,8 +3025,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                                 scope = scope,
                                 bookId = currentBookId,
                                 fileId = intent.getStringExtra(EXTRA_FILE_ID),
-                                file = file,
-                                publicationFingerprint = verifiedFingerprint ?: return@runCatching null
+                                publicationFingerprint = verifiedFingerprint
+                                    ?: return@runCatching null
                             )
                         }.getOrNull()
                     }
@@ -3064,28 +3140,36 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     ?.let { json -> runCatching { Locator.fromJSON(JSONObject(json)) }.getOrNull() }
                     ?: if (allowLegacyLocatorFallback) legacyLocatorStore.read(readerKey) else null
             }
-            val preparation = withContext(Dispatchers.IO) {
-                val custom = readerPreferences.customFont
-                if (readerPreferences.fontFamily == EpubReaderFontFamily.CUSTOM && custom != null) {
-                    val fontFile = customFontStore.fontFile(custom)
-                    if (fontFile.isFile) {
-                        prepareEpubWithCustomFontSafely(this@ReadiumEpubReaderActivity, file, custom, fontFile)
-                    } else {
-                        CustomFontEpubPreparationResult.Prepared(file)
+            val readerFile = sourceFile?.let { file ->
+                val preparation = withContext(Dispatchers.IO) {
+                    val custom = readerPreferences.customFont
+                    if (readerPreferences.fontFamily == EpubReaderFontFamily.CUSTOM && custom != null) {
+                        val fontFile = customFontStore.fontFile(custom)
+                        if (fontFile.isFile) {
+                            prepareEpubWithCustomFontSafely(
+                                this@ReadiumEpubReaderActivity,
+                                file,
+                                custom,
+                                fontFile
+                            )
+                        } else {
+                            CustomFontEpubPreparationResult.Prepared(file)
+                        }
+                    } else CustomFontEpubPreparationResult.Prepared(file)
+                }
+                when (preparation) {
+                    is CustomFontEpubPreparationResult.Prepared -> preparation.file
+                    is CustomFontEpubPreparationResult.Rejected -> {
+                        showError(getString(preparation.messageRes))
+                        return@launch
                     }
-                } else CustomFontEpubPreparationResult.Prepared(file)
-            }
-            val readerFile = when (preparation) {
-                is CustomFontEpubPreparationResult.Prepared -> preparation.file
-                is CustomFontEpubPreparationResult.Rejected -> {
-                    showError(getString(preparation.messageRes))
-                    return@launch
                 }
             }
+            val sourceToOpen = readerFile?.let(EpubReaderSource::Local) ?: readerSource
             when (
                 val result = openReadiumEpub(
                     context = this@ReadiumEpubReaderActivity,
-                    file = readerFile,
+                    source = sourceToOpen,
                     allowPublisherScripts = appPreferences.allowPublisherScripts,
                     onPublisherScriptsBlocked = {
                         runOnUiThread(::showPublisherScriptBlockedNotice)
@@ -3094,8 +3178,11 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             ) {
                 is ReadiumEpubOpenResult.Error -> showError(result.message)
                 is ReadiumEpubOpenResult.Opened -> {
-                    val fingerprintAfterOpen = withContext(Dispatchers.IO) {
-                        verifiedEpubPublicationFingerprint(file)
+                    val fingerprintAfterOpen = when (readerSource) {
+                        is EpubReaderSource.Local -> withContext(Dispatchers.IO) {
+                            verifiedEpubPublicationFingerprint(readerSource.file)
+                        }
+                        is EpubReaderSource.Remote -> remoteEpubPublicationFingerprint(readerSource.url)
                     }
                     if (fingerprintAfterOpen == null || fingerprintAfterOpen != verifiedFingerprint) {
                         result.publication.close()
@@ -3105,13 +3192,17 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                     prepareAndAttachPublicationWhenResumed(
                         publication = result.publication,
                         prepare = {
-                            val playlist = withContext(Dispatchers.IO) {
-                                EpubMediaOverlayParser.parse(readerFile).items
+                            val playlist = readerFile?.let { localFile ->
+                                withContext(Dispatchers.IO) {
+                                    EpubMediaOverlayParser.parse(localFile).items
+                                }
+                            }.orEmpty()
+                            val positions = readerFile?.let { localFile ->
+                                loadBoundedEpubContentPositionIndex(
+                                    publication = result.publication,
+                                    sourceFile = localFile
+                                )
                             }
-                            val positions = loadBoundedEpubContentPositionIndex(
-                                publication = result.publication,
-                                sourceFile = readerFile
-                            )
                             playlist to positions
                         }
                     ) { (playlist, positions) ->
@@ -7578,6 +7669,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     companion object {
         private const val EXTRA_FILE_PATH = "readium_epub_file_path"
+        private const val EXTRA_REMOTE_PUBLICATION_URL = "readium_epub_remote_publication_url"
         private const val EXTRA_TITLE = "readium_epub_title"
         private const val EXTRA_AUTHOR = "readium_epub_author"
         private const val EXTRA_READER_KEY = "readium_epub_reader_key"
@@ -7641,7 +7733,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
         fun createIntent(
             context: Context,
-            file: File,
+            file: File? = null,
+            remotePublicationUrl: String? = null,
             fileId: String? = null,
             bookId: String? = null,
             title: String,
@@ -7675,7 +7768,12 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 ReadiumEpubReaderActivity::class.java
             }
         )
-            .putExtra(EXTRA_FILE_PATH, file.absolutePath)
+            .putExtra(EXTRA_FILE_PATH, file?.absolutePath)
+            .apply {
+                remotePublicationUrl?.takeIf(String::isNotBlank)?.let {
+                    putExtra(EXTRA_REMOTE_PUBLICATION_URL, it)
+                }
+            }
             .putExtra(EXTRA_FILE_ID, fileId)
             .putExtra(EXTRA_BOOK_ID, bookId)
             .putExtra(EXTRA_TITLE, title)
@@ -7716,6 +7814,12 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 initialAnnotationColor?.let { putExtra(EXTRA_INITIAL_ANNOTATION_COLOR, it) }
                 initialAnnotationStyle?.let { putExtra(EXTRA_INITIAL_ANNOTATION_STYLE, it) }
             }
+
+        internal fun readRemotePublicationUrl(intent: Intent): String? =
+            intent.getStringExtra(EXTRA_REMOTE_PUBLICATION_URL)?.takeIf(String::isNotBlank)
+
+        internal fun readLocalPublicationFile(intent: Intent): File? =
+            intent.getStringExtra(EXTRA_FILE_PATH)?.takeIf(String::isNotBlank)?.let(::File)
 
         internal fun readProgressResult(data: Intent?): ReadiumEpubProgressResult? {
             if (data == null || !data.hasExtra(EXTRA_RESULT_CHAPTER)) return null

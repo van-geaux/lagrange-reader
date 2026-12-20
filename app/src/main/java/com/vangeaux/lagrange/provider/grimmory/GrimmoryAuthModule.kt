@@ -72,6 +72,31 @@ internal class GrimmoryAuthModuleImpl(
         }
     }
 
+    suspend fun loginWithOidc(tokens: GrimmoryTokenSet, expectedProfileId: String?) {
+        val base = serverUrl() ?: throw UserFacingException("Enter a valid Grimmory server URL.")
+        auth.installTokenSet(tokens, expectedProfileId)
+        val identityResult = try {
+            identity.fetchAndPersist(base, expectedProfileId)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            clearOidcSession(expectedProfileId)
+            throw error
+        } catch (_: Exception) {
+            clearOidcSession(expectedProfileId)
+            throw UserFacingException("Grimmory could not confirm the signed-in account.")
+        }
+        if (identityResult.statusCode !in 200..299 || identityResult.principal == null) {
+            clearOidcSession(expectedProfileId)
+            throw UserFacingException("Grimmory could not confirm the signed-in account.")
+        }
+    }
+
+    private suspend fun clearOidcSession(expectedProfileId: String?) {
+        val activeProfileId = profiles.activeId()
+        if (expectedProfileId != null && activeProfileId != expectedProfileId) return
+        auth.clearSession(expectedProfileId)
+        if (profiles.activeId() == activeProfileId) activeProfileId?.let(accountScopes::deactivate)
+    }
+
     override suspend fun clearSession() {
         auth.clearSession()
         profiles.activeId()?.let(accountScopes::deactivate)

@@ -30,6 +30,7 @@ Do not mark an item passed from source inspection, a MockWebServer test, or comp
 
 - [x] Grimmory appears as a distinct server type and persists as provider `grimmory`. Emulator sign-in screen identified Grimmory; the active profile stored `providerId=grimmory`.
 - [x] Valid primary-account username/password login succeeds through `POST /api/v1/auth/login`. Fresh sign-in returned to Home with library content after reauthentication.
+- [ ] When Grimmory public settings enable OIDC, the sign-in entry opens the embedded authorization flow, returns through the exact server `/oauth2-callback`, validates the returned state, stores tokens only for the initiating profile, and confirms `/api/v1/users/me`; password login remains available. Automated MockWebServer coverage is present, but live identity-provider and device validation have not been performed.
 - [ ] Login verifies `GET /api/v1/users/me` and requires the stable provider `id` before enabling account-scoped downloads. A sanitized live request returned HTTP 200 with a numeric `id`; source requires a non-null stable principal before login completes. The missing/malformed-ID failure path and resulting download-scope gate were not exercised on-device.
 - [ ] Invalid credentials and an unavailable/malformed identity response fail without exposing credentials or reusing another provider's session.
 - [ ] A second Grimmory account on the same server receives a distinct account-scoped download identity.
