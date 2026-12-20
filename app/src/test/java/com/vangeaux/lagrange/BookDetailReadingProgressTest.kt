@@ -43,6 +43,52 @@ class BookDetailReadingProgressTest {
         assertEquals("Read", label(isRead = true))
     }
 
+    @Test
+    fun `progress source is stable across selected file and prefers audio position owner`() {
+        val epub = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "epub",
+            title = "Book",
+            format = "EPUB",
+            mediaKind = MediaKind.EPUB,
+            progressPercent = 53.53f,
+            lastReadAtMillis = 1L
+        )
+        val audiobook = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "audio",
+            title = "Book",
+            format = "M4B",
+            mediaKind = MediaKind.AUDIO,
+            progressPercent = 53.53f,
+            progressPositionMs = 1_234L,
+            lastReadAtMillis = 1L
+        )
+        val availableFiles = listOf(BookFileOption(epub), BookFileOption(audiobook))
+
+        val source = bookDetailProgressSourceBook(epub, availableFiles)
+
+        assertEquals("audio", source?.fileId)
+        assertEquals("Audiobook", bookDetailProgressFormatLabel(source!!))
+        assertEquals("Audiobook · 53.53%", bookDetailFormatProgressLabel(source, "Audiobook"))
+    }
+
+    @Test
+    fun `progress source is absent when no file has a percentage`() {
+        val selectedEpub = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "epub",
+            title = "Book",
+            format = "EPUB",
+            mediaKind = MediaKind.EPUB
+        )
+
+        assertNull(bookDetailProgressSourceBook(selectedEpub, listOf(BookFileOption(selectedEpub))))
+    }
+
     private fun label(
         progressPercent: Float? = null,
         progressPageIndex: Int? = null,
