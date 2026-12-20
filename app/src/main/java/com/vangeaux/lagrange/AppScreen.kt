@@ -18,6 +18,7 @@ sealed interface AppScreen {
         val isSubmitting: Boolean = false,
         val serverSignIn: ServerSignInState? = null,
         val oidcSignIn: OidcSignInState? = null,
+        val oidcSignInAvailable: Boolean = false,
         val savedUsername: String? = null,
         val savedPassword: String? = null,
         val rememberCredentials: Boolean = false,
@@ -58,6 +59,10 @@ data class ServerSignInState(
     val isVerifying: Boolean = false,
     val error: String? = null
 )
+
+internal fun shouldShowProviderOidcSignIn(providerId: String, audiobookshelfOidcAvailable: Boolean): Boolean =
+    providerId == PROVIDER_BOOKORBIT || providerId == PROVIDER_GRIMMORY ||
+        (providerId == PROVIDER_AUDIOBOOKSHELF && audiobookshelfOidcAvailable)
 
 data class OidcSignInState(
     val providers: List<BookOrbitOidcProvider> = emptyList(),

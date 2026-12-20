@@ -23,7 +23,9 @@ data class BookOrbitOidcProvider(
 data class BookOrbitOidcState(
     val state: String,
     val authorizationEndpoint: String?
-)
+) {
+    override fun toString(): String = "BookOrbitOidcState(sensitiveFields=<redacted>)"
+}
 
 data class BookOrbitOidcTransaction(
     val provider: BookOrbitOidcProvider,
@@ -34,14 +36,19 @@ data class BookOrbitOidcTransaction(
     val codeVerifier: String,
     val authorizationUrl: String,
     val createdAtMillis: Long,
-    val profileId: String? = null
-)
+    val profileId: String? = null,
+    val sessionCookieHeader: String? = null
+) {
+    override fun toString(): String = "BookOrbitOidcTransaction(sensitiveFields=<redacted>)"
+}
 
 data class BookOrbitOidcCallback(
     val code: String,
     val state: String,
     val nonce: String?
-)
+) {
+    override fun toString(): String = "BookOrbitOidcCallback(sensitiveFields=<redacted>)"
+}
 
 internal object BookOrbitOidc {
     private const val CALLBACK_PATH = "/oauth2-callback"

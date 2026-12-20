@@ -1,7 +1,9 @@
 package com.vangeaux.lagrange.provider.audiobookshelf
 
+import com.vangeaux.lagrange.AuthenticationRequiredException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -61,6 +63,31 @@ class AudiobookshelfAuthContractTest {
             assertEquals("/audiobookshelf/auth/refresh", refresh.path)
             assertEquals("refresh", refresh.getHeader("x-refresh-token"))
             assertEquals("refresh2", store.read("profile")?.refreshToken)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun oidcTokenInstallationIsScopedToTheProfileThatStartedSignIn() = runBlocking {
+        val server = MockWebServer().apply { start() }
+        try {
+            var activeProfileId: String? = "profile-a"
+            val store = MemoryTokens()
+            val auth = AudiobookshelfAuthClient(OkHttpClient(), store, { activeProfileId })
+            val base = server.url("/mount/").toString()
+            auth.install(AudiobookshelfTokens("sso-access", "sso-refresh"), "profile-a")
+
+            assertEquals("sso-access", store.read("profile-a")?.accessToken)
+            assertEquals("Bearer sso-access", auth.requestHeaders(base + "api/me", base)["Authorization"])
+
+            activeProfileId = "profile-b"
+            val error = runCatching {
+                auth.install(AudiobookshelfTokens("other-access", "other-refresh"), "profile-a")
+            }.exceptionOrNull()
+            assertTrue(error is AuthenticationRequiredException)
+            assertNull(store.read("profile-b"))
+            assertEquals("sso-access", store.read("profile-a")?.accessToken)
         } finally {
             server.shutdown()
         }

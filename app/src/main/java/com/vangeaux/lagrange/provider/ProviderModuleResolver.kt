@@ -47,6 +47,7 @@ import com.vangeaux.lagrange.provider.opds.OpdsRepository
 import com.vangeaux.lagrange.provider.opds.OpdsModuleSet
 import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfRepository
 import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfModuleSet
+import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfOidcModuleImpl
 
 
 internal fun resolveProviderDownloadModule(repository: BookOrbitDataSource): DownloadModule =
@@ -445,6 +446,7 @@ internal fun resolveProviderServerHostedOidcModule(repository: BookOrbitDataSour
     when (repository) {
         is BookOrbitRepository -> BookOrbitOidcModuleImpl(repository)
         is GrimmoryRepository -> GrimmoryOidcModuleImpl(repository)
+        is AudiobookshelfRepository -> AudiobookshelfOidcModuleImpl(repository)
         else -> null
     }
 

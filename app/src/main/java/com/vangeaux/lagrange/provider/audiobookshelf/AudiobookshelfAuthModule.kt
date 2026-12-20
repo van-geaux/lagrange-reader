@@ -64,6 +64,28 @@ internal class AudiobookshelfAuthModuleImpl(
         }
     }
 
+    internal suspend fun loginWithOidc(tokens: AudiobookshelfTokens, expectedProfileId: String) {
+        val profile = profiles.active()
+            ?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF && it.id == expectedProfileId }
+            ?: throw AuthenticationRequiredException()
+        val base = normalizeServerUrl(profile.serverUrl)
+            ?: throw UserFacingException("Enter a valid Audiobookshelf server URL.")
+        try {
+            auth.install(tokens, expectedProfileId)
+            val result = authenticatedProbe(base, expectedProfileId)
+            if (result.statusCode !in 200..299 || result.principal == null) {
+                when (result.statusCode) {
+                    401, 403 -> throw UserFacingException("Audiobookshelf could not confirm the SSO account.")
+                    200 -> throw UserFacingException("Audiobookshelf returned no stable account identity.")
+                    else -> throw UserFacingException("Audiobookshelf account verification failed (HTTP ${result.statusCode}).")
+                }
+            }
+        } catch (error: Exception) {
+            clearSession(expectedProfileId)
+            throw error
+        }
+    }
+
     override suspend fun clearSession() {
         val profileId = profiles.active()
             ?.takeIf { it.providerId == PROVIDER_AUDIOBOOKSHELF }

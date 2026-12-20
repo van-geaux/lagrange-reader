@@ -107,7 +107,7 @@ Lagrange is a native Android client for reading and listening to content from Bo
 - Keep authentication-origin, TLS, cookie, token, and redirect checks separate from general URL helpers.
 - Do not route connected standalone audio through Readium publication retrieval.
 - Do not implicitly download entire large media for ordinary connected reading/listening.
-- Do not expose native AppAuth until the upstream mobile-redirect contract is deployed and verified.
+- Keep provider-specific redirect and token-exchange behavior in provider modules. Audiobookshelf's in-app OIDC flow uses its mobile redirect contract; it does not enable native AppAuth/Custom Tabs, which remains deferred pending provider registration and device validation.
 
 ## Current validation status
 

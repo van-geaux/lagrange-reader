@@ -21,6 +21,10 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 - [ ] Valid credentials establish the profile's Audiobookshelf session and authenticated account scope from the stable `id` returned by `GET /api/me`; mutable username/email fields must not be used as identity fallbacks. Invalid credentials or identity-probe failures do not reuse another provider's session or expose credentials in logs/profile fields.
 - [ ] Expired access-token recovery calls root-level `POST /auth/refresh` with the refresh token, rotates both tokens, and retries the failed API call once.
 - [ ] Logout, process restart, provider switching, and multiple profiles preserve session isolation. Tokens do not appear in ordinary profile metadata.
+- [ ] The SSO action appears only when a successful `GET /status` reports `openid` in `authMethods`; username/password sign-in stays available when OIDC is absent or disabled.
+- [ ] With OIDC enabled and `com.vangeaux.lagrange://oauth` allow-listed, complete the in-app flow and confirm exact callback/state validation, PKCE S256 exchange, required session-cookie forwarding, and authenticated `/api/me` account verification.
+- [ ] Switch profiles during an outstanding SSO transaction and confirm the callback is rejected without installing or clearing tokens for the other profile.
+- [ ] When the mobile redirect URI is not allow-listed, the SSO error identifies the exact URI and Audiobookshelf settings location; password sign-in remains usable.
 
 ## 2. Libraries, catalog, and detail
 
@@ -58,6 +62,7 @@ Do not mark an item passed from source inspection, compilation, or a MockWebServ
 ## 5. Automated/source checks (not manual validation)
 
 - Audiobookshelf upstream server source is the contract authority; Dexxicon is only an integration example.
+- Audiobookshelf OIDC JVM tests cover status capability gating, PKCE/mobile redirect construction, required cookie capture/forwarding, token response parsing, rejected redirect guidance, exact callback/state validation, and redacted transaction/callback diagnostics. They are not live identity-provider or device validation.
 - JVM contract tests cover auth/API requests, catalog/detail parsing, progress behavior, selected audio/ebook routes, streaming download auth/recovery, explicit HTTP failures, and authenticated `/api/me/items-in-progress` route/query/response parsing. Mapper/Home/coordinator tests verify book-only membership, library identity, newest-first timestamps, duplicate handling, selected-library scoping, and refresh of a partial Currently Reading shelf after a status update. These are controlled tests, not live-server validation.
 - The provider preserves selected media kind, format, and file identity in reader state: Audiobookshelf audio uses authenticated playback, remote EPUB opens through authenticated Readium when no local copy exists, and PDFs remain local-only. Opening remote EPUB does not schedule download-on-open. Local Books browsing and offline audiobook playback remain unavailable.
 - The 14-test Audiobookshelf composition instrumentation class passed earlier in this follow-up on `emulator-5554` (Android 15/API 35), before the current coordinator player-presentation changes. Its final rerun did not execute any tests: Gradle UTP failed while installing `app-debug.apk` with `Cannot install split APKs with API level < 21` (result XML: 0 tests). This is a test-installation blocker, not evidence of an assertion failure.

@@ -64,6 +64,13 @@ internal class AudiobookshelfAuthClient(
         }
     }
 
+    suspend fun install(tokens: AudiobookshelfTokens, expectedProfileId: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (profileId() != expectedProfileId) throw AuthenticationRequiredException()
+            store(tokens, expectedProfileId)
+        }
+    }
+
     suspend fun requestHeaders(
         url: String,
         serverUrl: String,
