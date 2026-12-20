@@ -575,7 +575,7 @@ internal fun LoginScreen(
                         ) {
                             Text(stringResource(R.string.login_open_server_sign_in))
                         }
-                    } else if (providerId == PROVIDER_BOOKORBIT) {
+                    } else if (providerId == PROVIDER_BOOKORBIT || providerId == PROVIDER_GRIMMORY) {
                         OutlinedButton(
                             onClick = onOpenOidcSignIn,
                             enabled = !isSubmitting,

@@ -75,6 +75,7 @@ internal class GrimmoryModuleSet(private val repository: GrimmoryRepository) {
         override suspend fun checkServer(serverUrl: String) = repository.checkServer(serverUrl)
     }
     val login: LoginModule = auth
+    val oidc: ServerHostedOidcModule = GrimmoryOidcModuleImpl(repository)
     val session: ProviderSessionModule = auth
     val authenticatedMedia: AuthenticatedMediaModule = auth
 

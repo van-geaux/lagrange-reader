@@ -32,6 +32,12 @@ interface LoginModule {
     suspend fun clearSession()
 }
 
+interface ServerHostedOidcModule {
+    suspend fun loadProviders(): List<BookOrbitOidcProvider>
+    suspend fun requestState(providerSlug: String): BookOrbitOidcState
+    suspend fun exchangeCallback(transaction: BookOrbitOidcTransaction, callback: BookOrbitOidcCallback)
+}
+
 interface LibraryModule {
     suspend fun loadLibraries(): List<LibrarySummary>
 }
