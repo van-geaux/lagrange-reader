@@ -14769,18 +14769,18 @@ internal fun BookDetails(
         if (detail.fileCount > 1) add(filesLabel to detail.fileCount.toString())
         if (displayBook.isDownloaded) add(offlineLabel to availableLabel)
     }
-    val readingProgressStatusRes = bookDetailReadingProgressStatusRes(displayBook)
-    val readingProgressLabel = if (readingProgressStatusRes != null) {
-        val statusLabel = stringResource(readingProgressStatusRes)
-        val progressPercent = bookDetailProgressPercentText(displayBook)
-        if (progressPercent != null) {
-            stringResource(R.string.browse_reading_progress, statusLabel, progressPercent)
+    val progressSourceBook = bookDetailProgressSourceBook(currentBook, detail.availableFiles)
+    val progressSourceFormat = progressSourceBook?.let { source ->
+        if (source.mediaKind == MediaKind.AUDIO || source.progressPositionMs != null) {
+            stringResource(R.string.audio_audiobook)
         } else {
-            statusLabel
+            bookDetailProgressFormatLabel(source).takeIf { it.isNotBlank() }
         }
-    } else {
-        null
     }
+    val readingProgressStatusRes = bookDetailReadingProgressStatusRes(displayBook)
+    val readingProgressLabel = progressSourceBook?.let { source ->
+        progressSourceFormat?.let { format -> bookDetailFormatProgressLabel(source, format) }
+    } ?: readingProgressStatusRes?.let { stringResource(it) }
 
     if (showCoverViewer) {
         FullScreenCoverViewer(
@@ -16436,6 +16436,26 @@ internal fun bookDetailProgressPercentText(book: BookSummary): String? {
     val progress = normalizeStoredProgressPercent(book.progressPercent?.takeIf { it.isFinite() })
     return progress?.let(::formatBookDetailProgressPercent)
 }
+
+internal fun bookDetailProgressSourceBook(
+    currentBook: BookSummary,
+    availableFiles: List<BookFileOption>
+): BookSummary? = (listOf(currentBook) + availableFiles.map(BookFileOption::book))
+    .filter { it.progressPercent?.isFinite() == true }
+    .maxWithOrNull(
+        compareBy<BookSummary> { it.lastReadAtMillis ?: Long.MIN_VALUE }
+            .thenBy { it.progressPositionMs != null || it.mediaKind == MediaKind.AUDIO }
+    )
+
+internal fun bookDetailProgressFormatLabel(book: BookSummary): String =
+    if (book.mediaKind == MediaKind.AUDIO || book.progressPositionMs != null) {
+        "Audiobook"
+    } else {
+        book.format?.uppercase() ?: ""
+    }
+
+internal fun bookDetailFormatProgressLabel(book: BookSummary, formatLabel: String): String? =
+    bookDetailProgressPercentText(book)?.let { "$formatLabel · $it%" }
 
 private fun formatBookDetailProgressPercent(progress: Float): String =
     String.format(java.util.Locale.US, "%.2f", progress.coerceIn(0f, 100f))
