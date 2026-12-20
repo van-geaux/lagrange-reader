@@ -319,7 +319,7 @@ internal fun ReadiumFullAudioPlayer(
                     style = MaterialTheme.typography.titleMedium,
                     letterSpacing = MaterialTheme.typography.titleMedium.letterSpacing
                 )
-                IconButton(onClick = { closePlayer() }) {
+                IconButton(onClick = { closePlayer() }, enabled = !playerLocked) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
                 }
             }
@@ -972,7 +972,7 @@ private fun FullPlayerLandscape(
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleMedium
                     )
-                    IconButton(onClick = { closePlayer() }) {
+                    IconButton(onClick = { closePlayer() }, enabled = !playerLocked) {
                         Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
                     }
                 }
