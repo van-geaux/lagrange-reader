@@ -125,6 +125,9 @@ internal fun fullPlayerPalette(colorScheme: ColorScheme): FullPlayerPalette = Fu
     inactiveTrack = colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
 )
 
+internal fun fullPlayerLockIcon(playerLocked: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    if (playerLocked) Icons.Default.Lock else Icons.Default.LockOpen
+
 internal fun audiobookChapterBounds(
     chapters: List<AudiobookChapter>,
     positionMs: Long,
@@ -514,10 +517,10 @@ internal fun ReadiumFullAudioPlayer(
                         enabled = chapters.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
-                            Text(stringResource(R.string.audio_chapter), style = MaterialTheme.typography.labelSmall)
-                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.List,
+                            contentDescription = stringResource(R.string.audio_chapter)
+                        )
                     }
                 }
                 Box(Modifier.weight(1f)) {
@@ -551,10 +554,7 @@ internal fun ReadiumFullAudioPlayer(
                         onClick = { sleepMenuExpanded = true },
                         modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.Bedtime, contentDescription = null)
-                            Text(stringResource(R.string.audio_sleep), style = MaterialTheme.typography.labelSmall)
-                        }
+                        Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.audio_sleep))
                     }
                     DropdownMenu(expanded = sleepMenuExpanded, onDismissRequest = { sleepMenuExpanded = false }) {
                         AudioSleepTimerOption.entries.forEach { option ->
@@ -580,7 +580,7 @@ internal fun ReadiumFullAudioPlayer(
                         modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                     ) {
                         Icon(
-                            if (playerLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                            fullPlayerLockIcon(playerLocked),
                             contentDescription = stringResource(
                                 if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player
                             )
@@ -1118,10 +1118,10 @@ private fun FullPlayerLandscape(
                             enabled = chapters.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
-                                Text(stringResource(R.string.audio_chapter), style = MaterialTheme.typography.labelSmall)
-                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.List,
+                                contentDescription = stringResource(R.string.audio_chapter)
+                            )
                         }
                     }
                     Box(Modifier.weight(1f)) {
@@ -1155,10 +1155,7 @@ private fun FullPlayerLandscape(
                             onClick = { sleepMenuExpanded = true },
                             modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.Bedtime, contentDescription = null)
-                                Text(stringResource(R.string.audio_sleep), style = MaterialTheme.typography.labelSmall)
-                            }
+                            Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.audio_sleep))
                         }
                         DropdownMenu(expanded = sleepMenuExpanded, onDismissRequest = { sleepMenuExpanded = false }) {
                             AudioSleepTimerOption.entries.forEach { option ->
@@ -1175,7 +1172,7 @@ private fun FullPlayerLandscape(
                             modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                         ) {
                             Icon(
-                                if (playerLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                fullPlayerLockIcon(playerLocked),
                                 contentDescription = stringResource(
                                     if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player
                                 )
