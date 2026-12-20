@@ -50,6 +50,9 @@ internal data class LibraryCatalogBookEntity(
     val addedAtMillis: Long?,
     val updatedAtMillis: Long?,
     val lastReadAtMillis: Long?,
+    val progressSourceFileId: String? = null,
+    val progressSourceFormat: String? = null,
+    val progressSourcePercent: Float? = null,
     val readerPageIndex: Int?,
     val readerPageCount: Int?,
     @ColumnInfo(defaultValue = "'2/3'")
@@ -168,6 +171,9 @@ internal interface LibraryCatalogDao {
             readStatus = 'unread',
             isRead = 0,
             lastReadAtMillis = NULL,
+            progressSourceFileId = NULL,
+            progressSourceFormat = NULL,
+            progressSourcePercent = NULL,
             readerPageIndex = NULL,
             readerPageCount = NULL
         WHERE serverUrl = :serverUrl AND bookId = :bookId
@@ -238,7 +244,7 @@ internal interface LibraryCatalogDao {
         LibraryCatalogMetadataEntity::class,
         LibraryCatalogJumpBucketEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 internal abstract class LibraryCatalogDatabase : RoomDatabase() {
@@ -366,7 +372,13 @@ internal class LibraryCatalogStore(context: Context) {
                 context.applicationContext,
                 LibraryCatalogDatabase::class.java,
                 "library-catalog.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+            ).addMigrations(
+                MIGRATION_1_2,
+                MIGRATION_2_3,
+                MIGRATION_3_4,
+                MIGRATION_4_5,
+                MIGRATION_5_6
+            ).build().also { instance = it }
         }
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -393,6 +405,14 @@ internal class LibraryCatalogStore(context: Context) {
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE library_catalog_books ADD COLUMN availableFormats TEXT")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE library_catalog_books ADD COLUMN progressSourceFileId TEXT")
+                db.execSQL("ALTER TABLE library_catalog_books ADD COLUMN progressSourceFormat TEXT")
+                db.execSQL("ALTER TABLE library_catalog_books ADD COLUMN progressSourcePercent REAL")
             }
         }
     }
@@ -429,6 +449,9 @@ private fun BookSummary.toCatalogEntity(
     addedAtMillis = addedAtMillis,
     updatedAtMillis = updatedAtMillis,
     lastReadAtMillis = lastReadAtMillis,
+    progressSourceFileId = progressSourceFileId,
+    progressSourceFormat = progressSourceFormat,
+    progressSourcePercent = progressSourcePercent,
     readerPageIndex = readerPageIndex,
     readerPageCount = readerPageCount,
     coverAspectRatio = coverAspectRatio.wireValue,
@@ -461,6 +484,9 @@ private fun LibraryCatalogBookEntity.toBookSummary(): BookSummary = BookSummary(
     addedAtMillis = addedAtMillis,
     updatedAtMillis = updatedAtMillis,
     lastReadAtMillis = lastReadAtMillis,
+    progressSourceFileId = progressSourceFileId,
+    progressSourceFormat = progressSourceFormat,
+    progressSourcePercent = progressSourcePercent,
     readerPageIndex = readerPageIndex,
     readerPageCount = readerPageCount,
     coverAspectRatio = CoverAspectRatio.fromWireValue(coverAspectRatio),

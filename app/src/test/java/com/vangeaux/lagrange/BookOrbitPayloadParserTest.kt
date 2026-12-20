@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -851,37 +852,77 @@ class BookOrbitPayloadParserTest {
     }
 
     @Test
-    fun `reading activity obtains maximum last read across every file`() {
+    fun `reading activity returns the latest explicit file and its own progress`() {
         val requests = mutableListOf<String>()
-        val result = loadBookLastReadAt("42") { path ->
+        val result = loadBookReadingActivity("42") { path ->
             requests += path
-            when (path) {
-                "/api/v1/books/42/progress" -> """[{"fileId":7},{"fileId":9}]"""
-                "/api/v1/books/files/7/progress" -> """{"lastReadAt":"2026-07-10T12:00:00Z"}"""
-                "/api/v1/books/files/9/progress" -> """{"lastReadAt":"2026-07-11T12:00:00Z"}"""
-                else -> error("Unexpected request $path")
-            }
+            assertEquals("/api/v1/books/42/progress", path)
+            """[
+                {"fileId":7,"percentage":12.5,"updatedAt":"2026-07-10T12:00:00Z"},
+                {"fileId":9,"percentage":53.53,"updatedAt":"2026-07-11T12:00:00Z"}
+            ]"""
         }
-        assertEquals(java.time.Instant.parse("2026-07-11T12:00:00Z").toEpochMilli(), result)
         assertEquals(
-            listOf("/api/v1/books/42/progress", "/api/v1/books/files/7/progress", "/api/v1/books/files/9/progress"),
-            requests
+            BookReadingActivity(
+                fileId = "9",
+                lastReadAtMillis = java.time.Instant.parse("2026-07-11T12:00:00Z").toEpochMilli(),
+                progressPercent = 53.53f
+            ),
+            result
+        )
+        assertEquals(listOf("/api/v1/books/42/progress"), requests)
+    }
+
+    @Test
+    fun `audiobook playback state maps manifest asset to its physical file`() {
+        val activity = BookOrbitPayloadParser.parseAudiobookReadingActivity(
+            playbackPayload = """{"assetId":"asset-b","positionMs":535300,"percentage":53.53,"revision":4}""",
+            manifestPayload = """{"assets":[
+                {"assetId":"asset-b","sequence":2,"format":"m4b"},
+                {"assetId":"asset-a","sequence":1,"format":"mp3"}
+            ]}""",
+            audioFileIds = listOf("audio-track-a", "audio-track-b")
+        )
+
+        assertEquals(
+            BookReadingActivity(
+                fileId = "audio-track-b",
+                lastReadAtMillis = null,
+                progressPercent = 53.53f
+            ),
+            activity
+        )
+        assertNull(
+            combineBookReadingActivities(
+                fileActivity = BookReadingActivity("ebook", 2_000L, 22.0f),
+                audioActivity = activity
+            )
         )
     }
 
     @Test
-    fun `reading activity rejects invalid file identifiers and does not use a partial maximum`() {
+    fun `reading activity does not guess a file without a unique timestamp owner`() {
         assertTrue(runCatching {
             BookOrbitPayloadParser.parseReadingActivityFileIds("""[{"fileId":"../7"}]""")
         }.isFailure)
+        assertNull(
+            BookOrbitPayloadParser.parseLatestReadingActivity(
+                """[
+                    {"fileId":7,"percentage":22.5,"updatedAt":null},
+                    {"fileId":9,"percentage":51.0,"updatedAt":null}
+                ]"""
+            )
+        )
+        assertNull(
+            BookOrbitPayloadParser.parseLatestReadingActivity(
+                """[
+                    {"fileId":7,"percentage":22.5,"updatedAt":"2026-07-10T12:00:00Z"},
+                    {"fileId":9,"percentage":51.0,"updatedAt":"2026-07-10T12:00:00Z"}
+                ]"""
+            )
+        )
         assertTrue(runCatching {
-            loadBookLastReadAt("42") { path ->
-                when (path) {
-                    "/api/v1/books/42/progress" -> """[{"fileId":7},{"fileId":9}]"""
-                    "/api/v1/books/files/7/progress" -> """{"lastReadAt":"2026-07-10T12:00:00Z"}"""
-                    else -> throw java.io.IOException("file request failed")
-                }
-            }
+            loadBookLastReadAt("42") { throw java.io.IOException("progress request failed") }
         }.isFailure)
     }
 
@@ -2076,5 +2117,9 @@ class BookOrbitPayloadParserTest {
         )
 
         assertEquals(listOf("EPUB", "PDF", "CBZ", "AUDIO"), books.single().availableFormats)
+        assertEquals("Audiobook", books.single().availableFileFormatsById["audio"])
+        assertEquals("PDF", books.single().availableFileFormatsById["pdf"])
+        assertEquals("EPUB", books.single().availableFileFormatsById["epub-a"])
+        assertFalse(books.single().availableFileFormatsById.containsKey("json"))
     }
 }

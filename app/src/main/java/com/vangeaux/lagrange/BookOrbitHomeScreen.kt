@@ -11122,7 +11122,13 @@ private fun ShelfBookCard(
                             color = textColor)
                     }
                 }
-                bookDetailReadingProgressLabel(book)?.let {
+                val progressFormatLabel = bookDetailProgressFormatLabel(book)
+                val progressLabel = bookDetailProgressPercentText(book)?.let { percentage ->
+                    progressFormatLabel.takeIf { it.isNotBlank() }?.let {
+                        stringResource(R.string.browse_format_progress, it, percentage)
+                    } ?: stringResource(R.string.browse_book_progress, percentage)
+                } ?: bookDetailReadingProgressLabel(book)
+                progressLabel?.let {
                     Text(it, style = MaterialTheme.typography.labelMedium, color = textColor)
                 }
                 onContinue?.let { continueBook ->
@@ -11291,7 +11297,8 @@ internal fun BookCardCoverSlot(
 private fun BookCover(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
-    targetSize: IntSize? = null
+    targetSize: IntSize? = null,
+    progressPercentOverride: Float? = book.progressPercent
 ) {
     val targetWidth = targetSize?.width ?: DEFAULT_COVER_DECODE_WIDTH
     val targetHeight = targetSize?.height ?: DEFAULT_COVER_DECODE_HEIGHT
@@ -11346,7 +11353,7 @@ private fun BookCover(
             style = MaterialTheme.typography.displaySmall
         )
         }
-        book.progressPercent?.takeIf { it > 0f }?.let { progress ->
+        progressPercentOverride?.takeIf { it.isFinite() && it > 0f }?.let { progress ->
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -14769,17 +14776,22 @@ internal fun BookDetails(
         if (detail.fileCount > 1) add(filesLabel to detail.fileCount.toString())
         if (displayBook.isDownloaded) add(offlineLabel to availableLabel)
     }
-    val readingProgressStatusRes = bookDetailReadingProgressStatusRes(displayBook)
-    val readingProgressLabel = if (readingProgressStatusRes != null) {
-        val statusLabel = stringResource(readingProgressStatusRes)
-        val progressPercent = bookDetailProgressPercentText(displayBook)
-        if (progressPercent != null) {
-            stringResource(R.string.browse_reading_progress, statusLabel, progressPercent)
-        } else {
-            statusLabel
+    val progressSourceBook = bookDetailProgressSourceBook(currentBook, detail.availableFiles)
+    val progressSourceFormat = currentBook.progressSourceFormat?.takeIf { it.isNotBlank() }
+        ?: progressSourceBook?.let { source ->
+            bookDetailProgressFormatLabel(source).takeIf { it.isNotBlank() }
         }
+    val progressSourcePercent = bookDetailProgressPercentText(currentBook)
+        ?: progressSourceBook?.let(::bookDetailProgressPercentText)
+        ?: currentBook.progressPercent?.takeIf { it.isFinite() }
+            ?.let(::formatBookDetailProgressPercent)
+    val readingProgressStatusRes = bookDetailReadingProgressStatusRes(displayBook)
+    val readingProgressLabel = if (progressSourcePercent != null && progressSourceFormat != null) {
+        stringResource(R.string.browse_format_progress, progressSourceFormat, progressSourcePercent)
+    } else if (progressSourcePercent != null) {
+        stringResource(R.string.browse_book_progress, progressSourcePercent)
     } else {
-        null
+        readingProgressStatusRes?.let { stringResource(it) }
     }
 
     if (showCoverViewer) {
@@ -14825,7 +14837,15 @@ internal fun BookDetails(
                                 contentDescription = openCoverDescription
                             }
                     ) {
-                        BookCover(displayBook, coverLoader)
+                        BookCover(
+                            displayBook,
+                            coverLoader,
+                            progressPercentOverride = bookDetailCoverProgressPercent(
+                                currentBook,
+                                displayBook,
+                                progressSourceBook
+                            )
+                        )
                     }
                     readingProgressLabel?.let { label ->
                         Text(
@@ -16433,9 +16453,64 @@ internal fun bookDetailReadingProgressStatusRes(book: BookSummary): Int? {
 }
 
 internal fun bookDetailProgressPercentText(book: BookSummary): String? {
-    val progress = normalizeStoredProgressPercent(book.progressPercent?.takeIf { it.isFinite() })
+    val progress = normalizeStoredProgressPercent(
+        (book.progressSourcePercent ?: book.progressPercent)?.takeIf { it.isFinite() }
+    )
     return progress?.let(::formatBookDetailProgressPercent)
 }
+
+internal fun bookDetailCoverProgressPercent(
+    selectedBook: BookSummary,
+    progressSourceBook: BookSummary?
+): Float? = normalizeStoredProgressPercent(
+    selectedBook.progressSourcePercent?.takeIf { it.isFinite() }
+        ?: progressSourceBook?.progressPercent?.takeIf { it.isFinite() }
+        ?: selectedBook.progressPercent?.takeIf { it.isFinite() }
+)
+
+internal fun bookDetailCoverProgressPercent(
+    currentBook: BookSummary,
+    selectedBook: BookSummary,
+    progressSourceBook: BookSummary?
+): Float? = normalizeStoredProgressPercent(
+    currentBook.progressSourcePercent?.takeIf { it.isFinite() }
+        ?: currentBook.progressPercent?.takeIf { it.isFinite() }
+        ?: progressSourceBook?.progressSourcePercent?.takeIf { it.isFinite() }
+        ?: progressSourceBook?.progressPercent?.takeIf { it.isFinite() }
+        ?: selectedBook.progressPercent?.takeIf { it.isFinite() }
+)
+
+internal fun bookDetailProgressSourceBook(
+    currentBook: BookSummary,
+    availableFiles: List<BookFileOption>
+): BookSummary? {
+    currentBook.progressSourceFileId?.let { sourceFileId ->
+        return availableFiles.firstOrNull { it.fileId == sourceFileId }?.book
+            ?: currentBook.takeIf { it.fileId == sourceFileId }
+    }
+    val candidates = (listOf(currentBook) + availableFiles.map(BookFileOption::book))
+        .filter { it.progressPercent?.isFinite() == true }
+    val distinctFileIds = candidates.mapNotNull(BookSummary::fileId).distinct()
+    return when {
+        distinctFileIds.size > 1 -> null
+        distinctFileIds.size == 1 -> candidates.firstOrNull { it.fileId == distinctFileIds.single() }
+        else -> candidates.singleOrNull()
+    }
+}
+
+internal fun bookDetailProgressFormatLabel(book: BookSummary): String =
+    book.progressSourceFormat?.takeIf { it.isNotBlank() }
+        ?: if (book.progressSourceFileId != null && book.progressSourceFileId != book.fileId) {
+            ""
+        } else if (
+            book.progressSourceFileId == null && book.availableFormats.distinct().size > 1
+        ) {
+            ""
+        } else if (book.mediaKind == MediaKind.AUDIO) {
+            "Audiobook"
+        } else {
+            book.format?.uppercase() ?: ""
+        }
 
 private fun formatBookDetailProgressPercent(progress: Float): String =
     String.format(java.util.Locale.US, "%.2f", progress.coerceIn(0f, 100f))
