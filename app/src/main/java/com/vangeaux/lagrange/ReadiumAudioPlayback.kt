@@ -160,10 +160,12 @@ internal fun audiobookMediaButtonPreferences(): List<CommandButton> = listOf(
     CommandButton.Builder(CommandButton.ICON_SKIP_BACK_10)
         .setSessionCommand(audiobookSeekBackSessionCommand)
         .setDisplayName("Replay 10 seconds") // i18n-ignore: test-stable fallback without context
+        .setSlots(CommandButton.SLOT_BACK)
         .build(),
     CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
         .setSessionCommand(audiobookSeekForwardSessionCommand)
         .setDisplayName("Forward 30 seconds") // i18n-ignore: test-stable fallback without context
+        .setSlots(CommandButton.SLOT_FORWARD)
         .build()
 )
 
@@ -173,10 +175,12 @@ internal fun audiobookMediaButtonPreferences(context: Context): List<CommandButt
     CommandButton.Builder(CommandButton.ICON_SKIP_BACK_10)
         .setSessionCommand(audiobookSeekBackSessionCommand)
         .setDisplayName(context.getString(R.string.notif_audiobook_seek_back))
+        .setSlots(CommandButton.SLOT_BACK)
         .build(),
     CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
         .setSessionCommand(audiobookSeekForwardSessionCommand)
         .setDisplayName(context.getString(R.string.notif_audiobook_seek_forward))
+        .setSlots(CommandButton.SLOT_FORWARD)
         .build()
 )
 
@@ -479,14 +483,30 @@ internal class AudiobookMediaSessionCallback(
             session.isAutomotiveController(controller) ||
             controller.packageName in KNOWN_AUTOMOTIVE_PACKAGES ||
             serviceProvider()?.hasConnectedAndroidAutoController() == true
+        val service = serviceProvider()
         val playerCommands = if (isAutoController) {
             audiobookAutoPlayerCommands(session.player.availableCommands)
         } else {
             audiobookExternalPlayerCommands(session.player.availableCommands)
         }
+        val buttonPreferences = if (isAutoController) {
+            val currentSpeed = service?.activeSession()?.player?.playbackParameters?.speed
+                ?.takeIf { it > 0f }
+                ?: appContext?.let { AppPreferencesStore(it).readAudioPlaybackSpeed() }
+                ?: 1.0f
+            val hasChapters = service?.activeSessionHasChapters() ?: true
+            audiobookAutoMediaButtonPreferences(
+                hasChapters = hasChapters,
+                currentSpeed = currentSpeed
+            )
+        } else {
+            appContext?.let { audiobookMediaButtonPreferences(it) }
+                ?: audiobookMediaButtonPreferences()
+        }
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
             .setAvailableSessionCommands(audiobookAvailableSessionCommands())
             .setAvailablePlayerCommands(playerCommands)
+            .setMediaButtonPreferences(buttonPreferences)
             .setSessionExtras(androidAutoSessionExtras())
             .build()
     }
@@ -1349,7 +1369,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
             .setId(LIBRARY_SESSION_ID)
             .setSessionActivity(createSessionActivityIntent())
             .setSessionExtras(androidAutoSessionExtras())
-            .setCustomLayout(audiobookMediaButtonPreferences(applicationContext))
+            .setMediaButtonPreferences(audiobookMediaButtonPreferences(applicationContext))
             .build()
             .also { created ->
                 mediaLibrarySession = created
