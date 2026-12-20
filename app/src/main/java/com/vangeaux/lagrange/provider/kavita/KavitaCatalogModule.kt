@@ -4,8 +4,13 @@ import com.vangeaux.lagrange.*
 import com.vangeaux.lagrange.core.BookCatalogModule
 import com.vangeaux.lagrange.core.CollectionCatalogModule
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -208,6 +213,50 @@ internal class KavitaBookCatalogModuleImpl(
 
     override suspend fun loadBooks(libraryId: String): List<BookSummary> =
         loadAllBooks(libraryId)
+
+    override suspend fun loadCompleteLibraryBooks(libraryId: String): List<BookSummary> =
+        withContext(Dispatchers.IO) {
+            val base = auth.serverUrl()
+                ?: throw UserFacingException(auth.localizedMessage(R.string.perror_kavita_server_url, "Enter a valid Kavita server URL."))
+            val unpagedIndex = loadSeriesSummaryPage(libraryId, -1)
+            val seriesSummaries = if (unpagedIndex.total != null && unpagedIndex.total > unpagedIndex.items.size) {
+                buildList {
+                    var page = 0
+                    while (true) {
+                        val current = loadSeriesPage(base, page, libraryId)
+                        addAll(current.map { series ->
+                            SeriesSummary(
+                                id = series.id,
+                                name = series.name,
+                                lastAddedAtMillis = series.lastAddedAtMillis
+                            )
+                        })
+                        if (current.size < KAVITA_PAGE_SIZE) break
+                        page++
+                    }
+                }
+            } else {
+                unpagedIndex.items
+            }
+            val series = seriesSummaries.map { summary ->
+                KavitaSeriesProjection(
+                    id = summary.id,
+                    name = summary.name,
+                    libraryId = libraryId,
+                    lastAddedAtMillis = summary.lastAddedAtMillis
+                )
+            }
+            val detailConcurrency = Semaphore(4)
+            coroutineScope {
+                series.map { (seriesId, seriesName, seriesLibraryId, lastAdded) ->
+                    async {
+                        detailConcurrency.withPermit {
+                            loadSeriesChapters(base, seriesId, seriesName, seriesLibraryId, lastAdded)
+                        }
+                    }
+                }.awaitAll().flatten()
+            }.filter { it.libraryId == libraryId }
+        }
 
     override suspend fun loadBooksPage(
         libraryId: String,

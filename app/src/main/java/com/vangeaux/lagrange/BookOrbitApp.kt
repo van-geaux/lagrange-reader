@@ -465,6 +465,7 @@ private fun BookOrbitDestination(
             ) {
                 librarySearchAvailable = coordinator.librarySearchAvailable()
             }
+
             val configuration = LocalConfiguration.current
             val resolvedLibraryCardSize = remember(
                 appPreferences.libraryCardSize,
@@ -484,6 +485,8 @@ private fun BookOrbitDestination(
             state = screen.browserState,
             onRefresh = coordinator::refreshBrowser,
             onLoadMoreLibraryBooks = coordinator::loadMoreLibraryBooks,
+            completeLibraryCatalogOnBrowseOpenAvailable = coordinator.loadsCompleteLibraryOnBrowseOpen(),
+            onLoadCompleteLibraryOnBrowseOpen = coordinator::loadCompleteLibraryOnBrowseOpen,
             onNavigateCatalogFeed = coordinator::openCatalogFeedPath,
             onNavigateCatalogBack = coordinator::navigateBackCatalogFeed,
             onSignIn = coordinator::beginSignIn,

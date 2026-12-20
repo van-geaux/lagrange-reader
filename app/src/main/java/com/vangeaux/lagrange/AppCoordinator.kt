@@ -411,6 +411,57 @@ class AppCoordinator internal constructor(
         bookCatalogModule()?.loadBooksPage(libraryId, page, filter) ?: repository.loadBooksPage(libraryId, page, filter)
     }
 
+    fun loadsCompleteLibraryOnBrowseOpen(): Boolean =
+        bookCatalogModule()?.loadsCompleteLibraryOnBrowseOpen == true
+
+    fun loadCompleteLibraryOnBrowseOpen() {
+        val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
+        val libraryId = current.selectedLibraryId ?: return
+        val module = bookCatalogModule()?.takeIf { it.loadsCompleteLibraryOnBrowseOpen } ?: return
+        if (current.isCatalogComplete || current.isCatalogSyncing || current.isLoadingBooks) return
+        catalogLoadJob?.cancel()
+        catalogLoadJob = scope.launch {
+            showBrowser(current.copy(isCatalogSyncing = true, message = null))
+            try {
+                val completeBooks = loadWithSessionRecoveryOrThrow<List<BookSummary>?>(null) {
+                    module.loadCompleteLibraryBooks(libraryId)
+                }
+                if (completeBooks == null) {
+                    val active = (_screen.value as? AppScreen.Browser)?.browserState ?: return@launch
+                    if (active.selectedLibraryId != libraryId || active.profileId != current.profileId) return@launch
+                    showBrowser(active.copy(
+                        isCatalogSyncing = false,
+                        message = uiText(R.string.error_unable_load_selected_library, "Unable to load the selected library.")
+                    ))
+                    return@launch
+                }
+                val active = (_screen.value as? AppScreen.Browser)?.browserState ?: return@launch
+                if (active.selectedLibraryId != libraryId || active.profileId != current.profileId) return@launch
+                val books = mergeKnownProgress(completeBooks, libraryId)
+                showBrowser(active.copy(
+                    books = books,
+                    homeBooks = active.homeBooks.replaceLibrary(libraryId, books),
+                    booksTotal = books.size,
+                    booksSeriesTotal = books.mapNotNull { it.seriesId }.distinct().size,
+                    booksPage = 0,
+                    booksPageSize = books.size,
+                    isCatalogComplete = true,
+                    hasLoadedCatalogPage = true,
+                    isCatalogSyncing = false,
+                    catalogRefreshedAtMillis = System.currentTimeMillis(),
+                    isLoadingBooks = false,
+                    message = null
+                ))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val active = (_screen.value as? AppScreen.Browser)?.browserState ?: return@launch
+                if (active.selectedLibraryId != libraryId || active.profileId != current.profileId) return@launch
+                showBrowser(active.copy(isCatalogSyncing = false, message = userMessage(error, uiText(R.string.error_unable_load_selected_library, "Unable to load the selected library."))))
+            }
+        }
+    }
+
     fun openCatalogFeedPath(path: List<CatalogNavigationTarget>) {
         val current = (_screen.value as? AppScreen.Browser)?.browserState ?: return
         val libraryId = current.selectedLibraryId ?: return

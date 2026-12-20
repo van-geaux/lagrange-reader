@@ -51,13 +51,21 @@ class AppCoordinatorTest {
 
     private class RecordingBookCatalogModule(
         private val pagesByLibrary: Map<String, LibraryBooksPage>,
-        private val searchAvailable: Boolean = true
+        private val searchAvailable: Boolean = true,
+        private val completeLibraryBooks: List<BookSummary>? = null,
+        private val completeLibraryBooksError: Throwable? = null,
+        override val loadsCompleteLibraryOnBrowseOpen: Boolean = false
     ) : BookCatalogModule {
         override suspend fun isSearchAvailable(): Boolean = searchAvailable
         val refreshedLibraryIds = mutableListOf<String>()
 
         override suspend fun loadBooks(libraryId: String): List<BookSummary> =
             pagesByLibrary[libraryId]?.items.orEmpty()
+
+        override suspend fun loadCompleteLibraryBooks(libraryId: String): List<BookSummary>? {
+            completeLibraryBooksError?.let { throw it }
+            return completeLibraryBooks
+        }
 
         override suspend fun loadBooksPage(
             libraryId: String,
@@ -132,6 +140,78 @@ class AppCoordinatorTest {
         )
 
         assertFalse(coordinator.librarySearchAvailable())
+    }
+
+    @Test
+    fun `complete library load replaces the partial browse catalog and marks full totals`() = runTest {
+        val secondBook = book.copy(id = "book-2", fileId = "file-2", title = "Second Book")
+        val module = RecordingBookCatalogModule(
+            pagesByLibrary = emptyMap(),
+            completeLibraryBooks = listOf(book, secondBook),
+            loadsCompleteLibraryOnBrowseOpen = true
+        )
+        val coordinator = AppCoordinator(
+            repository = FakeBookOrbitDataSource(serverUrl = serverUrl),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(book),
+                booksTotal = 1,
+                booksPage = 0,
+                booksPageSize = 1,
+                hasLoadedCatalogPage = true,
+                isCatalogComplete = false
+            )
+        )
+
+        assertTrue(coordinator.loadsCompleteLibraryOnBrowseOpen())
+        coordinator.loadCompleteLibraryOnBrowseOpen()
+        advanceUntilIdle()
+
+        val state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(listOf(book.id, secondBook.id), state.books.map { it.id })
+        assertEquals(2, state.booksTotal)
+        assertEquals(2, state.booksPageSize)
+        assertTrue(state.isCatalogComplete)
+        assertFalse(state.isCatalogSyncing)
+    }
+
+    @Test
+    fun `failed complete library load retains partial books and exposes an error`() = runTest {
+        val module = RecordingBookCatalogModule(
+            pagesByLibrary = emptyMap(),
+            completeLibraryBooksError = IOException("catalog request failed"),
+            loadsCompleteLibraryOnBrowseOpen = true
+        )
+        val coordinator = AppCoordinator(
+            repository = FakeBookOrbitDataSource(serverUrl = serverUrl),
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(book),
+                booksTotal = 1,
+                isCatalogComplete = false
+            )
+        )
+
+        coordinator.loadCompleteLibraryOnBrowseOpen()
+        advanceUntilIdle()
+
+        val state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(listOf(book.id), state.books.map { it.id })
+        assertFalse(state.isCatalogComplete)
+        assertFalse(state.isCatalogSyncing)
+        assertTrue(state.message.orEmpty().isNotBlank())
     }
 
     @Test
