@@ -6145,11 +6145,14 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val position = lastCanonicalPosition
         passiveRecoveryGuard.begin(position)
         position ?: return
+        val previousDisplayProgress = currentProgressStatus().takeIf {
+            confirmedProgressDisplay || restoredDisplayProgress != null
+        }
         val openedPublication = publication
         val locator = position.locatorJson
             ?.let(::boundedReaderLocatorJson)
             ?.let { json -> runCatching { Locator.fromJSON(JSONObject(json)) }.getOrNull() }
-        restoredDisplayProgress = if (openedPublication != null && locator != null) {
+        val canonicalDisplayProgress = if (openedPublication != null && locator != null) {
             restoredEpubDisplayProgress(
                 position = position,
                 openingLocator = locator,
@@ -6161,7 +6164,12 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         } else {
             null
         }
-        restoredDisplayPosition = position.takeIf { restoredDisplayProgress != null }
+        // The canonical snapshot can be rejected after a layout change even though this still-live
+        // activity had a confirmed footer immediately before stopping. Keep that last display-only
+        // state until the resumed navigator confirms a current position; do not reuse it as a saved
+        // locator or persistence snapshot.
+        restoredDisplayProgress = canonicalDisplayProgress ?: previousDisplayProgress
+        restoredDisplayPosition = position.takeIf { canonicalDisplayProgress != null }
         confirmedProgressDisplay = false
         syncProgressFooter()
     }

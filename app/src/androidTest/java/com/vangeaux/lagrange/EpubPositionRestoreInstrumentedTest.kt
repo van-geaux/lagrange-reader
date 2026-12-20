@@ -17,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -203,7 +204,7 @@ class EpubPositionRestoreInstrumentedTest {
     }
 
     @Test
-    fun passiveWakeReflowKeepsCanonicalProgressUntilARealPageMoveArrives() = runBlocking {
+    fun passiveWakeReflowKeepsCanonicalProgressAndFooterUntilARealPageMoveArrives() = runBlocking {
         val scope = EpubReaderScope(
             serverUrl = "https://wake-recovery.example",
             profileId = "wake-profile-${System.nanoTime()}",
@@ -262,8 +263,48 @@ class EpubPositionRestoreInstrumentedTest {
                 }
                 assertTrue("reader publication did not become ready", ready)
 
+                scenario.onActivity { activity ->
+                    activity.applyReaderPreferencesForTest { preferences ->
+                        preferences.copy(
+                            showPageProgress = true,
+                            showTimeAndBattery = false,
+                            showChapterTitle = false
+                        )
+                    }
+                }
+                var footerReadyBeforeStop = false
+                var liveActivity: ReadiumEpubReaderActivity? = null
+                var progressBeforeStop: EpubReaderProgressStatus? = null
+                for (attempt in 0 until 80) {
+                    scenario.onActivity { activity ->
+                        val rows = activity.progressFooterRowsForTest()
+                        footerReadyBeforeStop = activity.isProgressFooterVisible() && rows.showPageProgress
+                        if (footerReadyBeforeStop) {
+                            liveActivity = activity
+                            progressBeforeStop = activity.currentProgressStatusForTest()
+                        }
+                    }
+                    if (footerReadyBeforeStop) break
+                    SystemClock.sleep(250)
+                }
+                assertTrue("page-progress-only footer did not become visible before backgrounding", footerReadyBeforeStop)
+
                 scenario.moveToState(Lifecycle.State.CREATED)
                 scenario.moveToState(Lifecycle.State.RESUMED)
+                scenario.onActivity { activity ->
+                    assertSame(requireNotNull(liveActivity), activity)
+                    assertTrue(
+                        "page-progress-only footer disappeared after same-activity foreground return",
+                        activity.isProgressFooterVisible()
+                    )
+                    assertTrue(activity.progressFooterRowsForTest().showPageProgress)
+                    assertEquals(30, activity.progressFooterHeightDpForTest())
+                    val displayedAfterReturn = activity.currentProgressStatusForTest()
+                    val displayedBeforeStop = requireNotNull(progressBeforeStop)
+                    assertEquals(displayedBeforeStop.chapterPageNumber, displayedAfterReturn.chapterPageNumber)
+                    assertEquals(displayedBeforeStop.chapterPageCount, displayedAfterReturn.chapterPageCount)
+                    assertEquals(displayedBeforeStop.completionPercent, displayedAfterReturn.completionPercent)
+                }
                 val baseline = requireNotNull(store.readExact(identity))
                 assertCanonicalProgressEquals(seeded, baseline)
                 val passiveLocator = requireNotNull(
