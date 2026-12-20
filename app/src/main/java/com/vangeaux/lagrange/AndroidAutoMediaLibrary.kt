@@ -1912,24 +1912,23 @@ internal object AndroidAutoSpeedController {
             )
             .setSessionCommand(SessionCommand(ACTION_CYCLE_SPEED, Bundle.EMPTY))
             .setIconResId(activePreset.iconResId)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .setEnabled(true)
             .build()
     }
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
-@Suppress("UNUSED_PARAMETER")
 internal fun audiobookAutoMediaButtonPreferences(
     hasChapters: Boolean = true,
     currentSpeed: Float = 1.0f
 ): List<CommandButton> = buildList {
-    // Primary Android Auto custom actions: -30s, +30s, and Cycle Playback Speed.
-    // Chapters are exposed via the Queue button (and optionally steering-wheel skip controls),
-    // avoiding duplicate Previous/Next buttons and overflow menus on the playback bar.
+    // Primary transport slots flanking Play/Pause: Circular -30s and +30s icons.
     add(
         CommandButton.Builder(CommandButton.ICON_SKIP_BACK_30)
             .setSessionCommand(audiobookAutoSeekBackSessionCommand)
             .setDisplayName("Replay 30 seconds") // i18n-ignore: Android Auto accessibility label
+            .setSlots(CommandButton.SLOT_BACK)
             .setEnabled(true)
             .build()
     )
@@ -1937,9 +1936,31 @@ internal fun audiobookAutoMediaButtonPreferences(
         CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
             .setSessionCommand(audiobookSeekForwardSessionCommand)
             .setDisplayName("Forward 30 seconds") // i18n-ignore: Android Auto accessibility label
+            .setSlots(CommandButton.SLOT_FORWARD)
             .setEnabled(true)
             .build()
     )
+    // Secondary custom buttons expose Previous Chapter, Next Chapter, and Cycle Playback Speed.
+    if (hasChapters) {
+        add(
+            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+                .setSessionCommand(audiobookPreviousChapterSessionCommand)
+                .setDisplayName(
+                    AndroidAutoStrings.get(R.string.auto_previous_chapter, "Previous chapter")
+                )
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setEnabled(true)
+                .build()
+        )
+        add(
+            CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setSessionCommand(audiobookNextChapterSessionCommand)
+                .setDisplayName(AndroidAutoStrings.get(R.string.auto_next_chapter, "Next chapter"))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setEnabled(true)
+                .build()
+        )
+    }
     add(AndroidAutoSpeedController.buildCycleSpeedCommandButton(currentSpeed))
 }
 
@@ -3514,7 +3535,7 @@ internal fun ReadiumAudioPlaybackService.refreshAndroidAutoCustomLayout(
     val phonePlayerCommands = audiobookExternalPlayerCommands(session.player.availableCommands)
 
     session.setSessionExtras(androidAutoSessionExtras())
-    session.setCustomLayout(if (autoConnected) autoLayout else phoneLayout)
+    session.setMediaButtonPreferences(if (autoConnected) autoLayout else phoneLayout)
     session.connectedControllers.forEach { controller ->
         val isAutoController = session.isAutoCompanionController(controller) ||
             session.isAutomotiveController(controller) ||
@@ -3524,7 +3545,7 @@ internal fun ReadiumAudioPlaybackService.refreshAndroidAutoCustomLayout(
             sessionCommands,
             if (isAutoController) autoPlayerCommands else phonePlayerCommands
         )
-        session.setCustomLayout(
+        session.setMediaButtonPreferences(
             controller,
             if (isAutoController) autoLayout else phoneLayout
         )
