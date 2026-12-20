@@ -4122,8 +4122,22 @@ private fun MyPageScreen(
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
-            items(sections, key = { it.title }) { section ->
-                MyPageSectionCard(section)
+            items(sections, key = { it.testTag }) { section ->
+                SettingsGroup(
+                    title = section.title,
+                    modifier = Modifier.testTag("my-page-section-${section.testTag}")
+                ) {
+                    section.entries.forEach { entry ->
+                        SettingsNavigationRow(
+                            title = entry.label,
+                            onClick = entry.onClick,
+                            modifier = Modifier.testTag(entry.testTag),
+                            description = entry.supportingText,
+                            icon = entry.icon,
+                            descriptionIsError = entry.supportingTextIsError
+                        )
+                    }
+                }
             }
         }
     }
@@ -4154,71 +4168,6 @@ private fun MyPageScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun MyPageSectionCard(section: MyPageSection) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("my-page-section-${section.testTag}"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            section.title,
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            section.entries.forEach { entry ->
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(entry.testTag)
-                        .clickable(onClick = entry.onClick),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface
-                ) {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                entry.label,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                        },
-                        supportingContent = entry.supportingText?.let { text ->
-                            {
-                                Text(
-                                    text = text,
-                                    color = if (entry.supportingTextIsError) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        },
-                        leadingContent = {
-                            Icon(
-                                entry.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(26.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        trailingContent = {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -6010,46 +5959,28 @@ internal fun OptionsScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (selectedCategory == null) {
-            OptionsCategory.values().forEach { category ->
-                item(key = "category-${category.name}") {
-                    ListItem(
-                        headlineContent = { Text(stringResource(category.titleRes)) },
-                        supportingContent = { Text(stringResource(category.summaryRes)) },
-                        leadingContent = {
-                            Box(
-                                Modifier.size(40.dp).background(
-                                    MaterialTheme.colorScheme.secondaryContainer,
-                                    MaterialTheme.shapes.medium
-                                ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val icon = when (category) {
-                                    OptionsCategory.APPEARANCE -> Icons.Default.Star
-                                    OptionsCategory.GENERAL -> Icons.Default.Settings
-                                    OptionsCategory.PLAYBACK -> Icons.Default.PlayArrow
-                                    OptionsCategory.LIBRARY -> Icons.Default.LocalLibrary
-                                    OptionsCategory.DOWNLOADS_OFFLINE -> Icons.Default.Download
-                                    OptionsCategory.NETWORK_SYNC -> Icons.Default.SwapHoriz
-                                    OptionsCategory.PERMISSIONS -> Icons.Default.CheckCircle
-                                }
-                                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                            }
-                        },
-                        trailingContent = {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null
+            item(key = "options-categories") {
+                SettingsGroup(modifier = Modifier.testTag("options-categories")) {
+                    OptionsCategory.values().forEach { category ->
+                        val icon = when (category) {
+                            OptionsCategory.APPEARANCE -> Icons.Default.Star
+                            OptionsCategory.GENERAL -> Icons.Default.Settings
+                            OptionsCategory.PLAYBACK -> Icons.Default.PlayArrow
+                            OptionsCategory.LIBRARY -> Icons.Default.LocalLibrary
+                            OptionsCategory.DOWNLOADS_OFFLINE -> Icons.Default.Download
+                            OptionsCategory.NETWORK_SYNC -> Icons.Default.SwapHoriz
+                            OptionsCategory.PERMISSIONS -> Icons.Default.CheckCircle
+                        }
+                        SettingsNavigationRow(
+                            title = stringResource(category.titleRes),
+                            description = stringResource(category.summaryRes),
+                            icon = icon,
+                            onClick = { updateSelectedCategory(category) },
+                            modifier = Modifier.testTag(
+                                "options-category-${category.name.lowercase()}"
                             )
-                        },
-                        colors = androidx.compose.material3.ListItemDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .clickable { updateSelectedCategory(category) }
-                            .testTag("options-category-${category.name.lowercase()}")
-                    )
+                        )
+                    }
                 }
             }
         }
