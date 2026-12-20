@@ -193,6 +193,11 @@ class AppPreferencesStoreTest {
     }
 
     @Test
+    fun audiobookPlayerOpensFullScreenByDefault() {
+        assertEquals(true, AppPreferences().openAudiobookPlayerFullScreenOnStart)
+    }
+
+    @Test
     fun audiobookSeekConfirmationDefaultsToEnabledAndRoundTrips() {
         assertEquals(true, AppPreferences().confirmAudiobookSeek)
         assertEquals(false, audiobookSeekConfirmationFromStorage(false))

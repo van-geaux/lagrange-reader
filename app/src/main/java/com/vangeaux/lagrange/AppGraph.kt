@@ -161,6 +161,9 @@ class AppGraph private constructor(
                     // Automatic downloads that paused for sign-in otherwise wait a whole day.
                     withContext(Dispatchers.IO) { resumeAutomaticDownloadsAfterSignIn(context, profileId) }
                 }
+                , openFullAudioPlayerOnStartProvider = {
+                    preferencesStore.read().openAudiobookPlayerFullScreenOnStart
+                }
             ).also {
                 it.setSessionHistoryStore(sessionHistoryStore)
                 it.setEpubTtsPlaybackCloser {

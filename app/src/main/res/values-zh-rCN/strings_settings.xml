@@ -71,6 +71,8 @@
     <string name="settings_confirm_local_delete_summary">从此设备移除已下载文件前先询问</string>
     <string name="settings_confirm_audiobook_seek">有声书跳转前确认</string>
     <string name="settings_confirm_audiobook_seek_summary">点击进度条后，保留新位置前先询问</string>
+    <string name="settings_open_audiobook_player_full_screen">全屏打开有声书播放器</string>
+    <string name="settings_open_audiobook_player_full_screen_summary">开启后，开始播放时打开完整播放器；关闭后使用紧凑播放器</string>
     <string name="settings_background_refresh">后台元数据与封面</string>
     <string name="settings_background_refresh_summary">选择允许刷新元数据和封面的网络</string>
     <string name="settings_pause_audiobook">音频中断时暂停有声书</string>

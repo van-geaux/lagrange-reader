@@ -71,6 +71,8 @@
     <string name="settings_confirm_local_delete_summary">Спрашивать перед удалением скачанного файла с устройства</string>
     <string name="settings_confirm_audiobook_seek">Подтверждать перемотку аудиокниги</string>
     <string name="settings_confirm_audiobook_seek_summary">Спрашивать, оставить ли новую позицию после касания полосы прогресса</string>
+    <string name="settings_open_audiobook_player_full_screen">Открывать аудиоплеер на весь экран</string>
+    <string name="settings_open_audiobook_player_full_screen_summary">Если включено, воспроизведение открывает полный плеер; если выключено — компактный</string>
     <string name="settings_background_refresh">Фоновое обновление метаданных и обложек</string>
     <string name="settings_background_refresh_summary">Выберите, в каких сетях можно обновлять метаданные и обложки</string>
     <string name="settings_pause_audiobook">Ставить аудиокнигу на паузу при других звуках</string>

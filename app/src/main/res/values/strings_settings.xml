@@ -74,6 +74,8 @@
     <string name="settings_confirm_local_delete_summary">Ask before removing a downloaded file from this device</string>
     <string name="settings_confirm_audiobook_seek">Confirm audiobook seek jumps</string>
     <string name="settings_confirm_audiobook_seek_summary">Ask before keeping a new position after tapping a seek bar</string>
+    <string name="settings_open_audiobook_player_full_screen">Open audiobook player in full screen</string>
+    <string name="settings_open_audiobook_player_full_screen_summary">When enabled, playback opens the full player; when off, playback starts in the compact player</string>
     <string name="settings_background_refresh">Background metadata and covers</string>
     <string name="settings_background_refresh_summary">Choose which networks may refresh metadata and covers</string>
     <string name="settings_pause_audiobook">Pause audiobook for audio interruptions</string>

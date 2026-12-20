@@ -35,8 +35,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
-
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -239,7 +240,6 @@ internal fun ReadiumFullAudioPlayer(
     var intervalDirection by remember { mutableStateOf<SkipDirection?>(null) }
     var sleepMenuExpanded by remember { mutableStateOf(false) }
     var speedOverlayVisible by remember { mutableStateOf(false) }
-    var overflowExpanded by remember { mutableStateOf(false) }
     var showSessionHistory by remember { mutableStateOf(false) }
     var sessionHistory by remember(current.book.id, current.book.fileId) { mutableStateOf(emptyList<AudiobookSessionEvent>()) }
     var serverReadingSessions by remember(current.book.id, current.book.fileId) { mutableStateOf<BookReadingSessionsResult?>(null) }
@@ -316,36 +316,8 @@ internal fun ReadiumFullAudioPlayer(
                     style = MaterialTheme.typography.titleMedium,
                     letterSpacing = MaterialTheme.typography.titleMedium.letterSpacing
                 )
-                Box {
-                    IconButton(onClick = { overflowExpanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.audio_more_actions))
-                    }
-                    DropdownMenu(
-                        expanded = overflowExpanded,
-                        onDismissRequest = { overflowExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.audio_session_history)) },
-                            onClick = {
-                                overflowExpanded = false
-                                showSessionHistory = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player)) },
-                            onClick = {
-                                overflowExpanded = false
-                                controller.setPlayerLocked(!playerLocked)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.audio_close_player)) },
-                            onClick = {
-                                overflowExpanded = false
-                                closePlayer()
-                            }
-                        )
-                    }
+                IconButton(onClick = { closePlayer() }) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -535,12 +507,12 @@ internal fun ReadiumFullAudioPlayer(
                 )
             }
             Spacer(Modifier.height(controlGap))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Box {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
                     IconButton(
                         onClick = { showChapterList = true },
                         enabled = chapters.isNotEmpty(),
-                        modifier = Modifier.size(secondaryControlSize)
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
@@ -548,11 +520,19 @@ internal fun ReadiumFullAudioPlayer(
                         }
                     }
                 }
-                Box {
+                Box(Modifier.weight(1f)) {
+                    IconButton(
+                        onClick = { showSessionHistory = true },
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = stringResource(R.string.audio_session_history))
+                    }
+                }
+                Box(Modifier.weight(1f)) {
                     TextButton(
                         onClick = { speedOverlayVisible = true },
-                        modifier = Modifier.width((104f * groupScale).coerceAtLeast(88f).dp).height(secondaryControlSize),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize),
+                        contentPadding = PaddingValues(horizontal = 2.dp)
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -566,10 +546,10 @@ internal fun ReadiumFullAudioPlayer(
                         }
                     }
                 }
-                Box {
+                Box(Modifier.weight(1f)) {
                     IconButton(
                         onClick = { sleepMenuExpanded = true },
-                        modifier = Modifier.size(secondaryControlSize)
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Default.Bedtime, contentDescription = null)
@@ -592,6 +572,19 @@ internal fun ReadiumFullAudioPlayer(
                                 onClick = { sleepMenuExpanded = false; controller.setSleepTimer(option) }
                             )
                         }
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    IconButton(
+                        onClick = { controller.setPlayerLocked(!playerLocked) },
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                    ) {
+                        Icon(
+                            if (playerLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                            contentDescription = stringResource(
+                                if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player
+                            )
+                        )
                     }
                 }
             }
@@ -858,7 +851,6 @@ private fun FullPlayerLandscape(
     var showCoverViewer by remember(current.book.id, current.book.fileId) { mutableStateOf(false) }
     var speedOverlayVisible by remember { mutableStateOf(false) }
     var sleepMenuExpanded by remember { mutableStateOf(false) }
-    var overflowExpanded by remember { mutableStateOf(false) }
     var showSessionHistory by remember { mutableStateOf(false) }
     var sessionHistory by remember(current.book.id, current.book.fileId) { mutableStateOf(emptyList<AudiobookSessionEvent>()) }
     var serverReadingSessions by remember(current.book.id, current.book.fileId) { mutableStateOf<BookReadingSessionsResult?>(null) }
@@ -980,33 +972,8 @@ private fun FullPlayerLandscape(
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleMedium
                     )
-                    Box {
-                        IconButton(onClick = { overflowExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.audio_more_actions))
-                        }
-                        DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.audio_session_history)) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    showSessionHistory = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player)) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    controller.setPlayerLocked(!playerLocked)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.audio_close_player)) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    closePlayer()
-                                }
-                            )
-                        }
+                    IconButton(onClick = { closePlayer() }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
                     }
                 }
                 Text(
@@ -1144,17 +1111,33 @@ private fun FullPlayerLandscape(
                         onClick = { chapters.getOrNull(activeChapterIndex + 1)?.startMs?.let(current::seekToAbsolutePosition) }
                     )
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Box {
-                        IconButton(onClick = { showChapterList = true }, enabled = chapters.isNotEmpty(), modifier = Modifier.size(secondaryControlSize)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        IconButton(
+                            onClick = { showChapterList = true },
+                            enabled = chapters.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
                                 Text(stringResource(R.string.audio_chapter), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
-                    Box {
-                        TextButton(onClick = { speedOverlayVisible = true }, modifier = Modifier.width((96f * groupScale).coerceAtLeast(88f).dp).height(secondaryControlSize), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        IconButton(
+                            onClick = { showSessionHistory = true },
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        ) {
+                            Icon(Icons.Default.History, contentDescription = stringResource(R.string.audio_session_history))
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        TextButton(
+                            onClick = { speedOverlayVisible = true },
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize),
+                            contentPadding = PaddingValues(horizontal = 2.dp)
+                        ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
@@ -1167,8 +1150,11 @@ private fun FullPlayerLandscape(
                             }
                         }
                     }
-                    Box {
-                        IconButton(onClick = { sleepMenuExpanded = true }, modifier = Modifier.size(secondaryControlSize)) {
+                    Box(Modifier.weight(1f)) {
+                        IconButton(
+                            onClick = { sleepMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.Bedtime, contentDescription = null)
                                 Text(stringResource(R.string.audio_sleep), style = MaterialTheme.typography.labelSmall)
@@ -1181,6 +1167,19 @@ private fun FullPlayerLandscape(
                                     onClick = { sleepMenuExpanded = false; controller.setSleepTimer(option) }
                                 )
                             }
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        IconButton(
+                            onClick = { controller.setPlayerLocked(!playerLocked) },
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        ) {
+                            Icon(
+                                if (playerLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                contentDescription = stringResource(
+                                    if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player
+                                )
+                            )
                         }
                     }
                 }

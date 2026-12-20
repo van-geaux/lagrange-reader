@@ -369,6 +369,51 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `audio playback starts compact when full-player-on-start preference is disabled`() = runTest {
+        val streamUrl = "https://audiobooks.example.test/api/items/item-1/file/audio-1"
+        val selectedBook = book.copy(
+            id = "item-1",
+            fileId = "audio-1",
+            title = "Selected Audiobook",
+            format = "m4b",
+            mediaKind = MediaKind.AUDIO,
+            streamUrl = streamUrl
+        )
+        val repository = FakeBookOrbitDataSource(
+            bookDetailResult = BookDetailInfo(
+                book = selectedBook,
+                durationSeconds = 120L,
+                availableFiles = listOf(
+                    BookFileOption(
+                        book = selectedBook,
+                        filename = "Selected Audiobook.m4b",
+                        durationMs = 120_000L,
+                        role = "content"
+                    )
+                )
+            ),
+            buildReaderResult = ReaderState(book = selectedBook, streamUrl = streamUrl)
+        )
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            openFullAudioPlayerOnStartProvider = { false }
+        )
+        coordinator.setAudioPlaybackOpener(
+            requireNotNull(audioPlaybackOpenerForRepositoryType(AudiobookshelfRepository::class.java) { _, _ -> true })
+        )
+
+        coordinator.openBook(selectedBook)
+        advanceUntilIdle()
+
+        assertNull(coordinator.fullAudioPlayerBook.value)
+
+        coordinator.openAudioPlayer(selectedBook)
+
+        assertEquals(selectedBook, coordinator.fullAudioPlayerBook.value)
+    }
+
+    @Test
     fun `cached grouped audiobook passes complete local-capable playlist to playback`() = runTest {
         val selectedBook = book.copy(
             id = "audio-1",

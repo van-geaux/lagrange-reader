@@ -105,6 +105,7 @@ data class AppPreferences(
      */
     val serverLossFriendlyMode: Boolean = true,
     val confirmAudiobookSeek: Boolean = true,
+    val openAudiobookPlayerFullScreenOnStart: Boolean = true,
     val pauseAudiobookForAudioInterruptions: Boolean = true,
     val scaleProgressByPlaybackSpeed: Boolean = false,
     val androidAutoTimelineByChapter: Boolean = false, // Added preference field
@@ -185,6 +186,10 @@ internal class AppPreferencesStore(context: Context) {
         confirmDeleteLocalCopy = preferences.getBoolean(CONFIRM_DELETE_LOCAL_COPY_KEY, true),
         serverLossFriendlyMode = readServerLossFriendlyMode(),
         confirmAudiobookSeek = preferences.getBoolean(CONFIRM_AUDIOBOOK_SEEK_KEY, true),
+        openAudiobookPlayerFullScreenOnStart = preferences.getBoolean(
+            OPEN_AUDIOBOOK_PLAYER_FULL_SCREEN_ON_START_KEY,
+            true
+        ),
         pauseAudiobookForAudioInterruptions = audiobookAudioInterruptionPauseFromStorage(
             preferences.getBoolean(PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY, true)
         ),
@@ -310,6 +315,10 @@ internal class AppPreferencesStore(context: Context) {
             .putBoolean(CONFIRM_DELETE_LOCAL_COPY_KEY, value.confirmDeleteLocalCopy)
             .putBoolean(SERVER_LOSS_FRIENDLY_MODE_KEY, value.serverLossFriendlyMode)
             .putBoolean(CONFIRM_AUDIOBOOK_SEEK_KEY, value.confirmAudiobookSeek)
+            .putBoolean(
+                OPEN_AUDIOBOOK_PLAYER_FULL_SCREEN_ON_START_KEY,
+                value.openAudiobookPlayerFullScreenOnStart
+            )
             .putBoolean(
                 PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY,
                 value.pauseAudiobookForAudioInterruptions
@@ -523,6 +532,7 @@ internal class AppPreferencesStore(context: Context) {
         const val CONFIRM_DELETE_LOCAL_COPY_KEY = "confirm_delete_local_copy"
         const val SERVER_LOSS_FRIENDLY_MODE_KEY = "server_loss_friendly_mode"
         const val CONFIRM_AUDIOBOOK_SEEK_KEY = "confirm_audiobook_seek"
+        const val OPEN_AUDIOBOOK_PLAYER_FULL_SCREEN_ON_START_KEY = "open_audiobook_player_full_screen_on_start"
         const val PAUSE_AUDIOBOOK_FOR_AUDIO_INTERRUPTION_KEY =
             "pause_audiobook_for_audio_interruptions"
         const val SCALE_PROGRESS_BY_PLAYBACK_SPEED_KEY = "scale_progress_by_playback_speed"

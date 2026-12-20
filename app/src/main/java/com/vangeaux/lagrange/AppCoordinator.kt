@@ -215,6 +215,7 @@ class AppCoordinator internal constructor(
      */
     , private val sessionConfirmedListener: (suspend (profileId: String?) -> Unit)? = null
     , private val localBooksRevisions: LocalBooksRevisions = processLocalBooksRevisions
+    , private val openFullAudioPlayerOnStartProvider: () -> Boolean = { true }
 ) {
     private val lastOpenedFormatStore = uiContext?.let(::LastOpenedFormatStore)
     private fun uiText(id: Int, fallback: String, vararg args: Any): String =
@@ -2683,7 +2684,7 @@ class AppCoordinator internal constructor(
                         clearActiveReader()
                         throw UserFacingException(AUDIO_OPEN_CANCELLED_MESSAGE)
                     }
-                    _fullAudioPlayerBook.value = readerState.book
+                    _fullAudioPlayerBook.value = readerState.book.takeIf { openFullAudioPlayerOnStartProvider() }
                 } else {
                     if (launchMode == ReaderLaunchMode.NORMAL) {
                         lastOpenedFormatStore?.record(activeFormatScope(), readerState.book)
