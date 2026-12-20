@@ -431,7 +431,7 @@ class AppCoordinator internal constructor(
                     if (active.selectedLibraryId != libraryId || active.profileId != current.profileId) return@launch
                     showBrowser(active.copy(
                         isCatalogSyncing = false,
-                        message = "Unable to load the complete library catalog."
+                        message = uiText(R.string.error_unable_load_selected_library, "Unable to load the selected library.")
                     ))
                     return@launch
                 }
@@ -457,7 +457,7 @@ class AppCoordinator internal constructor(
             } catch (error: Exception) {
                 val active = (_screen.value as? AppScreen.Browser)?.browserState ?: return@launch
                 if (active.selectedLibraryId != libraryId || active.profileId != current.profileId) return@launch
-                showBrowser(active.copy(isCatalogSyncing = false, message = userMessage(error, "Unable to load the complete library catalog.")))
+                showBrowser(active.copy(isCatalogSyncing = false, message = userMessage(error, uiText(R.string.error_unable_load_selected_library, "Unable to load the selected library."))))
             }
         }
     }
