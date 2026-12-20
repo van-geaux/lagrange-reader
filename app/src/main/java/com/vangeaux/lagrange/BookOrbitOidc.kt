@@ -33,7 +33,8 @@ data class BookOrbitOidcTransaction(
     val nonce: String,
     val codeVerifier: String,
     val authorizationUrl: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val profileId: String? = null
 )
 
 data class BookOrbitOidcCallback(
@@ -93,7 +94,8 @@ internal object BookOrbitOidc {
         provider: BookOrbitOidcProvider,
         serverUrl: String,
         state: BookOrbitOidcState,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        profileId: String? = null
     ): BookOrbitOidcTransaction? {
         val redirectUri = callbackUri(serverUrl) ?: return null
         val authorizationEndpoint = state.authorizationEndpoint ?: provider.authorizationEndpoint ?: return null
@@ -123,7 +125,8 @@ internal object BookOrbitOidc {
             nonce = nonce,
             codeVerifier = codeVerifier,
             authorizationUrl = authorizationUrl,
-            createdAtMillis = nowMillis
+            createdAtMillis = nowMillis,
+            profileId = profileId
         )
     }
 

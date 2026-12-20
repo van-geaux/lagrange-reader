@@ -18,6 +18,14 @@ Access/refresh tokens are encrypted with an Android Keystore AES-GCM key before 
 
 Live sanitized evidence: login returned HTTP 200; `/api/v1/users/me` returned HTTP 200 and included an `id` field. A live refresh attempt returned HTTP 401, so successful refresh-token rotation remains unverified and must be checked on-device/server-side before claiming full expiry recovery.
 
+## OIDC sign-in
+
+Grimmory's server-hosted OIDC sign-in is exposed when `GET /api/v1/public-settings` reports `oidcEnabled=true` and contains `oidcProviderDetails`. Lagrange reads the configured client ID, issuer, and scopes, then resolves the authorization endpoint from the issuer's `/.well-known/openid-configuration` document. It requests one-time state from `GET /api/v1/auth/oidc/state`, constructs an authorization-code request with PKCE S256 and nonce, and ensures `offline_access` is included when missing.
+
+The existing embedded sign-in WebView returns to the configured server's `/oauth2-callback`. Lagrange validates the exact callback origin/path and state before posting the code, verifier, redirect URI, nonce, and state as JSON to `POST /api/v1/auth/oidc/callback`. Returned tokens are installed in the encrypted store for the profile that started sign-in, then `GET /api/v1/users/me` confirms the authenticated account identity. A profile switch or failed identity confirmation rejects the flow; the existing username/password route remains available. This is Grimmory's server-hosted OIDC flow, not native AppAuth or Custom Tabs.
+
+The endpoint shapes above match Grimmory's published API contract and web sign-in flow. MockWebServer tests cover discovery, settings, state, callback payload, scope completion, token parsing, proxy prefixes, and profile-token guards. No live Grimmory/identity-provider sign-in or device validation has been performed for this implementation; see the pending manual checklist below.
+
 ## Native data and media routes
 
 The Grimmory module set owns its transport and mapping. It does not reuse Komga DTOs, Komga authentication, or BookOrbit endpoints.

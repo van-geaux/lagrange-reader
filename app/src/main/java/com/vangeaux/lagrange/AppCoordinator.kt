@@ -51,8 +51,8 @@ import com.vangeaux.lagrange.core.ServerSelectionModule
 import com.vangeaux.lagrange.core.CacheModule
 import com.vangeaux.lagrange.core.ProviderFeatureAvailability
 import com.vangeaux.lagrange.core.ProviderSessionModule
+import com.vangeaux.lagrange.core.ServerHostedOidcModule
 import com.vangeaux.lagrange.provider.*
-import com.vangeaux.lagrange.provider.bookorbit.BookOrbitOidcModule
 import com.vangeaux.lagrange.epubtts.EpubTtsModuleImpl
 
 private const val HOME_LIBRARY_REFRESH_CONCURRENCY = 3
@@ -191,7 +191,7 @@ class AppCoordinator internal constructor(
     , private val cacheModuleResolver: ((BookOrbitDataSource) -> CacheModule)? = null
     , private val featureAvailabilityResolver: ((BookOrbitDataSource) -> ProviderFeatureAvailability)? = null
     , private val providerSessionModuleResolver: ((BookOrbitDataSource) -> ProviderSessionModule)? = null
-    , private val bookOrbitOidcModuleResolver: ((BookOrbitDataSource) -> BookOrbitOidcModule?)? = null
+    , private val bookOrbitOidcModuleResolver: ((BookOrbitDataSource) -> ServerHostedOidcModule?)? = null
     , private val uiContext: Context? = null
     , private val savedLoginCredentialsStore: SavedLoginCredentialsRepository? = null
     , private val activeProfileIdProvider: (() -> String?)? = null
@@ -272,7 +272,7 @@ class AppCoordinator internal constructor(
     fun seriesDetailAvailable(): Boolean = featureAvailability().seriesDetail
     fun annotationsAvailable(): Boolean = featureAvailability().annotations
     private fun providerSessionModule(): ProviderSessionModule? = providerSessionModuleResolver?.invoke(repository)
-    private fun bookOrbitOidcModule(): BookOrbitOidcModule? = bookOrbitOidcModuleResolver?.invoke(repository)
+    private fun bookOrbitOidcModule(): ServerHostedOidcModule? = bookOrbitOidcModuleResolver?.invoke(repository)
     fun achievementsAvailable(): Boolean = featureAvailability().achievements
     fun statisticsAvailable(): Boolean = featureAvailability().statistics
     fun smartScopesAvailable(): Boolean = featureAvailability().smartScopes
@@ -1767,7 +1767,8 @@ class AppCoordinator internal constructor(
                 val transaction = BookOrbitOidc.buildTransaction(
                     provider = provider,
                     serverUrl = serverUrl,
-                    state = serverState
+                    state = serverState,
+                    profileId = activeProfileIdProvider?.invoke()
                 ) ?: throw BookOrbitOidcException(
                     uiText(
                         R.string.error_sso_missing_authorization_endpoint,

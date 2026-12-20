@@ -10,6 +10,7 @@ This is the active completion and validation checklist. Historical work orders a
 ## Current implementation status
 
 - [x] BookOrbit browsing, cache-first offline fallback, downloads, progress/status synchronization, EPUB/PDF/comic reading, audiobook playback, server reading sessions, statistics, achievements, and EPUB image/TTS tools are implemented.
+- [x] Grimmory OIDC sign-in is integrated through the provider-owned server-hosted OIDC module and the existing embedded flow; username/password sign-in remains available. Live Grimmory/identity-provider and device validation remain pending.
 - [x] Provider module separation is implemented for BookOrbit, Komga, Kavita, and Grimmory; provider-specific behavior remains behind provider-owned modules and focused contracts. Kavita and Grimmory manual validation remains incomplete.
 - [x] Grimmory is included in the 2.2.0 release as a distinct native `/api/v1` provider with profile/repository routing, authentication, stable account identity, catalog, and download modules; device behavior and successful refresh remain pending.
 - [x] Grimmory's initial-library, remaining-library, and selected-library catalog refreshes route through the resolved `BookCatalogModule`; coordinator regressions verify the compatibility repository refresh is not invoked when that module is present.

@@ -22,14 +22,20 @@ internal class GrimmoryIdentityClient(
     private val profileId: () -> String?,
     private val persistAccount: suspend (String, AuthenticatedAccountPrincipal) -> Unit
 ) {
-    suspend fun fetchAndPersist(serverUrl: String): GrimmoryIdentityResult = withContext(Dispatchers.IO) {
+    suspend fun fetchAndPersist(
+        serverUrl: String,
+        expectedProfileId: String? = null
+    ): GrimmoryIdentityResult = withContext(Dispatchers.IO) {
         val profile = profileId()?.takeIf(String::isNotBlank)
             ?: return@withContext GrimmoryIdentityResult(statusCode = 401)
+        if (expectedProfileId != null && profile != expectedProfileId) {
+            return@withContext GrimmoryIdentityResult(statusCode = 401)
+        }
         val base = normalizeServerUrl(serverUrl)
             ?: return@withContext GrimmoryIdentityResult(statusCode = 400)
         val request = Request.Builder()
             .url(grimmoryApiUrl(base, "/api/v1/users/me"))
-            .apply { auth.requestHeaders(base).forEach { (name, value) -> header(name, value) } }
+            .apply { auth.requestHeaders(base, expectedProfileId).forEach { (name, value) -> header(name, value) } }
             .get()
             .build()
         client.newCall(request).execute().use { response ->

@@ -6,6 +6,8 @@ import android.content.Context
 import com.vangeaux.lagrange.provider.bookorbit.BookOrbitModuleSet
 import com.vangeaux.lagrange.provider.bookorbit.BookOrbitOidcModule
 import com.vangeaux.lagrange.provider.bookorbit.BookOrbitOidcModuleImpl
+import com.vangeaux.lagrange.core.ServerHostedOidcModule
+import com.vangeaux.lagrange.provider.grimmory.GrimmoryOidcModuleImpl
 
 import com.vangeaux.lagrange.core.AchievementModule
 import com.vangeaux.lagrange.core.AnnotationModule
@@ -438,6 +440,13 @@ internal fun resolveProviderSessionModule(repository: BookOrbitDataSource): Prov
 
 internal fun resolveProviderBookOrbitOidcModule(repository: BookOrbitDataSource): BookOrbitOidcModule? =
     if (repository is BookOrbitRepository) BookOrbitOidcModuleImpl(repository) else null
+
+internal fun resolveProviderServerHostedOidcModule(repository: BookOrbitDataSource): ServerHostedOidcModule? =
+    when (repository) {
+        is BookOrbitRepository -> BookOrbitOidcModuleImpl(repository)
+        is GrimmoryRepository -> GrimmoryOidcModuleImpl(repository)
+        else -> null
+    }
 
 internal fun resolveProviderAuthenticatedMediaModule(repository: BookOrbitDataSource): AuthenticatedMediaModule =
     when (repository) {

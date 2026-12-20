@@ -6,11 +6,9 @@ import com.vangeaux.lagrange.BookOrbitOidcProvider
 import com.vangeaux.lagrange.BookOrbitOidcState
 import com.vangeaux.lagrange.BookOrbitOidcTransaction
 
-internal interface BookOrbitOidcModule {
-    suspend fun loadProviders(): List<BookOrbitOidcProvider>
-    suspend fun requestState(providerSlug: String): BookOrbitOidcState
-    suspend fun exchangeCallback(transaction: BookOrbitOidcTransaction, callback: BookOrbitOidcCallback)
-}
+import com.vangeaux.lagrange.core.ServerHostedOidcModule
+
+internal interface BookOrbitOidcModule : ServerHostedOidcModule
 
 internal class BookOrbitOidcModuleImpl(
     private val repository: BookOrbitDataSource

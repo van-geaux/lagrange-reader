@@ -118,6 +118,41 @@ class GrimmoryAuthClientTest {
     }
 
     @Test
+    fun `expected profile guard refuses another profile token before issuing request`() = runBlocking {
+        val server = MockWebServer().apply { start() }
+        try {
+            val store = MemoryGrimmoryTokenStore().apply {
+                write("profile-b", GrimmoryTokenSet("access-b", "refresh-b", 100_000L, false))
+            }
+            val auth = GrimmoryAuthClient(OkHttpClient(), store, profileId = { "profile-b" })
+
+            val result = runCatching { auth.requestHeaders(server.url("/").toString(), expectedProfileId = "profile-a") }
+
+            assertEquals(true, result.exceptionOrNull() is com.vangeaux.lagrange.AuthenticationRequiredException)
+            assertEquals(0, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `OIDC tokens are stored only for the profile that started sign-in`() = runBlocking {
+        val store = MemoryGrimmoryTokenStore()
+        var activeProfile = "profile-a"
+        val auth = GrimmoryAuthClient(OkHttpClient(), store, profileId = { activeProfile })
+        val tokens = GrimmoryTokenSet("access-a", "refresh-a", 100_000L, null)
+
+        val rejected = runCatching { auth.installTokenSet(tokens, expectedProfileId = "profile-b") }
+
+        assertEquals(true, rejected.exceptionOrNull() is com.vangeaux.lagrange.AuthenticationRequiredException)
+        assertNull(store.read("profile-a"))
+        assertNull(store.read("profile-b"))
+        activeProfile = "profile-a"
+        auth.installTokenSet(tokens, expectedProfileId = "profile-a")
+        assertEquals("access-a", store.read("profile-a")?.accessToken)
+    }
+
+    @Test
     fun rejectedLoginDoesNotPersistTokens() = runBlocking {
         val server = MockWebServer()
         server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))

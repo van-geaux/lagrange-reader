@@ -140,7 +140,7 @@ class AppGraph private constructor(
                 , cacheModuleResolver = ::resolveProviderCacheModule
                 , featureAvailabilityResolver = ::resolveProviderFeatureAvailability
                 , providerSessionModuleResolver = ::resolveProviderSessionModule
-                , bookOrbitOidcModuleResolver = ::resolveProviderBookOrbitOidcModule
+                , bookOrbitOidcModuleResolver = ::resolveProviderServerHostedOidcModule
                 , uiContext = uiContext
                 , savedLoginCredentialsStore = SavedLoginCredentialsStore(context)
                 , serverLossFriendlyModeProvider = preferencesStore::readServerLossFriendlyMode

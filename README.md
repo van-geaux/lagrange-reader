@@ -59,7 +59,7 @@ Lagrange is not a standalone ebook reader and does not host a library server or 
 3. Sign in if the selected source requires authentication.
 4. Browse your libraries, open a book, or download content from Book Detail for offline use.
 
-Authentication options vary by source. See the supported servers and catalogs section below for the available integrations and their documentation. Native OIDC/AppAuth is not implemented.
+Authentication options vary by source. See the supported servers and catalogs section below for each integration's available sign-in methods. Grimmory and BookOrbit expose server-hosted OIDC through the existing embedded sign-in flow; native AppAuth/Custom Tabs is not implemented.
 
 ## How the client works
 
