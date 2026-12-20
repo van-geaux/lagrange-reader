@@ -42,8 +42,6 @@
     <string name="settings_epub_image_min_size_content_description">Минимальные ширина и высота иллюстраций EPUB в пикселях</string>
     <!-- Downloads, storage, and offline data -->
     <string name="settings_data_eyebrow">Данные</string>
-    <string name="settings_network_storage">Сеть и хранилище</string>
-    <string name="settings_network_storage_summary">Настройте автоматическое использование сети и хранение файлов.</string>
     <string name="settings_cellular_downloads">Загрузка по мобильной сети</string>
     <string name="settings_cellular_downloads_summary">Тарифицируемые сети, кроме Wi-Fi, считаются мобильными</string>
     <string name="settings_storage">Хранилище</string>
@@ -177,8 +175,6 @@
     <string name="settings_margin_percent">%1$s %2$d%%</string>
     <string name="settings_margin_tap_zone_exclusion">Исключить поля из зоны касания: %1$d%%</string>
     <string name="settings_margin_tap_zone_exclusion_summary">Доля настроенных полей страницы, на которой касания и смахивания не будут перелистывать страницы.</string>
-    <string name="settings_epub_text">Текст EPUB</string>
-    <string name="settings_unfolded_screens">Развёрнутые экраны</string>
     <string name="settings_format_layout">Раскладка для %1$s</string>
     <string name="settings_text_alignment">Выравнивание текста</string>
     <string name="settings_hyphenation">Переносы слов</string>

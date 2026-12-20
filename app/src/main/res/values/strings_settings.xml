@@ -45,8 +45,6 @@
 
     <!-- Downloads, storage, and offline data -->
     <string name="settings_data_eyebrow">Data</string>
-    <string name="settings_network_storage">Network and storage</string>
-    <string name="settings_network_storage_summary">Control automatic network use and local files.</string>
     <string name="settings_cellular_downloads">Downloads over cellular</string>
     <string name="settings_cellular_downloads_summary">Metered non-Wi-Fi networks are treated as cellular</string>
     <string name="settings_storage">Storage</string>
@@ -185,8 +183,6 @@
     <string name="settings_margin_percent">%1$s %2$d%%</string>
     <string name="settings_margin_tap_zone_exclusion">Exclude margins from tap zone: %1$d%%</string>
     <string name="settings_margin_tap_zone_exclusion_summary">Percentage of the configured page margins excluded from taps and page-turn swipes.</string>
-    <string name="settings_epub_text">EPUB text</string>
-    <string name="settings_unfolded_screens">Unfolded screens</string>
     <string name="settings_format_layout">%1$s layout</string>
     <string name="settings_text_alignment">Text alignment</string>
     <string name="settings_hyphenation">Hyphenation</string>

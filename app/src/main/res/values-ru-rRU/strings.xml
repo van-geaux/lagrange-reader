@@ -3,7 +3,6 @@
     <string name="app_name">Lagrange</string>
     <string name="settings_category_permissions">Разрешения</string>
     <string name="settings_category_permissions_summary">Разрешения для Android, используемые Lagrange</string>
-    <string name="settings_permissions_summary">Разрешения для Android, используемые Lagrange</string>
     <string name="settings_permissions_enabled">Включено</string>
     <string name="settings_permissions_not_enabled">Не включен</string>
     <string name="settings_permissions_open_system">Открыть настройки Android</string>
@@ -112,6 +111,8 @@
     <string name="settings_category_general_summary">Поведение начала, ориентация и общие настройки</string>
     <string name="settings_category_library">Библиотека</string>
     <string name="settings_category_library_summary">Просмотр и представление библиотек</string>
+    <string name="settings_category_reader">Читалка</string>
+    <string name="settings_category_reader_summary">Индивидуальные настройки чтения для каждой библиотеки</string>
     <string name="settings_category_downloads">Загрузки &amp; в автономном режиме</string>
     <string name="settings_category_downloads_summary">Загрузки, хранение и оффлайн библиотеки</string>
     <string name="settings_category_network">Сеть &amp; Синхронизация</string>
