@@ -13,7 +13,7 @@ The adapter follows Kavita's upstream OpenAPI contract:
 - chapter details: `GET /api/Series/chapter?chapterId={chapterId}`;
 - reader information: `GET /api/Reader/chapter-info?chapterId={chapterId}`;
 - comic pages: `GET /api/Reader/image?chapterId={chapterId}&page={page}`;
-- PDF reader stream: `GET /api/Reader/pdf?chapterId={chapterId}`;
+- PDF reader stream: `GET /api/Reader/pdf?chapterId={chapterId}` (the endpoint exists, but Lagrange's shared Readium PDF launcher requires a readable local file, so the app's PDF open path uses the chapter download route below);
 - progress read: `GET /api/Reader/get-progress?chapterId={chapterId}`;
 - progress write: `POST /api/Reader/progress` with library, series, volume, chapter, and page IDs; `pageNum = 0` resets one chapter to unread;
 - chapter read: `POST /api/Reader/mark-chapter-read`;
@@ -30,6 +30,10 @@ Kavita profiles retain both supported authentication paths:
 The OIDC action is provider-capability gated. It is shown for Kavita profiles without replacing username/password login. Identity-provider authorization codes, access tokens, refresh tokens, and passwords are not copied into Lagrange logs or profile data; the server session cookie is retained only in the encrypted provider credential store so the active profile can restore its Kavita session. Native AppAuth/Custom Tabs remains outside this integration because Kavita owns the registered callback and OIDC client configuration.
 
 The series/volume/chapter hierarchy is not treated as a Komga-style book identity. The shared catalog presents chapters as book-like entries while provider requests retain the Kavita chapter, volume, series, and library IDs required by the API.
+
+## PDF reader preparation
+
+Readium's PDF launch path consumes a readable local `File`, not the remote `streamUrl` exposed by Kavita's `/api/Reader/pdf` route. The reader first reuses a completed provider/profile-scoped local chapter file. For an online PDF without a usable local copy, it uses the authenticated `GET /api/Download/chapter?chapterId={chapterId}` transfer path, then gives the readable local file to Readium. This creates a managed local download as part of online PDF open. An explicitly offline open does not make a server request or start a download when no completed local copy exists, and reports that the chapter is unavailable offline.
 
 ## Kavita global search
 

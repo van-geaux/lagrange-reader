@@ -24,6 +24,7 @@ User/maintainer validation record:
 
 - On 2026-11-10, at Van Geaux's request, the maintainer installed `Lagrange-debug-202611101451.apk` (SHA-256 above) on the `sdk_gphone64_x86_64` Android 15/API 35 emulator and signed in to a separate Kavita test profile using credentials kept in `/projects/bookorbit-android/auth.env`. The existing BookOrbit and Komga profiles were left in place. Home displayed Continue reading and On deck content; Libraries → Browse showed 2 books / 2 series in Light Novel, then Load more completed at 13 books / 3 series. Switching to Manga showed 1 book / 1 series before Load more, then 11 books / 2 series at completion. This validates authenticated login, Home display for the observed shelves, selected-library catalog switching, and paging for those two libraries only. The emulator portion did not induce a per-shelf failure, inspect every Home shelf, browse every library, or validate physical-device behavior; the separate automated failure-test scope is recorded below. URL and credentials were not recorded.
 - On 2026-11-10, the JVM `KavitaHomeShelfTest.homeShelfFailureDoesNotDiscardSuccessfulSiblingShelves` used a controlled MockWebServer: `/api/series/recently-added-v2` returned HTTP 503 while the successful On Deck and Recently Updated shelves still appeared. This is automated controlled-server regression evidence, not a manual/live Kavita failure test, and it does not change any manual checklist checkbox or status.
+- Issue [#553](https://github.com/van-geaux/lagrange-reader/issues/553) reports that Kavita PDFs failed to prepare for Readium on Lagrange 2.3.1 (37), Kavita 0.9.2, Android 17 GrapheneOS; a downloaded PDF reportedly failed too. The reader-state contract mismatch is fixed in source and covered by focused MockWebServer tests, but this fix still needs an install-and-open check on the reported device/server before the checklist can be marked passed.
 
 Use these result markers for every item:
 
@@ -211,7 +212,7 @@ Test each filter independently, then test meaningful combinations. Confirm reset
 ## 7. Reading, listening, preview, and navigation
 
 - [x] Stream/open a supported EPUB online.
-- [x] Stream/open a supported PDF online.
+- [!] Open a supported PDF online. Issue #553 reported that online and downloaded Kavita PDFs showed `Unable to prepare this PDF for Readium` on Lagrange 2.3.1 (37); the file-backed reader fix is automated-test-covered but awaits device/server retest.
 - [x] Stream/open a supported comic online.
 - [-] Stream/listen to a supported audiobook online.
 - [x] Authentication headers/session handling work for every supported media type.
