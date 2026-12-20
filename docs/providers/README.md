@@ -28,6 +28,6 @@ Provider-specific contracts and implementation notes live under this directory. 
 
 ## Audiobookshelf
 
-- [Integration](./audiobookshelf/integration.md) — native authentication, library/catalog, media/progress routes, capability limits, and verification state.
+- [Integration](./audiobookshelf/integration.md) — username/password and optional OIDC/SSO authentication, library/catalog, media/progress routes, capability limits, and verification state.
 
 Cross-provider manual validation remains in [`../provider-checklists/`](../provider-checklists/), including the provider function matrix and copyable checklist template.

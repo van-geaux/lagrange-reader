@@ -27,6 +27,7 @@
 
     <!-- Provider labels -->
     <string name="provider_server_label">%1$s server</string>
+    <string name="provider_audiobookshelf_name" translatable="false">Audiobookshelf</string>
 
     <!-- Server setup -->
     <string name="setup_title_connect">Connect</string>

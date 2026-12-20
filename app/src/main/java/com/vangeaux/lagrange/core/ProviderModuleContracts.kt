@@ -34,7 +34,16 @@ interface LoginModule {
 
 interface ServerHostedOidcModule {
     suspend fun loadProviders(): List<BookOrbitOidcProvider>
-    suspend fun requestState(providerSlug: String): BookOrbitOidcState
+    suspend fun requestState(providerSlug: String): BookOrbitOidcState =
+        throw BookOrbitOidcException("SSO state is not available for this provider.")
+    suspend fun createTransaction(
+        provider: BookOrbitOidcProvider,
+        serverUrl: String,
+        profileId: String?
+    ): BookOrbitOidcTransaction? {
+        val state = requestState(provider.slug)
+        return BookOrbitOidc.buildTransaction(provider, serverUrl, state, profileId = profileId)
+    }
     suspend fun exchangeCallback(transaction: BookOrbitOidcTransaction, callback: BookOrbitOidcCallback)
 }
 

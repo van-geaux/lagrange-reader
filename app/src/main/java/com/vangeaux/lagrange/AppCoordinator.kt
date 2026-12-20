@@ -897,6 +897,7 @@ class AppCoordinator internal constructor(
     private var loginSubmitInFlight = false
     private var serverSignInVerificationJob: Job? = null
     private var oidcJob: Job? = null
+    private var oidcAvailabilityJob: Job? = null
     private var catalogLoadJob: Job? = null
     private var manualBrowserRefreshInFlight = false
     private val latestProgressByTarget = mutableMapOf<BookProgressKey, PendingProgress>()
@@ -1760,14 +1761,13 @@ class AppCoordinator internal constructor(
         oidcJob = scope.launch {
             try {
                 val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
-                val serverState = bookOrbitOidcModule()?.requestState(provider.slug)
+                val module = bookOrbitOidcModule()
                     ?: throw UserFacingException(
                         uiText(R.string.error_sso_unavailable, "SSO is not available for this provider.")
                     )
-                val transaction = BookOrbitOidc.buildTransaction(
+                val transaction = module.createTransaction(
                     provider = provider,
                     serverUrl = serverUrl,
-                    state = serverState,
                     profileId = activeProfileIdProvider?.invoke()
                 ) ?: throw BookOrbitOidcException(
                     uiText(
@@ -4626,7 +4626,7 @@ class AppCoordinator internal constructor(
         val savedCredentials = currentSavedLoginCredentials()
         val savedUsername = savedUsernameOverride ?: savedCredentials?.username
         val savedPassword = savedPasswordOverride ?: savedCredentials?.password
-        _screen.value = AppScreen.Login(
+        val loginScreen = AppScreen.Login(
             serverUrl = serverUrl,
             providerId = providerIdForLogin(serverUrl, serverProfileStore?.readAll().orEmpty()),
             message = message,
@@ -4635,6 +4635,29 @@ class AppCoordinator internal constructor(
             rememberCredentials = savedUsername != null && !savedPassword.isNullOrBlank(),
             offlineLibraryAvailable = hasSyncedAccount()
         )
+        oidcAvailabilityJob?.cancel()
+        oidcAvailabilityJob = null
+        _screen.value = loginScreen
+        if (loginScreen.providerId == PROVIDER_AUDIOBOOKSHELF) {
+            val expectedProfileId = activeLoginProfileId()
+            oidcAvailabilityJob = scope.launch {
+                val available = try {
+                    bookOrbitOidcModule()?.loadProviders()?.any { it.enabled } == true
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    false
+                }
+                val latest = _screen.value as? AppScreen.Login ?: return@launch
+                if (latest.serverUrl != loginScreen.serverUrl ||
+                    latest.providerId != loginScreen.providerId ||
+                    activeLoginProfileId() != expectedProfileId
+                ) {
+                    return@launch
+                }
+                _screen.value = latest.copy(oidcSignInAvailable = available)
+            }
+        }
     }
 
     private fun showStartup(message: String) {

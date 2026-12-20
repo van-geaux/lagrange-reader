@@ -19,6 +19,14 @@ The configured base URL may include a reverse-proxy path prefix. Keep that prefi
 - Refresh: root-level `POST /auth/refresh`, with `x-refresh-token: <refresh token>`; refresh does not require the expired access token and rotates the token pair.
 - These auth routes are root-relative to the configured Audiobookshelf mount, while library, item, file, and progress routes are under `/api`.
 
+### Optional OIDC / SSO
+
+- Availability: `GET /status` must succeed and include `openid` in `authMethods`. Lagrange keeps username/password sign-in available and shows the SSO action only when this capability is reported.
+- Start: root-level `GET /auth/openid` receives `response_type=code`, the Lagrange redirect URI `com.vangeaux.lagrange://oauth`, a random state, and a PKCE S256 challenge. The request must not follow the identity-provider redirect. Retain only the `connect.sid` and `auth_method=openid-mobile` cookies returned for this mobile transaction, then open the returned authorization URL in the existing in-app SSO WebView.
+- Callback: the WebView intercepts only the exact configured app-scheme URI. Lagrange checks state, then calls root-level `GET /auth/openid/callback` with the code, state, PKCE verifier, and the captured session cookies.
+- Session: parse Audiobookshelf's access and refresh tokens, install them into the existing encrypted profile-scoped store, and verify the resulting account through authenticated `/api/me` before completing sign-in. Existing token refresh behavior is retained. OIDC state, code, verifier, authorization URL, and session-cookie data are redacted from transaction/callback diagnostic strings and must not be logged.
+- Server setup: an administrator must add `com.vangeaux.lagrange://oauth` under Audiobookshelf's OpenID Connect **Allowed Mobile Redirect URIs**. If the server rejects the URI, Lagrange shows this exact value and the settings location. Live identity-provider/server and device validation remain pending.
+
 Tokens are provider-session state, not profile-list metadata. Do not log or persist token values in ordinary profile fields. The authenticated `GET /api/me` response includes Audiobookshelf's stable `id`; the Android adapter reads only that identifier and derives the profile's account scope from it. Mutable usernames and email addresses are not account-scope fallbacks. A successful login is rejected if no stable ID is present. Session restoration probes `/api/me` only when an older profile has no account scope. Failure cleanup is bound to the profile that initiated the operation, remains safe when the coroutine is cancelled, and cannot clear a newly active profile's session or scope.
 
 ## Library, catalog, and detail

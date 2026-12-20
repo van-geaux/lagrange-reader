@@ -12,8 +12,9 @@ class AudiobookshelfRepository(
     httpClient: OkHttpClient = OkHttpClient()
 ) : BookOrbitDataSource {
     internal val appContext = context.applicationContext
+    internal val httpClient = httpClient
     internal val profiles = ServerProfileStore(appContext)
-    internal val authModule = AudiobookshelfAuthModuleImpl(appContext, httpClient)
+    internal val authModule = AudiobookshelfAuthModuleImpl(appContext, this.httpClient)
     internal val api = AudiobookshelfApi(
         client = httpClient,
         requestHeaders = { url -> authModule.requestHeaders(url) },
