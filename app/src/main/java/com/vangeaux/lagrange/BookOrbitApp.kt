@@ -1420,7 +1420,9 @@ internal fun EpubReaderProgressFooter(
     customBackgroundColor: Int? = null,
     showBorder: Boolean = false,
     showTimeAndBattery: Boolean = false,
-    showChapterTitle: Boolean = false
+    showChapterTitle: Boolean = false,
+    showPageProgress: Boolean = true,
+    progressReady: Boolean = true
 ) {
     val footerBackground = customBackgroundColor ?: theme.backgroundColor
     val footerContent = if (customBackgroundColor != null) {
@@ -1473,18 +1475,14 @@ internal fun EpubReaderProgressFooter(
         val visibleRows = epubReaderStatusRows(
             availableWidthDp = availableWidthDp,
             showTimeAndBattery = showTimeAndBattery,
-            showChapterTitle = showChapterTitle
+            showChapterTitle = showChapterTitle,
+            showPageProgress = showPageProgress,
+            progressReady = progressReady,
+            chapterTitleAvailable = status.chapterTitle != null
         )
+        val footerHeightDp = epubReaderProgressFooterHeightDp(visibleRows)
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(
-                    epubReaderProgressFooterHeightDp(
-                        showTimeAndBattery = showTimeAndBattery,
-                        showChapterTitle = showChapterTitle,
-                        availableWidthDp = availableWidthDp
-                    ).dp
-                ),
+            modifier = Modifier.fillMaxWidth().height(footerHeightDp.dp),
             color = Color(footerBackground),
             shadowElevation = 0.dp,
             tonalElevation = 0.dp
@@ -1497,55 +1495,119 @@ internal fun EpubReaderProgressFooter(
                         thickness = 0.5.dp
                     )
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 8.dp, vertical = EPUB_READER_STATUS_VERTICAL_PADDING_DP.dp),
-                    verticalArrangement = Arrangement.spacedBy(EPUB_READER_STATUS_ROW_SPACING_DP.dp)
-                ) {
-                    Text(
-                        text = centerText,
-                        color = footerContent,
-                        style = EPUB_READER_FOOTER_TEXT_STYLE,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (visibleRows.isSingleRow) {
+                    Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp)
-                            .semantics { this.contentDescription = accessibilityText }
-                            .testTag("epub-reader-status-page-progress")
-                    )
-                    if (visibleRows.showTimeAndBattery) {
-                        ReaderDeviceStatus(
-                            contentColor = footerContent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp)
-                                .testTag("epub-reader-status-time-battery")
-                        )
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp, vertical = EPUB_READER_STATUS_VERTICAL_PADDING_DP.dp),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            EPUB_READER_STATUS_HORIZONTAL_SPACING_DP.dp
+                        ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (visibleRows.showPageProgress) {
+                            EpubReaderPageProgressItem(
+                                text = centerText,
+                                accessibilityText = accessibilityText,
+                                contentColor = footerContent,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (visibleRows.showTimeAndBattery) {
+                            ReaderDeviceStatus(
+                                contentColor = footerContent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp)
+                                    .testTag("epub-reader-status-time-battery")
+                            )
+                        }
+                        if (visibleRows.showChapterTitle) {
+                            EpubReaderChapterTitleItem(
+                                title = status.chapterTitle.orEmpty(),
+                                contentColor = footerContent,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
-                    if (visibleRows.showChapterTitle) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp),
-                            contentAlignment = Alignment.CenterEnd
-                        ) {
-                            Text(
-                                text = status.chapterTitle.orEmpty(),
-                                color = footerContent,
-                                style = EPUB_READER_FOOTER_TEXT_STYLE,
-                                textAlign = TextAlign.End,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("epub-reader-status-chapter-title")
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp, vertical = EPUB_READER_STATUS_VERTICAL_PADDING_DP.dp),
+                        verticalArrangement = Arrangement.spacedBy(EPUB_READER_STATUS_ROW_SPACING_DP.dp)
+                    ) {
+                        if (visibleRows.showPageProgress) {
+                            EpubReaderPageProgressItem(
+                                text = centerText,
+                                accessibilityText = accessibilityText,
+                                contentColor = footerContent,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (visibleRows.showTimeAndBattery) {
+                            ReaderDeviceStatus(
+                                contentColor = footerContent,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp)
+                                    .testTag("epub-reader-status-time-battery")
+                            )
+                        }
+                        if (visibleRows.showChapterTitle) {
+                            EpubReaderChapterTitleItem(
+                                title = status.chapterTitle.orEmpty(),
+                                contentColor = footerContent,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EpubReaderPageProgressItem(
+    text: String,
+    accessibilityText: String,
+    contentColor: Color,
+    modifier: Modifier
+) {
+    Text(
+        text = text,
+        color = contentColor,
+        style = EPUB_READER_FOOTER_TEXT_STYLE,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp)
+            .semantics { this.contentDescription = accessibilityText }
+            .testTag("epub-reader-status-page-progress")
+    )
+}
+
+@Composable
+private fun EpubReaderChapterTitleItem(
+    title: String,
+    contentColor: Color,
+    modifier: Modifier
+) {
+    Box(
+        modifier = modifier.height(EPUB_READER_STATUS_ROW_HEIGHT_DP.dp),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Text(
+            text = title,
+            color = contentColor,
+            style = EPUB_READER_FOOTER_TEXT_STYLE,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("epub-reader-status-chapter-title")
+        )
     }
 }
 

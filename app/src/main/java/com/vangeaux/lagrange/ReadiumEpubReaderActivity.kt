@@ -3368,7 +3368,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                                 showBorder = readerPreferences.showHeaderFooterBorders,
                                 modifier = Modifier.fillMaxSize()
                             )
-                        } else if (confirmedProgressDisplay || restoredDisplayProgress != null) {
+                        } else {
+                            val progressReady = confirmedProgressDisplay || restoredDisplayProgress != null
                             EpubReaderProgressFooter(
                                 status = currentProgressStatus(),
                                 theme = selectedBackgroundTheme,
@@ -3378,10 +3379,11 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                                 } else {
                                     null
                                 },
-                                showBorder = readerPreferences.showHeaderFooterBorders &&
-                                    readerPreferences.showPageProgress,
+                                showBorder = readerPreferences.showHeaderFooterBorders,
                                 showTimeAndBattery = readerPreferences.showTimeAndBattery,
-                                showChapterTitle = readerPreferences.showChapterTitle
+                                showChapterTitle = readerPreferences.showChapterTitle,
+                                showPageProgress = readerPreferences.showPageProgress,
+                                progressReady = progressReady
                             )
                         }
                     }
@@ -3392,13 +3394,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             footerView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                if (isPreview) EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP else {
-                    epubReaderProgressFooterHeightDp(
-                        showTimeAndBattery = readerPreferences.showTimeAndBattery,
-                        showChapterTitle = readerPreferences.showChapterTitle,
-                        availableWidthDp = resources.configuration.screenWidthDp - 16
-                    )
-                }.let(::dpToPx),
+                dpToPx(currentProgressFooterHeightDp()),
                 Gravity.BOTTOM
             )
         )
@@ -6149,11 +6145,14 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val position = lastCanonicalPosition
         passiveRecoveryGuard.begin(position)
         position ?: return
+        val previousDisplayProgress = currentProgressStatus().takeIf {
+            confirmedProgressDisplay || restoredDisplayProgress != null
+        }
         val openedPublication = publication
         val locator = position.locatorJson
             ?.let(::boundedReaderLocatorJson)
             ?.let { json -> runCatching { Locator.fromJSON(JSONObject(json)) }.getOrNull() }
-        restoredDisplayProgress = if (openedPublication != null && locator != null) {
+        val canonicalDisplayProgress = if (openedPublication != null && locator != null) {
             restoredEpubDisplayProgress(
                 position = position,
                 openingLocator = locator,
@@ -6165,7 +6164,12 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         } else {
             null
         }
-        restoredDisplayPosition = position.takeIf { restoredDisplayProgress != null }
+        // The canonical snapshot can be rejected after a layout change even though this still-live
+        // activity had a confirmed footer immediately before stopping. Keep that last display-only
+        // state until the resumed navigator confirms a current position; do not reuse it as a saved
+        // locator or persistence snapshot.
+        restoredDisplayProgress = canonicalDisplayProgress ?: previousDisplayProgress
+        restoredDisplayPosition = position.takeIf { canonicalDisplayProgress != null }
         confirmedProgressDisplay = false
         syncProgressFooter()
     }
@@ -6534,19 +6538,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             horizontal(leftPercent),
             baseTopPadding,
             horizontal(rightPercent),
-            vertical(padding.bottom) + if (readerPreferences.showPageProgress || isPreview) {
-                dpToPx(
-                    if (isPreview) EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP else {
-                        epubReaderProgressFooterHeightDp(
-                            showTimeAndBattery = readerPreferences.showTimeAndBattery,
-                            showChapterTitle = readerPreferences.showChapterTitle,
-                            availableWidthDp = readerStatusAvailableWidthDp()
-                        )
-                    }
-                )
-            } else {
-                0
-            }
+            vertical(padding.bottom) + dpToPx(currentProgressFooterHeightDp())
         )
         if (bookmarkGeometryTraceActive) {
             logBookmarkGeometry("padding-applied", navigator?.currentLocator?.value)
@@ -6689,18 +6681,28 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         return (viewportWidth - 16).coerceAtLeast(0)
     }
 
-    private fun updateProgressFooterHeight() {
+    private fun currentEpubFooterRows(): EpubReaderStatusRows {
+        val status = currentProgressStatus()
+        return epubReaderStatusRows(
+            availableWidthDp = readerStatusAvailableWidthDp(),
+            showTimeAndBattery = readerPreferences.showTimeAndBattery,
+            showChapterTitle = readerPreferences.showChapterTitle,
+            showPageProgress = readerPreferences.showPageProgress,
+            progressReady = confirmedProgressDisplay || restoredDisplayProgress != null,
+            chapterTitleAvailable = status.chapterTitle != null
+        )
+    }
+
+    private fun currentProgressFooterHeightDp(rows: EpubReaderStatusRows? = null): Int = if (isPreview) {
+        EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP
+    } else {
+        epubReaderProgressFooterHeightDp(rows ?: currentEpubFooterRows())
+    }
+
+    private fun updateProgressFooterHeight(rows: EpubReaderStatusRows? = null) {
         if (!::footerView.isInitialized) return
         val params = footerView.layoutParams as? FrameLayout.LayoutParams ?: return
-        val desiredHeight = dpToPx(
-            if (isPreview) EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP else {
-                epubReaderProgressFooterHeightDp(
-                    showTimeAndBattery = readerPreferences.showTimeAndBattery,
-                    showChapterTitle = readerPreferences.showChapterTitle,
-                    availableWidthDp = readerStatusAvailableWidthDp()
-                )
-            }
-        )
+        val desiredHeight = dpToPx(currentProgressFooterHeightDp(rows))
         if (params.height != desiredHeight) {
             params.height = desiredHeight
             footerView.layoutParams = params
@@ -6709,21 +6711,17 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     private fun syncProgressFooter() {
         if (!::footerView.isInitialized) return
-        updateProgressFooterHeight()
-        val controlsVisible = ::chromeView.isInitialized && chromeView.visibility == View.VISIBLE
-        val progressReady = confirmedProgressDisplay || restoredDisplayProgress != null
-        val presentation = readerFooterPresentation(
+        val rows = currentEpubFooterRows()
+        updateProgressFooterHeight(rows)
+        val presentation = epubReaderFooterPresentation(
             isPreview = isPreview,
-            progressReady = progressReady,
-            showPageProgress = readerPreferences.showPageProgress,
-            controlsVisible = controlsVisible
+            rows = rows
         )
         footerView.visibility = if (presentation == ReaderFooterPresentation.HIDDEN) {
             View.GONE
         } else {
             View.VISIBLE
         }
-        if (controlsVisible) footerView.bringToFront()
         applyReaderPadding()
         syncReaderHeader()
     }
@@ -7182,6 +7180,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     internal fun hideReaderOptionsForTest() = hideOptions()
 
     internal fun readerContentBottomPaddingForTest(): Int = readerContainer.paddingBottom
+
+    internal fun progressFooterRowsForTest(): EpubReaderStatusRows = currentEpubFooterRows()
+
+    internal fun progressFooterHeightDpForTest(): Int = currentProgressFooterHeightDp()
 
     internal fun isTwoPageSpreadActive(): Boolean = twoPageSpreadActive
 
