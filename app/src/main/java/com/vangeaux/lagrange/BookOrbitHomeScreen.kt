@@ -14840,7 +14840,11 @@ internal fun BookDetails(
                         BookCover(
                             displayBook,
                             coverLoader,
-                            progressPercentOverride = bookDetailCoverProgressPercent(displayBook, progressSourceBook)
+                            progressPercentOverride = bookDetailCoverProgressPercent(
+                                currentBook,
+                                displayBook,
+                                progressSourceBook
+                            )
                         )
                     }
                     readingProgressLabel?.let { label ->
@@ -16460,6 +16464,18 @@ internal fun bookDetailCoverProgressPercent(
     progressSourceBook: BookSummary?
 ): Float? = normalizeStoredProgressPercent(
     selectedBook.progressSourcePercent?.takeIf { it.isFinite() }
+        ?: progressSourceBook?.progressPercent?.takeIf { it.isFinite() }
+        ?: selectedBook.progressPercent?.takeIf { it.isFinite() }
+)
+
+internal fun bookDetailCoverProgressPercent(
+    currentBook: BookSummary,
+    selectedBook: BookSummary,
+    progressSourceBook: BookSummary?
+): Float? = normalizeStoredProgressPercent(
+    currentBook.progressSourcePercent?.takeIf { it.isFinite() }
+        ?: currentBook.progressPercent?.takeIf { it.isFinite() }
+        ?: progressSourceBook?.progressSourcePercent?.takeIf { it.isFinite() }
         ?: progressSourceBook?.progressPercent?.takeIf { it.isFinite() }
         ?: selectedBook.progressPercent?.takeIf { it.isFinite() }
 )

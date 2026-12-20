@@ -158,6 +158,44 @@ class BookDetailReadingProgressTest {
     }
 
     @Test
+    fun `cover progress keeps the resolved source when an alternate file is selected`() {
+        val currentBook = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "epub",
+            title = "Book",
+            format = "EPUB",
+            mediaKind = MediaKind.EPUB,
+            progressPercent = 12.5f,
+            progressSourceFileId = "audio",
+            progressSourceFormat = "Audiobook",
+            progressSourcePercent = 53.55f
+        )
+        val epubSelection = currentBook
+        val audiobookSelection = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "audio",
+            title = "Book",
+            format = "M4B",
+            mediaKind = MediaKind.AUDIO,
+            progressPercent = null
+        )
+        val audioSource = audiobookSelection.copy(progressPercent = null)
+
+        assertEquals(
+            53.55f,
+            bookDetailCoverProgressPercent(currentBook, epubSelection, audioSource) ?: Float.NaN,
+            0.001f
+        )
+        assertEquals(
+            53.55f,
+            bookDetailCoverProgressPercent(currentBook, audiobookSelection, audioSource) ?: Float.NaN,
+            0.001f
+        )
+    }
+
+    @Test
     fun `book cover progress falls back to selected file only when no source override exists`() {
         val epub = BookSummary(
             libraryId = "library",
@@ -169,7 +207,7 @@ class BookDetailReadingProgressTest {
             progressPercent = 26.5f
         )
 
-        assertEquals(26.5f, bookDetailCoverProgressPercent(epub, null)!!, 0.001f)
+        assertEquals(26.5f, bookDetailCoverProgressPercent(epub, epub, null)!!, 0.001f)
     }
 
     @Test
