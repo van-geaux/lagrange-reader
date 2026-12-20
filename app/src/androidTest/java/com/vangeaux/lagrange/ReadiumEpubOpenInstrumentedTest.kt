@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlin.math.roundToInt
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -1007,9 +1008,18 @@ class ReadiumEpubOpenInstrumentedTest {
             SystemClock.sleep(READER_TAP_ZONE_TUTORIAL_DURATION_MILLIS + 250L)
             scenario.onActivity {
                 tutorialVisible = it.isTapZoneTutorialVisible()
-                it.setShowPageProgressForTest(false)
-                assertEquals(false, it.isProgressFooterVisible())
-                it.setShowPageProgressForTest(true)
+                it.applyReaderPreferencesForTest { preferences ->
+                    preferences.copy(
+                        showPageProgress = false,
+                        showTimeAndBattery = true,
+                        showChapterTitle = false
+                    )
+                }
+                assertEquals(true, it.isProgressFooterVisible())
+                assertEquals(false, it.progressFooterRowsForTest().showPageProgress)
+                assertEquals(true, it.progressFooterRowsForTest().showTimeAndBattery)
+                assertEquals(false, it.progressFooterRowsForTest().showChapterTitle)
+                assertEquals(30, it.progressFooterHeightDpForTest())
                 normalReadingPadding = it.readerContentBottomPaddingForTest()
             }
             assertEquals(false, tutorialVisible)
@@ -1040,7 +1050,10 @@ class ReadiumEpubOpenInstrumentedTest {
             scenario.onActivity { activity ->
                 controlsVisible = activity.areLightweightControlsVisible()
                 optionsVisible = activity.areReaderOptionsVisible()
-                assertTrue("EPUB progress footer was not visible with reader controls", activity.isProgressFooterVisible())
+                assertTrue("EPUB secondary footer row was not visible with reader controls", activity.isProgressFooterVisible())
+                assertEquals(false, activity.progressFooterRowsForTest().showPageProgress)
+                assertEquals(true, activity.progressFooterRowsForTest().showTimeAndBattery)
+                assertEquals(30, activity.progressFooterHeightDpForTest())
                 assertTrue(
                     "EPUB reader chrome was drawn behind the progress footer",
                     readerChromeDrawsAboveProgressFooter(activity)
@@ -1054,6 +1067,18 @@ class ReadiumEpubOpenInstrumentedTest {
                 assertEquals(false, activity.areReaderOptionsVisible())
                 assertEquals(true, activity.areLightweightControlsVisible())
                 assertEquals(paddingBeforeOptions, activity.readerContentBottomPaddingForTest())
+                activity.applyReaderPreferencesForTest { preferences ->
+                    preferences.copy(showTimeAndBattery = false)
+                }
+                assertEquals(false, activity.isProgressFooterVisible())
+                assertEquals(false, activity.progressFooterRowsForTest().showPageProgress)
+                assertEquals(false, activity.progressFooterRowsForTest().showTimeAndBattery)
+                assertEquals(0, activity.progressFooterHeightDpForTest())
+                val expectedReservedHeightPx = (30 * activity.resources.displayMetrics.density).roundToInt()
+                assertEquals(
+                    expectedReservedHeightPx,
+                    paddingBeforeOptions - activity.readerContentBottomPaddingForTest()
+                )
             }
             assertTrue("Center tap did not open the lightweight reader chrome", controlsVisible)
             assertEquals(false, optionsVisible)
