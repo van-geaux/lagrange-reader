@@ -306,6 +306,7 @@
     <string name="browse_unknown_file">Unknown file</string>
     <string name="browse_available_offline">Available offline</string>
     <string name="browse_format_status">%1$s · %2$s</string>
+    <string name="browse_format_progress">%1$s progress · %2$s%%</string>
     <string name="browse_reading_progress">%1$s · %2$s%%</string>
     <string name="browse_group_progress_files">%1$d/%2$d files</string>
     <string name="browse_epub_not_local">The selected EPUB is not available locally.</string>

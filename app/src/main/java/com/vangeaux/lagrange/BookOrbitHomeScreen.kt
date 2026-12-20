@@ -11122,7 +11122,13 @@ private fun ShelfBookCard(
                             color = textColor)
                     }
                 }
-                bookDetailReadingProgressLabel(book)?.let {
+                val progressFormatLabel = bookDetailProgressFormatLabel(book)
+                val progressLabel = bookDetailProgressPercentText(book)?.let { percentage ->
+                    progressFormatLabel.takeIf { it.isNotBlank() }?.let {
+                        stringResource(R.string.browse_format_progress, it, percentage)
+                    }
+                } ?: bookDetailReadingProgressLabel(book)
+                progressLabel?.let {
                     Text(it, style = MaterialTheme.typography.labelMedium, color = textColor)
                 }
                 onContinue?.let { continueBook ->
@@ -11291,7 +11297,8 @@ internal fun BookCardCoverSlot(
 private fun BookCover(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
-    targetSize: IntSize? = null
+    targetSize: IntSize? = null,
+    progressPercentOverride: Float? = book.progressPercent
 ) {
     val targetWidth = targetSize?.width ?: DEFAULT_COVER_DECODE_WIDTH
     val targetHeight = targetSize?.height ?: DEFAULT_COVER_DECODE_HEIGHT
@@ -11346,7 +11353,7 @@ private fun BookCover(
             style = MaterialTheme.typography.displaySmall
         )
         }
-        book.progressPercent?.takeIf { it > 0f }?.let { progress ->
+        progressPercentOverride?.takeIf { it.isFinite() && it > 0f }?.let { progress ->
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -14777,10 +14784,13 @@ internal fun BookDetails(
             bookDetailProgressFormatLabel(source).takeIf { it.isNotBlank() }
         }
     }
+    val progressSourcePercent = progressSourceBook?.let(::bookDetailProgressPercentText)
     val readingProgressStatusRes = bookDetailReadingProgressStatusRes(displayBook)
-    val readingProgressLabel = progressSourceBook?.let { source ->
-        progressSourceFormat?.let { format -> bookDetailFormatProgressLabel(source, format) }
-    } ?: readingProgressStatusRes?.let { stringResource(it) }
+    val readingProgressLabel = if (progressSourcePercent != null && progressSourceFormat != null) {
+        stringResource(R.string.browse_format_progress, progressSourceFormat, progressSourcePercent)
+    } else {
+        readingProgressStatusRes?.let { stringResource(it) }
+    }
 
     if (showCoverViewer) {
         FullScreenCoverViewer(
@@ -14825,7 +14835,11 @@ internal fun BookDetails(
                                 contentDescription = openCoverDescription
                             }
                     ) {
-                        BookCover(displayBook, coverLoader)
+                        BookCover(
+                            displayBook,
+                            coverLoader,
+                            progressPercentOverride = bookDetailCoverProgressPercent(displayBook, progressSourceBook)
+                        )
                     }
                     readingProgressLabel?.let { label ->
                         Text(
@@ -16437,6 +16451,14 @@ internal fun bookDetailProgressPercentText(book: BookSummary): String? {
     return progress?.let(::formatBookDetailProgressPercent)
 }
 
+internal fun bookDetailCoverProgressPercent(
+    selectedBook: BookSummary,
+    progressSourceBook: BookSummary?
+): Float? = normalizeStoredProgressPercent(
+    progressSourceBook?.progressPercent?.takeIf { it.isFinite() }
+        ?: selectedBook.progressPercent?.takeIf { it.isFinite() }
+)
+
 internal fun bookDetailProgressSourceBook(
     currentBook: BookSummary,
     availableFiles: List<BookFileOption>
@@ -16453,9 +16475,6 @@ internal fun bookDetailProgressFormatLabel(book: BookSummary): String =
     } else {
         book.format?.uppercase() ?: ""
     }
-
-internal fun bookDetailFormatProgressLabel(book: BookSummary, formatLabel: String): String? =
-    bookDetailProgressPercentText(book)?.let { "$formatLabel · $it%" }
 
 private fun formatBookDetailProgressPercent(progress: Float): String =
     String.format(java.util.Locale.US, "%.2f", progress.coerceIn(0f, 100f))

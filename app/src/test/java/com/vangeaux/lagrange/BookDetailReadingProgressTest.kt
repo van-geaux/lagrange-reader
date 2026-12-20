@@ -72,7 +72,24 @@ class BookDetailReadingProgressTest {
 
         assertEquals("audio", source?.fileId)
         assertEquals("Audiobook", bookDetailProgressFormatLabel(source!!))
-        assertEquals("Audiobook · 53.53%", bookDetailFormatProgressLabel(source, "Audiobook"))
+        assertEquals("EPUB", bookDetailProgressFormatLabel(epub))
+        assertEquals("53.53", bookDetailProgressPercentText(source))
+        assertEquals(53.53f, bookDetailCoverProgressPercent(epub, source)!!, 0.001f)
+    }
+
+    @Test
+    fun `book cover progress falls back to selected file only when no source override exists`() {
+        val epub = BookSummary(
+            libraryId = "library",
+            id = "book",
+            fileId = "epub",
+            title = "Book",
+            format = "EPUB",
+            mediaKind = MediaKind.EPUB,
+            progressPercent = 26.5f
+        )
+
+        assertEquals(26.5f, bookDetailCoverProgressPercent(epub, null)!!, 0.001f)
     }
 
     @Test
