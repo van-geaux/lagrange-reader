@@ -23,17 +23,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -45,14 +45,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
-private val SettingsMaterial3Shapes = Shapes()
+private val LocalSettingsNestedCard = staticCompositionLocalOf { false }
 
 /**
- * Material 3 grouped-list layout.
- *
- * The outer container only clips the rows into one group shape. Each row remains an independent
- * tonal surface, so the first/last rows get the group's large outer corners while middle rows
- * keep the smaller Material 3 shape and the 2 dp separation remains visible.
+ * Settings section with independent large-rounded rows, matching the app's card surface style.
  */
 @Composable
 internal fun SettingsGroup(
@@ -61,22 +57,57 @@ internal fun SettingsGroup(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        if (!title.isNullOrBlank()) {
-            Text(
-                text = title,
-                modifier = Modifier
-                    .padding(bottom = 8.dp)
-                    .semantics { heading() },
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall
-            )
-        }
+        SettingsSectionTitle(title)
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(SettingsMaterial3Shapes.large),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             content = content
+        )
+    }
+}
+
+/**
+ * Outer large-rounded card for settings that contain nested choice or control cards.
+ */
+@Composable
+internal fun SettingsCompositeGroup(
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        SettingsSectionTitle(title)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp
+        ) {
+            CompositionLocalProvider(LocalSettingsNestedCard provides true) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(title: String?) {
+    if (!title.isNullOrBlank()) {
+        Text(
+            text = title,
+            modifier = Modifier
+                .padding(bottom = 8.dp)
+                .semantics { heading() },
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.titleSmall
         )
     }
 }
@@ -298,14 +329,20 @@ internal fun SettingsCollapsibleGroup(
 ) {
     if (!visible) return
     var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
-    SettingsGroup {
-        SettingsRowSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button) { expanded = !expanded }
-                .testTag(testTag)
-        ) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             ListItem(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .testTag(testTag),
                 headlineContent = { Text(title) },
                 trailingContent = {
                     Icon(
@@ -319,17 +356,21 @@ internal fun SettingsCollapsibleGroup(
                 },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(),
-            exit = shrinkVertically()
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                content = content
-            )
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(),
+                exit = shrinkVertically()
+            ) {
+                CompositionLocalProvider(LocalSettingsNestedCard provides true) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        content = content
+                    )
+                }
+            }
         }
     }
 }
@@ -339,10 +380,15 @@ internal fun SettingsRowSurface(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val nested = LocalSettingsNestedCard.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = SettingsMaterial3Shapes.extraSmall,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        color = if (nested) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

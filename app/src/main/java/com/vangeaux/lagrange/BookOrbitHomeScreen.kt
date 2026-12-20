@@ -6959,13 +6959,14 @@ internal fun AutomaticBookDownloadConfiguration(
         maximumText = formatAutomaticDownloadGiB(candidate.maximumBytes)
         pendingConfirmation = null
     }
-    SettingsGroup(
+    SettingsCompositeGroup(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
-            .testTag("options-automatic-book-downloads")
+            .testTag("options-automatic-book-downloads"),
+        title = stringResource(R.string.settings_auto_download_title)
     ) {
-        SettingsPanel(title = stringResource(R.string.settings_auto_download_title)) {
+        SettingsPanel {
             Text(
                 stringResource(R.string.settings_auto_download_summary),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -7534,13 +7535,14 @@ private fun OfflineLibraryCacheConfiguration(
     val selectedIds = preferences.offlineCacheLibraryIds
     val hasContentType = preferences.offlineCacheDetailsEnabled || preferences.offlineCacheCoversEnabled
     val isRunning = status.state == OfflineCacheRunState.RUNNING
-    SettingsGroup(
+    SettingsCompositeGroup(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
-            .testTag("options-offline-cache")
+            .testTag("options-offline-cache"),
+        title = stringResource(R.string.settings_offline_cache_title)
     ) {
-        SettingsPanel(title = stringResource(R.string.settings_offline_cache_title)) {
+        SettingsPanel {
             Text(
                 stringResource(R.string.settings_offline_cache_summary),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
