@@ -262,7 +262,7 @@ class LibraryReaderPreferencesTest {
             """{"library":{"readingDirection":"right_to_left"}}"""
         ).getValue("library")
 
-        assertEquals(ReaderLayoutMode.CONTINUOUS, decoded.pdfLayoutMode)
+        assertEquals(ReaderLayoutMode.PAGINATED, decoded.pdfLayoutMode)
         assertEquals(ReaderLayoutMode.PAGINATED, decoded.comicLayoutMode)
         assertEquals(DEFAULT_READER_PAGE_GAP_DP, decoded.pdfPageGapDp)
         assertFalse(decoded.invertPdfColors)
@@ -482,9 +482,63 @@ class LibraryReaderPreferencesTest {
         )
 
         assertEquals(Axis.HORIZONTAL, paginated.scrollAxis)
+        assertEquals(false, paginated.scroll)
         assertEquals(ReadingProgression.RTL, paginated.readingProgression)
         assertEquals(12.0, paginated.pageSpacing)
         assertEquals(Axis.VERTICAL, continuous.scrollAxis)
+        assertEquals(true, continuous.scroll)
+    }
+
+    @Test
+    fun `PDF layout saved before continuous scrolled keeps paging sideways`() {
+        assertEquals(ReaderLayoutMode.PAGINATED, LibraryReaderPreferences().pdfLayoutMode)
+
+        val decoded = libraryReaderPreferencesFromStorage(
+            """
+            {
+              "untouched":{"pdfLayout":"continuous","pdfPageGapDp":12.0,"joinPdfFacingPages":true},
+              "noLayout":{"joinPdfFacingPages":true},
+              "gapless":{"pdfLayout":"paginated","joinPdfFacingPages":true}
+            }
+            """.trimIndent()
+        )
+
+        // The old value never made a PDF scroll, so it does not start to now. Its pages kept
+        // their gap whatever the facing-page switch said.
+        listOf("untouched", "noLayout").forEach { library ->
+            val profile = decoded.getValue(library)
+            assertEquals(ReaderLayoutMode.PAGINATED, profile.pdfLayoutMode)
+            assertFalse(profile.joinPdfFacingPages)
+        }
+        assertEquals(12.0, pdfiumPreferencesFor(decoded.getValue("untouched")).pageSpacing)
+        assertEquals(ReaderLayoutMode.PAGINATED, decoded.getValue("gapless").pdfLayoutMode)
+        assertTrue(decoded.getValue("gapless").joinPdfFacingPages)
+    }
+
+    @Test
+    fun `chosen PDF layout persists and stays readable by older builds`() {
+        val stored = libraryReaderPreferencesStorageValue(
+            mapOf(
+                "scrolling" to LibraryReaderPreferences(
+                    pdfLayoutMode = ReaderLayoutMode.CONTINUOUS,
+                    joinPdfFacingPages = true
+                ),
+                "paging" to LibraryReaderPreferences(
+                    pdfLayoutMode = ReaderLayoutMode.PAGINATED,
+                    joinPdfFacingPages = true
+                )
+            )
+        )
+        val decoded = libraryReaderPreferencesFromStorage(stored)
+
+        assertEquals(ReaderLayoutMode.CONTINUOUS, decoded.getValue("scrolling").pdfLayoutMode)
+        assertTrue(decoded.getValue("scrolling").joinPdfFacingPages)
+        assertEquals(ReaderLayoutMode.PAGINATED, decoded.getValue("paging").pdfLayoutMode)
+        assertTrue(decoded.getValue("paging").joinPdfFacingPages)
+
+        val profiles = JSONObject(stored).getJSONObject("profiles")
+        assertEquals("continuous", profiles.getJSONObject("scrolling").getString("pdfLayout"))
+        assertEquals("paginated", profiles.getJSONObject("paging").getString("pdfLayout"))
     }
 
     @Test

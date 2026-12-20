@@ -136,6 +136,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
@@ -156,7 +157,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -1615,48 +1618,125 @@ private fun EpubReaderChapterTitleItem(
     }
 }
 
+private data class ReaderDeviceStatusSnapshot(
+    val batteryLevel: Int?,
+    val clockText: String
+)
+
+@Composable
+private fun rememberReaderDeviceStatus(): ReaderDeviceStatusSnapshot {
+    val context = LocalContext.current
+    var status by remember {
+        mutableStateOf(
+            ReaderDeviceStatusSnapshot(readReaderBatteryLevel(context), currentReaderClockText())
+        )
+    }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(30_000L)
+            status = ReaderDeviceStatusSnapshot(
+                readReaderBatteryLevel(context),
+                currentReaderClockText()
+            )
+        }
+    }
+    return status
+}
+
+@Composable
+private fun ReaderBatteryStatus(
+    batteryLevel: Int?,
+    contentColor: Color,
+    textStyle: TextStyle,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = readerBatteryIcon(batteryLevel),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = batteryLevel?.let { "$it%" } ?: "--",
+            color = contentColor,
+            style = textStyle,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun ReaderClockStatus(
+    clockText: String,
+    contentColor: Color,
+    textStyle: TextStyle,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = clockText,
+        modifier = modifier,
+        color = contentColor,
+        style = textStyle,
+        maxLines = 1
+    )
+}
+
+/**
+ * Places its content only when all of it fits the width on offer. A clock or battery level that is
+ * cut short still reads as a value, only a wrong one, so it is left out instead.
+ */
+@Composable
+private fun ShownOnlyWhenItFits(
+    alignEnd: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val placeables = measurables.map { measurable ->
+            measurable.measure(Constraints(maxHeight = constraints.maxHeight))
+        }
+        val contentWidth = placeables.maxOfOrNull { it.width } ?: 0
+        val contentHeight = placeables.maxOfOrNull { it.height } ?: 0
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else contentWidth
+        val height = constraints.constrainHeight(contentHeight)
+        layout(width, height) {
+            if (contentWidth <= width) {
+                placeables.forEach { placeable ->
+                    placeable.placeRelative(
+                        x = if (alignEnd) width - placeable.width else 0,
+                        y = (height - placeable.height) / 2
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ReaderDeviceStatus(
     contentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    var batteryLevel by remember { mutableStateOf(readReaderBatteryLevel(context)) }
-    var clockText by remember { mutableStateOf(currentReaderClockText()) }
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            delay(30_000L)
-            batteryLevel = readReaderBatteryLevel(context)
-            clockText = currentReaderClockText()
-        }
-    }
+    val status = rememberReaderDeviceStatus()
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = readerBatteryIcon(batteryLevel),
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = batteryLevel?.let { "$it%" } ?: "--",
-                color = contentColor,
-                style = EPUB_READER_FOOTER_TEXT_STYLE,
-                maxLines = 1
-            )
-        }
-        Text(
-            text = clockText,
-            color = contentColor,
-            style = EPUB_READER_FOOTER_TEXT_STYLE,
-            maxLines = 1
+        ReaderBatteryStatus(
+            batteryLevel = status.batteryLevel,
+            contentColor = contentColor,
+            textStyle = EPUB_READER_FOOTER_TEXT_STYLE
+        )
+        ReaderClockStatus(
+            clockText = status.clockText,
+            contentColor = contentColor,
+            textStyle = EPUB_READER_FOOTER_TEXT_STYLE
         )
     }
 }
@@ -3122,7 +3202,10 @@ internal fun ComicReaderProgressFooter(
     pageCount: Int,
     modifier: Modifier = Modifier,
     showBorder: Boolean = false,
-    spreadFirstPage: Int? = null
+    spreadFirstPage: Int? = null,
+    showTimeAndBattery: Boolean = false,
+    /** The PDF reader shares this footer; its pages are not announced as comic pages. */
+    announceAsComic: Boolean = true
 ) {
     Surface(
         modifier = modifier.height(EPUB_READER_PROGRESS_FOOTER_HEIGHT),
@@ -3139,21 +3222,69 @@ internal fun ComicReaderProgressFooter(
             } else {
                 stringResource(R.string.chrome_footer_page_of, pages.last, pages.count)
             }
-            val comicFooterDescription = if (pages.first != null) {
+            val footerDescription = if (!announceAsComic) {
+                footerText
+            } else if (pages.first != null) {
                 stringResource(R.string.chrome_footer_comic_pages_of, pages.first, pages.last, pages.count)
             } else {
                 stringResource(R.string.chrome_footer_comic_page_of, pages.last, pages.count)
             }
-            Text(
-                text = footerText,
-                modifier = Modifier.padding(horizontal = 8.dp).semantics {
-                    contentDescription = comicFooterDescription
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = Color.White.copy(alpha = 0.78f),
-                style = MaterialTheme.typography.labelSmall
-            )
+            val footerContent = Color.White.copy(alpha = 0.78f)
+            val footerTextStyle = MaterialTheme.typography.labelSmall
+            if (showTimeAndBattery) {
+                // One row keeps the page area untouched: the page text is measured first and
+                // stays centred, and the two equal side slots share what is left.
+                val deviceStatus = rememberReaderDeviceStatus()
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ShownOnlyWhenItFits(
+                        alignEnd = false,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        ReaderBatteryStatus(
+                            batteryLevel = deviceStatus.batteryLevel,
+                            contentColor = footerContent,
+                            textStyle = footerTextStyle,
+                            modifier = Modifier.testTag("reader-footer-status-battery")
+                        )
+                    }
+                    Text(
+                        text = footerText,
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .semantics { contentDescription = footerDescription }
+                            .testTag("reader-footer-status-page"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = footerContent,
+                        style = footerTextStyle
+                    )
+                    ShownOnlyWhenItFits(
+                        alignEnd = true,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        ReaderClockStatus(
+                            clockText = deviceStatus.clockText,
+                            contentColor = footerContent,
+                            textStyle = footerTextStyle,
+                            modifier = Modifier.testTag("reader-footer-status-clock")
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = footerText,
+                    modifier = Modifier.padding(horizontal = 8.dp).semantics {
+                        contentDescription = footerDescription
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = footerContent,
+                    style = footerTextStyle
+                )
+            }
             if (showBorder) {
                 HorizontalDivider(
                     modifier = Modifier.align(Alignment.TopCenter),

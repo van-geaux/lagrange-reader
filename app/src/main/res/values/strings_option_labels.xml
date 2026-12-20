@@ -20,6 +20,12 @@
     <string name="label_layout_paginated">Paginated</string>
     <string name="label_layout_continuous">Continuous</string>
 
+    <!-- PDF page fit -->
+    <string name="label_pdf_page_fit_width">Fit width</string>
+    <string name="label_pdf_page_fit_height">Fit height</string>
+    <string name="label_pdf_page_fit_page">Fit page</string>
+    <string name="label_pdf_page_fit_fill">Fill</string>
+
     <!-- Font families -->
     <string name="label_font_publisher_default">Publisher default</string>
     <string name="label_font_system_serif">System serif</string>

@@ -7,11 +7,16 @@
     public <init>();
 }
 
-# These PDFium-backed viewer members are accessed by name for link hit-testing.
+# These PDFium-backed viewer members are accessed by name for link hit-testing, and to stop a
+# running snap before an instant page turn.
 -keepclassmembers class com.github.barteksc.pdfviewer.PDFView {
     private com.shockwave.pdfium.PdfiumCore pdfiumCore;
     boolean swipeVertical;
     com.github.barteksc.pdfviewer.PdfFile pdfFile;
+    private com.github.barteksc.pdfviewer.AnimationManager animationManager;
+}
+-keepclassmembers class com.github.barteksc.pdfviewer.AnimationManager {
+    public void stopAll();
 }
 -keepclassmembers class com.github.barteksc.pdfviewer.PdfFile {
     private com.shockwave.pdfium.PdfDocument pdfDocument;

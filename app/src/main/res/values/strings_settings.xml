@@ -192,6 +192,11 @@
     <string name="settings_remove_page_gap_summary">Use native PDFium navigation with no gap between paginated pages</string>
     <string name="settings_invert_pdf_colors">Invert PDF colors</string>
     <string name="settings_invert_pdf_colors_summary">Invert page colors and images for accessibility</string>
+    <string name="settings_pdf_page_fit">Page fit</string>
+    <string name="settings_pdf_page_fit_width_note">The page is as wide as the screen. Suits phones and other tall screens.</string>
+    <string name="settings_pdf_page_fit_height_note">The page is as tall as the screen. Suits squarer screens.</string>
+    <string name="settings_pdf_page_fit_page_note">The whole page is always on screen.</string>
+    <string name="settings_pdf_page_fit_fill_note">The page covers the screen and leaves no empty border. Scroll to see the rest of the page.</string>
     <string name="settings_tap_zones">Tap zones</string>
     <string name="settings_tap_zone_layout">Tap-zone layout</string>
     <string name="settings_tap_zone_inversion">Tap-zone inversion</string>

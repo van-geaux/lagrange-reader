@@ -257,7 +257,7 @@ For two named profiles using the same provider and normalized server URL, confir
 
 Build the matched ARM64 test APKs with `./gradlew :app:assemblePerfControl :app:assemblePerfR8`. Both are non-debuggable, use the debug signing key, and share the app's package ID. Use only a test device with a compatible debug-signed install; preserve app data and restore the original APK after the comparison. `perfControl` is unminified. `perfR8` and `release` enable R8 code optimization without resource shrinking. Retain the exact `app/build/outputs/mapping/release/mapping.txt` for each distributed release so crash traces can be decoded.
 
-At 60 Hz, repeat the same scroll gestures with the same catalog and warmed covers. Compare jank, p99 frame time, and missed vsync. Smoke-test reader, playback, and download paths separately before considering a production rollout. For PDFs, include page navigation, color inversion, internal links, HTTP/HTTPS/`mailto:` links, and unsupported-scheme fallback.
+At 60 Hz, repeat the same scroll gestures with the same catalog and warmed covers. Compare jank, p99 frame time, and missed vsync. Smoke-test reader, playback, and download paths separately before considering a production rollout. For PDFs, include page navigation, paginated and continuous layout, each page-fit mode (turning pages by tap zone, volume button, and swipe, and jumping from the page list), the footer time and battery, a right-to-left library (the footer page number counts up while reading and a link opens its own target), color inversion, internal links, HTTP/HTTPS/`mailto:` links, and unsupported-scheme fallback.
 
 ## Verification reporting
 

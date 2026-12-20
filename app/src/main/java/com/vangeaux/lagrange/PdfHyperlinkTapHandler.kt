@@ -59,7 +59,9 @@ internal class PdfHyperlinkTapHandler(
     private val navigator: PdfiumNavigatorFragment,
     private val onExternalLink: (String) -> Boolean,
     private val onInternalLink: (Int) -> Boolean = { false },
-    private val fallback: InputListener
+    private val fallback: InputListener,
+    /** Whether the viewer holds the pages in reverse order, see [pdfiumPagesAreReversed]. */
+    private val pagesReversed: () -> Boolean = { false }
 ) : InputListener {
     override fun onTap(event: TapEvent): Boolean {
         return routePdfTap(
@@ -77,8 +79,14 @@ internal class PdfHyperlinkTapHandler(
         val pdfView = documentFragment.view as? PDFView ?: return null
         val pdfDocument = pdfiumDocumentForViewer(pdfView) as? PdfDocument ?: return null
         val pdfiumCore = pdfView.privateField<PdfiumCore>("pdfiumCore") ?: return null
+        // The viewer's index places the page on screen; the document's own index finds its links.
         val pageIndex = pdfView.currentPage
-        val links = runCatching { pdfiumCore.getPageLinks(pdfDocument, pageIndex) }
+        val documentPageIndex = pdfiumMirroredPageIndex(
+            pageIndex = pageIndex,
+            pageCount = pdfView.pageCount,
+            reversed = pagesReversed()
+        )
+        val links = runCatching { pdfiumCore.getPageLinks(pdfDocument, documentPageIndex) }
             .getOrNull() ?: return null
         val pageSize = pdfView.getPageSize(pageIndex)
         val displayWidth = pageSize.width * pdfView.zoom
@@ -101,7 +109,7 @@ internal class PdfHyperlinkTapHandler(
             val mappedBounds = runCatching {
                 pdfiumCore.mapRectToDevice(
                     pdfDocument,
-                    pageIndex,
+                    documentPageIndex,
                     pageLeft.roundToInt(),
                     pageTop.roundToInt(),
                     displayWidth.roundToInt(),
@@ -126,6 +134,20 @@ internal fun pdfiumDocumentForViewer(viewer: Any): Any? =
 
 internal fun pdfiumPageOffsetForViewer(viewer: Any, pageIndex: Int, zoom: Float): Float? =
     viewer.privateField<Any>("pdfFile")?.invokeDeclaredFloat("getPageOffset", pageIndex, zoom)
+
+/**
+ * Stops a snap or fling still running in the viewer. The viewer only does this itself for an
+ * animated jump; after an instant one the running animation would carry on and move the view back.
+ */
+internal fun stopPdfViewerAnimations(viewer: Any) {
+    val animationManager = viewer.privateField<Any>("animationManager") ?: return
+    runCatching {
+        animationManager.javaClass.declaredMethods
+            .firstOrNull { method -> method.name == "stopAll" && method.parameterCount == 0 }
+            ?.apply { isAccessible = true }
+            ?.invoke(animationManager)
+    }
+}
 
 internal fun pdfDocumentView(navigator: PdfiumNavigatorFragment): View? =
     navigator.childFragmentManager.fragments
