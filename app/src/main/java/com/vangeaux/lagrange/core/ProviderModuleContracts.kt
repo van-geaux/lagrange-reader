@@ -56,6 +56,10 @@ interface BookCatalogModule {
     val catalogRootTargetId: String?
         get() = null
     suspend fun loadBooks(libraryId: String): List<BookSummary>
+    val loadsCompleteLibraryOnBrowseOpen: Boolean
+        get() = false
+    /** Returns a complete catalog when the provider supports loading it in one operation. */
+    suspend fun loadCompleteLibraryBooks(libraryId: String): List<BookSummary>? = null
     suspend fun loadBooksPage(libraryId: String, page: Int, filter: BookBrowseFilter = BookBrowseFilter()): LibraryBooksPage
     suspend fun loadRecentBooksPage(libraryId: String, section: HomeSection, page: Int): LibraryBooksPage
     suspend fun loadCachedLibraryCatalog(libraryId: String): LibraryBooksPage?

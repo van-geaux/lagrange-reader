@@ -10,11 +10,79 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.RecordedRequest
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ProviderCollectionModuleTest {
+    @Test
+    fun `Kavita complete library load uses the unpaged selected-library index`() = runBlocking {
+        MockWebServer().use { server ->
+            val seriesCount = 21
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val url = request.requestUrl ?: return MockResponse().setResponseCode(400)
+                    return when (url.encodedPath) {
+                        "/api/Series/v2" -> {
+                            val body = JSONArray()
+                            for (index in 0 until seriesCount) {
+                                body.put(JSONObject().apply {
+                                    put("id", index + 1)
+                                    put("libraryId", 2)
+                                    put("name", "Series ${index + 1}")
+                                })
+                            }
+                            jsonResponse(body.toString())
+                        }
+                        "/api/Series/series-detail" -> {
+                            val seriesId = url.queryParameter("seriesId")?.toIntOrNull()
+                                ?: return MockResponse().setResponseCode(400)
+                            jsonResponse(JSONObject().apply {
+                                put("id", seriesId)
+                                put("libraryId", 2)
+                                put("name", "Series $seriesId")
+                                put("chapters", JSONArray().put(JSONObject().apply {
+                                    put("id", 1000 + seriesId)
+                                    put("titleName", "Book $seriesId")
+                                    put("pages", 100)
+                                    put("pagesRead", 0)
+                                    put("files", JSONArray().put(JSONObject().apply {
+                                        put("id", 2000 + seriesId)
+                                        put("filePath", "book-$seriesId.epub")
+                                        put("format", "EPUB")
+                                    }))
+                                }))
+                            }.toString())
+                        }
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
+
+            val module = KavitaBookCatalogModuleImpl(FakeKavitaAuth(server.url("/").toString().trimEnd('/')))
+            val books = module.loadCompleteLibraryBooks("2")
+
+            assertEquals(seriesCount, books.size)
+            assertEquals((1001..1021).map { "chapter:$it" }.toSet(), books.map { it.id }.toSet())
+            assertEquals(22, server.requestCount)
+            val requests = (0 until server.requestCount).map { server.takeRequest() }
+            val seriesPages = requests.filter { it.requestUrl?.encodedPath == "/api/Series/v2" }
+            assertEquals(1, seriesPages.size)
+            assertEquals(null, seriesPages.single().requestUrl?.queryParameter("PageNumber"))
+            seriesPages.forEach { request ->
+                assertEquals("POST", request.method)
+                assertEquals("application/json; charset=utf-8", request.getHeader("Content-Type"))
+                val statement = JSONObject(request.body.readUtf8()).getJSONArray("statements").getJSONObject(0)
+                assertEquals(19, statement.getInt("field"))
+                assertEquals("2", statement.getString("value"))
+            }
+        }
+    }
+
     @Test
     fun `Kavita search uses native search and preserves chapter and parent series identity`() = runBlocking {
         MockWebServer().use { server ->

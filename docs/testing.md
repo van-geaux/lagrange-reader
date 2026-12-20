@@ -18,7 +18,7 @@ Run the narrowest relevant checks first, then the complete gate for the approved
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest assemblePerfR8
 ```
 
-Provider collection contract tests use MockWebServer fixtures rather than live provider accounts. They verify Komga collection/Read List discovery and book routes, and Kavita collection/Want To Read resolution into series books. Run them with:
+Provider collection and catalog contract tests use MockWebServer fixtures rather than live provider accounts. They verify Komga collection/Read List discovery and book routes, Kavita collection/Want To Read resolution into series books, and complete Kavita unpaged index/detail expansion beyond the default page size. Run them with:
 
 ```text
 ./gradlew :app:testDebugUnitTest --tests com.vangeaux.lagrange.ProviderCollectionModuleTest
@@ -132,7 +132,7 @@ On Home, Library, Search, Series, Authors, Genre, and Local books, verify:
 - downloaded books expose `Delete local`;
 - Local books shows active/failed Downloads rows only when needed;
 - for Komga, Library → Browse shows paginated books from the selected library rather than Series cards, More → Series remains visible while the initial Library catalog is deferred, and tapping a letter represented beyond the first Series page opens the target page without walking through all preceding Series pages;
-- for Kavita, Library → Browse retains its Series-oriented fallback because the provider does not expose a native library book catalog;
+- for Kavita, Library → Browse starts a complete selected-library scan automatically while keeping initial cards visible; verify all books/counts and full-library search, filters, and jump-rail data after completion without tapping `Load more`, and confirm a failed scan retains partial cards without marking the catalog complete;
 - for series/library bulk downloads, verify the selection sheet uses `Download series` or `Download library` as its primary action, shows the selected file count with the expected aggregate size, and the subsequent confirmation uses `Continue` before dispatch;
 - `Clear` and `Clear all` remove failed state without cancelling active transfers;
 - force-closing during a transfer restores a failed row with `Retry` and `Clear`;

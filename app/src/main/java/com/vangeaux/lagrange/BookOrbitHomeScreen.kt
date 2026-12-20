@@ -1659,6 +1659,8 @@ internal fun NativeLibraryBrowserScreen(
     state: BrowserState,
     onRefresh: () -> Unit,
     onLoadMoreLibraryBooks: () -> Unit = {},
+    completeLibraryCatalogOnBrowseOpenAvailable: Boolean = false,
+    onLoadCompleteLibraryOnBrowseOpen: () -> Unit = {},
     onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit = {},
     onNavigateCatalogBack: () -> Unit = {},
     onSignIn: () -> Unit,
@@ -2690,6 +2692,8 @@ internal fun NativeLibraryBrowserScreen(
                             isRefreshing = state.isRefreshing,
                             onRefresh = onRefresh,
                             onLoadMoreLibraryBooks = onLoadMoreLibraryBooks,
+                            completeLibraryCatalogOnBrowseOpenAvailable = completeLibraryCatalogOnBrowseOpenAvailable,
+                            onLoadCompleteLibraryOnBrowseOpen = onLoadCompleteLibraryOnBrowseOpen,
                             onNavigateCatalogFeed = onNavigateCatalogFeed,
                             onNavigateCatalogBack = ::navigateBack,
                             libraryBookCatalogAvailable = libraryBookCatalogAvailable,
@@ -11512,6 +11516,8 @@ private fun LibraryContentScreen(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onLoadMoreLibraryBooks: () -> Unit,
+    completeLibraryCatalogOnBrowseOpenAvailable: Boolean,
+    onLoadCompleteLibraryOnBrowseOpen: () -> Unit,
     onNavigateCatalogFeed: (List<CatalogNavigationTarget>) -> Unit,
     onNavigateCatalogBack: () -> Unit,
     libraryBookCatalogAvailable: Boolean,
@@ -11541,6 +11547,33 @@ private fun LibraryContentScreen(
     LaunchedEffect(tab, state.selectedLibraryId) {
         if (tab == LibraryTab.BROWSE && state.books.isEmpty() && !state.isCatalogComplete && !state.isCatalogSyncing) {
             onLoadMoreLibraryBooks()
+        }
+    }
+    var completeCatalogLoadStarted by remember(state.serverUrl, state.profileId, state.selectedLibraryId) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(
+        tab,
+        state.isRefreshing,
+        state.isLoadingBooks,
+        state.isCatalogSyncing,
+        state.isCatalogComplete,
+        state.selectedLibraryId
+    ) {
+        if (tab != LibraryTab.BROWSE || state.isRefreshing) {
+            completeCatalogLoadStarted = false
+            return@LaunchedEffect
+        }
+        if (tab == LibraryTab.BROWSE &&
+            completeLibraryCatalogOnBrowseOpenAvailable &&
+            state.selectedLibraryId != null &&
+            !completeCatalogLoadStarted &&
+            !state.isLoadingBooks &&
+            !state.isCatalogSyncing &&
+            !state.isCatalogComplete
+        ) {
+            completeCatalogLoadStarted = true
+            onLoadCompleteLibraryOnBrowseOpen()
         }
     }
     val libraryDownloadCandidates = remember(state.books, state.selectedLibraryId) {

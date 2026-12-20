@@ -26,6 +26,8 @@ User/maintainer validation record:
 - On 2026-11-10, the JVM `KavitaHomeShelfTest.homeShelfFailureDoesNotDiscardSuccessfulSiblingShelves` used a controlled MockWebServer: `/api/series/recently-added-v2` returned HTTP 503 while the successful On Deck and Recently Updated shelves still appeared. This is automated controlled-server regression evidence, not a manual/live Kavita failure test, and it does not change any manual checklist checkbox or status.
 - Issue [#553](https://github.com/van-geaux/lagrange-reader/issues/553) reports that Kavita PDFs failed to prepare for Readium on Lagrange 2.3.1 (37), Kavita 0.9.2, Android 17 GrapheneOS; a downloaded PDF reportedly failed too. The file-backed reader fix is covered by focused JVM tests. On 2026-12-20, after the handoff of `Lagrange-debug-202612201805.apk`, the user said the fix works. The exact installed build, server, device, file, and online/downloaded/offline path were not supplied, so broader source-selection cases remain pending.
 
+On 2026-12-20, after the R8 debug APK handoff for issue [#559](https://github.com/van-geaux/lagrange-reader/issues/559), Van Geaux reported that the Browse change works. The exact installed artifact, device, server/library, and individually exercised count/search/filter/jump-rail cases were not supplied, so this records the user confirmation without changing checklist checkboxes or matrix validation status.
+
 Use these result markers for every item:
 
 - `[x] Pass`

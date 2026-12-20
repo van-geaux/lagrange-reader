@@ -34,7 +34,10 @@ internal class KavitaModuleSet(private val repository: KavitaRepository) {
             override suspend fun loadLibraries() = repository.loadLibraries()
         },
         bookCatalog = object : BookCatalogModule {
+            override val loadsCompleteLibraryOnBrowseOpen: Boolean = true
             override suspend fun loadBooks(libraryId: String): List<BookSummary> = repository.loadBooks(libraryId)
+            override suspend fun loadCompleteLibraryBooks(libraryId: String): List<BookSummary> =
+                repository.loadCompleteLibraryBooks(libraryId)
             override suspend fun loadBooksPage(libraryId: String, page: Int, filter: BookBrowseFilter): LibraryBooksPage =
                 repository.loadBooksPage(libraryId, page, filter)
             override suspend fun loadRecentBooksPage(libraryId: String, section: HomeSection, page: Int): LibraryBooksPage =

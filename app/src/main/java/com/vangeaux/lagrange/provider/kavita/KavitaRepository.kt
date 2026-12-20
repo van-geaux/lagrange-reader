@@ -267,6 +267,8 @@ internal class KavitaRepository(context: Context) : BookOrbitDataSource, Profile
         browserSnapshotStore.saveBooks(getServerUrl().orEmpty(), getSelectedLibraryId(), libraryId, books)
         return books
     }
+    internal suspend fun loadCompleteLibraryBooks(libraryId: String): List<BookSummary> =
+        withDownloadPaths(getServerUrl().orEmpty(), catalogModule.loadCompleteLibraryBooks(libraryId))
     override suspend fun loadBooksPage(libraryId: String, page: Int, filter: BookBrowseFilter): LibraryBooksPage {
         val result = catalogModule.loadBooksPage(libraryId, page, filter)
         val books = withDownloadPaths(getServerUrl().orEmpty(), result.items)
