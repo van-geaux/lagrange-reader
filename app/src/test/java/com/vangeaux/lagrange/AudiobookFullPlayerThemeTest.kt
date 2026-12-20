@@ -1,9 +1,18 @@
 package com.vangeaux.lagrange
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AudiobookFullPlayerThemeTest {
+
+    @Test
+    fun `lock icon depicts the current locked state`() {
+        assertEquals(Icons.Default.Lock, fullPlayerLockIcon(playerLocked = true))
+        assertEquals(Icons.Default.LockOpen, fullPlayerLockIcon(playerLocked = false))
+    }
 
     @Test
     fun fullPlayerProgressLabelsUseWholePercentages() {

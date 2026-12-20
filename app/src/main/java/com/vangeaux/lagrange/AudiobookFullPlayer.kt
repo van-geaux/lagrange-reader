@@ -7,6 +7,8 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.automirrored.filled.List
@@ -27,7 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-
+import androidx.compose.foundation.layout.widthIn
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -35,13 +37,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
-
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Forward30
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -124,6 +131,61 @@ internal fun fullPlayerPalette(colorScheme: ColorScheme): FullPlayerPalette = Fu
     inactiveTrack = colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
 )
 
+internal fun fullPlayerLockIcon(playerLocked: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    if (playerLocked) Icons.Default.Lock else Icons.Default.LockOpen
+
+@Composable
+internal fun FullPlayerHeader(
+    status: String,
+    playerLocked: Boolean,
+    onCollapse: () -> Unit,
+    onTogglePlayerLock: () -> Unit,
+    onClosePlayer: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("audiobook-player-header"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onCollapse,
+            enabled = !playerLocked,
+            modifier = Modifier.testTag("audiobook-player-minimize-button")
+        ) {
+            Icon(
+                Icons.Default.KeyboardArrowDown,
+                contentDescription = stringResource(R.string.audio_collapse_player)
+            )
+        }
+        Spacer(Modifier.width(48.dp))
+        Text(
+            text = status,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        IconButton(
+            onClick = onTogglePlayerLock,
+            modifier = Modifier.testTag("audiobook-player-lock-button")
+        ) {
+            Icon(
+                fullPlayerLockIcon(playerLocked),
+                contentDescription = stringResource(
+                    if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player
+                )
+            )
+        }
+        IconButton(
+            onClick = onClosePlayer,
+            enabled = !playerLocked,
+            modifier = Modifier.testTag("audiobook-player-close-button")
+        ) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.audio_close_player))
+        }
+    }
+}
+
 internal fun audiobookChapterBounds(
     chapters: List<AudiobookChapter>,
     positionMs: Long,
@@ -146,6 +208,8 @@ internal fun audiobookChapterEndMs(
 @Composable
 internal fun ReadiumFullAudioPlayer(
     controller: ReadiumAudioPlaybackController,
+    appPreferences: AppPreferences,
+    onAppPreferencesChange: (AppPreferences) -> Unit,
     onCollapse: () -> Unit,
     onBookDetails: (BookSummary) -> Unit,
     onClosePlayer: () -> Unit,
@@ -157,6 +221,7 @@ internal fun ReadiumFullAudioPlayer(
     onConfirmAudiobookSeekChange: (Boolean) -> Unit = {}
 ) {
     val playerLocked by controller.playerLocked.collectAsState()
+    var showPlaybackOptions by remember { mutableStateOf(false) }
     val palette = fullPlayerPalette(MaterialTheme.colorScheme)
     val playerScope = rememberCoroutineScope()
     val closePlayer = {
@@ -218,6 +283,9 @@ internal fun ReadiumFullAudioPlayer(
             chapterPositionMs = chapterPositionMs,
             chapterBoundsAvailable = bounds != null,
             playerLocked = playerLocked,
+            appPreferences = appPreferences,
+            onAppPreferencesChange = onAppPreferencesChange,
+            onShowPlaybackOptions = { showPlaybackOptions = true },
             onCollapse = onCollapse,
             onBookDetails = onBookDetails,
             onClosePlayer = onClosePlayer,
@@ -228,18 +296,24 @@ internal fun ReadiumFullAudioPlayer(
             confirmAudiobookSeek = confirmAudiobookSeek,
             onConfirmAudiobookSeekChange = onConfirmAudiobookSeekChange
         )
+        if (showPlaybackOptions) {
+            FullPlayerPlaybackOptionsDialog(
+                preferences = appPreferences,
+                onPreferencesChange = onAppPreferencesChange,
+                onDismiss = { showPlaybackOptions = false }
+            )
+        }
         return
     }
     val sleepTimer by controller.sleepTimer.collectAsState()
     val context = LocalContext.current
     val preferences = remember { AppPreferencesStore(context) }
-    val scaleBySpeed = remember(playback.speed, playback.positionMs) { preferences.read().scaleProgressByPlaybackSpeed }
+    val scaleBySpeed = appPreferences.scaleProgressByPlaybackSpeed
     var skipBackSeconds by remember { mutableIntStateOf(preferences.readAudioSkipBackSeconds()) }
     var skipForwardSeconds by remember { mutableIntStateOf(preferences.readAudioSkipForwardSeconds()) }
     var intervalDirection by remember { mutableStateOf<SkipDirection?>(null) }
     var sleepMenuExpanded by remember { mutableStateOf(false) }
     var speedOverlayVisible by remember { mutableStateOf(false) }
-    var overflowExpanded by remember { mutableStateOf(false) }
     var showSessionHistory by remember { mutableStateOf(false) }
     var sessionHistory by remember(current.book.id, current.book.fileId) { mutableStateOf(emptyList<AudiobookSessionEvent>()) }
     var serverReadingSessions by remember(current.book.id, current.book.fileId) { mutableStateOf<BookReadingSessionsResult?>(null) }
@@ -305,49 +379,15 @@ internal fun ReadiumFullAudioPlayer(
                 .padding(horizontal = contentPadding, vertical = verticalPadding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onCollapse, enabled = !playerLocked) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.audio_collapse_player))
-                }
-                Text(
-                    text = stringResource(if (current.book.isDownloaded) R.string.audio_local_file else R.string.audio_stream),
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.titleMedium,
-                    letterSpacing = MaterialTheme.typography.titleMedium.letterSpacing
-                )
-                Box {
-                    IconButton(onClick = { overflowExpanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.audio_more_actions))
-                    }
-                    DropdownMenu(
-                        expanded = overflowExpanded,
-                        onDismissRequest = { overflowExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.audio_session_history)) },
-                            onClick = {
-                                overflowExpanded = false
-                                showSessionHistory = true
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player)) },
-                            onClick = {
-                                overflowExpanded = false
-                                controller.setPlayerLocked(!playerLocked)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.audio_close_player)) },
-                            onClick = {
-                                overflowExpanded = false
-                                closePlayer()
-                            }
-                        )
-                    }
-                }
-            }
+            FullPlayerHeader(
+                status = stringResource(
+                    if (current.book.isDownloaded) R.string.audio_local_file else R.string.audio_stream
+                ),
+                playerLocked = playerLocked,
+                onCollapse = onCollapse,
+                onTogglePlayerLock = { controller.setPlayerLocked(!playerLocked) },
+                onClosePlayer = { closePlayer() }
+            )
             Spacer(Modifier.height(4.dp))
             BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth(),
@@ -535,24 +575,32 @@ internal fun ReadiumFullAudioPlayer(
                 )
             }
             Spacer(Modifier.height(controlGap))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Box {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
                     IconButton(
                         onClick = { showChapterList = true },
                         enabled = chapters.isNotEmpty(),
-                        modifier = Modifier.size(secondaryControlSize)
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
-                            Text(stringResource(R.string.audio_chapter), style = MaterialTheme.typography.labelSmall)
-                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.List,
+                            contentDescription = stringResource(R.string.audio_chapter)
+                        )
                     }
                 }
-                Box {
+                Box(Modifier.weight(1f)) {
+                    IconButton(
+                        onClick = { showSessionHistory = true },
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = stringResource(R.string.audio_session_history))
+                    }
+                }
+                Box(Modifier.weight(1f)) {
                     TextButton(
                         onClick = { speedOverlayVisible = true },
-                        modifier = Modifier.width((104f * groupScale).coerceAtLeast(88f).dp).height(secondaryControlSize),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize),
+                        contentPadding = PaddingValues(horizontal = 2.dp)
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -566,15 +614,12 @@ internal fun ReadiumFullAudioPlayer(
                         }
                     }
                 }
-                Box {
+                Box(Modifier.weight(1f)) {
                     IconButton(
                         onClick = { sleepMenuExpanded = true },
-                        modifier = Modifier.size(secondaryControlSize)
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.Bedtime, contentDescription = null)
-                            Text(stringResource(R.string.audio_sleep), style = MaterialTheme.typography.labelSmall)
-                        }
+                        Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.audio_sleep))
                     }
                     DropdownMenu(expanded = sleepMenuExpanded, onDismissRequest = { sleepMenuExpanded = false }) {
                         AudioSleepTimerOption.entries.forEach { option ->
@@ -594,6 +639,20 @@ internal fun ReadiumFullAudioPlayer(
                         }
                     }
                 }
+                Box(Modifier.weight(1f)) {
+                    IconButton(
+                        onClick = { showPlaybackOptions = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(secondaryControlSize)
+                            .testTag("audiobook-player-playback-options-button")
+                    ) {
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = stringResource(R.string.settings_category_playback)
+                        )
+                    }
+                }
             }
             if (sleepTimer.option != AudioSleepTimerOption.OFF) {
                 Text(
@@ -610,6 +669,13 @@ internal fun ReadiumFullAudioPlayer(
         }
     }
 
+    if (showPlaybackOptions) {
+        FullPlayerPlaybackOptionsDialog(
+            preferences = appPreferences,
+            onPreferencesChange = onAppPreferencesChange,
+            onDismiss = { showPlaybackOptions = false }
+        )
+    }
     if (speedOverlayVisible) {
         AudiobookPlaybackSpeedOverlay(
             speed = playback.speed,
@@ -680,6 +746,140 @@ internal fun ReadiumFullAudioPlayer(
             confirmButton = { TextButton(onClick = { intervalDirection = null }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
+}
+
+@Composable
+internal fun FullPlayerPlaybackOptionsDialog(
+    preferences: AppPreferences,
+    onPreferencesChange: (AppPreferences) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 480.dp)
+                .heightIn(max = 620.dp)
+                .testTag("audiobook-player-playback-options-dialog"),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 8.dp
+        ) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, top = 8.dp, end = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_category_playback),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.common_close))
+                    }
+                }
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.auto_settings_scale_progress_title),
+                    summary = stringResource(R.string.auto_settings_scale_progress_summary),
+                    checked = preferences.scaleProgressByPlaybackSpeed,
+                    testTag = "audiobook-options-scale-progress-speed",
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(scaleProgressByPlaybackSpeed = it))
+                    }
+                )
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.auto_settings_timeline_by_chapter_title),
+                    summary = stringResource(R.string.auto_settings_timeline_by_chapter_summary),
+                    checked = preferences.androidAutoTimelineByChapter,
+                    testTag = "audiobook-options-aa-timeline-by-chapter",
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(androidAutoTimelineByChapter = it))
+                    }
+                )
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.settings_open_full_audiobook_player),
+                    summary = stringResource(R.string.settings_open_full_audiobook_player_summary),
+                    checked = preferences.openFullAudioPlayerOnStart,
+                    testTag = "audiobook-options-open-full-player-on-start",
+                    onCheckedChange = {
+                        onPreferencesChange(
+                            preferences.copy(openFullAudioPlayerOnStart = it)
+                        )
+                    }
+                )
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.settings_confirm_audiobook_seek),
+                    summary = stringResource(R.string.settings_confirm_audiobook_seek_summary),
+                    checked = preferences.confirmAudiobookSeek,
+                    testTag = "audiobook-options-confirm-seek",
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(confirmAudiobookSeek = it))
+                    }
+                )
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.settings_pause_audiobook),
+                    summary = stringResource(R.string.settings_pause_audiobook_summary),
+                    checked = preferences.pauseAudiobookForAudioInterruptions,
+                    testTag = "audiobook-options-pause-interruptions",
+                    onCheckedChange = {
+                        onPreferencesChange(
+                            preferences.copy(pauseAudiobookForAudioInterruptions = it)
+                        )
+                    }
+                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.auto_settings_steering_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        stringResource(R.string.auto_settings_steering_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FullPlayerPreferenceSwitchRow(
+                    title = stringResource(R.string.auto_settings_vehicle_skip_title),
+                    summary = stringResource(R.string.auto_settings_vehicle_skip_summary),
+                    checked = preferences.vehicleSkipButtonsJumpChapters,
+                    testTag = "audiobook-options-aa-vehicle-skip-chapters",
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(vehicleSkipButtonsJumpChapters = it))
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullPlayerPreferenceSwitchRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(summary) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag)
+            .clickable { onCheckedChange(!checked) }
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -832,6 +1032,9 @@ private fun FullPlayerLandscape(
     chapterPositionMs: Long,
     chapterBoundsAvailable: Boolean,
     playerLocked: Boolean,
+    appPreferences: AppPreferences,
+    onAppPreferencesChange: (AppPreferences) -> Unit,
+    onShowPlaybackOptions: () -> Unit,
     onCollapse: () -> Unit,
     onBookDetails: (BookSummary) -> Unit,
     onClosePlayer: () -> Unit,
@@ -853,12 +1056,11 @@ private fun FullPlayerLandscape(
     BackHandler(onBack = { if (!playerLocked) onCollapse() })
     val context = LocalContext.current
     val preferences = remember { AppPreferencesStore(context) }
-    val scaleBySpeed = remember(playback.speed, playback.positionMs) { preferences.read().scaleProgressByPlaybackSpeed }
+    val scaleBySpeed = appPreferences.scaleProgressByPlaybackSpeed
     val sleepTimer by controller.sleepTimer.collectAsState()
     var showCoverViewer by remember(current.book.id, current.book.fileId) { mutableStateOf(false) }
     var speedOverlayVisible by remember { mutableStateOf(false) }
     var sleepMenuExpanded by remember { mutableStateOf(false) }
-    var overflowExpanded by remember { mutableStateOf(false) }
     var showSessionHistory by remember { mutableStateOf(false) }
     var sessionHistory by remember(current.book.id, current.book.fileId) { mutableStateOf(emptyList<AudiobookSessionEvent>()) }
     var serverReadingSessions by remember(current.book.id, current.book.fileId) { mutableStateOf<BookReadingSessionsResult?>(null) }
@@ -970,45 +1172,15 @@ private fun FullPlayerLandscape(
                 modifier = Modifier.weight(0.58f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(controlGap)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onCollapse, enabled = !playerLocked) {
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.audio_collapse_player))
-                    }
-                    Text(
-                        text = stringResource(if (current.book.isDownloaded) R.string.audio_local_file else R.string.audio_stream),
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Box {
-                        IconButton(onClick = { overflowExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.audio_more_actions))
-                        }
-                        DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.audio_session_history)) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    showSessionHistory = true
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(if (playerLocked) R.string.audio_unlock_player else R.string.audio_lock_player)) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    controller.setPlayerLocked(!playerLocked)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.audio_close_player)) },
-                                onClick = {
-                                    overflowExpanded = false
-                                    closePlayer()
-                                }
-                            )
-                        }
-                    }
-                }
+                FullPlayerHeader(
+                    status = stringResource(
+                        if (current.book.isDownloaded) R.string.audio_local_file else R.string.audio_stream
+                    ),
+                    playerLocked = playerLocked,
+                    onCollapse = onCollapse,
+                    onTogglePlayerLock = { controller.setPlayerLocked(!playerLocked) },
+                    onClosePlayer = { closePlayer() }
+                )
                 Text(
                     text = current.book.title,
                     modifier = Modifier
@@ -1144,17 +1316,33 @@ private fun FullPlayerLandscape(
                         onClick = { chapters.getOrNull(activeChapterIndex + 1)?.startMs?.let(current::seekToAbsolutePosition) }
                     )
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Box {
-                        IconButton(onClick = { showChapterList = true }, enabled = chapters.isNotEmpty(), modifier = Modifier.size(secondaryControlSize)) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
-                                Text(stringResource(R.string.audio_chapter), style = MaterialTheme.typography.labelSmall)
-                            }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        IconButton(
+                            onClick = { showChapterList = true },
+                            enabled = chapters.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.List,
+                                contentDescription = stringResource(R.string.audio_chapter)
+                            )
                         }
                     }
-                    Box {
-                        TextButton(onClick = { speedOverlayVisible = true }, modifier = Modifier.width((96f * groupScale).coerceAtLeast(88f).dp).height(secondaryControlSize), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        IconButton(
+                            onClick = { showSessionHistory = true },
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        ) {
+                            Icon(Icons.Default.History, contentDescription = stringResource(R.string.audio_session_history))
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        TextButton(
+                            onClick = { speedOverlayVisible = true },
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize),
+                            contentPadding = PaddingValues(horizontal = 2.dp)
+                        ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
@@ -1167,12 +1355,12 @@ private fun FullPlayerLandscape(
                             }
                         }
                     }
-                    Box {
-                        IconButton(onClick = { sleepMenuExpanded = true }, modifier = Modifier.size(secondaryControlSize)) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.Bedtime, contentDescription = null)
-                                Text(stringResource(R.string.audio_sleep), style = MaterialTheme.typography.labelSmall)
-                            }
+                    Box(Modifier.weight(1f)) {
+                        IconButton(
+                            onClick = { sleepMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        ) {
+                            Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.audio_sleep))
                         }
                         DropdownMenu(expanded = sleepMenuExpanded, onDismissRequest = { sleepMenuExpanded = false }) {
                             AudioSleepTimerOption.entries.forEach { option ->
@@ -1181,6 +1369,20 @@ private fun FullPlayerLandscape(
                                     onClick = { sleepMenuExpanded = false; controller.setSleepTimer(option) }
                                 )
                             }
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        IconButton(
+                            onClick = onShowPlaybackOptions,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(secondaryControlSize)
+                                .testTag("audiobook-player-playback-options-button")
+                        ) {
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = stringResource(R.string.settings_category_playback)
+                            )
                         }
                     }
                 }

@@ -242,6 +242,8 @@ fun BookOrbitApp(
         if (fullAudioPlayerBook != null) audioPlaybackController?.let { controller ->
             ReadiumFullAudioPlayer(
                 controller = controller,
+                appPreferences = appPreferences,
+                onAppPreferencesChange = onAppPreferencesChange,
                 onCollapse = coordinator::closeAudioPlayer,
                 onBookDetails = { selectedBook ->
                     controller.requestBookDetail(selectedBook)
