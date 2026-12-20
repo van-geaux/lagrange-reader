@@ -2683,6 +2683,7 @@ class AppCoordinator internal constructor(
                         clearActiveReader()
                         throw UserFacingException(AUDIO_OPEN_CANCELLED_MESSAGE)
                     }
+                    _fullAudioPlayerBook.value = readerState.book
                 } else {
                     if (launchMode == ReaderLaunchMode.NORMAL) {
                         lastOpenedFormatStore?.record(activeFormatScope(), readerState.book)
