@@ -7853,10 +7853,10 @@ private fun ReaderSettingsConfiguration(
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingsGroup {
             SettingsDropdownRow(
-                title = stringResource(R.string.settings_library_reader_profile),
+                title = stringResource(R.string.browse_choose_library),
                 selectedLabel = selectedLibrary?.name
                     ?: stringResource(R.string.settings_no_libraries),
-                summary = stringResource(R.string.browse_choose_library),
+                summary = stringResource(R.string.settings_library_reader_profile_summary),
                 testTag = "options-reading-library",
                 options = libraries.map { it.id to it.name },
                 optionTestTag = { libraryId -> "options-reading-library-$libraryId" },
