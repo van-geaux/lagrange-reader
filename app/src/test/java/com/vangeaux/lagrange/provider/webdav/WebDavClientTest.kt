@@ -2,6 +2,12 @@ package com.vangeaux.lagrange.provider.webdav
 
 import com.vangeaux.lagrange.HttpRequestException
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
@@ -257,6 +263,73 @@ class WebDavClientTest {
     }
 
     @Test
+    fun `retains source authorization on a signed same-root redirect`() = runBlocking {
+        val requests = mutableListOf<Request>()
+        val authorization = "Basic dXNlcjpwYXNz"
+        val root = "https://dav.example.test/dav/"
+        val output = File.createTempFile("webdav-signed-redirect", ".epub")
+        try {
+            val copied = WebDavClient(
+                oneRedirectClient("https://dav.example.test/dav/book.epub?ticket=signed", requests)
+            ).download("https://dav.example.test/dav/book.epub", output, authorization, root)
+
+            assertEquals(2, requests.size)
+            assertEquals(authorization, requests[0].header("Authorization"))
+            assertEquals(authorization, requests[1].header("Authorization"))
+            assertEquals("book-bytes".length.toLong(), copied)
+            assertEquals("book-bytes", output.readText())
+        } finally {
+            output.delete()
+        }
+    }
+
+    @Test
+    fun `does not forward source authorization to an external HTTPS redirect`() = runBlocking {
+        val requests = mutableListOf<Request>()
+        val authorization = "Basic dXNlcjpwYXNz"
+        val root = "https://dav.example.test/dav/"
+        val output = File.createTempFile("webdav-external-redirect", ".epub")
+        try {
+            WebDavClient(
+                oneRedirectClient("https://files.example.test/book.epub?ticket=signed", requests)
+            ).download("https://dav.example.test/dav/book.epub", output, authorization, root)
+
+            assertEquals(2, requests.size)
+            assertEquals(authorization, requests[0].header("Authorization"))
+            assertNull(requests[1].header("Authorization"))
+        } finally {
+            output.delete()
+        }
+    }
+
+    private fun oneRedirectClient(
+        location: String,
+        requests: MutableList<Request>,
+        redirectCode: Int = 302
+    ): OkHttpClient =
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                requests += request
+                val response = Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(if (requests.size == 1) redirectCode else 200)
+                    .message(if (requests.size == 1) "Found" else "OK")
+                    .body(
+                        if (requests.size == 1) {
+                            ByteArray(0).toResponseBody(null)
+                        } else {
+                            "book-bytes".toResponseBody("application/octet-stream".toMediaType())
+                        }
+                    )
+                if (requests.size == 1) response.header("Location", location)
+                response.build()
+            }
+            .build()
+
+    @Test
     fun `stops following after five redirects`() = runBlocking {
         MockWebServer().use { server ->
             repeat(6) { hop ->
@@ -280,6 +353,79 @@ class WebDavClientTest {
 
                 assertEquals(6, server.requestCount)
                 assertEquals(302, (failure as? HttpRequestException)?.code)
+            } finally {
+                output.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `follows every supported GET redirect status`() = runBlocking {
+        val authorization = "Basic dXNlcjpwYXNz"
+        val root = "https://dav.example.test/dav/"
+        for (statusCode in listOf(301, 302, 303, 307, 308)) {
+            val requests = mutableListOf<Request>()
+            val output = File.createTempFile("webdav-status-$statusCode", ".epub")
+            try {
+                val copied = WebDavClient(
+                    oneRedirectClient(
+                        "https://dav.example.test/dav/book.epub?status=$statusCode",
+                        requests,
+                        statusCode
+                    )
+                ).download("https://dav.example.test/dav/book.epub", output, authorization, root)
+
+                assertEquals(2, requests.size)
+                assertEquals(authorization, requests[0].header("Authorization"))
+                assertEquals(authorization, requests[1].header("Authorization"))
+                assertEquals("book-bytes".length.toLong(), copied)
+            } finally {
+                output.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `rejects a redirect loop before issuing a repeated request`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(302)
+                    .addHeader("Location", "/dav/book.epub")
+            )
+            server.start()
+            val output = File.createTempFile("webdav-redirect-loop", ".epub")
+            try {
+                val root = server.url("/dav/").toString()
+                val failure = runCatching {
+                    WebDavClient().download(
+                        server.url("/dav/book.epub").toString(),
+                        output,
+                        authorizationScopeRoot = root
+                    )
+                }.exceptionOrNull()
+
+                assertEquals(true, failure is java.io.IOException)
+                assertEquals(1, server.requestCount)
+            } finally {
+                output.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `reports redirect status when location is missing`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(302))
+            server.start()
+            val output = File.createTempFile("webdav-missing-location", ".epub")
+            try {
+                val failure = runCatching {
+                    WebDavClient().download(server.url("/dav/book.epub").toString(), output)
+                }.exceptionOrNull()
+
+                assertEquals(302, (failure as? HttpRequestException)?.code)
+                assertEquals(1, server.requestCount)
             } finally {
                 output.delete()
             }

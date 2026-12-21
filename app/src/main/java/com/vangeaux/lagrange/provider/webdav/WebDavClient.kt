@@ -23,6 +23,17 @@ internal fun scopedWebDavAuthorization(
     return authorization.takeIf { webDavUrlIsWithinRoot(scopeRoot, url) }
 }
 
+internal fun scopedWebDavRedirectAuthorization(
+    url: String,
+    authorization: String?,
+    scopeRoot: String?
+): String? {
+    val target = url.toHttpUrlOrNull() ?: return null
+    if (target.username.isNotEmpty() || target.password.isNotEmpty() || target.fragment != null) return null
+    val targetWithoutQuery = target.newBuilder().query(null).build().toString()
+    return scopedWebDavAuthorization(targetWithoutQuery, authorization, scopeRoot)
+}
+
 internal fun safeWebDavRedirectUrl(
     currentUrl: String,
     location: String,
@@ -99,11 +110,11 @@ internal class WebDavClient(
             if (!visitedUrls.add(currentUrl)) {
                 throw IOException("The WebDAV server returned a redirect loop.")
             }
-            val scopedAuthorization = scopedWebDavAuthorization(
-                currentUrl,
-                authorization,
-                authorizationScopeRoot
-            )
+            val scopedAuthorization = if (redirectsFollowed == 0) {
+                scopedWebDavAuthorization(currentUrl, authorization, authorizationScopeRoot)
+            } else {
+                scopedWebDavRedirectAuthorization(currentUrl, authorization, authorizationScopeRoot)
+            }
             val request = Request.Builder().url(currentUrl)
                 .header("Accept", "*/*")
                 .apply { scopedAuthorization?.let { header("Authorization", it) } }
