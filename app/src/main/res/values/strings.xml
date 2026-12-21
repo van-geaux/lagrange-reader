@@ -131,6 +131,7 @@
     <string name="browse_local_books_empty_help">To read offline, download a book from its details. Saved books will appear here.</string>
 
     <!-- Library sources -->
+    <string name="library_source_root_title">Libraries</string>
     <string name="library_source_add_title">Add folder library</string>
     <string name="library_source_add_action">Add folder library</string>
     <string name="library_source_local_folder">Local folder</string>

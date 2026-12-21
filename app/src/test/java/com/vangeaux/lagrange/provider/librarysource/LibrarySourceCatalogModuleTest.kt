@@ -24,7 +24,7 @@ class LibrarySourceCatalogModuleTest {
         val storage = FakeStorage()
         storage.add(source, "", folder("Series A", "Series A"))
         storage.add(source, "Series A", file("Book 1.epub", "Series A/Book 1.epub"))
-        val module = LibrarySourceCatalogModule({ listOf(source) }, storage)
+        val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
 
         val rootPage = module.loadBooksPage(source.id, 0)
         val nestedPage = module.loadBooksPage(rootPage.navigationEntries.single().targetId, 0)
@@ -38,13 +38,24 @@ class LibrarySourceCatalogModuleTest {
     }
 
     @Test
+    fun `source root page uses supplied localized title`() = runBlocking {
+        val source = source("source-root", LibrarySourceKind.LOCAL_FOLDER, FolderOrganization.SERIES_AS_FOLDERS)
+        val module = LibrarySourceCatalogModule({ listOf(source) }, FakeStorage()) { "Local libraries" }
+
+        val rootPage = module.loadBooksPage(LIBRARY_SOURCES_ROOT_TARGET, 0)
+
+        assertEquals("Local libraries", rootPage.title)
+        assertEquals("source-root", rootPage.navigationEntries.single().targetId)
+    }
+
+    @Test
     fun `book folder appears once and detail exposes only its readable child files`() = runBlocking {
         val source = source("source-b", LibrarySourceKind.LOCAL_FOLDER, FolderOrganization.BOOK_AS_FOLDER)
         val storage = FakeStorage()
         storage.add(source, "", folder("Book One", "Book One"))
         storage.add(source, "Book One", file("Book One.epub", "Book One/Book One.epub", "content://tree/book-one"))
         storage.add(source, "Book One", file("cover.jpg", "Book One/cover.jpg", "content://tree/cover"))
-        val module = LibrarySourceCatalogModule({ listOf(source) }, storage)
+        val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
 
         val book = module.loadBooksPage(source.id, 0).items.single()
         val detail = module.loadBookDetail(book)
@@ -56,7 +67,8 @@ class LibrarySourceCatalogModuleTest {
         assertEquals("content://tree/book-one", detail.availableFiles.single().localPath)
     }
 
-    private fun catalog(sources: List<LibrarySource>) = LibrarySourceCatalogModule({ sources }, FakeStorage())
+    private fun catalog(sources: List<LibrarySource>) =
+        LibrarySourceCatalogModule({ sources }, FakeStorage()) { "Library sources" }
 
     private fun source(id: String, kind: LibrarySourceKind, organization: FolderOrganization) = LibrarySource(
         id = id,

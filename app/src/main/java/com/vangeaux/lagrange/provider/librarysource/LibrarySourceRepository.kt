@@ -15,7 +15,8 @@ class LibrarySourceRepository(context: Context) : BookOrbitDataSource {
     internal val catalog by lazy {
         LibrarySourceCatalogModule(
             sources = sourceStore::readAll,
-            storage = LibrarySourceStorageAccess(appContext, credentials::authorization)
+            storage = LibrarySourceStorageAccess(appContext, credentials::authorization),
+            rootTitle = { appContext.getString(R.string.library_source_root_title) }
         )
     }
     private val localAccess by lazy { LocalDownloadAccess(appContext) }

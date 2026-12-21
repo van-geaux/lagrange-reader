@@ -32,7 +32,8 @@ internal fun interface LibrarySourceDirectoryAccess {
 
 internal class LibrarySourceCatalogModule(
     private val sources: () -> List<LibrarySource>,
-    private val storage: LibrarySourceDirectoryAccess
+    private val storage: LibrarySourceDirectoryAccess,
+    private val rootTitle: () -> String
 ) : LibraryModule, BookCatalogModule, BookDetailModule {
     override val catalogRootTargetId: String = LIBRARY_SOURCES_ROOT_TARGET
 
@@ -54,7 +55,7 @@ internal class LibrarySourceCatalogModule(
             return LibraryBooksPage(
                 page = 0,
                 isComplete = true,
-                title = "Libraries",
+                title = rootTitle(),
                 navigationEntries = allSources.map { CatalogNavigationEntry(it.id, it.name, it.id) }
             )
         }
