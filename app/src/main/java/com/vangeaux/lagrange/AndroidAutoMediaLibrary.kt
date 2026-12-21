@@ -1332,15 +1332,18 @@ internal class AndroidAutoCatalogBridge private constructor(
 
     suspend fun resolveChildren(
         parentId: String,
-        serviceActiveBook: BookSummary? = null
+        serviceSession: ReadiumAudioPlaybackService.Session? = null
     ): List<AndroidAutoNodeSpec> =
         withContext(Dispatchers.IO) {
             val parsed = AndroidAutoMediaId.parse(parentId) ?: return@withContext emptyList()
             val snapshot = loadSnapshot()
             val controller = (application as? BookOrbitApplication)?.audioPlaybackController
-            val liveSessionBook = serviceActiveBook ?: runCatching {
-                controller?.session()?.value?.activeBookSummary()
+            val resolvedLiveSession = serviceSession ?: runCatching {
+                controller?.session()?.value
             }.getOrNull()
+            val liveSessionBook = resolvedLiveSession?.let { session ->
+                withContext(Dispatchers.Main.immediate) { session.activeBookSummary() }
+            }
             val activeBook = liveSessionBook ?: snapshot.activeBook
 
             when (parsed) {
@@ -1382,13 +1385,21 @@ internal class AndroidAutoCatalogBridge private constructor(
                     val book = activeBook ?: return@withContext emptyList()
                     val hydrated = hydrateBookChapters(book, snapshot.serverUrl)
                     val prefs = AppPreferencesStore(application).read()
-                    val liveSession = runCatching { controller?.session()?.value }.getOrNull()
-                    val speed = liveSession?.player?.playbackParameters?.speed?.takeIf { it > 0f }
+                    val playbackState = resolvedLiveSession?.let { session ->
+                        withContext(Dispatchers.Main.immediate) {
+                            Triple(
+                                session.player.playbackParameters.speed.takeIf { it > 0f },
+                                session.absolutePositionMs(),
+                                session.totalDurationMs()
+                            )
+                        }
+                    }
+                    val speed = playbackState?.first
                         ?: AppPreferencesStore(application).readAudioPlaybackSpeed()
                     buildAndroidAutoChapterSpecs(
                         book = hydrated,
-                        currentPositionMs = liveSession?.absolutePositionMs() ?: (hydrated.progressPositionMs ?: 0L),
-                        totalDurationMs = liveSession?.totalDurationMs(),
+                        currentPositionMs = playbackState?.second ?: (hydrated.progressPositionMs ?: 0L),
+                        totalDurationMs = playbackState?.third,
                         playbackSpeed = speed,
                         scaleBySpeed = prefs.scaleProgressByPlaybackSpeed
                     )
@@ -1399,14 +1410,22 @@ internal class AndroidAutoCatalogBridge private constructor(
                         ?: return@withContext emptyList()
                     val hydrated = hydrateBookChapters(book, snapshot.serverUrl)
                     val prefs = AppPreferencesStore(application).read()
-                    val liveSession = runCatching { controller?.session()?.value }.getOrNull()
-                        ?.takeIf { it.book.id == hydrated.id }
-                    val speed = liveSession?.player?.playbackParameters?.speed?.takeIf { it > 0f }
+                    val matchingSession = resolvedLiveSession?.takeIf { it.book.id == hydrated.id }
+                    val playbackState = matchingSession?.let { session ->
+                        withContext(Dispatchers.Main.immediate) {
+                            Triple(
+                                session.player.playbackParameters.speed.takeIf { it > 0f },
+                                session.absolutePositionMs(),
+                                session.totalDurationMs()
+                            )
+                        }
+                    }
+                    val speed = playbackState?.first
                         ?: AppPreferencesStore(application).readAudioPlaybackSpeed()
                     buildAndroidAutoChapterSpecs(
                         book = hydrated,
-                        currentPositionMs = liveSession?.absolutePositionMs() ?: (hydrated.progressPositionMs ?: 0L),
-                        totalDurationMs = liveSession?.totalDurationMs(),
+                        currentPositionMs = playbackState?.second ?: (hydrated.progressPositionMs ?: 0L),
+                        totalDurationMs = playbackState?.third,
                         playbackSpeed = speed,
                         scaleBySpeed = prefs.scaleProgressByPlaybackSpeed
                     )
@@ -3289,7 +3308,7 @@ internal fun onGetAndroidAutoChildren(
     return svc.libraryScope.futureResult {
         val specs = AndroidAutoCatalogBridge.getInstance(svc).resolveChildren(
             parentId = parentId,
-            serviceActiveBook = svc.activeSession()?.activeBookSummary()
+            serviceSession = svc.activeSession()
         )
         val pagedSpecs = paginateAndroidAutoSpecs(specs, page, pageSize)
         val items = pagedSpecs.map { spec ->
