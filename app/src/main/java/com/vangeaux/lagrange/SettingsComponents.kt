@@ -299,12 +299,18 @@ internal fun SettingsCollapsibleGroup(
 ) {
     if (!visible) return
     var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
-    CompositionLocalProvider(LocalSettingsGroupedRowShape provides MaterialTheme.shapes.small) {
+    CompositionLocalProvider(LocalSettingsGroupedRowShape provides MaterialTheme.shapes.medium) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(MaterialTheme.shapes.large),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .clip(
+                    if (expanded) {
+                        MaterialTheme.shapes.large
+                    } else {
+                        MaterialTheme.shapes.medium
+                    }
+                ),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             SettingsRowSurface(
                 modifier = Modifier
@@ -334,7 +340,7 @@ internal fun SettingsCollapsibleGroup(
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     content = content
                 )
             }
