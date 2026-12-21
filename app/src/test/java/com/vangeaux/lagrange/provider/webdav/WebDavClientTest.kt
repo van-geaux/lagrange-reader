@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange.provider.webdav
 
+import com.vangeaux.lagrange.HttpRequestException
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -132,6 +133,153 @@ class WebDavClientTest {
                 assertEquals("book-bytes".length.toLong(), copied)
                 assertEquals("book-bytes", output.readText())
                 assertNull(server.takeRequest().getHeader("Authorization"))
+            } finally {
+                output.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `follows a same-root redirect when downloading a file`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(302)
+                    .addHeader("Location", "/dav/redirected/book.epub")
+            )
+            server.enqueue(MockResponse().setBody("book-bytes"))
+            server.start()
+            val output = File.createTempFile("webdav-redirect", ".epub")
+            try {
+                val root = server.url("/dav/").toString()
+                val copied = WebDavClient().download(
+                    server.url("/dav/book.epub").toString(),
+                    output,
+                    authorizationScopeRoot = root
+                )
+
+                assertEquals("book-bytes".length.toLong(), copied)
+                assertEquals("book-bytes", output.readText())
+                assertEquals("/dav/book.epub", server.takeRequest(1, TimeUnit.SECONDS)?.path)
+                assertEquals("/dav/redirected/book.epub", server.takeRequest(1, TimeUnit.SECONDS)?.path)
+            } finally {
+                output.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `reports terminal download status as a typed HTTP failure`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(401))
+            server.start()
+            val output = File.createTempFile("webdav-status", ".epub")
+            try {
+                val failure = runCatching {
+                    WebDavClient().download(server.url("/dav/book.epub").toString(), output)
+                }.exceptionOrNull()
+
+                assertEquals(401, (failure as? HttpRequestException)?.code)
+            } finally {
+                output.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `accepts safe secure redirects but blocks unsafe destinations`() {
+        val root = "https://dav.example.test/dav/"
+
+        assertEquals(
+            "https://dav.example.test/dav/redirected/book.epub?ticket=signed",
+            safeWebDavRedirectUrl(
+                "https://dav.example.test/dav/book.epub",
+                "/dav/redirected/book.epub?ticket=signed",
+                root
+            )
+        )
+        val externalRedirect = safeWebDavRedirectUrl(
+            "https://dav.example.test/dav/book.epub",
+            "https://files.example.test/book.epub?ticket=signed",
+            root
+        )
+        assertEquals("https://files.example.test/book.epub?ticket=signed", externalRedirect)
+        assertNull(
+            scopedWebDavAuthorization(
+                externalRedirect.orEmpty(),
+                "Basic dXNlcjpwYXNz",
+                root
+            )
+        )
+        assertNull(
+            safeWebDavRedirectUrl(
+                "https://dav.example.test/dav/book.epub",
+                "http://dav.example.test/dav/book.epub",
+                root
+            )
+        )
+        assertNull(
+            safeWebDavRedirectUrl(
+                "https://dav.example.test/dav/book.epub",
+                "https://user:password@files.example.test/book.epub",
+                root
+            )
+        )
+        assertNull(
+            safeWebDavRedirectUrl(
+                "https://dav.example.test/dav/book.epub",
+                "file:///etc/passwd",
+                root
+            )
+        )
+    }
+
+    @Test
+    fun `rejects credentials embedded in the initial download URL`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val output = File.createTempFile("webdav-userinfo", ".epub")
+            try {
+                val url = server.url("/dav/book.epub")
+                    .newBuilder()
+                    .username("embedded-user")
+                    .password("embedded-pass")
+                    .build()
+                    .toString()
+                val failure = runCatching { WebDavClient().download(url, output) }.exceptionOrNull()
+
+                assertEquals(true, failure is java.io.IOException)
+                assertEquals(0, server.requestCount)
+            } finally {
+                output.delete()
+            }
+        }
+    }
+
+    @Test
+    fun `stops following after five redirects`() = runBlocking {
+        MockWebServer().use { server ->
+            repeat(6) { hop ->
+                server.enqueue(
+                    MockResponse()
+                        .setResponseCode(302)
+                        .addHeader("Location", "/dav/step-$hop")
+                )
+            }
+            server.start()
+            val output = File.createTempFile("webdav-redirect-limit", ".epub")
+            try {
+                val root = server.url("/dav/").toString()
+                val failure = runCatching {
+                    WebDavClient().download(
+                        server.url("/dav/book.epub").toString(),
+                        output,
+                        authorizationScopeRoot = root
+                    )
+                }.exceptionOrNull()
+
+                assertEquals(6, server.requestCount)
+                assertEquals(302, (failure as? HttpRequestException)?.code)
             } finally {
                 output.delete()
             }
