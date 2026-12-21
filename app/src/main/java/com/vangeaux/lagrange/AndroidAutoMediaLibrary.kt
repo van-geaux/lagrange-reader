@@ -473,6 +473,7 @@ internal fun buildAndroidAutoContinueListeningSpecs(
     activeBook: BookSummary?,
     catalogBooks: List<BookSummary>,
     localBooks: List<BookSummary>,
+    onDeckBooks: List<BookSummary> = emptyList(),
     maxItems: Int = 30
 ): List<AndroidAutoNodeSpec> {
     val allBooks = mergeAndDeduplicateAudiobooks(
@@ -537,6 +538,27 @@ internal fun buildAndroidAutoContinueListeningSpecs(
         nodes += bookToAndroidAutoNodeSpec(
             book,
             groupTitle = AndroidAutoStrings.get(R.string.auto_group_in_progress, "In Progress")
+        )
+    }
+
+    val seenBookIds = buildSet {
+        resolvedActive?.id?.let(::add)
+        inProgress.forEach { add(it.id) }
+    }
+    val allBooksById = allBooks.associateBy { it.id }
+    val onDeck = onDeckBooks
+        .asSequence()
+        .filter(::isAudiobookCandidate)
+        .filter { it.id !in seenBookIds }
+        .distinctBy { it.id }
+        .map { book -> allBooksById[book.id]?.let { mergeAudiobookMetadata(book, it) } ?: book }
+        .take(maxItems)
+        .toList()
+
+    onDeck.forEach { book ->
+        nodes += bookToAndroidAutoNodeSpec(
+            book,
+            groupTitle = AndroidAutoStrings.get(R.string.browse_on_deck, "On Deck")
         )
     }
 
@@ -1161,7 +1183,8 @@ internal data class AndroidAutoCatalogSnapshot(
     val activeBook: BookSummary?,
     val libraries: List<LibrarySummary>,
     val catalogBooks: List<BookSummary>,
-    val localBooks: List<BookSummary>
+    val localBooks: List<BookSummary>,
+    val onDeckBooks: List<BookSummary> = emptyList()
 )
 
 internal fun String.sanitizeAudiobookTitle(): String {
@@ -1247,8 +1270,12 @@ internal class AndroidAutoCatalogBridge private constructor(
             resolveProviderLocalBooksModule(repository).loadLocalBooks()
         }.getOrDefault(emptyList())
 
+        val homeShelfModule = resolveProviderHomeShelfModule(repository)
         val cachedHomeBooks = runCatching {
-            resolveProviderHomeShelfModule(repository).loadCachedHomeBooks()
+            homeShelfModule.loadCachedHomeBooks()
+        }.getOrDefault(emptyList())
+        val onDeckBooks = runCatching {
+            homeShelfModule.loadHomeShelves().booksBySection[HomeSection.ON_DECK].orEmpty()
         }.getOrDefault(emptyList())
 
         val snapshot = if (serverUrl.isNotBlank()) {
@@ -1282,10 +1309,12 @@ internal class AndroidAutoCatalogBridge private constructor(
         }
         val orderedCatalogBooks = applyPersistedReadingActivity(catalogBooks, persistedActivity)
         val orderedLocalBooks = applyPersistedReadingActivity(localBooks, persistedActivity)
+        val orderedOnDeckBooks = applyPersistedReadingActivity(onDeckBooks, persistedActivity)
 
         orderedActiveBook?.let { indexBooks(listOf(it)) }
         indexBooks(orderedLocalBooks)
         indexBooks(orderedCatalogBooks)
+        indexBooks(orderedOnDeckBooks)
 
         AndroidAutoCatalogSnapshot(
             profileId = activeProfile?.id,
@@ -1293,7 +1322,8 @@ internal class AndroidAutoCatalogBridge private constructor(
             activeBook = orderedActiveBook,
             libraries = libraries,
             catalogBooks = orderedCatalogBooks,
-            localBooks = orderedLocalBooks
+            localBooks = orderedLocalBooks,
+            onDeckBooks = orderedOnDeckBooks
         ).also {
             cachedSnapshot = it
             cachedSnapshotAtMs = System.currentTimeMillis()
@@ -1315,7 +1345,8 @@ internal class AndroidAutoCatalogBridge private constructor(
                 AndroidAutoMediaId.TabContinue -> buildAndroidAutoContinueListeningSpecs(
                     activeBook = activeBook,
                     catalogBooks = snapshot.catalogBooks,
-                    localBooks = snapshot.localBooks
+                    localBooks = snapshot.localBooks,
+                    onDeckBooks = snapshot.onDeckBooks
                 )
                 AndroidAutoMediaId.TabDownloaded -> buildAndroidAutoDownloadedSpecs(
                     localBooks = snapshot.localBooks,
