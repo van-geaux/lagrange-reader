@@ -87,6 +87,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -142,6 +143,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -750,6 +752,10 @@ internal enum class OptionsCategory(
     LIBRARY(
         R.string.settings_category_library,
         R.string.settings_category_library_summary
+    ),
+    READER(
+        R.string.settings_category_reader,
+        R.string.settings_category_reader_summary
     ),
     DOWNLOADS_OFFLINE(
         R.string.settings_category_downloads,
@@ -4122,8 +4128,22 @@ private fun MyPageScreen(
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
-            items(sections, key = { it.title }) { section ->
-                MyPageSectionCard(section)
+            items(sections, key = { it.testTag }) { section ->
+                SettingsGroup(
+                    title = section.title,
+                    modifier = Modifier.testTag("my-page-section-${section.testTag}")
+                ) {
+                    section.entries.forEach { entry ->
+                        SettingsNavigationRow(
+                            title = entry.label,
+                            onClick = entry.onClick,
+                            modifier = Modifier.testTag(entry.testTag),
+                            description = entry.supportingText,
+                            icon = entry.icon,
+                            descriptionIsError = entry.supportingTextIsError
+                        )
+                    }
+                }
             }
         }
     }
@@ -4154,71 +4174,6 @@ private fun MyPageScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun MyPageSectionCard(section: MyPageSection) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("my-page-section-${section.testTag}"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            section.title,
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            section.entries.forEach { entry ->
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(entry.testTag)
-                        .clickable(onClick = entry.onClick),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface
-                ) {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                entry.label,
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                        },
-                        supportingContent = entry.supportingText?.let { text ->
-                            {
-                                Text(
-                                    text = text,
-                                    color = if (entry.supportingTextIsError) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        },
-                        leadingContent = {
-                            Icon(
-                                entry.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(26.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        trailingContent = {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -6010,724 +5965,716 @@ internal fun OptionsScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (selectedCategory == null) {
-            OptionsCategory.values().forEach { category ->
-                item(key = "category-${category.name}") {
-                    ListItem(
-                        headlineContent = { Text(stringResource(category.titleRes)) },
-                        supportingContent = { Text(stringResource(category.summaryRes)) },
-                        leadingContent = {
-                            Box(
-                                Modifier.size(40.dp).background(
-                                    MaterialTheme.colorScheme.secondaryContainer,
-                                    MaterialTheme.shapes.medium
-                                ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val icon = when (category) {
-                                    OptionsCategory.APPEARANCE -> Icons.Default.Star
-                                    OptionsCategory.GENERAL -> Icons.Default.Settings
-                                    OptionsCategory.PLAYBACK -> Icons.Default.PlayArrow
-                                    OptionsCategory.LIBRARY -> Icons.Default.LocalLibrary
-                                    OptionsCategory.DOWNLOADS_OFFLINE -> Icons.Default.Download
-                                    OptionsCategory.NETWORK_SYNC -> Icons.Default.SwapHoriz
-                                    OptionsCategory.PERMISSIONS -> Icons.Default.CheckCircle
-                                }
-                                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                            }
-                        },
-                        trailingContent = {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null
+            item(key = "options-categories") {
+                SettingsGroup(modifier = Modifier.testTag("options-categories")) {
+                    OptionsCategory.values().forEach { category ->
+                        val icon = when (category) {
+                            OptionsCategory.APPEARANCE -> Icons.Default.Star
+                            OptionsCategory.GENERAL -> Icons.Default.Settings
+                            OptionsCategory.PLAYBACK -> Icons.Default.PlayArrow
+                            OptionsCategory.LIBRARY -> Icons.Default.LocalLibrary
+                            OptionsCategory.READER -> Icons.AutoMirrored.Filled.MenuBook
+                            OptionsCategory.DOWNLOADS_OFFLINE -> Icons.Default.Download
+                            OptionsCategory.NETWORK_SYNC -> Icons.Default.SwapHoriz
+                            OptionsCategory.PERMISSIONS -> Icons.Default.CheckCircle
+                        }
+                        SettingsNavigationRow(
+                            title = stringResource(category.titleRes),
+                            description = stringResource(category.summaryRes),
+                            icon = icon,
+                            onClick = { updateSelectedCategory(category) },
+                            modifier = Modifier.testTag(
+                                "options-category-${category.name.lowercase()}"
                             )
-                        },
-                        colors = androidx.compose.material3.ListItemDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .clickable { updateSelectedCategory(category) }
-                            .testTag("options-category-${category.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+        }
+        if (selectedCategory == OptionsCategory.GENERAL) item(key = "general-settings") {
+            SettingsGroup {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_lock_orientation),
+                    description = stringResource(R.string.settings_lock_orientation_summary),
+                    checked = preferences.lockOrientation,
+                    modifier = Modifier.testTag("options-lock-orientation"),
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(lockOrientation = it))
+                    }
+                )
+                val tabletModeSummary = stringResource(R.string.settings_tablet_mode_summary) + " " +
+                    stringResource(
+                        if (tabletLayoutState.enabled) {
+                            R.string.settings_tablet_mode_active
+                        } else {
+                            R.string.settings_tablet_mode_inactive
+                        }
+                    )
+                SettingsSelectionRow(
+                    title = stringResource(R.string.settings_tablet_mode),
+                    value = tabletModeLabels.getValue(preferences.tabletLayoutMode),
+                    summary = tabletModeSummary,
+                    modifier = Modifier.testTag("options-tablet-mode"),
+                    onClick = { openDialog = OptionsDialog.TABLET_MODE }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_immersive_hide_nav),
+                    description = stringResource(R.string.settings_immersive_hide_nav_summary),
+                    checked = preferences.hideNavigationBarWhileReading,
+                    modifier = Modifier.testTag("options-hide-navigation-bar-reading"),
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(hideNavigationBarWhileReading = it))
+                    }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_immersive_hide_status),
+                    description = stringResource(R.string.settings_immersive_hide_status_summary),
+                    checked = preferences.hideStatusBarWhileReading,
+                    modifier = Modifier.testTag("options-hide-status-bar-reading"),
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(hideStatusBarWhileReading = it))
+                    }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_allow_publisher_scripts),
+                    description = stringResource(R.string.settings_allow_publisher_scripts_summary),
+                    checked = preferences.allowPublisherScripts,
+                    modifier = Modifier.testTag("options-allow-publisher-scripts"),
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(allowPublisherScripts = it))
+                    }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_show_publisher_script_notice),
+                    description = stringResource(R.string.settings_show_publisher_script_notice_summary),
+                    checked = preferences.showPublisherScriptBlockedNotice,
+                    modifier = Modifier.testTag("options-show-publisher-script-notice"),
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(showPublisherScriptBlockedNotice = it))
+                    }
+                )
+                SettingsSelectionRow(
+                    title = stringResource(R.string.settings_language),
+                    value = languageLabels[languageTag] ?: languageTag,
+                    summary = stringResource(R.string.settings_language_summary),
+                    modifier = Modifier.testTag("options-language"),
+                    onClick = { openDialog = OptionsDialog.LANGUAGE }
+                )
+                SettingsSelectionRow(
+                    title = stringResource(R.string.settings_opening_screen),
+                    value = openingScreenLabels.getValue(preferences.defaultOpeningScreen),
+                    summary = stringResource(R.string.settings_opening_screen_summary),
+                    modifier = Modifier.testTag("options-opening-screen"),
+                    onClick = { openDialog = OptionsDialog.OPENING_SCREEN }
+                )
+                if (homeShelfPreferences.source == HomeShelfPreferenceSource.LOCAL_FALLBACK) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_show_on_deck),
+                        description = stringResource(R.string.settings_show_on_deck_summary),
+                        checked = preferences.showOnDeckWhenShelfSyncDisabled,
+                        modifier = Modifier.testTag("options-show-local-on-deck"),
+                        onCheckedChange = {
+                            onPreferencesChange(
+                                preferences.copy(showOnDeckWhenShelfSyncDisabled = it)
+                            )
+                        }
                     )
                 }
             }
         }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "lock-orientation") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_lock_orientation),
-                summary = stringResource(R.string.settings_lock_orientation_summary),
-                checked = preferences.lockOrientation,
-                testTag = "options-lock-orientation",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(lockOrientation = it))
-                }
-            )
+        if (selectedCategory == OptionsCategory.APPEARANCE) item(key = "appearance-settings") {
+            SettingsGroup {
+                SettingsSelectionRow(
+                    title = stringResource(R.string.settings_theme),
+                    value = themeLabels.getValue(preferences.themeMode),
+                    modifier = Modifier.testTag("options-theme"),
+                    onClick = { openDialog = OptionsDialog.THEME }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_reduce_motion),
+                    description = stringResource(R.string.settings_reduce_motion_summary),
+                    checked = preferences.reduceMotion,
+                    modifier = Modifier.testTag("options-reduce-motion"),
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(reduceMotion = it))
+                    }
+                )
+            }
         }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "tablet-mode") {
-            val effectiveSummary = stringResource(
-                if (tabletLayoutState.enabled) {
-                    R.string.settings_tablet_mode_active
-                } else {
-                    R.string.settings_tablet_mode_inactive
-                }
-            )
-            AppPreferenceSelectionRow(
-                title = stringResource(R.string.settings_tablet_mode),
-                value = tabletModeLabels.getValue(preferences.tabletLayoutMode),
-                summary = stringResource(R.string.settings_tablet_mode_summary) +
-                    " " + effectiveSummary,
-                testTag = "options-tablet-mode",
-                onClick = { openDialog = OptionsDialog.TABLET_MODE }
-            )
-        }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "immersive-reading-navigation") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_immersive_hide_nav),
-                summary = stringResource(R.string.settings_immersive_hide_nav_summary),
-                checked = preferences.hideNavigationBarWhileReading,
-                testTag = "options-hide-navigation-bar-reading",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(hideNavigationBarWhileReading = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "immersive-reading-status") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_immersive_hide_status),
-                summary = stringResource(R.string.settings_immersive_hide_status_summary),
-                checked = preferences.hideStatusBarWhileReading,
-                testTag = "options-hide-status-bar-reading",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(hideStatusBarWhileReading = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "allow-publisher-scripts") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_allow_publisher_scripts),
-                summary = stringResource(R.string.settings_allow_publisher_scripts_summary),
-                checked = preferences.allowPublisherScripts,
-                testTag = "options-allow-publisher-scripts",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(allowPublisherScripts = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "show-publisher-script-notice") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_show_publisher_script_notice),
-                summary = stringResource(R.string.settings_show_publisher_script_notice_summary),
-                checked = preferences.showPublisherScriptBlockedNotice,
-                testTag = "options-show-publisher-script-notice",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(showPublisherScriptBlockedNotice = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "language") {
-            AppPreferenceSelectionRow(
-                title = stringResource(R.string.settings_language),
-                value = languageLabels[languageTag] ?: languageTag,
-                summary = stringResource(R.string.settings_language_summary),
-                testTag = "options-language",
-                onClick = { openDialog = OptionsDialog.LANGUAGE }
-            )
-        }
-        if (selectedCategory == OptionsCategory.APPEARANCE) item(key = "theme") {
-            AppPreferenceSelectionRow(
-                title = stringResource(R.string.settings_theme),
-                value = themeLabels.getValue(preferences.themeMode),
-                testTag = "options-theme",
-                onClick = { openDialog = OptionsDialog.THEME }
-            )
-        }
-        if (selectedCategory == OptionsCategory.GENERAL) item(key = "opening-screen") {
-            AppPreferenceSelectionRow(
-                title = stringResource(R.string.settings_opening_screen),
-                value = openingScreenLabels.getValue(preferences.defaultOpeningScreen),
-                summary = stringResource(R.string.settings_opening_screen_summary),
-                testTag = "options-opening-screen",
-                onClick = { openDialog = OptionsDialog.OPENING_SCREEN }
-            )
-        }
-        if (
-            selectedCategory == OptionsCategory.GENERAL &&
-            homeShelfPreferences.source == HomeShelfPreferenceSource.LOCAL_FALLBACK
-        ) item(key = "local-on-deck") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_show_on_deck),
-                summary = stringResource(R.string.settings_show_on_deck_summary),
-                checked = preferences.showOnDeckWhenShelfSyncDisabled,
-                testTag = "options-show-local-on-deck",
-                onCheckedChange = {
-                    onPreferencesChange(
-                        preferences.copy(showOnDeckWhenShelfSyncDisabled = it)
+        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) {
+            item(key = "playback-settings") {
+                SettingsGroup {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.auto_settings_scale_progress_title),
+                        description = stringResource(R.string.auto_settings_scale_progress_summary),
+                        checked = preferences.scaleProgressByPlaybackSpeed,
+                        modifier = Modifier.testTag("options-scale-progress-speed"),
+                        onCheckedChange = {
+                            onPreferencesChange(preferences.copy(scaleProgressByPlaybackSpeed = it))
+                        }
                     )
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.APPEARANCE) item(key = "reduce-motion") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_reduce_motion),
-                summary = stringResource(R.string.settings_reduce_motion_summary),
-                checked = preferences.reduceMotion,
-                testTag = "options-reduce-motion",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(reduceMotion = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "scale-progress-speed") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.auto_settings_scale_progress_title),
-                summary = stringResource(R.string.auto_settings_scale_progress_summary),
-                checked = preferences.scaleProgressByPlaybackSpeed,
-                testTag = "options-scale-progress-speed",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(scaleProgressByPlaybackSpeed = it))
-                }
-            )
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.auto_settings_timeline_by_chapter_title)) },
-                supportingContent = { Text(stringResource(R.string.auto_settings_timeline_by_chapter_summary)) },
-                trailingContent = {
-                    Switch(
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.auto_settings_timeline_by_chapter_title),
+                        description = stringResource(R.string.auto_settings_timeline_by_chapter_summary),
                         checked = preferences.androidAutoTimelineByChapter,
                         modifier = Modifier.testTag("options-aa-timeline-by-chapter"),
                         onCheckedChange = {
                             onPreferencesChange(preferences.copy(androidAutoTimelineByChapter = it))
                         }
                     )
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "open-full-audiobook-player") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_open_full_audiobook_player),
-                summary = stringResource(R.string.settings_open_full_audiobook_player_summary),
-                checked = preferences.openFullAudioPlayerOnStart,
-                testTag = "options-full-audiobook-player-on-start",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(openFullAudioPlayerOnStart = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "confirm-audiobook-seek") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_confirm_audiobook_seek),
-                summary = stringResource(R.string.settings_confirm_audiobook_seek_summary),
-                checked = preferences.confirmAudiobookSeek,
-                testTag = "options-confirm-audiobook-seek",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(confirmAudiobookSeek = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "pause-audiobook-interruptions") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_pause_audiobook),
-                summary = stringResource(R.string.settings_pause_audiobook_summary),
-                checked = preferences.pauseAudiobookForAudioInterruptions,
-                testTag = "options-pause-audiobook-interruptions",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(pauseAudiobookForAudioInterruptions = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.PLAYBACK && subDestination == null) item(key = "android-auto-menu-item") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { updateSubDestination("android_auto") }
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("options-playback-android-auto"),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                OrbitEyebrow("Android Auto")
-                Text(
-                    stringResource(R.string.auto_settings_dashboard_title),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    stringResource(R.string.auto_settings_dashboard_summary),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        if (subDestination == "android_auto") item(key = "aa-skip-behavior-header") {
-            Column(
-                modifier = Modifier.padding(start = 4.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                OrbitEyebrow(stringResource(R.string.auto_settings_controls_eyebrow))
-                Text(
-                    stringResource(R.string.auto_settings_steering_title),
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Text(
-                    stringResource(R.string.auto_settings_steering_summary),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-        if (subDestination == "android_auto") item(key = "aa-vehicle-skip-mode") {
-            // Placeholder or preference toggle for steering wheel skip mode (Chapters vs Time-skip)
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.auto_settings_vehicle_skip_title),
-                summary = stringResource(R.string.auto_settings_vehicle_skip_summary),
-                checked = preferences.vehicleSkipButtonsJumpChapters,
-                testTag = "options-aa-vehicle-skip-chapters",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(vehicleSkipButtonsJumpChapters = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.LIBRARY) item(key = "library-card-size") {
-            val cardSizeSummary = when (preferences.libraryCardSize) {
-                LibraryCardSize.AUTO -> stringResource(R.string.settings_library_card_size_auto_summary)
-                LibraryCardSize.SMALL -> stringResource(R.string.settings_library_card_size_small_warning)
-                else -> stringResource(R.string.settings_library_card_size_summary)
-            }
-            AppPreferenceSelectionRow(
-                title = stringResource(R.string.settings_library_card_size),
-                value = libraryCardSizeLabels.getValue(preferences.libraryCardSize),
-                summary = cardSizeSummary,
-                testTag = "options-library-card-size",
-                onClick = { openDialog = OptionsDialog.LIBRARY_CARD_SIZE }
-            )
-        }
-        if (selectedCategory == OptionsCategory.LIBRARY) item(key = "detailed-book-cards") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_show_detailed_book_cards),
-                summary = stringResource(R.string.settings_show_detailed_book_cards_summary),
-                checked = preferences.showDetailedBookCards,
-                testTag = "options-show-detailed-book-cards",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(showDetailedBookCards = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.LIBRARY) item(key = "paginated-home-feeds") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_paginated_home_feeds),
-                summary = stringResource(R.string.settings_paginated_home_feeds_summary),
-                checked = preferences.paginatedHomeFeeds,
-                testTag = "options-paginated-home-feeds",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(paginatedHomeFeeds = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.LIBRARY) item(key = "epub-image-minimum-size") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("options-epub-image-minimum-size")
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    stringResource(R.string.settings_epub_image_min_size),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    stringResource(
-                        R.string.settings_epub_image_min_size_summary,
-                        preferences.epubImageMinimumDimensionPx
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                val imageMinimumSizeDescription =
-                    stringResource(R.string.settings_epub_image_min_size_content_description)
-                Slider(
-                    value = preferences.epubImageMinimumDimensionPx.toFloat(),
-                    onValueChange = { next ->
-                        onPreferencesChange(
-                            preferences.copy(
-                                epubImageMinimumDimensionPx = normalizeEpubImageMinimumDimensionPx(
-                                    next.roundToInt()
-                                )
-                            )
-                        )
-                    },
-                    valueRange = EPUB_IMAGE_MINIMUM_DIMENSION_MIN_PX.toFloat()..
-                        EPUB_IMAGE_MINIMUM_DIMENSION_MAX_PX.toFloat(),
-                    steps = (EPUB_IMAGE_MINIMUM_DIMENSION_MAX_PX -
-                        EPUB_IMAGE_MINIMUM_DIMENSION_MIN_PX) /
-                        EPUB_IMAGE_MINIMUM_DIMENSION_STEP_PX - 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics {
-                            contentDescription = imageMinimumSizeDescription
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_open_full_audiobook_player),
+                        description = stringResource(R.string.settings_open_full_audiobook_player_summary),
+                        checked = preferences.openFullAudioPlayerOnStart,
+                        modifier = Modifier.testTag("options-full-audiobook-player-on-start"),
+                        onCheckedChange = {
+                            onPreferencesChange(preferences.copy(openFullAudioPlayerOnStart = it))
                         }
-                )
-            }
-        }
-        if (selectedCategory == OptionsCategory.LIBRARY) item(key = "reading-configuration") {
-            val readerPreferenceOwner = remember(profileId) {
-                resolveReaderPreferenceOwnerForProfile(context, profileId)
-            }
-            LibraryReaderConfiguration(
-                libraries = libraries,
-                selectedLibraryId = readingLibraryId,
-                preferences = readingLibraryId?.let { libraryId ->
-                    readerPreferenceOwner?.let { owner ->
-                        preferences.readerPreferencesFor(
-                            owner,
-                            libraryId,
-                            tabletLayoutEnabled = TabletLayout.state.enabled
-                        )
-                    }
-                },
-                onLibrarySelected = { readingLibraryId = it },
-                onPreferencesChange = { libraryId, readerPreferences ->
-                    readerPreferenceOwner?.let { owner ->
-                        onPreferencesChange(
-                            preferences.withReaderPreferences(
-                                owner,
-                                libraryId,
-                                readerPreferences
-                            )
-                        )
-                    }
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE) item(key = "data-heading") {
-            Column(
-                modifier = Modifier.padding(start = 4.dp, top = 26.dp, end = 4.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                OrbitEyebrow(stringResource(R.string.settings_data_eyebrow))
-                Text(
-                    stringResource(R.string.settings_network_storage),
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Text(
-                    stringResource(R.string.settings_network_storage_summary),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE) item(key = "cellular-downloads") {
-            AppPreferenceSelectionRow(
-                title = stringResource(R.string.settings_cellular_downloads),
-                value = cellularDownloadLabels.getValue(preferences.cellularDownloadPolicy),
-                summary = stringResource(R.string.settings_cellular_downloads_summary),
-                testTag = "options-cellular-downloads",
-                onClick = { openDialog = OptionsDialog.CELLULAR_DOWNLOADS }
-            )
-        }
-        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE) item(key = "download-location") {
-            val availability = portableStorageStatus?.first
-                ?: PortableStorageAvailability.TEMPORARILY_UNAVAILABLE
-            val availableBytes = portableStorageStatus?.second
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_download_location_title)) },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            if (downloadStorageSelection.usesPortableFolder) {
-                                downloadStorageSelection.displayName
-                                    ?: stringResource(R.string.settings_download_location_selected_folder)
-                            } else {
-                                stringResource(R.string.settings_download_location_internal)
-                            }
-                        )
-                        if (downloadStorageSelection.usesPortableFolder) {
-                            Text(
-                                when (availability) {
-                                    PortableStorageAvailability.AVAILABLE -> availableBytes?.let {
-                                        stringResource(
-                                            R.string.settings_download_location_available,
-                                            formatByteSize(it)
-                                        )
-                                    } ?: stringResource(R.string.settings_download_location_available_unknown)
-                                    PortableStorageAvailability.PERMISSION_REVOKED ->
-                                        stringResource(R.string.settings_download_location_permission_revoked)
-                                    PortableStorageAvailability.TEMPORARILY_UNAVAILABLE ->
-                                        stringResource(R.string.settings_download_location_unavailable)
-                                    PortableStorageAvailability.NOT_CONFIGURED ->
-                                        stringResource(R.string.settings_download_location_internal)
-                                },
-                                color = if (availability == PortableStorageAvailability.AVAILABLE) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                },
-                                style = MaterialTheme.typography.bodySmall
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_confirm_audiobook_seek),
+                        description = stringResource(R.string.settings_confirm_audiobook_seek_summary),
+                        checked = preferences.confirmAudiobookSeek,
+                        modifier = Modifier.testTag("options-confirm-audiobook-seek"),
+                        onCheckedChange = {
+                            onPreferencesChange(preferences.copy(confirmAudiobookSeek = it))
+                        }
+                    )
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_pause_audiobook),
+                        description = stringResource(R.string.settings_pause_audiobook_summary),
+                        checked = preferences.pauseAudiobookForAudioInterruptions,
+                        modifier = Modifier.testTag("options-pause-audiobook-interruptions"),
+                        onCheckedChange = {
+                            onPreferencesChange(
+                                preferences.copy(pauseAudiobookForAudioInterruptions = it)
                             )
                         }
-                        Text(
-                            stringResource(R.string.settings_download_location_existing_stay),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (downloadStorageSelection.usesPortableFolder) {
-                            Text(
-                                stringResource(R.string.settings_download_location_managed_subfolder),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        downloadStorageMessage?.let { message ->
-                            Text(
-                                message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                },
-                trailingContent = {
-                    Column(horizontalAlignment = Alignment.End) {
-                        TextButton(
-                            onClick = {
-                                downloadStorageMessage = null
-                                downloadFolderLauncher.launch(
-                                    downloadStorageSelection.treeUri?.let(Uri::parse)
-                                )
-                            },
-                            modifier = Modifier.testTag("options-choose-download-folder")
-                        ) { Text(stringResource(R.string.settings_download_location_choose_folder)) }
-                        if (downloadStorageSelection.usesPortableFolder) {
-                            TextButton(
-                                onClick = {
-                                    downloadStorageSelection =
-                                        downloadStorageSelectionStore.useInternalStorage()
-                                    downloadStorageMessage = context.getString(
-                                        R.string.settings_download_location_new_downloads_internal
-                                    )
-                                    storageRefreshKey += 1
-                                },
-                                modifier = Modifier.testTag("options-use-internal-download-storage")
-                            ) { Text(stringResource(R.string.settings_download_location_use_internal)) }
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().testTag("options-download-location")
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE) item(key = "storage") {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_storage)) },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val usage = storageUsage
-                        val usageLine = if (usage != null) {
-                            stringResource(
-                                R.string.settings_storage_usage,
-                                formatByteSize(usage.downloadedBytes),
-                                formatByteSize(usage.cacheBytes)
-                            )
-                        } else {
-                            stringResource(R.string.settings_storage_calculating)
-                        }
-                        Text(usageLine)
-                        storageMessage?.let {
-                            Text(
-                                it,
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Text(
-                            stringResource(R.string.settings_storage_clear_hint),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                },
-                trailingContent = {
-                    TextButton(
-                        onClick = { openDialog = OptionsDialog.CLEAR_CACHE },
-                        enabled = !isClearingCache,
-                        modifier = Modifier.testTag("options-clear-cache")
-                    ) {
-                        Text(
-                            stringResource(
-                                if (isClearingCache) {
-                                    R.string.settings_clearing
-                                } else {
-                                    R.string.settings_clear_cache
-                                }
-                            )
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().testTag("options-storage")
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE && offlineCacheAvailable) item(key = "offline-library-cache") {
-            OfflineLibraryCacheConfiguration(
-                preferences = preferences,
-                libraries = libraries,
-                status = offlineCacheStatus,
-                onPreferencesChange = onPreferencesChange,
-                onStart = {
-                    scope.launch {
-                        if (!onStartOfflineCacheUpdate()) {
-                            storageMessage =
-                                context.getString(R.string.settings_offline_cache_scope_required)
-                        }
-                        offlineCacheRefreshKey += 1
-                    }
-                },
-                onCancel = {
-                    scope.launch {
-                        onCancelOfflineCacheUpdate()
-                        offlineCacheRefreshKey += 1
-                    }
-                },
-                onClear = {
-                    scope.launch {
-                        onClearOfflineCache()
-                        storageRefreshKey += 1
-                        offlineCacheRefreshKey += 1
-                    }
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE && !offlineCacheAvailable) item(key = "offline-library-cache-unavailable") {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_offline_cache_title)) },
-                supportingContent = { Text(stringResource(R.string.settings_offline_cache_unavailable)) },
-                modifier = Modifier.fillMaxWidth().testTag("options-offline-cache-unavailable")
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE) item(key = "automatic-book-downloads") {
-            AutomaticBookDownloadConfiguration(
-                policy = automaticPolicy,
-                libraries = libraries,
-                downloadLocationName = if (downloadStorageSelection.usesPortableFolder) {
-                    downloadStorageSelection.displayName ?: "Selected SD-card folder"
-                } else {
-                    "Internal app storage"
-                },
-                status = automaticStatus,
-                onPolicyChange = saveAutomaticPolicy,
-                ownerIsCurrent = { candidateOwner ->
-                    automaticDownloadOwnersMatch(candidateOwner, automaticOwner) &&
-                        currentAutomaticDownloadOwnerKey(
-                            context = context,
-                            expectedProfileId = candidateOwner.profileId,
-                            serverUrl = candidateOwner.serverUrl
-                        )?.let { liveOwner ->
-                            automaticDownloadOwnersMatch(candidateOwner, liveOwner)
-                        } == true
-                },
-                onSyncNow = {
-                    if (AutomaticDownloadScheduler.enqueueNow(context, automaticPolicy)) {
-                        automaticDownloadRefreshKey += 1
-                    }
-                },
-                onCancel = {
-                    automaticPolicy = AutomaticDownloadScheduler.cancel(context, automaticPolicy)
-                    automaticDownloadRefreshKey += 1
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE) item(key = "clear-downloaded-books") {
-            ListItem(
-                headlineContent = {
-                    Text(stringResource(R.string.settings_remove_downloaded_books))
-                },
-                supportingContent = {
-                    Text(stringResource(R.string.settings_remove_downloaded_books_summary))
-                },
-                trailingContent = {
-                    TextButton(
-                        onClick = { showClearDownloadedBooks = true },
-                        enabled = !isClearingDownloadedBooks,
-                        modifier = Modifier.testTag("options-clear-downloaded-books")
-                    ) {
-                        Text(
-                            stringResource(
-                                if (isClearingDownloadedBooks) {
-                                    R.string.settings_removing
-                                } else {
-                                    R.string.settings_remove
-                                }
-                            )
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE) item(key = "confirm-local-delete") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_confirm_local_delete),
-                summary = stringResource(R.string.settings_confirm_local_delete_summary),
-                checked = preferences.confirmDeleteLocalCopy,
-                testTag = "options-confirm-local-delete",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(confirmDeleteLocalCopy = it))
-                }
-            )
-        }
-
-        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "server-loss-friendly-mode") {
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_server_loss_friendly_mode),
-                summary = stringResource(R.string.settings_server_loss_friendly_mode_summary),
-                checked = preferences.serverLossFriendlyMode,
-                testTag = "options-server-loss-friendly-mode",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(serverLossFriendlyMode = it))
-                }
-            )
-        }
-        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "background-refresh") {
-            AppPreferenceSelectionRow(
-                title = stringResource(R.string.settings_background_refresh),
-                value = backgroundRefreshLabels.getValue(
-                    preferences.backgroundRefreshNetworkPolicy
-                ),
-                summary = stringResource(R.string.settings_background_refresh_summary),
-                testTag = "options-background-refresh",
-                onClick = { openDialog = OptionsDialog.BACKGROUND_REFRESH }
-            )
-        }
-
-        if (selectedCategory == OptionsCategory.PERMISSIONS) item(key = "permissions-heading") {
-            Column(
-                modifier = Modifier.padding(start = 4.dp, top = 18.dp, end = 4.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    stringResource(R.string.settings_category_permissions),
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Text(
-                    stringResource(R.string.settings_permissions_summary),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        }
-        if (selectedCategory == OptionsCategory.PERMISSIONS) {
-            if (permissionSpecs.isEmpty()) {
-                item(key = "permissions-none") {
-                    Text(
-                        stringResource(R.string.settings_permissions_none),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SettingsNavigationRow(
+                        title = stringResource(R.string.auto_settings_dashboard_title),
+                        description = stringResource(R.string.auto_settings_dashboard_summary),
+                        onClick = { updateSubDestination("android_auto") },
+                        modifier = Modifier.testTag("options-playback-android-auto")
                     )
                 }
-            } else {
+            }
+        }
+        if (subDestination == "android_auto") {
+            item(key = "android-auto-settings") {
+                SettingsGroup(
+                    modifier = Modifier.testTag("aa-skip-behavior-header"),
+                    title = stringResource(R.string.auto_settings_controls_eyebrow)
+                ) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.auto_settings_vehicle_skip_title),
+                        description = stringResource(R.string.auto_settings_vehicle_skip_summary),
+                        checked = preferences.vehicleSkipButtonsJumpChapters,
+                        modifier = Modifier.testTag("options-aa-vehicle-skip-chapters"),
+                        onCheckedChange = {
+                            onPreferencesChange(
+                                preferences.copy(vehicleSkipButtonsJumpChapters = it)
+                            )
+                        }
+                    )
+                }
+            }
+        }
+        if (selectedCategory == OptionsCategory.LIBRARY) {
+            item(key = "library-settings") {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    SettingsGroup {
+                        val cardSizeSummary = when (preferences.libraryCardSize) {
+                            LibraryCardSize.AUTO ->
+                                stringResource(R.string.settings_library_card_size_auto_summary)
+                            LibraryCardSize.SMALL ->
+                                stringResource(R.string.settings_library_card_size_small_warning)
+                            else -> stringResource(R.string.settings_library_card_size_summary)
+                        }
+                        SettingsSelectionRow(
+                            title = stringResource(R.string.settings_library_card_size),
+                            value = libraryCardSizeLabels.getValue(preferences.libraryCardSize),
+                            summary = cardSizeSummary,
+                            modifier = Modifier.testTag("options-library-card-size"),
+                            onClick = { openDialog = OptionsDialog.LIBRARY_CARD_SIZE }
+                        )
+                        SettingsSwitchRow(
+                            title = stringResource(R.string.settings_show_detailed_book_cards),
+                            description = stringResource(
+                                R.string.settings_show_detailed_book_cards_summary
+                            ),
+                            checked = preferences.showDetailedBookCards,
+                            modifier = Modifier.testTag("options-show-detailed-book-cards"),
+                            onCheckedChange = {
+                                onPreferencesChange(preferences.copy(showDetailedBookCards = it))
+                            }
+                        )
+                        SettingsSwitchRow(
+                            title = stringResource(R.string.settings_paginated_home_feeds),
+                            description = stringResource(
+                                R.string.settings_paginated_home_feeds_summary
+                            ),
+                            checked = preferences.paginatedHomeFeeds,
+                            modifier = Modifier.testTag("options-paginated-home-feeds"),
+                            onCheckedChange = {
+                                onPreferencesChange(preferences.copy(paginatedHomeFeeds = it))
+                            }
+                        )
+                        SettingsPanel(
+                            modifier = Modifier.testTag("options-epub-image-minimum-size"),
+                            title = stringResource(R.string.settings_epub_image_min_size)
+                        ) {
+                            Text(
+                                stringResource(
+                                    R.string.settings_epub_image_min_size_summary,
+                                    preferences.epubImageMinimumDimensionPx
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            val imageMinimumSizeDescription =
+                                stringResource(
+                                    R.string.settings_epub_image_min_size_content_description
+                                )
+                            Slider(
+                                value = preferences.epubImageMinimumDimensionPx.toFloat(),
+                                onValueChange = { next ->
+                                    onPreferencesChange(
+                                        preferences.copy(
+                                            epubImageMinimumDimensionPx =
+                                                normalizeEpubImageMinimumDimensionPx(
+                                                    next.roundToInt()
+                                                )
+                                        )
+                                    )
+                                },
+                                valueRange = EPUB_IMAGE_MINIMUM_DIMENSION_MIN_PX.toFloat()..
+                                    EPUB_IMAGE_MINIMUM_DIMENSION_MAX_PX.toFloat(),
+                                steps = (EPUB_IMAGE_MINIMUM_DIMENSION_MAX_PX -
+                                    EPUB_IMAGE_MINIMUM_DIMENSION_MIN_PX) /
+                                    EPUB_IMAGE_MINIMUM_DIMENSION_STEP_PX - 1,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics {
+                                        contentDescription = imageMinimumSizeDescription
+                                    }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (selectedCategory == OptionsCategory.READER) {
+            item(key = "reader-settings") {
+                val readerPreferenceOwner = remember(profileId) {
+                    resolveReaderPreferenceOwnerForProfile(context, profileId)
+                }
+                ReaderSettingsConfiguration(
+                    libraries = libraries,
+                    selectedLibraryId = readingLibraryId,
+                    preferences = readingLibraryId?.let { libraryId ->
+                        readerPreferenceOwner?.let { owner ->
+                            preferences.readerPreferencesFor(
+                                owner,
+                                libraryId,
+                                tabletLayoutEnabled = TabletLayout.state.enabled
+                            )
+                        }
+                    },
+                    onLibrarySelected = { readingLibraryId = it },
+                    onPreferencesChange = { libraryId, readerPreferences ->
+                        readerPreferenceOwner?.let { owner ->
+                            onPreferencesChange(
+                                preferences.withReaderPreferences(
+                                    owner,
+                                    libraryId,
+                                    readerPreferences
+                                )
+                            )
+                        }
+                    }
+                )
+            }
+        }
+        if (selectedCategory == OptionsCategory.DOWNLOADS_OFFLINE) {
+            item(key = "downloads-preferences") {
+                SettingsGroup(
+                    modifier = Modifier.testTag("data-heading"),
+                    title = stringResource(R.string.settings_data_eyebrow)
+                ) {
+                    SettingsSelectionRow(
+                        title = stringResource(R.string.settings_cellular_downloads),
+                        value = cellularDownloadLabels.getValue(preferences.cellularDownloadPolicy),
+                        summary = stringResource(R.string.settings_cellular_downloads_summary),
+                        modifier = Modifier.testTag("options-cellular-downloads"),
+                        onClick = { openDialog = OptionsDialog.CELLULAR_DOWNLOADS }
+                    )
+                    val availability = portableStorageStatus?.first
+                        ?: PortableStorageAvailability.TEMPORARILY_UNAVAILABLE
+                    val availableBytes = portableStorageStatus?.second
+                    SettingsRowSurface(modifier = Modifier.testTag("options-download-location")) {
+                        ListItem(
+                            headlineContent = {
+                                Text(stringResource(R.string.settings_download_location_title))
+                            },
+                            supportingContent = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        if (downloadStorageSelection.usesPortableFolder) {
+                                            downloadStorageSelection.displayName
+                                                ?: stringResource(
+                                                    R.string.settings_download_location_selected_folder
+                                                )
+                                        } else {
+                                            stringResource(R.string.settings_download_location_internal)
+                                        },
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    if (downloadStorageSelection.usesPortableFolder) {
+                                        Text(
+                                            when (availability) {
+                                                PortableStorageAvailability.AVAILABLE ->
+                                                    availableBytes?.let {
+                                                        stringResource(
+                                                            R.string.settings_download_location_available,
+                                                            formatByteSize(it)
+                                                        )
+                                                    } ?: stringResource(
+                                                        R.string.settings_download_location_available_unknown
+                                                    )
+                                                PortableStorageAvailability.PERMISSION_REVOKED ->
+                                                    stringResource(
+                                                        R.string.settings_download_location_permission_revoked
+                                                    )
+                                                PortableStorageAvailability.TEMPORARILY_UNAVAILABLE ->
+                                                    stringResource(
+                                                        R.string.settings_download_location_unavailable
+                                                    )
+                                                PortableStorageAvailability.NOT_CONFIGURED ->
+                                                    stringResource(
+                                                        R.string.settings_download_location_internal
+                                                    )
+                                            },
+                                            color = if (
+                                                availability ==
+                                                PortableStorageAvailability.AVAILABLE
+                                            ) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.error
+                                            },
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    Text(
+                                        stringResource(R.string.settings_download_location_existing_stay),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (downloadStorageSelection.usesPortableFolder) {
+                                        Text(
+                                            stringResource(R.string.settings_download_location_managed_subfolder),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    downloadStorageMessage?.let { message ->
+                                        Text(
+                                            message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            },
+                            trailingContent = {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    TextButton(
+                                        onClick = {
+                                            downloadStorageMessage = null
+                                            downloadFolderLauncher.launch(
+                                                downloadStorageSelection.treeUri?.let(Uri::parse)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("options-choose-download-folder")
+                                    ) {
+                                        Text(
+                                            stringResource(
+                                                R.string.settings_download_location_choose_folder
+                                            )
+                                        )
+                                    }
+                                    if (downloadStorageSelection.usesPortableFolder) {
+                                        TextButton(
+                                            onClick = {
+                                                downloadStorageSelection =
+                                                    downloadStorageSelectionStore.useInternalStorage()
+                                                downloadStorageMessage = context.getString(
+                                                    R.string.settings_download_location_new_downloads_internal
+                                                )
+                                                storageRefreshKey += 1
+                                            },
+                                            modifier = Modifier.testTag(
+                                                "options-use-internal-download-storage"
+                                            )
+                                        ) {
+                                            Text(
+                                                stringResource(
+                                                    R.string.settings_download_location_use_internal
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            colors = ListItemDefaults.colors(
+                                containerColor = Color.Transparent
+                            )
+                        )
+                    }
+                    SettingsRowSurface(modifier = Modifier.testTag("options-storage")) {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.settings_storage)) },
+                            supportingContent = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    val usage = storageUsage
+                                    val usageLine = if (usage != null) {
+                                        stringResource(
+                                            R.string.settings_storage_usage,
+                                            formatByteSize(usage.downloadedBytes),
+                                            formatByteSize(usage.cacheBytes)
+                                        )
+                                    } else {
+                                        stringResource(R.string.settings_storage_calculating)
+                                    }
+                                    Text(usageLine)
+                                    storageMessage?.let {
+                                        Text(
+                                            it,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    Text(
+                                        stringResource(R.string.settings_storage_clear_hint),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            },
+                            trailingContent = {
+                                TextButton(
+                                    onClick = { openDialog = OptionsDialog.CLEAR_CACHE },
+                                    enabled = !isClearingCache,
+                                    modifier = Modifier.testTag("options-clear-cache")
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (isClearingCache) {
+                                                R.string.settings_clearing
+                                            } else {
+                                                R.string.settings_clear_cache
+                                            }
+                                        )
+                                    )
+                                }
+                            },
+                            colors = ListItemDefaults.colors(
+                                containerColor = Color.Transparent
+                            )
+                        )
+                    }
+                }
+            }
+            if (offlineCacheAvailable) {
+                    item(key = "offline-library-cache") {
+                        OfflineLibraryCacheConfiguration(
+                            preferences = preferences,
+                            libraries = libraries,
+                            status = offlineCacheStatus,
+                            onPreferencesChange = onPreferencesChange,
+                            onStart = {
+                                scope.launch {
+                                    if (!onStartOfflineCacheUpdate()) {
+                                        storageMessage = context.getString(
+                                            R.string.settings_offline_cache_scope_required
+                                        )
+                                    }
+                                    offlineCacheRefreshKey += 1
+                                }
+                            },
+                            onCancel = {
+                                scope.launch {
+                                    onCancelOfflineCacheUpdate()
+                                    offlineCacheRefreshKey += 1
+                                }
+                            },
+                            onClear = {
+                                scope.launch {
+                                    onClearOfflineCache()
+                                    storageRefreshKey += 1
+                                    offlineCacheRefreshKey += 1
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    item(key = "offline-library-cache-unavailable") {
+                        SettingsGroup {
+                            SettingsRowSurface(
+                                modifier = Modifier.testTag("options-offline-cache-unavailable")
+                            ) {
+                                ListItem(
+                                    headlineContent = {
+                                        Text(stringResource(R.string.settings_offline_cache_title))
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(
+                                                R.string.settings_offline_cache_unavailable
+                                            )
+                                        )
+                                    },
+                                    colors = ListItemDefaults.colors(
+                                        containerColor = Color.Transparent
+                                    )
+                                )
+                            }
+                        }
+                    }
+            }
+            item(key = "automatic-book-downloads") {
+                AutomaticBookDownloadConfiguration(
+                    policy = automaticPolicy,
+                    libraries = libraries,
+                    downloadLocationName = if (downloadStorageSelection.usesPortableFolder) {
+                        downloadStorageSelection.displayName ?: stringResource(
+                            R.string.settings_download_location_selected_folder
+                        )
+                    } else {
+                        stringResource(R.string.settings_download_location_internal)
+                    },
+                    status = automaticStatus,
+                    onPolicyChange = saveAutomaticPolicy,
+                    ownerIsCurrent = { candidateOwner ->
+                        automaticDownloadOwnersMatch(candidateOwner, automaticOwner) &&
+                            currentAutomaticDownloadOwnerKey(
+                                context = context,
+                                expectedProfileId = candidateOwner.profileId,
+                                serverUrl = candidateOwner.serverUrl
+                            )?.let { liveOwner ->
+                                automaticDownloadOwnersMatch(candidateOwner, liveOwner)
+                            } == true
+                    },
+                    onSyncNow = {
+                        if (AutomaticDownloadScheduler.enqueueNow(context, automaticPolicy)) {
+                            automaticDownloadRefreshKey += 1
+                        }
+                    },
+                    onCancel = {
+                        automaticPolicy = AutomaticDownloadScheduler.cancel(
+                            context,
+                            automaticPolicy
+                        )
+                        automaticDownloadRefreshKey += 1
+                    }
+                )
+            }
+            item(key = "downloaded-books-actions") {
+                SettingsGroup {
+                    SettingsRowSurface {
+                        ListItem(
+                            headlineContent = {
+                                Text(stringResource(R.string.settings_remove_downloaded_books))
+                            },
+                            supportingContent = {
+                                Text(
+                                    stringResource(R.string.settings_remove_downloaded_books_summary)
+                                )
+                            },
+                            trailingContent = {
+                                TextButton(
+                                    onClick = { showClearDownloadedBooks = true },
+                                    enabled = !isClearingDownloadedBooks,
+                                    modifier = Modifier.testTag("options-clear-downloaded-books")
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (isClearingDownloadedBooks) {
+                                                R.string.settings_removing
+                                            } else {
+                                                R.string.settings_remove
+                                            }
+                                        )
+                                    )
+                                }
+                            },
+                            colors = ListItemDefaults.colors(
+                                containerColor = Color.Transparent
+                            )
+                        )
+                    }
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_confirm_local_delete),
+                        description = stringResource(
+                            R.string.settings_confirm_local_delete_summary
+                        ),
+                        checked = preferences.confirmDeleteLocalCopy,
+                        modifier = Modifier.testTag("options-confirm-local-delete"),
+                        onCheckedChange = {
+                            onPreferencesChange(preferences.copy(confirmDeleteLocalCopy = it))
+                        }
+                    )
+                }
+            }
+        }
+
+        if (selectedCategory == OptionsCategory.NETWORK_SYNC) item(key = "network-sync-settings") {
+            SettingsGroup {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_server_loss_friendly_mode),
+                    description = stringResource(R.string.settings_server_loss_friendly_mode_summary),
+                    checked = preferences.serverLossFriendlyMode,
+                    modifier = Modifier.testTag("options-server-loss-friendly-mode"),
+                    onCheckedChange = {
+                        onPreferencesChange(preferences.copy(serverLossFriendlyMode = it))
+                    }
+                )
+                SettingsSelectionRow(
+                    title = stringResource(R.string.settings_background_refresh),
+                    value = backgroundRefreshLabels.getValue(
+                        preferences.backgroundRefreshNetworkPolicy
+                    ),
+                    summary = stringResource(R.string.settings_background_refresh_summary),
+                    modifier = Modifier.testTag("options-background-refresh"),
+                    onClick = { openDialog = OptionsDialog.BACKGROUND_REFRESH }
+                )
+            }
+        }
+
+        if (selectedCategory == OptionsCategory.PERMISSIONS) item(key = "permissions-settings") {
+            SettingsGroup(
+                modifier = Modifier.testTag("permissions-heading"),
+                title = stringResource(R.string.settings_category_permissions)
+            ) {
+                if (permissionSpecs.isEmpty()) {
+                    SettingsPanel {
+                    Text(
+                            stringResource(R.string.settings_permissions_none),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 permissionSpecs.forEach { spec ->
-                    item(key = "permission-${spec.permission}") {
-                        val enabled = isAppPermissionGranted(context, spec.permission)
+                    val enabled = isAppPermissionGranted(context, spec.permission)
+                    SettingsRowSurface(
+                        modifier = Modifier
+                            .testTag("options-permission-${spec.permission}")
+                            .clickable {
+                                runCatching {
+                                    context.startActivity(spec.settingsIntent(context))
+                                }
+                            }
+                    ) {
                         ListItem(
                             headlineContent = { Text(stringResource(spec.titleRes)) },
                             supportingContent = {
@@ -6752,22 +6699,14 @@ internal fun OptionsScreen(
                             },
                             trailingContent = {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = stringResource(
-                                        R.string.settings_permissions_open_system
-                                    )
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null
                                 )
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    runCatching {
-                                        context.startActivity(spec.settingsIntent(context))
-                                    }
-                                }
-                                .testTag("options-permission-${spec.permission}")
+                            colors = ListItemDefaults.colors(
+                                containerColor = Color.Transparent
+                            )
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -6961,7 +6900,7 @@ internal fun OptionsScreen(
 internal fun AutomaticBookDownloadConfiguration(
     policy: AutomaticDownloadPolicy,
     libraries: List<LibrarySummary>,
-    downloadLocationName: String = "Internal app storage",
+    downloadLocationName: String? = null,
     status: AutomaticDownloadStatus,
     onPolicyChange: (AutomaticDownloadPolicy) -> Unit,
     ownerIsCurrent: (AutomaticDownloadOwnerKey) -> Boolean = { true },
@@ -6970,6 +6909,9 @@ internal fun AutomaticBookDownloadConfiguration(
 ) {
     val ownerKey = policy.ownerKey()
     val context = LocalContext.current
+    val resolvedDownloadLocationName = downloadLocationName ?: stringResource(
+        R.string.settings_download_location_internal
+    )
     var reserveText by remember(ownerKey) {
         mutableStateOf(formatAutomaticDownloadGiB(policy.reserveBytes))
     }
@@ -7017,53 +6959,48 @@ internal fun AutomaticBookDownloadConfiguration(
         maximumText = formatAutomaticDownloadGiB(candidate.maximumBytes)
         pendingConfirmation = null
     }
-    Card(
+    SettingsGroup(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
             .testTag("options-automatic-book-downloads"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        title = stringResource(R.string.settings_auto_download_title)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                stringResource(R.string.settings_auto_download_title),
-                style = MaterialTheme.typography.titleLarge
-            )
+        SettingsPanel {
             Text(
                 stringResource(R.string.settings_auto_download_summary),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_auto_download_enable),
-                summary = stringResource(R.string.settings_auto_download_enable_summary),
-                checked = policy.enabled,
-                testTag = "automatic-download-enabled",
-                onCheckedChange = { enabled ->
-                    activationError = null
-                    if (!enabled) {
-                        pendingConfirmation = null
-                        onPolicyChange(policy.copy(enabled = false))
-                    } else {
-                        val candidate = policyWithEditedLimits(policy.copy(enabled = true))
-                        when {
-                            candidate == null -> Unit
-                            !candidate.hasAutomaticDownloadScope() -> {
-                                activationError = context.getString(
-                                    R.string.settings_auto_download_scope_required
-                                )
-                            }
-                            else -> {
-                                pendingConfirmation = AutomaticDownloadConfirmation.EnableReview(candidate)
-                            }
+        }
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_auto_download_enable),
+            description = stringResource(R.string.settings_auto_download_enable_summary),
+            checked = policy.enabled,
+            modifier = Modifier.testTag("automatic-download-enabled"),
+            onCheckedChange = { enabled ->
+                activationError = null
+                if (!enabled) {
+                    pendingConfirmation = null
+                    onPolicyChange(policy.copy(enabled = false))
+                } else {
+                    val candidate = policyWithEditedLimits(policy.copy(enabled = true))
+                    when {
+                        candidate == null -> Unit
+                        !candidate.hasAutomaticDownloadScope() -> {
+                            activationError = context.getString(
+                                R.string.settings_auto_download_scope_required
+                            )
+                        }
+                        else -> {
+                            pendingConfirmation = AutomaticDownloadConfirmation.EnableReview(candidate)
                         }
                     }
                 }
-            )
-            activationError?.let {
+            }
+        )
+        activationError?.let {
+            SettingsPanel {
                 Text(
                     it,
                     color = MaterialTheme.colorScheme.error,
@@ -7071,10 +7008,8 @@ internal fun AutomaticBookDownloadConfiguration(
                     modifier = Modifier.testTag("automatic-download-activation-error")
                 )
             }
-            Text(
-                stringResource(R.string.settings_auto_download_scope),
-                style = MaterialTheme.typography.titleMedium
-            )
+        }
+        SettingsPanel(title = stringResource(R.string.settings_auto_download_scope)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -7135,10 +7070,8 @@ internal fun AutomaticBookDownloadConfiguration(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                stringResource(R.string.settings_auto_download_initial),
-                style = MaterialTheme.typography.titleMedium
-            )
+        }
+        SettingsPanel(title = stringResource(R.string.settings_auto_download_initial)) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -7174,32 +7107,29 @@ internal fun AutomaticBookDownloadConfiguration(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_auto_download_every_copy),
-                summary = stringResource(R.string.settings_auto_download_every_copy_summary),
-                checked = policy.allReadableCopies,
-                testTag = "automatic-download-all-copies",
-                onCheckedChange = { onPolicyChange(policy.copy(allReadableCopies = it)) }
-            )
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_auto_download_unmetered),
-                summary = stringResource(R.string.settings_auto_download_unmetered_summary),
-                checked = policy.unmeteredOnly,
-                testTag = "automatic-download-unmetered",
-                onCheckedChange = { requestRiskyChange(policy.copy(unmeteredOnly = it)) }
-            )
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_auto_download_charging),
-                summary = stringResource(R.string.settings_auto_download_charging_summary),
-                checked = policy.chargingRequired,
-                testTag = "automatic-download-charging",
-                onCheckedChange = { requestRiskyChange(policy.copy(chargingRequired = it)) }
-            )
-            HorizontalDivider()
-            Text(
-                stringResource(R.string.settings_auto_download_storage_limits),
-                style = MaterialTheme.typography.titleMedium
-            )
+        }
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_auto_download_every_copy),
+            description = stringResource(R.string.settings_auto_download_every_copy_summary),
+            checked = policy.allReadableCopies,
+            modifier = Modifier.testTag("automatic-download-all-copies"),
+            onCheckedChange = { onPolicyChange(policy.copy(allReadableCopies = it)) }
+        )
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_auto_download_unmetered),
+            description = stringResource(R.string.settings_auto_download_unmetered_summary),
+            checked = policy.unmeteredOnly,
+            modifier = Modifier.testTag("automatic-download-unmetered"),
+            onCheckedChange = { requestRiskyChange(policy.copy(unmeteredOnly = it)) }
+        )
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_auto_download_charging),
+            description = stringResource(R.string.settings_auto_download_charging_summary),
+            checked = policy.chargingRequired,
+            modifier = Modifier.testTag("automatic-download-charging"),
+            onCheckedChange = { requestRiskyChange(policy.copy(chargingRequired = it)) }
+        )
+        SettingsPanel(title = stringResource(R.string.settings_auto_download_storage_limits)) {
             Text(
                 stringResource(R.string.settings_auto_download_zero_disables),
                 style = MaterialTheme.typography.bodySmall,
@@ -7252,20 +7182,22 @@ internal fun AutomaticBookDownloadConfiguration(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_auto_download_removal),
-                summary = stringResource(R.string.settings_auto_download_removal_summary),
-                checked = policy.automaticRemovalEnabled,
-                testTag = "automatic-download-removal",
-                onCheckedChange = { enabled ->
-                    val candidate = if (enabled) {
-                        policyWithEditedLimits(policy.copy(automaticRemovalEnabled = true))
-                    } else {
-                        policy.copy(automaticRemovalEnabled = false)
-                    }
-                    if (candidate != null) requestRiskyChange(candidate)
+        }
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_auto_download_removal),
+            description = stringResource(R.string.settings_auto_download_removal_summary),
+            checked = policy.automaticRemovalEnabled,
+            modifier = Modifier.testTag("automatic-download-removal"),
+            onCheckedChange = { enabled ->
+                val candidate = if (enabled) {
+                    policyWithEditedLimits(policy.copy(automaticRemovalEnabled = true))
+                } else {
+                    policy.copy(automaticRemovalEnabled = false)
                 }
-            )
+                if (candidate != null) requestRiskyChange(candidate)
+            }
+        )
+        SettingsPanel {
             if (isRunning) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -7330,7 +7262,7 @@ internal fun AutomaticBookDownloadConfiguration(
                         automaticDownloadLocalizedReviewLines(
                             confirmation.policy,
                             libraries,
-                            downloadLocationName
+                            resolvedDownloadLocationName
                         ).forEach { line ->
                             Text(line)
                         }
@@ -7603,30 +7535,21 @@ private fun OfflineLibraryCacheConfiguration(
     val selectedIds = preferences.offlineCacheLibraryIds
     val hasContentType = preferences.offlineCacheDetailsEnabled || preferences.offlineCacheCoversEnabled
     val isRunning = status.state == OfflineCacheRunState.RUNNING
-    Card(
+    SettingsGroup(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
             .testTag("options-offline-cache"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        title = stringResource(R.string.settings_offline_cache_title)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                stringResource(R.string.settings_offline_cache_title),
-                style = MaterialTheme.typography.titleLarge
-            )
+        SettingsPanel {
             Text(
                 stringResource(R.string.settings_offline_cache_summary),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
-            Text(
-                stringResource(R.string.settings_libraries),
-                style = MaterialTheme.typography.titleMedium
-            )
+        }
+        SettingsPanel(title = stringResource(R.string.settings_libraries)) {
             if (libraries.isEmpty()) {
                 Text(
                     stringResource(R.string.settings_no_libraries),
@@ -7654,33 +7577,35 @@ private fun OfflineLibraryCacheConfiguration(
                     }
                 }
             }
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_offline_cache_book_details),
-                summary = stringResource(R.string.settings_offline_cache_book_details_summary),
-                checked = preferences.offlineCacheDetailsEnabled,
-                testTag = "offline-cache-details",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(offlineCacheDetailsEnabled = it))
-                }
-            )
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_offline_cache_covers),
-                summary = stringResource(R.string.settings_offline_cache_covers_summary),
-                checked = preferences.offlineCacheCoversEnabled,
-                testTag = "offline-cache-covers",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(offlineCacheCoversEnabled = it))
-                }
-            )
-            AppPreferenceSwitchRow(
-                title = stringResource(R.string.settings_offline_cache_auto_refresh),
-                summary = stringResource(R.string.settings_offline_cache_auto_refresh_summary),
-                checked = preferences.offlineCacheAutoRefreshEnabled,
-                testTag = "offline-cache-auto-refresh",
-                onCheckedChange = {
-                    onPreferencesChange(preferences.copy(offlineCacheAutoRefreshEnabled = it))
-                }
-            )
+        }
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_offline_cache_book_details),
+            description = stringResource(R.string.settings_offline_cache_book_details_summary),
+            checked = preferences.offlineCacheDetailsEnabled,
+            modifier = Modifier.testTag("offline-cache-details"),
+            onCheckedChange = {
+                onPreferencesChange(preferences.copy(offlineCacheDetailsEnabled = it))
+            }
+        )
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_offline_cache_covers),
+            description = stringResource(R.string.settings_offline_cache_covers_summary),
+            checked = preferences.offlineCacheCoversEnabled,
+            modifier = Modifier.testTag("offline-cache-covers"),
+            onCheckedChange = {
+                onPreferencesChange(preferences.copy(offlineCacheCoversEnabled = it))
+            }
+        )
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_offline_cache_auto_refresh),
+            description = stringResource(R.string.settings_offline_cache_auto_refresh_summary),
+            checked = preferences.offlineCacheAutoRefreshEnabled,
+            modifier = Modifier.testTag("offline-cache-auto-refresh"),
+            onCheckedChange = {
+                onPreferencesChange(preferences.copy(offlineCacheAutoRefreshEnabled = it))
+            }
+        )
+        SettingsPanel {
             if (isRunning) {
                 if (status.total > 0) {
                     LinearProgressIndicator(
@@ -7840,12 +7765,22 @@ private fun ReaderPageMarginsSettings(
     padding: EpubPaddingPercentages,
     marginTapZoneExclusionPercent: Int,
     testTagPrefix: String,
+    asSettingsPanelLabel: Boolean = false,
     onPaddingChange: (EpubPaddingPercentages) -> Unit,
     onMarginTapZoneExclusionChange: (Int) -> Unit
 ) {
     Text(
         stringResource(R.string.settings_page_margins),
-        style = MaterialTheme.typography.titleMedium
+        color = if (asSettingsPanelLabel) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            Color.Unspecified
+        },
+        style = if (asSettingsPanelLabel) {
+            MaterialTheme.typography.titleSmall
+        } else {
+            MaterialTheme.typography.titleMedium
+        }
     )
     PageMarginSide.values().forEach { side ->
         val margin = when (side) {
@@ -7906,70 +7841,51 @@ private fun ReaderPageMarginsSettings(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LibraryReaderConfiguration(
+private fun ReaderSettingsConfiguration(
     libraries: List<LibrarySummary>,
     selectedLibraryId: String?,
     preferences: LibraryReaderPreferences?,
     onLibrarySelected: (String) -> Unit,
     onPreferencesChange: (String, LibraryReaderPreferences) -> Unit
 ) {
-    var libraryMenuExpanded by remember { mutableStateOf(false) }
     val selectedLibrary = libraries.firstOrNull { it.id == selectedLibraryId }
     val value = preferences ?: LibraryReaderPreferences()
-    Column(
-        modifier = Modifier.padding(start = 4.dp, top = 26.dp, end = 4.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        OrbitEyebrow(stringResource(R.string.settings_reading_config_eyebrow))
-        Text(
-            stringResource(R.string.settings_library_reader_profile),
-            style = MaterialTheme.typography.headlineSmall
-        )
-        Text(
-            stringResource(R.string.settings_library_reader_profile_summary),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = { libraryMenuExpanded = true },
-                enabled = libraries.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().testTag("options-reading-library")
-            ) {
-                val noLibrariesLabel = stringResource(R.string.settings_no_libraries)
-                Text(
-                    selectedLibrary?.name ?: noLibrariesLabel,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Start
-                )
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-            }
-            DropdownMenu(
-                expanded = libraryMenuExpanded,
-                onDismissRequest = { libraryMenuExpanded = false }
-            ) {
-                libraries.forEach { library ->
-                    DropdownMenuItem(
-                        text = { Text(library.name) },
-                        onClick = {
-                            libraryMenuExpanded = false
-                            onLibrarySelected(library.id)
-                        },
-                        modifier = Modifier.testTag("options-reading-library-${library.id}")
-                    )
-                }
-            }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingsGroup {
+            SettingsDropdownRow(
+                title = stringResource(R.string.browse_choose_library),
+                selectedLabel = selectedLibrary?.name
+                    ?: stringResource(R.string.settings_no_libraries),
+                summary = stringResource(R.string.settings_library_reader_profile_summary),
+                testTag = "options-reading-library",
+                options = libraries.map { it.id to it.name },
+                optionTestTag = { libraryId -> "options-reading-library-$libraryId" },
+                onSelected = onLibrarySelected,
+                enabled = libraries.isNotEmpty()
+            )
         }
         if (selectedLibrary != null) {
-            CollapsibleReaderSettingsGroup(
+            Text(
+                stringResource(R.string.settings_reading_config_eyebrow),
+                modifier = Modifier
+                    .padding(top = 16.dp, bottom = 8.dp)
+                    .semantics { heading() },
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+            SettingsCollapsibleGroup(
                 title = stringResource(R.string.settings_reader_group_navigation_and_tap_zones),
                 testTag = "options-reading-section-navigation"
             ) {
-            AppPreferenceSwitchRow(
+            SettingsSwitchRow(
                 title = stringResource(R.string.settings_volume_page_navigation),
-                summary = stringResource(R.string.settings_volume_page_navigation_summary),
+                description = stringResource(R.string.settings_volume_page_navigation_summary),
                 checked = value.volumeButtonPageNavigation,
-                testTag = "options-reading-volume-button-navigation",
+                modifier = Modifier.testTag("options-reading-volume-button-navigation"),
                 onCheckedChange = { enabled ->
                     onPreferencesChange(
                         selectedLibrary.id,
@@ -7977,12 +7893,12 @@ private fun LibraryReaderConfiguration(
                     )
                 }
             )
-            AppPreferenceSwitchRow(
+            SettingsSwitchRow(
                 title = stringResource(R.string.settings_swap_volume_buttons),
-                summary = stringResource(R.string.settings_swap_volume_buttons_summary),
+                description = stringResource(R.string.settings_swap_volume_buttons_summary),
                 checked = value.reverseVolumeButtonNavigation,
                 enabled = value.volumeButtonPageNavigation,
-                testTag = "options-reading-reverse-volume-button-navigation",
+                modifier = Modifier.testTag("options-reading-reverse-volume-button-navigation"),
                 onCheckedChange = { reversed ->
                     onPreferencesChange(
                         selectedLibrary.id,
@@ -7990,11 +7906,8 @@ private fun LibraryReaderConfiguration(
                     )
                 }
             )
-            Text(
-                stringResource(R.string.settings_reading_direction),
-                style = MaterialTheme.typography.titleMedium
-            )
-            ReaderChoiceDropdown(
+            SettingsDropdownRow(
+                title = stringResource(R.string.settings_reading_direction),
                 selectedLabel = stringResource(value.readingDirection.displayNameRes),
                 testTag = "options-reading-direction-dropdown",
                 options = LibraryReadingDirection.values().map { it to stringResource(it.displayNameRes) },
@@ -8008,47 +7921,57 @@ private fun LibraryReaderConfiguration(
                     )
                 }
             )
+            SettingsPanel {
             ReaderLayoutModeSettings(
                 formatLabel = "EPUB",
                 layoutMode = value.epubLayoutMode,
                 testTagPrefix = "options-reading-epub",
+                asSettingsPanelLabel = true,
                 onLayoutModeChange = { mode ->
                     onPreferencesChange(selectedLibrary.id, value.copy(epubLayoutMode = mode))
                 }
             )
+            }
+            SettingsPanel {
             ReaderLayoutModeSettings(
                 formatLabel = "PDF",
                 layoutMode = value.pdfLayoutMode,
                 testTagPrefix = "options-reading-pdf",
+                asSettingsPanelLabel = true,
                 onLayoutModeChange = { mode ->
                     onPreferencesChange(selectedLibrary.id, value.copy(pdfLayoutMode = mode))
                 }
             )
+            }
+            SettingsPanel {
             ReaderLayoutModeSettings(
                 formatLabel = "CBR/CBZ",
                 layoutMode = value.comicLayoutMode,
                 testTagPrefix = "options-reading-comic",
+                asSettingsPanelLabel = true,
                 onLayoutModeChange = { mode ->
                     onPreferencesChange(selectedLibrary.id, value.copy(comicLayoutMode = mode))
                 }
             )
+            }
             ReaderTapZoneSettings(
                 value = value,
                 onPreferencesChange = { next ->
                     onPreferencesChange(selectedLibrary.id, next)
                 },
-                testTagPrefix = "options-reading-tap-zone"
+                testTagPrefix = "options-reading-tap-zone",
+                asSettingsRows = true
             )
             }
-            CollapsibleReaderSettingsGroup(
+            SettingsCollapsibleGroup(
                 title = stringResource(R.string.settings_reader_group_display),
                 testTag = "options-reading-section-display"
             ) {
-            AppPreferenceSwitchRow(
+            SettingsSwitchRow(
                 title = stringResource(R.string.settings_show_header),
-                summary = stringResource(R.string.settings_show_header_summary),
+                description = stringResource(R.string.settings_show_header_summary),
                 checked = value.showHeader,
-                testTag = "options-reading-show-header",
+                modifier = Modifier.testTag("options-reading-show-header"),
                 onCheckedChange = { enabled ->
                     onPreferencesChange(
                         selectedLibrary.id,
@@ -8056,11 +7979,11 @@ private fun LibraryReaderConfiguration(
                     )
                 }
             )
-            AppPreferenceSwitchRow(
+            SettingsSwitchRow(
                 title = stringResource(R.string.settings_show_page_progress),
-                summary = stringResource(R.string.settings_show_page_progress_summary),
+                description = stringResource(R.string.settings_show_page_progress_summary),
                 checked = value.showPageProgress,
-                testTag = "options-reading-show-page-progress",
+                modifier = Modifier.testTag("options-reading-show-page-progress"),
                 onCheckedChange = { enabled ->
                     onPreferencesChange(
                         selectedLibrary.id,
@@ -8068,11 +7991,13 @@ private fun LibraryReaderConfiguration(
                     )
                 }
             )
-            AppPreferenceSwitchRow(
+            SettingsSwitchRow(
                 title = stringResource(R.string.settings_show_header_footer_borders),
-                summary = stringResource(R.string.settings_show_header_footer_borders_summary),
+                description = stringResource(
+                    R.string.settings_show_header_footer_borders_summary
+                ),
                 checked = value.showHeaderFooterBorders,
-                testTag = "options-reading-show-header-footer-borders",
+                modifier = Modifier.testTag("options-reading-show-header-footer-borders"),
                 onCheckedChange = { enabled ->
                     onPreferencesChange(
                         selectedLibrary.id,
@@ -8080,11 +8005,13 @@ private fun LibraryReaderConfiguration(
                     )
                 }
             )
-            AppPreferenceSwitchRow(
+            SettingsSwitchRow(
                 title = stringResource(R.string.settings_prefer_server_progress),
-                summary = stringResource(R.string.settings_prefer_server_progress_summary),
+                description = stringResource(R.string.settings_prefer_server_progress_summary),
                 checked = value.preferServerProgressOnReopen,
-                testTag = "options-reading-prefer-server-progress-on-reopen",
+                modifier = Modifier.testTag(
+                    "options-reading-prefer-server-progress-on-reopen"
+                ),
                 onCheckedChange = { enabled ->
                     onPreferencesChange(
                         selectedLibrary.id,
@@ -8093,7 +8020,7 @@ private fun LibraryReaderConfiguration(
                 }
             )
             }
-            CollapsibleReaderSettingsGroup(
+            SettingsCollapsibleGroup(
                 title = stringResource(R.string.settings_reader_group_appearance),
                 testTag = "options-reading-section-appearance"
             ) {
@@ -8104,20 +8031,23 @@ private fun LibraryReaderConfiguration(
                 },
                 testTagPrefix = "options-reading",
                 showOptionsTheme = true,
-                showBackgroundTheme = true
+                showBackgroundTheme = true,
+                asSettingsRows = true
             )
             ReaderTextColorSettings(
                 value = value,
                 onPreferencesChange = { next ->
                     onPreferencesChange(selectedLibrary.id, next)
                 },
-                testTagPrefix = "options-reading"
+                testTagPrefix = "options-reading",
+                asSettingsRows = true
             )
             }
-            CollapsibleReaderSettingsGroup(
+            SettingsCollapsibleGroup(
                 title = stringResource(R.string.settings_reader_group_typography),
                 testTag = "options-reading-section-typography"
             ) {
+            SettingsPanel {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -8129,7 +8059,8 @@ private fun LibraryReaderConfiguration(
                             selectedLibrary.id,
                             value.copy(fontScale = value.fontScale - 0.1f)
                         )
-                    }
+                    },
+                    modifier = Modifier.testTag("options-reading-font-decrease")
                 ) { Text("A-") }
                 Text(
                     stringResource(
@@ -8145,28 +8076,29 @@ private fun LibraryReaderConfiguration(
                             selectedLibrary.id,
                             value.copy(fontScale = value.fontScale + 0.1f)
                         )
-                    }
+                    },
+                    modifier = Modifier.testTag("options-reading-font-increase")
                 ) { Text("A+") }
             }
-            Text(
-                stringResource(R.string.settings_epub_text),
-                style = MaterialTheme.typography.titleMedium
-            )
+            }
             EpubTypesettingSettings(
                 value = value,
                 testTagPrefix = "options-reading-epub",
-                onPreferencesChange = { next -> onPreferencesChange(selectedLibrary.id, next) }
+                onPreferencesChange = { next -> onPreferencesChange(selectedLibrary.id, next) },
+                asSettingsRows = true
             )
             }
-            CollapsibleReaderSettingsGroup(
+            SettingsCollapsibleGroup(
                 title = stringResource(R.string.settings_reader_group_page_layout),
                 testTag = "options-reading-section-page-layout"
             ) {
+            SettingsPanel {
             ReaderPageMarginsSettings(
                 padding = value.padding,
                 marginTapZoneExclusionPercent =
                     value.marginTapZoneExclusionPercent,
                 testTagPrefix = "options-reading",
+                asSettingsPanelLabel = true,
                 onPaddingChange = { padding ->
                     onPreferencesChange(selectedLibrary.id, value.copy(padding = padding))
                 },
@@ -8177,6 +8109,8 @@ private fun LibraryReaderConfiguration(
                     )
                 }
             )
+            }
+            SettingsPanel {
             ReaderPageGapSettings(
                 layoutMode = value.pdfLayoutMode,
                 pageGapDp = value.pdfPageGapDp,
@@ -8188,6 +8122,8 @@ private fun LibraryReaderConfiguration(
                     )
                 }
             )
+            }
+            SettingsPanel {
             ReaderPageGapSettings(
                 layoutMode = value.comicLayoutMode,
                 pageGapDp = value.comicPageGapDp,
@@ -8200,14 +8136,11 @@ private fun LibraryReaderConfiguration(
                 }
             )
             }
-            CollapsibleReaderSettingsGroup(
+            }
+            SettingsCollapsibleGroup(
                 title = stringResource(R.string.settings_reader_group_epub_options),
                 testTag = "options-reading-section-epub"
             ) {
-                Text(
-                    stringResource(R.string.settings_unfolded_screens),
-                    style = MaterialTheme.typography.titleMedium
-                )
                 ReaderSpreadSettings(
                     value = value,
                     // Shared by EPUB and comics: spreads apply while either format is paginated.
@@ -8217,34 +8150,35 @@ private fun LibraryReaderConfiguration(
                     ) ReaderLayoutMode.PAGINATED else ReaderLayoutMode.CONTINUOUS,
                     testTagPrefix = "options-reading",
                     showComicOptions = false,
-                    onPreferencesChange = { next -> onPreferencesChange(selectedLibrary.id, next) }
+                    onPreferencesChange = { next -> onPreferencesChange(selectedLibrary.id, next) },
+                    asSettingsRows = true
                 )
             }
-            CollapsibleReaderSettingsGroup(
+            SettingsCollapsibleGroup(
                 title = stringResource(R.string.settings_reader_group_pdf_options),
                 testTag = "options-reading-section-pdf"
             ) {
-                AppPreferenceSwitchRow(
+                SettingsSwitchRow(
                     title = stringResource(R.string.settings_remove_page_gap),
-                    summary = stringResource(R.string.settings_remove_page_gap_summary),
+                    description = stringResource(R.string.settings_remove_page_gap_summary),
                     checked = value.joinPdfFacingPages,
                     enabled = value.pdfLayoutMode == ReaderLayoutMode.PAGINATED,
-                    testTag = "options-reading-pdf-join-facing-pages",
+                    modifier = Modifier.testTag("options-reading-pdf-join-facing-pages"),
                     onCheckedChange = { enabled ->
                         onPreferencesChange(selectedLibrary.id, value.copy(joinPdfFacingPages = enabled))
                     }
                 )
-                AppPreferenceSwitchRow(
+                SettingsSwitchRow(
                     title = stringResource(R.string.settings_invert_pdf_colors),
-                    summary = stringResource(R.string.settings_invert_pdf_colors_summary),
+                    description = stringResource(R.string.settings_invert_pdf_colors_summary),
                     checked = value.invertPdfColors,
-                    testTag = "options-reading-pdf-invert-colors",
+                    modifier = Modifier.testTag("options-reading-pdf-invert-colors"),
                     onCheckedChange = { enabled ->
                         onPreferencesChange(selectedLibrary.id, value.copy(invertPdfColors = enabled))
                     }
                 )
             }
-            CollapsibleReaderSettingsGroup(
+            SettingsCollapsibleGroup(
                 title = stringResource(R.string.settings_reader_group_comic_options),
                 testTag = "options-reading-section-comic"
             ) {
@@ -8256,11 +8190,12 @@ private fun LibraryReaderConfiguration(
                     showTwoPageSpread = false,
                     onPreferencesChange = { next ->
                         onPreferencesChange(selectedLibrary.id, next)
-                    }
+                    },
+                    asSettingsRows = true
                 )
             }
+            }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -8270,8 +8205,43 @@ private fun LibraryReaderConfiguration(
 private fun EpubTypesettingSettings(
     value: LibraryReaderPreferences,
     testTagPrefix: String,
-    onPreferencesChange: (LibraryReaderPreferences) -> Unit
+    onPreferencesChange: (LibraryReaderPreferences) -> Unit,
+    asSettingsRows: Boolean = false
 ) {
+    if (asSettingsRows) {
+        SettingsDropdownRow(
+            title = stringResource(R.string.settings_text_alignment),
+            selectedLabel = stringResource(value.textAlignment.displayNameRes),
+            testTag = "$testTagPrefix-text-align-dropdown",
+            options = EpubTextAlignment.values().map {
+                it to stringResource(it.displayNameRes)
+            },
+            optionTestTag = { alignment ->
+                "$testTagPrefix-text-align-${alignment.name.lowercase()}"
+            },
+            onSelected = { onPreferencesChange(value.copy(textAlignment = it)) }
+        )
+        SettingsDropdownRow(
+            title = stringResource(R.string.settings_hyphenation),
+            selectedLabel = stringResource(value.hyphenation.displayNameRes),
+            testTag = "$testTagPrefix-hyphenation-dropdown",
+            options = EpubHyphenation.values().map {
+                it to stringResource(it.displayNameRes)
+            },
+            optionTestTag = { hyphenation ->
+                "$testTagPrefix-hyphenation-${hyphenation.name.lowercase()}"
+            },
+            summary = stringResource(
+                if (value.hyphenation == EpubHyphenation.AUTO) {
+                    R.string.settings_hyphenation_auto_note
+                } else {
+                    R.string.settings_hyphenation_note
+                }
+            ),
+            onSelected = { onPreferencesChange(value.copy(hyphenation = it)) }
+        )
+        return
+    }
     Text(
         stringResource(R.string.settings_text_alignment),
         style = MaterialTheme.typography.titleMedium
@@ -8345,11 +8315,21 @@ private fun ReaderLayoutModeSettings(
     formatLabel: String,
     layoutMode: ReaderLayoutMode,
     testTagPrefix: String,
+    asSettingsPanelLabel: Boolean = false,
     onLayoutModeChange: (ReaderLayoutMode) -> Unit
 ) {
     Text(
         stringResource(R.string.settings_format_layout, formatLabel),
-        style = MaterialTheme.typography.titleMedium
+        color = if (asSettingsPanelLabel) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            Color.Unspecified
+        },
+        style = if (asSettingsPanelLabel) {
+            MaterialTheme.typography.titleSmall
+        } else {
+            MaterialTheme.typography.titleMedium
+        }
     )
     val modes = ReaderLayoutMode.values()
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -8371,8 +8351,36 @@ private fun ReaderLayoutModeSettings(
 private fun ReaderTapZoneSettings(
     value: LibraryReaderPreferences,
     onPreferencesChange: (LibraryReaderPreferences) -> Unit,
-    testTagPrefix: String
+    testTagPrefix: String,
+    asSettingsRows: Boolean = false
 ) {
+    if (asSettingsRows) {
+        SettingsDropdownRow(
+            title = stringResource(R.string.settings_tap_zone_layout),
+            selectedLabel = stringResource(value.tapZoneLayout.displayNameRes),
+            testTag = "$testTagPrefix-layout-dropdown",
+            options = ReaderTapZoneLayout.values().map {
+                it to stringResource(it.displayNameRes)
+            },
+            optionTestTag = { layout ->
+                "$testTagPrefix-layout-${layout.name.lowercase()}"
+            },
+            onSelected = { onPreferencesChange(value.copy(tapZoneLayout = it)) }
+        )
+        SettingsDropdownRow(
+            title = stringResource(R.string.settings_tap_zone_inversion),
+            selectedLabel = stringResource(value.tapZoneInvertMode.displayNameRes),
+            testTag = "$testTagPrefix-invert-dropdown",
+            options = ReaderTapZoneInvertMode.values().map {
+                it to stringResource(it.displayNameRes)
+            },
+            optionTestTag = { invertMode ->
+                "$testTagPrefix-invert-${invertMode.name.lowercase()}"
+            },
+            onSelected = { onPreferencesChange(value.copy(tapZoneInvertMode = it)) }
+        )
+        return
+    }
     Text(
         stringResource(R.string.settings_tap_zone_layout),
         style = MaterialTheme.typography.titleMedium
@@ -8427,7 +8435,8 @@ private fun ReaderThemeDropdown(
 private fun ReaderTextColorSettings(
     value: LibraryReaderPreferences,
     onPreferencesChange: (LibraryReaderPreferences) -> Unit,
-    testTagPrefix: String
+    testTagPrefix: String,
+    asSettingsRows: Boolean = false
 ) {
     var customTextColorDialogVisible by remember { mutableStateOf(false) }
     val systemDarkMode = isSystemInDarkTheme()
@@ -8436,52 +8445,77 @@ private fun ReaderTextColorSettings(
         presetTextColor = cssHexColorInt(value.backgroundTheme.foregroundCss),
         systemDarkMode = systemDarkMode
     )
-    Text(
-        stringResource(R.string.sheet_text_color),
-        style = MaterialTheme.typography.titleMedium
-    )
-    Text(
-        stringResource(R.string.sheet_text_color_summary),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.outline
-    )
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilterChip(
-            selected = !value.useCustomTextColor,
-            onClick = {
-                if (value.useCustomTextColor) {
-                    onPreferencesChange(value.copy(useCustomTextColor = false))
-                }
-            },
-            label = { Text(stringResource(R.string.sheet_text_color_default)) },
-            modifier = Modifier.testTag("$testTagPrefix-text-color-default")
+    val textColorChips: @Composable () -> Unit = {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = !value.useCustomTextColor,
+                onClick = {
+                    if (value.useCustomTextColor) {
+                        onPreferencesChange(value.copy(useCustomTextColor = false))
+                    }
+                },
+                label = { Text(stringResource(R.string.sheet_text_color_default)) },
+                modifier = Modifier.testTag("$testTagPrefix-text-color-default")
+            )
+            FilterChip(
+                selected = value.useCustomTextColor,
+                onClick = {
+                    when {
+                        value.customTextColor == null ->
+                            customTextColorDialogVisible = true
+                        !value.useCustomTextColor ->
+                            onPreferencesChange(value.copy(useCustomTextColor = true))
+                    }
+                },
+                label = { Text(stringResource(R.string.sheet_text_color_custom)) },
+                modifier = Modifier.testTag("$testTagPrefix-text-color-custom")
+            )
+        }
+    }
+    if (asSettingsRows) {
+        SettingsPanel(title = stringResource(R.string.sheet_text_color)) {
+            Text(
+                stringResource(R.string.sheet_text_color_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            textColorChips()
+        }
+    } else {
+        Text(
+            stringResource(R.string.sheet_text_color),
+            style = MaterialTheme.typography.titleMedium
         )
-        FilterChip(
-            selected = value.useCustomTextColor,
-            onClick = {
-                when {
-                    value.customTextColor == null ->
-                        customTextColorDialogVisible = true
-                    !value.useCustomTextColor ->
-                        onPreferencesChange(value.copy(useCustomTextColor = true))
-                }
-            },
-            label = { Text(stringResource(R.string.sheet_text_color_custom)) },
-            modifier = Modifier.testTag("$testTagPrefix-text-color-custom")
+        Text(
+            stringResource(R.string.sheet_text_color_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.outline
         )
+        textColorChips()
     }
     if (value.useCustomTextColor) {
-        AppPreferenceSelectionRow(
-            title = stringResource(R.string.sheet_text_color_custom),
-            value = value.customTextColor?.let(::customReaderBackgroundCss)
-                ?: stringResource(R.string.sheet_text_color_default),
-            summary = stringResource(R.string.sheet_text_color_custom_summary),
-            testTag = "$testTagPrefix-text-color",
-            onClick = { customTextColorDialogVisible = true }
-        )
+        val selectedColor = value.customTextColor?.let(::customReaderBackgroundCss)
+            ?: stringResource(R.string.sheet_text_color_default)
+        if (asSettingsRows) {
+            SettingsSelectionRow(
+                title = stringResource(R.string.sheet_text_color_custom),
+                value = selectedColor,
+                summary = stringResource(R.string.sheet_text_color_custom_summary),
+                modifier = Modifier.testTag("$testTagPrefix-text-color"),
+                onClick = { customTextColorDialogVisible = true }
+            )
+        } else {
+            AppPreferenceSelectionRow(
+                title = stringResource(R.string.sheet_text_color_custom),
+                value = selectedColor,
+                summary = stringResource(R.string.sheet_text_color_custom_summary),
+                testTag = "$testTagPrefix-text-color",
+                onClick = { customTextColorDialogVisible = true }
+            )
+        }
     }
     if (customTextColorDialogVisible) {
         ReaderCustomTextColorDialog(
@@ -8519,77 +8553,133 @@ private fun ReaderAppearanceSettings(
     onPreferencesChange: (LibraryReaderPreferences) -> Unit,
     testTagPrefix: String,
     showOptionsTheme: Boolean,
-    showBackgroundTheme: Boolean
+    showBackgroundTheme: Boolean,
+    asSettingsRows: Boolean = false
 ) {
     var customBackgroundDialogVisible by remember { mutableStateOf(false) }
 
     if (showOptionsTheme) {
-        Text(
-            stringResource(R.string.sheet_reader_theme_options),
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            stringResource(R.string.sheet_reader_theme_options_summary),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.outline
-        )
-        ReaderThemeDropdown(
-            selected = value.theme,
-            presetSelected = true,
-            testTagPrefix = "$testTagPrefix-theme",
-            onSelected = { theme -> onPreferencesChange(value.copy(theme = theme)) }
-        )
+        if (asSettingsRows) {
+            SettingsDropdownRow(
+                title = stringResource(R.string.sheet_reader_theme_options),
+                selectedLabel = stringResource(value.theme.labelRes),
+                summary = stringResource(R.string.sheet_reader_theme_options_summary),
+                testTag = "$testTagPrefix-theme-dropdown",
+                options = EPUB_THEME_OPTIONS.map { it to stringResource(it.labelRes) },
+                optionTestTag = { theme -> "$testTagPrefix-theme-${theme.name.lowercase()}" },
+                onSelected = { theme -> onPreferencesChange(value.copy(theme = theme)) }
+            )
+        } else {
+            Text(
+                stringResource(R.string.sheet_reader_theme_options),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                stringResource(R.string.sheet_reader_theme_options_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
+            )
+            ReaderThemeDropdown(
+                selected = value.theme,
+                presetSelected = true,
+                testTagPrefix = "$testTagPrefix-theme",
+                onSelected = { theme -> onPreferencesChange(value.copy(theme = theme)) }
+            )
+        }
     }
 
     if (showBackgroundTheme) {
-        Text(
-            stringResource(R.string.sheet_reading_background),
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            stringResource(R.string.sheet_reading_background_summary),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.outline
-        )
-        ReaderThemeDropdown(
-            selected = value.backgroundTheme,
-            presetSelected = !value.useCustomBackground,
-            testTagPrefix = "$testTagPrefix-background-theme",
-            onSelected = { theme ->
-                onPreferencesChange(
-                    value.copy(
-                        backgroundTheme = theme,
-                        useCustomBackground = false
-                    )
-                )
-            },
-            selectedLabelOverride = stringResource(R.string.sheet_custom_background_custom)
-        )
-        if (!value.useCustomBackground) {
-            TextButton(
-                onClick = {
-                    when {
-                        value.customBackgroundColor == null ->
-                            customBackgroundDialogVisible = true
-                        else ->
-                            onPreferencesChange(value.copy(useCustomBackground = true))
-                    }
-                },
-                modifier = Modifier.testTag("$testTagPrefix-background-theme-custom")
-            ) {
-                Text(stringResource(R.string.sheet_custom_background_custom))
+        val selectCustomBackground: () -> Unit = {
+            when {
+                value.customBackgroundColor == null ->
+                    customBackgroundDialogVisible = true
+                else ->
+                    onPreferencesChange(value.copy(useCustomBackground = true))
             }
         }
-
-        if (value.useCustomBackground) {
-            AppPreferenceSelectionRow(
-                title = stringResource(R.string.sheet_custom_background),
-                value = value.customBackgroundColor?.let(::customReaderBackgroundCss)
-                    ?: stringResource(R.string.sheet_custom_background_default),
-                summary = stringResource(R.string.sheet_custom_background_summary),
-                testTag = "$testTagPrefix-custom-background",
-                onClick = { customBackgroundDialogVisible = true }
+        if (asSettingsRows) {
+            SettingsDropdownRow(
+                title = stringResource(R.string.sheet_reading_background),
+                selectedLabel = if (!value.useCustomBackground) {
+                    stringResource(value.backgroundTheme.labelRes)
+                } else {
+                    stringResource(R.string.sheet_custom_background_custom)
+                },
+                summary = stringResource(R.string.sheet_reading_background_summary),
+                testTag = "$testTagPrefix-background-theme-dropdown",
+                options = EPUB_THEME_OPTIONS.map { it to stringResource(it.labelRes) },
+                optionTestTag = { theme ->
+                    "$testTagPrefix-background-theme-${theme.name.lowercase()}"
+                },
+                onSelected = { theme ->
+                    onPreferencesChange(
+                        value.copy(
+                            backgroundTheme = theme,
+                            useCustomBackground = false
+                        )
+                    )
+                }
             )
+            if (!value.useCustomBackground) {
+                SettingsNavigationRow(
+                    title = stringResource(R.string.sheet_custom_background_custom),
+                    onClick = selectCustomBackground,
+                    modifier = Modifier.testTag("$testTagPrefix-background-theme-custom")
+                )
+            }
+        } else {
+            Text(
+                stringResource(R.string.sheet_reading_background),
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                stringResource(R.string.sheet_reading_background_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
+            )
+            ReaderThemeDropdown(
+                selected = value.backgroundTheme,
+                presetSelected = !value.useCustomBackground,
+                testTagPrefix = "$testTagPrefix-background-theme",
+                onSelected = { theme ->
+                    onPreferencesChange(
+                        value.copy(
+                            backgroundTheme = theme,
+                            useCustomBackground = false
+                        )
+                    )
+                },
+                selectedLabelOverride = stringResource(R.string.sheet_custom_background_custom)
+            )
+            if (!value.useCustomBackground) {
+                TextButton(
+                    onClick = selectCustomBackground,
+                    modifier = Modifier.testTag("$testTagPrefix-background-theme-custom")
+                ) {
+                    Text(stringResource(R.string.sheet_custom_background_custom))
+                }
+            }
+        }
+        if (value.useCustomBackground) {
+            val selectedColor = value.customBackgroundColor?.let(::customReaderBackgroundCss)
+                ?: stringResource(R.string.sheet_custom_background_default)
+            if (asSettingsRows) {
+                SettingsSelectionRow(
+                    title = stringResource(R.string.sheet_custom_background),
+                    value = selectedColor,
+                    summary = stringResource(R.string.sheet_custom_background_summary),
+                    modifier = Modifier.testTag("$testTagPrefix-custom-background"),
+                    onClick = { customBackgroundDialogVisible = true }
+                )
+            } else {
+                AppPreferenceSelectionRow(
+                    title = stringResource(R.string.sheet_custom_background),
+                    value = selectedColor,
+                    summary = stringResource(R.string.sheet_custom_background_summary),
+                    testTag = "$testTagPrefix-custom-background",
+                    onClick = { customBackgroundDialogVisible = true }
+                )
+            }
         }
         if (customBackgroundDialogVisible) {
             ReaderCustomBackgroundDialog(
@@ -9158,49 +9248,90 @@ private fun ReaderSpreadSettings(
     testTagPrefix: String,
     showComicOptions: Boolean,
     showTwoPageSpread: Boolean = true,
-    onPreferencesChange: (LibraryReaderPreferences) -> Unit
+    onPreferencesChange: (LibraryReaderPreferences) -> Unit,
+    asSettingsRows: Boolean = false
 ) {
     val spreadEnabled = value.twoPageSpread == ReaderSpreadMode.AUTO
     if (showTwoPageSpread) {
-        AppPreferenceSwitchRow(
-            title = stringResource(R.string.settings_two_page_spread),
-            summary = stringResource(
-                if (layoutMode == ReaderLayoutMode.PAGINATED) {
-                    R.string.settings_two_page_spread_summary_paginated
-                } else {
-                    R.string.settings_two_page_spread_summary_other
-                }
-            ),
-            checked = spreadEnabled,
-            testTag = "$testTagPrefix-two-page-spread",
-            onCheckedChange = { enabled ->
-                onPreferencesChange(
-                    value.copy(twoPageSpread = if (enabled) ReaderSpreadMode.AUTO else ReaderSpreadMode.OFF)
-                )
+        val title = stringResource(R.string.settings_two_page_spread)
+        val summary = stringResource(
+            if (layoutMode == ReaderLayoutMode.PAGINATED) {
+                R.string.settings_two_page_spread_summary_paginated
+            } else {
+                R.string.settings_two_page_spread_summary_other
             }
         )
+        val onCheckedChange: (Boolean) -> Unit = { enabled ->
+            onPreferencesChange(
+                value.copy(
+                    twoPageSpread = if (enabled) ReaderSpreadMode.AUTO else ReaderSpreadMode.OFF
+                )
+            )
+        }
+        if (asSettingsRows) {
+            SettingsSwitchRow(
+                title = title,
+                description = summary,
+                checked = spreadEnabled,
+                modifier = Modifier.testTag("$testTagPrefix-two-page-spread"),
+                onCheckedChange = onCheckedChange
+            )
+        } else {
+            AppPreferenceSwitchRow(
+                title = title,
+                summary = summary,
+                checked = spreadEnabled,
+                testTag = "$testTagPrefix-two-page-spread",
+                onCheckedChange = onCheckedChange
+            )
+        }
     }
     if (showComicOptions) {
-        AppPreferenceSwitchRow(
-            title = stringResource(R.string.settings_comic_spread_cover_alone),
-            summary = stringResource(R.string.settings_comic_spread_cover_alone_summary),
-            checked = value.comicSpreadCoverAlone,
-            enabled = spreadEnabled,
-            testTag = "$testTagPrefix-spread-cover-alone",
-            onCheckedChange = { enabled ->
-                onPreferencesChange(value.copy(comicSpreadCoverAlone = enabled))
-            }
-        )
-        AppPreferenceSwitchRow(
-            title = stringResource(R.string.settings_comic_spread_shift),
-            summary = stringResource(R.string.settings_comic_spread_shift_summary),
-            checked = value.comicSpreadShift,
-            enabled = spreadEnabled,
-            testTag = "$testTagPrefix-spread-shift",
-            onCheckedChange = { enabled ->
-                onPreferencesChange(value.copy(comicSpreadShift = enabled))
-            }
-        )
+        val coverAloneTitle = stringResource(R.string.settings_comic_spread_cover_alone)
+        val coverAloneSummary = stringResource(R.string.settings_comic_spread_cover_alone_summary)
+        val coverAloneChange: (Boolean) -> Unit = { enabled ->
+            onPreferencesChange(value.copy(comicSpreadCoverAlone = enabled))
+        }
+        val shiftTitle = stringResource(R.string.settings_comic_spread_shift)
+        val shiftSummary = stringResource(R.string.settings_comic_spread_shift_summary)
+        val shiftChange: (Boolean) -> Unit = { enabled ->
+            onPreferencesChange(value.copy(comicSpreadShift = enabled))
+        }
+        if (asSettingsRows) {
+            SettingsSwitchRow(
+                title = coverAloneTitle,
+                description = coverAloneSummary,
+                checked = value.comicSpreadCoverAlone,
+                enabled = spreadEnabled,
+                modifier = Modifier.testTag("$testTagPrefix-spread-cover-alone"),
+                onCheckedChange = coverAloneChange
+            )
+            SettingsSwitchRow(
+                title = shiftTitle,
+                description = shiftSummary,
+                checked = value.comicSpreadShift,
+                enabled = spreadEnabled,
+                modifier = Modifier.testTag("$testTagPrefix-spread-shift"),
+                onCheckedChange = shiftChange
+            )
+        } else {
+            AppPreferenceSwitchRow(
+                title = coverAloneTitle,
+                summary = coverAloneSummary,
+                checked = value.comicSpreadCoverAlone,
+                enabled = spreadEnabled,
+                testTag = "$testTagPrefix-spread-cover-alone",
+                onCheckedChange = coverAloneChange
+            )
+            AppPreferenceSwitchRow(
+                title = shiftTitle,
+                summary = shiftSummary,
+                checked = value.comicSpreadShift,
+                enabled = spreadEnabled,
+                testTag = "$testTagPrefix-spread-shift",
+                onCheckedChange = shiftChange
+            )
+        }
     }
 }
 

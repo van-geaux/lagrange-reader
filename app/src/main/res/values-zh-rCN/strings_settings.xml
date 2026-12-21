@@ -42,8 +42,6 @@
     <string name="settings_epub_image_min_size_content_description">EPUB 图片的最小宽度和高度（像素）</string>
     <!-- Downloads, storage, and offline data -->
     <string name="settings_data_eyebrow">数据</string>
-    <string name="settings_network_storage">网络与存储</string>
-    <string name="settings_network_storage_summary">控制自动网络访问与本地文件。</string>
     <string name="settings_cellular_downloads">蜂窝网络下载</string>
     <string name="settings_cellular_downloads_summary">计费的非 Wi-Fi 网络按蜂窝网络处理</string>
     <string name="settings_storage">存储</string>
@@ -152,7 +150,6 @@
     <string name="settings_offline_cache_unavailable">此提供商不支持离线元数据缓存。</string>
     <!-- Library reader profile -->
     <string name="settings_reading_config_eyebrow">阅读配置</string>
-    <string name="settings_library_reader_profile">书库阅读器配置</string>
     <string name="settings_library_reader_profile_summary">阅读方向、排版、页边距和格式布局按书库独立保存。</string>
     <string name="settings_reader_group_navigation_and_tap_zones">导航和点击区域</string>
     <string name="settings_reader_group_display">阅读器显示</string>
@@ -177,8 +174,6 @@
     <string name="settings_margin_percent">%1$s %2$d%%</string>
     <string name="settings_margin_tap_zone_exclusion">从点击区域中排除边距：%1$d%%</string>
     <string name="settings_margin_tap_zone_exclusion_summary">配置的页面边距中不响应点击和翻页滑动的百分比。</string>
-    <string name="settings_epub_text">EPUB 文本</string>
-    <string name="settings_unfolded_screens">展开屏幕</string>
     <string name="settings_format_layout">%1$s 布局</string>
     <string name="settings_text_alignment">文本对齐</string>
     <string name="settings_hyphenation">断字</string>

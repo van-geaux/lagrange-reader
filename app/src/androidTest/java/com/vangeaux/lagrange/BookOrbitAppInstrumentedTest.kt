@@ -3524,6 +3524,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
         composeRule.onNodeWithText("General").assertIsDisplayed()
         composeRule.onNodeWithText("Library").assertIsDisplayed()
+        composeRule.onNodeWithText("Reader").assertIsDisplayed()
         composeRule.onNodeWithText("Downloads & Offline").assertIsDisplayed()
         composeRule.onNodeWithText("Network & Sync").assertIsDisplayed()
     }
@@ -3885,11 +3886,11 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithText("Appearance").performClick()
-        composeRule.onNodeWithText("Interface").assertIsDisplayed()
+        composeRule.onNodeWithTag("options-theme").assertIsDisplayed()
         composeRule.onAllNodesWithText("Haptic feedback").assertCountEquals(0)
 
         composeRule.onNodeWithTag("options-theme").performClick()
-        composeRule.onNodeWithText("Follow system").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Follow system").assertCountEquals(2)
         composeRule.onNodeWithText("Light").assertIsDisplayed()
         composeRule.onNodeWithText("Charcoal").assertIsDisplayed()
         composeRule.onNodeWithText("Warm black").assertIsDisplayed()
@@ -3902,7 +3903,7 @@ class BookOrbitAppInstrumentedTest {
         pressBack()
         composeRule.onNodeWithText("Library").performClick()
         composeRule.onNodeWithTag("options-library-card-size").performScrollTo().performClick()
-        composeRule.onNodeWithText("Auto").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Auto").assertCountEquals(2)
         composeRule.onNodeWithText("Small").performClick()
         composeRule.onNodeWithText("Small cards can make scrolling less smooth", substring = true)
             .assertIsDisplayed()
@@ -3924,6 +3925,11 @@ class BookOrbitAppInstrumentedTest {
 
         pressBack()
         composeRule.onNodeWithText("Network & Sync").performClick()
+        composeRule.onNodeWithTag("options-server-loss-friendly-mode")
+            .performScrollTo()
+            .assertIsDisplayed()
+        pressBack()
+        composeRule.onNodeWithText("Playback").performClick()
         composeRule.onNodeWithTag("options-pause-audiobook-interruptions")
             .performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle {
@@ -4006,11 +4012,20 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("offline-cache-clear").performClick()
         composeRule.waitUntil { offlineClearCount == 1 }
 
-        composeRule.onNodeWithTag("options-confirm-local-delete").performScrollTo().performClick()
+        composeRule.onNodeWithTag("options-list")
+            .performScrollToNode(hasTestTag("options-confirm-local-delete"))
+        composeRule.onNodeWithTag("options-confirm-local-delete")
+            .assertIsDisplayed()
+            .performClick()
         composeRule.runOnIdle { assertEquals(false, preferences.value.confirmDeleteLocalCopy) }
 
         pressBack()
         composeRule.onNodeWithText("Network & Sync").performClick()
+        composeRule.onNodeWithTag("options-server-loss-friendly-mode")
+            .performScrollTo()
+            .assertIsDisplayed()
+        pressBack()
+        composeRule.onNodeWithText("Playback").performClick()
         composeRule.onNodeWithTag("options-pause-audiobook-interruptions")
             .performScrollTo().assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(false, preferences.value.pauseAudiobookForAudioInterruptions) }
@@ -4867,61 +4882,112 @@ class BookOrbitAppInstrumentedTest {
             LibrarySummary(id = "novels", name = "Novels"),
             LibrarySummary(id = "manga", name = "Manga")
         )
-        composeRule.setContent {
-            BookOrbitTheme {
-                OptionsScreen(
-                    preferences = preferences.value,
-                    libraries = libraries,
-                    onPreferencesChange = { preferences.value = it }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val profileId = "reader-settings-profile"
+        val profileStore = ServerProfileStore(context)
+        val accountScopeStore = AuthenticatedAccountScopeStore(context)
+        val previousActiveProfileId = profileStore.activeId()
+        profileStore.upsert(
+            ServerProfile(
+                id = profileId,
+                serverUrl = "https://reader-settings.example.test"
+            ),
+            makeActive = true
+        )
+        accountScopeStore.writeAuthoritative(
+            profileId = profileId,
+            providerId = PROVIDER_BOOKORBIT,
+            principal = "id:reader-settings-test"
+        )
+        val readerPreferenceOwner =
+            requireNotNull(resolveReaderPreferenceOwnerForProfile(context, profileId))
+        try {
+            composeRule.setContent {
+                BookOrbitTheme {
+                    OptionsScreen(
+                        preferences = preferences.value,
+                        libraries = libraries,
+                        profileId = profileId,
+                        onPreferencesChange = { preferences.value = it }
+                    )
+                }
+            }
+
+            composeRule.onNodeWithText("Library").performClick()
+            composeRule.onNodeWithTag("options-library-card-size").assertIsDisplayed()
+            composeRule.onAllNodesWithTag("options-reading-library").assertCountEquals(0)
+            pressBack()
+            composeRule.onNodeWithText("Reader").performClick()
+            composeRule.onNodeWithTag("options-reading-library").performScrollTo().performClick()
+            composeRule.onNodeWithTag("options-reading-library-manga").performClick()
+            composeRule.onNodeWithText("Manga").assertIsDisplayed()
+            composeRule.onAllNodesWithTag("options-reading-direction-dropdown")
+                .assertCountEquals(0)
+            composeRule.onAllNodesWithTag("options-reading-tap-zone-layout-dropdown")
+                .assertCountEquals(0)
+            composeRule.onNodeWithTag("options-reading-section-navigation").performClick()
+            composeRule.onNodeWithTag("options-reading-tap-zone-layout-dropdown")
+                .performScrollTo()
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag("options-reading-direction-dropdown")
+                .performScrollTo()
+                .performClick()
+            composeRule.onNodeWithTag("options-reading-direction-right_to_left")
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Right to left").assertIsDisplayed()
+            composeRule.onNodeWithTag("options-reading-epub-layout-continuous")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("options-reading-tap-zone-layout-dropdown")
+                .performScrollTo()
+                .performClick()
+            composeRule.onNodeWithTag("options-reading-tap-zone-layout-kindle")
+                .performScrollTo()
+                .performClick()
+
+            composeRule.runOnIdle {
+                assertEquals(
+                    LibraryReadingDirection.RIGHT_TO_LEFT,
+                    preferences.value.readerPreferencesFor(
+                        readerPreferenceOwner,
+                        "manga"
+                    ).readingDirection
+                )
+                assertEquals(
+                    LibraryReadingDirection.LEFT_TO_RIGHT,
+                    preferences.value.readerPreferencesFor(
+                        readerPreferenceOwner,
+                        "novels"
+                    ).readingDirection
+                )
+                assertEquals(
+                    ReaderLayoutMode.CONTINUOUS,
+                    preferences.value.readerPreferencesFor(
+                        readerPreferenceOwner,
+                        "manga"
+                    ).epubLayoutMode
+                )
+                assertEquals(
+                    ReaderTapZoneLayout.KINDLE,
+                    preferences.value.readerPreferencesFor(
+                        readerPreferenceOwner,
+                        "manga"
+                    ).tapZoneLayout
+                )
+                assertEquals(
+                    ReaderLayoutMode.PAGINATED,
+                    preferences.value.readerPreferencesFor(
+                        readerPreferenceOwner,
+                        "novels"
+                    ).epubLayoutMode
                 )
             }
-        }
-
-        composeRule.onNodeWithText("Library").performClick()
-        composeRule.onNodeWithTag("options-reading-library").performScrollTo().performClick()
-        composeRule.onNodeWithText("Manga").performClick()
-        composeRule.onAllNodesWithTag("options-reading-direction-dropdown").assertCountEquals(0)
-        composeRule.onAllNodesWithTag("options-reading-tap-zone-layout-dropdown")
-            .assertCountEquals(0)
-        composeRule.onNodeWithTag("options-reading-section-navigation").performClick()
-        composeRule.onNodeWithText("Tap-zone layout").assertIsDisplayed()
-        composeRule.onNodeWithTag("options-reading-direction-dropdown")
-            .performScrollTo()
-            .performClick()
-        composeRule.onNodeWithTag("options-reading-direction-right_to_left")
-            .performScrollTo()
-            .performClick()
-        composeRule.onNodeWithTag("options-reading-epub-layout-continuous")
-            .performScrollTo()
-            .performClick()
-        composeRule.onNodeWithTag("options-reading-tap-zone-layout-dropdown")
-            .performScrollTo()
-            .performClick()
-        composeRule.onNodeWithTag("options-reading-tap-zone-layout-kindle")
-            .performScrollTo()
-            .performClick()
-
-        composeRule.runOnIdle {
-            assertEquals(
-                LibraryReadingDirection.RIGHT_TO_LEFT,
-                preferences.value.readerPreferencesFor("manga").readingDirection
-            )
-            assertEquals(
-                LibraryReadingDirection.LEFT_TO_RIGHT,
-                preferences.value.readerPreferencesFor("novels").readingDirection
-            )
-            assertEquals(
-                ReaderLayoutMode.CONTINUOUS,
-                preferences.value.readerPreferencesFor("manga").epubLayoutMode
-            )
-            assertEquals(
-                ReaderTapZoneLayout.KINDLE,
-                preferences.value.readerPreferencesFor("manga").tapZoneLayout
-            )
-            assertEquals(
-                ReaderLayoutMode.PAGINATED,
-                preferences.value.readerPreferencesFor("novels").epubLayoutMode
-            )
+        } finally {
+            accountScopeStore.clear(profileId)
+            profileStore.remove(profileId)
+            previousActiveProfileId?.let(profileStore::markActive)
         }
     }
 

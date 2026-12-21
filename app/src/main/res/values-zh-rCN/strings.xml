@@ -4,7 +4,6 @@
     <string name="app_name">Lagrange</string>
     <string name="settings_category_permissions">权限</string>
     <string name="settings_category_permissions_summary">Lagrange 使用的 Android 权限</string>
-    <string name="settings_permissions_summary">Lagrange 使用的 Android 权限</string>
     <string name="settings_permissions_enabled">已启用</string>
     <string name="settings_permissions_not_enabled">未启用</string>
     <string name="settings_permissions_open_system">打开 Android 设置</string>
@@ -120,6 +119,8 @@
     <string name="settings_category_general_summary">启动行为、屏幕方向与通用偏好</string>
     <string name="settings_category_library">书库</string>
     <string name="settings_category_library_summary">浏览与书库展示</string>
+    <string name="settings_category_reader">阅读器</string>
+    <string name="settings_category_reader_summary">按书库独立配置阅读布局、外观与控制方式</string>
     <string name="settings_category_downloads">下载与离线</string>
     <string name="settings_category_downloads_summary">下载、存储与离线书库数据</string>
     <string name="settings_category_network">网络与同步</string>

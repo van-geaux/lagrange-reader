@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -131,12 +130,16 @@ class MainActivityBrowserRecreationInstrumentedTest {
                 assertEquals(persistedPreferences, preferencesAtActivityCreated.get())
                 composeRule.onNodeWithContentDescription("Account and settings").performClick()
                 composeRule.onNodeWithText("Options").performClick()
-                waitForText("Interface")
+                waitForText("Appearance")
 
+                composeRule.onNodeWithTag("options-category-appearance").performClick()
                 composeRule.onNodeWithText("Warm black").assertIsDisplayed()
                 composeRule.onNodeWithTag("options-reduce-motion").assertIsOn()
-                composeRule.onNodeWithText("Large").assertIsDisplayed()
-                composeRule.onNodeWithTag("options-list").performScrollToIndex(6)
+                composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
+                composeRule.onNodeWithTag("options-category-library").performClick()
+                composeRule.onNodeWithTag("options-library-card-size").assertIsDisplayed()
+                composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
+                composeRule.onNodeWithTag("options-category-reader").performClick()
                 composeRule.onNodeWithTag("options-reading-library").performScrollTo()
                 composeRule.onNodeWithText("Persisted preferences library").assertIsDisplayed()
                 composeRule.onNodeWithTag("options-reading-section-navigation")
@@ -148,16 +151,20 @@ class MainActivityBrowserRecreationInstrumentedTest {
                 composeRule.onNodeWithTag("options-reading-direction-right_to_left")
                     .performScrollTo()
                     .assertIsSelected()
+                    .performClick()
+                composeRule.onNodeWithTag("options-reading-section-typography")
+                    .performScrollTo()
+                    .performClick()
                 composeRule.onNodeWithText("Text size 130%").performScrollTo().assertIsDisplayed()
 
                 scenario.moveToState(Lifecycle.State.STARTED)
                 preferencesStore.save(resumedPreferences)
                 scenario.moveToState(Lifecycle.State.RESUMED)
                 waitForText("Text size 90%")
-                composeRule.onNodeWithTag("options-reading-direction-left_to_right")
-                    .assertIsSelected()
                 composeRule.onNodeWithText("Text size 90%").assertIsDisplayed()
-                composeRule.onNodeWithTag("options-list").performScrollToIndex(2)
+                composeRule.onNodeWithText("Left to right").performScrollTo().assertIsDisplayed()
+                composeRule.onNodeWithTag("book_orbit_top_bar_back").performClick()
+                composeRule.onNodeWithTag("options-category-appearance").performClick()
                 waitForText("OLED black")
                 composeRule.onNodeWithText("OLED black").assertIsDisplayed()
             }
