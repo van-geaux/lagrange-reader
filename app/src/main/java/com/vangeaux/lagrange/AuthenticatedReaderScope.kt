@@ -40,15 +40,22 @@ internal fun epubReaderPersistenceScopePrefix(scope: EpubReaderScope): String =
         serverUrl = scope.serverUrl
     )
 
+internal fun readerPersistenceAccountScope(
+    profile: ServerProfile,
+    authenticatedScope: String?
+): String? = authenticatedScope?.takeIf(String::isNotBlank)
+    ?: profile.localPersistenceScopeId?.takeIf(String::isNotBlank)
+
 internal fun resolveEpubReaderScope(context: Context, serverUrl: String? = null): EpubReaderScope? {
     val requestedServer = serverUrl?.takeIf(String::isNotBlank)
     val active = ServerProfileStore(context.applicationContext).active()
     val profile = active
-        ?.takeIf { requestedServer == null || serverUrlsMatch(it.serverUrl, requestedServer) }
+        ?.takeIf { requestedServer == null || persistenceServerUrlsMatch(it.serverUrl, requestedServer) }
         ?: return null
-    val accountScope = AuthenticatedAccountScopeStore(context.applicationContext).read(profile.id)
-        ?.takeIf(String::isNotBlank)
-        ?: return null
+    val accountScope = readerPersistenceAccountScope(
+        profile,
+        AuthenticatedAccountScopeStore(context.applicationContext).read(profile.id)
+    ) ?: return null
     return EpubReaderScope(
         serverUrl = normalizeServerUrl(profile.serverUrl) ?: profile.serverUrl.trim(),
         profileId = profile.id,
@@ -67,7 +74,7 @@ internal fun resolveReaderPreferenceOwner(
     if (active == null) {
         return if (requestedServer == null) LocalReaderPreferenceOwner else null
     }
-    if (requestedServer != null && !serverUrlsMatch(active.serverUrl, requestedServer)) {
+    if (requestedServer != null && !persistenceServerUrlsMatch(active.serverUrl, requestedServer)) {
         return null
     }
     val accountScope = AuthenticatedAccountScopeStore(context.applicationContext)

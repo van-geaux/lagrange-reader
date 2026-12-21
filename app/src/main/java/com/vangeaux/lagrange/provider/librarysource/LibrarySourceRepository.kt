@@ -5,10 +5,31 @@ import com.vangeaux.lagrange.R
 import com.vangeaux.lagrange.*
 import com.vangeaux.lagrange.core.*
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private fun librarySourceApplicationContext(context: Context): Context =
+    runCatching { context.applicationContext }.getOrNull() ?: context
 
 /** Provider-owned repository for user-selected local folders and WebDAV roots. */
-class LibrarySourceRepository(context: Context) : BookOrbitDataSource {
-    private val appContext = runCatching { context.applicationContext }.getOrNull() ?: context
+class LibrarySourceRepository internal constructor(
+    context: Context,
+    private val sources: () -> List<LibrarySource> = {
+        LibrarySourceStore(librarySourceApplicationContext(context)).readAll()
+    },
+    private val authorization: (String) -> String? = { sourceId ->
+        LibrarySourceCredentialsStore(librarySourceApplicationContext(context)).authorization(sourceId)
+    },
+    private val storageScopeId: (String) -> String? = { sourceId ->
+        librarySourceDownloadStorageScopeId(sourceId)
+    },
+    private val downloadStore: DownloadStore? = null,
+    private val webDavDownload: suspend (String, File, String?, String) -> Unit = { url, target, auth, root ->
+        com.vangeaux.lagrange.provider.webdav.WebDavClient().download(url, target, auth, root)
+    }
+) : BookOrbitDataSource {
+    private val appContext = librarySourceApplicationContext(context)
+    private val persistentDownloadStore by lazy { downloadStore ?: DownloadStore(appContext) }
     internal val profiles by lazy { ServerProfileStore(appContext) }
     internal val sourceStore by lazy { LibrarySourceStore(appContext) }
     internal val credentials by lazy { LibrarySourceCredentialsStore(appContext) }
@@ -43,6 +64,38 @@ class LibrarySourceRepository(context: Context) : BookOrbitDataSource {
     override suspend fun searchBooks(query: String) = catalog.searchBooks(query)
     override suspend fun loadBookDetail(book: BookSummary) = catalog.loadBookDetail(book)
     override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = null
+    override suspend fun loadLocalBooks(): List<BookSummary> = withContext(Dispatchers.IO) {
+        buildList {
+            for (source in sources().filter { it.kind == LibrarySourceKind.WEBDAV }) {
+                val sourceScope = this@LibrarySourceRepository.storageScopeId(source.id)
+                    ?.takeIf(String::isNotBlank)
+                val profileScope = runCatching {
+                    downloadStorageScopeId(appContext, LIBRARY_SOURCE_SERVER_URL)
+                }.getOrNull()?.takeIf(String::isNotBlank)
+                val records = (listOfNotNull(sourceScope, profileScope).distinct())
+                    .flatMap { scope -> persistentDownloadStore.readAll(LIBRARY_SOURCE_SERVER_URL, scope) }
+                    .filter { it.libraryId == source.id }
+                    .distinctBy { it.fileId }
+                records
+                    .mapNotNull { record ->
+                        val book = BookSummary(
+                            libraryId = record.libraryId,
+                            id = record.bookId,
+                            fileId = record.fileId,
+                            title = record.title,
+                            filename = record.filename,
+                            format = record.mimeType,
+                            mediaKind = record.mediaKind,
+                            localPath = record.localPath,
+                            downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
+                            updatedAtMillis = record.sourceUpdatedAtMillis
+                        )
+                        book.takeIf { downloadedFilePassesIntegrity(it, File(record.localPath)) }
+                    }
+                    .forEach(::add)
+            }
+        }
+    }
     override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
         throw UnsupportedOperationException("Ratings are not available for folder libraries.")
     override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState {
@@ -88,12 +141,33 @@ class LibrarySourceRepository(context: Context) : BookOrbitDataSource {
     }
     override suspend fun prepareEpubImageLibrarySource(book: BookSummary, allowRemoteCache: Boolean) =
         EpubImageLibrarySourceResult.Unavailable("Image libraries are not available for folder sources.")
-    override suspend fun restoreActiveReaderState(localOnly: Boolean): ReaderState? = null
+    override suspend fun restoreActiveReaderState(localOnly: Boolean): ReaderState? {
+        val scope = resolveEpubReaderScope(appContext, LIBRARY_SOURCE_SERVER_URL) ?: return null
+        val session = ActiveReaderStore(appContext).readSession(scope) ?: return null
+        return restoreActiveReaderState(session, localOnly)
+    }
+
+    override suspend fun restoreActiveReaderState(
+        session: ActiveReaderSession,
+        localOnly: Boolean
+    ): ReaderState? {
+        if (session.book.libraryId.isBlank()) return null
+        if (sources().none { it.id == session.book.libraryId }) return null
+        val state = runCatching { buildReaderState(session.book, localOnly) }.getOrNull() ?: return null
+        return state.copy(
+            book = session.book,
+            pageIndex = session.book.progressPageIndex ?: state.pageIndex,
+            readerPageIndex = session.book.readerPageIndex ?: state.readerPageIndex,
+            progressPercent = session.book.progressPercent,
+            initialLocatorJson = session.book.readerLocatorJson,
+            launchMode = session.launchMode
+        )
+    }
     override suspend fun loadCachedBrowserState(libraryId: String?): BrowserState? = null
     override suspend fun saveActiveReader(book: BookSummary, launchMode: ReaderLaunchMode) = Unit
     override suspend fun clearActiveReader() = Unit
     override suspend fun downloadBook(book: BookSummary, storageScopeId: String?, onProgress: (Float?) -> Unit): DownloadedBookFile {
-        val source = sourceStore.readAll().firstOrNull { it.id == book.libraryId }
+        val source = sources().firstOrNull { it.id == book.libraryId }
             ?: throw UserFacingException(appContext.getString(R.string.library_source_error_library_unavailable))
         val localPath = book.localPath?.takeIf(String::isNotBlank)
         if (source.kind == LibrarySourceKind.LOCAL_FOLDER && localPath?.isContentLocator() == true) {
@@ -109,16 +183,68 @@ class LibrarySourceRepository(context: Context) : BookOrbitDataSource {
             ?: throw UserFacingException(appContext.getString(R.string.library_source_error_file_unavailable))
         val scopedRemote = scopedLibrarySourceWebDavUrl(source, remote)
             ?: throw UserFacingException(appContext.getString(R.string.library_source_error_webdav_scope))
-        val target = File(
-            appContext.cacheDir,
-            "library-source/${librarySourceCacheFileName(book.fileId ?: book.id, book.format.orEmpty())}"
+        val serverUrl = LIBRARY_SOURCE_SERVER_URL
+        val fileId = book.fileId?.takeIf(String::isNotBlank) ?: book.id
+        val scope = storageScopeId?.takeIf(String::isNotBlank)
+            ?: this.storageScopeId(source.id)?.takeIf(String::isNotBlank)
+            ?: throw UserFacingException(appContext.getString(R.string.library_source_error_file_unavailable))
+        val existing = persistentDownloadStore.find(serverUrl, fileId, scope)
+        if (existing != null && !downloadUpdateAvailable(book, existing) &&
+            downloadedLocatorPassesIntegrity(appContext, book, existing.localPath)
+        ) {
+            onProgress(1f)
+            return DownloadedBookFile(
+                locator = existing.localPath,
+                directlyReadableFile = existing.localPath.takeUnless(String::isContentLocator)?.let(::File)
+            )
+        }
+        val target = persistentDownloadStore.ownedTargetOrIsolated(
+            serverUrl = serverUrl,
+            fileId = fileId,
+            title = book.title,
+            mediaKind = book.mediaKind,
+            formatHint = book.format ?: book.filename,
+            recordedPath = existing?.localPath,
+            storageScopeId = scope
         )
-        com.vangeaux.lagrange.provider.webdav.WebDavClient().download(
-            scopedRemote,
-            target,
-            credentials.authorization(source.id)?.takeIf { isSecureWebDavRoot(source.root) },
-            source.root
-        )
+        val parent = target.parentFile
+            ?: throw UserFacingException(appContext.getString(R.string.library_source_error_file_unavailable))
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw UserFacingException(appContext.getString(R.string.library_source_error_file_unavailable))
+        }
+        val staged = File(parent, ".${target.name}.part.${java.util.UUID.randomUUID()}")
+        try {
+            webDavDownload(
+                scopedRemote,
+                staged,
+                authorization(source.id)?.takeIf { isSecureWebDavRoot(source.root) },
+                source.root
+            )
+            if (!downloadedFilePassesIntegrity(book, staged)) {
+                throw UserFacingException(appContext.getString(R.string.library_source_error_file_unavailable))
+            }
+            atomicReplaceDownloadedFile(staged, target)
+            persistentDownloadStore.save(
+                DownloadRecord(
+                    serverUrl = serverUrl,
+                    profileId = LIBRARY_SOURCE_PROFILE_ID,
+                    storageScopeId = scope,
+                    fileId = fileId,
+                    bookId = book.id,
+                    libraryId = book.libraryId,
+                    title = book.title,
+                    filename = book.filename,
+                    localPath = target.absolutePath,
+                    mediaKind = book.mediaKind,
+                    mimeType = book.format,
+                    sourceUpdatedAtMillis = book.updatedAtMillis,
+                    sizeBytes = target.length(),
+                    origin = DownloadOrigin.MANUAL
+                )
+            )
+        } finally {
+            if (staged.exists()) staged.delete()
+        }
         onProgress(1f)
         return DownloadedBookFile(target.absolutePath, target)
     }

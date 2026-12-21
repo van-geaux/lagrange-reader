@@ -36,6 +36,14 @@ class LibrarySourceTest {
     }
 
     @Test
+    fun `library source download scope is stable and isolated by source`() {
+        val first = requireNotNull(librarySourceDownloadStorageScopeId("source-a"))
+
+        assertEquals(first, librarySourceDownloadStorageScopeId("source-a"))
+        org.junit.Assert.assertNotEquals(first, librarySourceDownloadStorageScopeId("source-b"))
+    }
+
+    @Test
     fun `unknown organization values safely default to book folders`() {
         val restored = requireNotNull(LibrarySource.fromJson(
             JSONObject()

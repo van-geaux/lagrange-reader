@@ -12,7 +12,8 @@ class LibrarySourceProfileTest {
                 id = "library-source-profile",
                 serverUrl = "library-source://local",
                 providerId = PROVIDER_LIBRARY_SOURCE,
-                displayName = "Folder libraries"
+                displayName = "Folder libraries",
+                localPersistenceScopeId = "local-profile:library-source-profile"
             ),
             librarySourceServerProfile()
         )

@@ -73,7 +73,7 @@ class ActiveReaderStore private constructor(
         readScopedUnlocked()
             .asSequence()
             .filter { root ->
-                serverUrlsMatch(root.optString("serverUrl"), serverUrl) &&
+                persistenceServerUrlsMatch(root.optString("serverUrl"), serverUrl) &&
                     root.optString("storageScopeId") == storageScopeId
             }
             .mapNotNull { it.toSession() }
@@ -127,7 +127,7 @@ class ActiveReaderStore private constructor(
     /** Legacy quarantine lookup only. It never reads v2 scoped sessions. */
     internal suspend fun readSession(serverUrl: String): ActiveReaderSession? = activeReaderStoreProcessMutex.withLock {
         val root = readRootUnlocked() ?: return@withLock null
-        if (root.has("sessions") || !serverUrlsMatch(root.optString("serverUrl"), serverUrl)) {
+        if (root.has("sessions") || !persistenceServerUrlsMatch(root.optString("serverUrl"), serverUrl)) {
             return@withLock null
         }
         root.toSession()
@@ -139,7 +139,7 @@ class ActiveReaderStore private constructor(
             val root = readRootUnlocked() ?: return@processLock
             if (root.has("sessions")) return@processLock
             if (
-                serverUrlsMatch(root.optString("serverUrl"), serverUrl) &&
+                persistenceServerUrlsMatch(root.optString("serverUrl"), serverUrl) &&
                 root.optJSONObject("book")?.optString("id") == bookId
             ) file.delete()
         }
@@ -339,7 +339,7 @@ class ActiveReaderStore private constructor(
     )
 
     private fun JSONObject.matches(scope: EpubReaderScope): Boolean =
-        serverUrlsMatch(optString("serverUrl"), scope.serverUrl) &&
+        persistenceServerUrlsMatch(optString("serverUrl"), scope.serverUrl) &&
             optString("profileId") == scope.profileId &&
             optString("providerId") == scope.providerId &&
             optString("accountScope") == scope.accountScope

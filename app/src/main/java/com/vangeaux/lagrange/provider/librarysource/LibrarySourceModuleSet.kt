@@ -14,7 +14,8 @@ internal class LibrarySourceModuleSet(private val repository: LibrarySourceRepos
         override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean) = repository.buildReaderState(book, localOnly)
         override suspend fun prepareEpubImageLibrarySource(book: BookSummary, allowRemoteCache: Boolean) =
             repository.prepareEpubImageLibrarySource(book, allowRemoteCache)
-        override suspend fun restoreActiveReaderState(session: ActiveReaderSession, localOnly: Boolean) = null
+        override suspend fun restoreActiveReaderState(session: ActiveReaderSession, localOnly: Boolean) =
+            repository.restoreActiveReaderState(session, localOnly)
     }
     val downloads: DownloadModule = object : DownloadModule {
         override val handlesDownloadsDirectly = true
@@ -25,7 +26,7 @@ internal class LibrarySourceModuleSet(private val repository: LibrarySourceRepos
         override suspend fun deleteLocalCopies(book: BookSummary) = setOfNotNull(book.fileId)
     }
     val localBooks: LocalBooksModule = object : LocalBooksModule {
-        override suspend fun loadLocalBooks() = emptyList<BookSummary>()
+        override suspend fun loadLocalBooks() = repository.loadLocalBooks()
     }
     val readingStatus: ReadingStatusModule = object : ReadingStatusModule {
         override suspend fun setBookReadingStatus(book: BookSummary, status: BookReadStatus) = unavailable()

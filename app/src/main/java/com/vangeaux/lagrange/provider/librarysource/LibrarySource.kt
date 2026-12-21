@@ -2,6 +2,7 @@ package com.vangeaux.lagrange.provider.librarysource
 
 import android.content.Context
 import com.vangeaux.lagrange.ServerProfile
+import com.vangeaux.lagrange.localProfilePersistenceScopeId
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -11,11 +12,22 @@ const val PROVIDER_LIBRARY_SOURCE = "library-source"
 internal const val LIBRARY_SOURCE_PROFILE_ID = "library-source-profile"
 internal const val LIBRARY_SOURCE_SERVER_URL = "library-source://local"
 
+internal fun librarySourceDownloadStorageScopeId(sourceId: String): String? {
+    if (sourceId.isBlank()) return null
+    val identity = "$LIBRARY_SOURCE_PROFILE_ID\u0000$sourceId"
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(identity.toByteArray(Charsets.UTF_8))
+        .joinToString("") { byte -> "%02x".format(byte) }
+        .take(32)
+    return "library-source:$digest"
+}
+
 internal fun librarySourceServerProfile(): ServerProfile = ServerProfile(
     id = LIBRARY_SOURCE_PROFILE_ID,
     serverUrl = LIBRARY_SOURCE_SERVER_URL,
     providerId = PROVIDER_LIBRARY_SOURCE,
-    displayName = "Folder libraries"
+    displayName = "Folder libraries",
+    localPersistenceScopeId = localProfilePersistenceScopeId(LIBRARY_SOURCE_PROFILE_ID)
 )
 
 private fun isValidLibrarySourceWebDavRoot(value: String): Boolean = runCatching {

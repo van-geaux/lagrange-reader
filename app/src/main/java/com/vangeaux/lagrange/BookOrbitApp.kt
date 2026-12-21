@@ -967,7 +967,9 @@ private fun ReaderScreen(
             val activeProfile = remember(epubSource, state.book.id, state.book.fileId) {
                 ServerProfileStore(context).active()
             }
-            val accountScope = activeProfile?.id?.let { AuthenticatedAccountScopeStore(context).read(it) }
+            val authenticatedAccountScope = activeProfile?.id?.let { AuthenticatedAccountScopeStore(context).read(it) }
+            val accountScope = authenticatedAccountScope
+                ?: activeProfile?.localPersistenceScopeId?.takeIf(String::isNotBlank)
             val readerAccountScope = remember(activeProfile?.id, accountScope) {
                 accountScope ?: "unresolved-${UUID.randomUUID()}"
             }
