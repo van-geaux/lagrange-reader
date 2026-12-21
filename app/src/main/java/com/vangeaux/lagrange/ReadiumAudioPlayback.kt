@@ -536,6 +536,14 @@ internal class AudiobookMediaSessionCallback(
     ): ListenableFuture<LibraryResult<MediaItem>> =
         onGetAndroidAutoLibraryRoot(serviceProvider(), browser, params)
 
+    override fun onSubscribe(
+        session: MediaLibraryService.MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        parentId: String,
+        params: MediaLibraryService.LibraryParams?
+    ): ListenableFuture<LibraryResult<Void>> =
+        com.google.common.util.concurrent.Futures.immediateFuture(LibraryResult.ofVoid(params))
+
     override fun onGetChildren(
         session: MediaLibraryService.MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
