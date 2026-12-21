@@ -128,4 +128,41 @@
     <string name="settings_category_network">Network &amp; Sync</string>
     <string name="settings_category_network_summary">Background refresh and synchronization</string>
     <string name="browse_local_books_empty_help">To read offline, download a book from its details. Saved books will appear here.</string>
+
+    <!-- Library sources -->
+    <string name="library_source_add_title">Add folder library</string>
+    <string name="library_source_add_action">Add folder library</string>
+    <string name="library_source_local_folder">Local folder</string>
+    <string name="library_source_webdav">WebDAV</string>
+    <string name="library_source_name">Source name</string>
+    <string name="library_source_choose_local_folder">Choose local folder</string>
+    <string name="library_source_change_local_folder">Change local folder</string>
+    <string name="library_source_folder_selected">Folder selected</string>
+    <string name="library_source_webdav_root">WebDAV root URL</string>
+    <string name="library_source_webdav_root_hint" translatable="false">https://example.com/library</string>
+    <string name="library_source_username_optional">Username (optional)</string>
+    <string name="library_source_password_optional">Password (optional)</string>
+    <string name="library_source_folder_organization">Folder organization</string>
+    <string name="library_source_series_folders">Series are folders</string>
+    <string name="library_source_book_folder">Each book is a folder</string>
+    <string name="library_source_cancel">Cancel</string>
+    <string name="library_source_test_and_add">Test and add</string>
+    <string name="library_source_add">Add source</string>
+    <string name="library_source_error_access">Unable to keep access to that folder. Choose it again and allow access.</string>
+    <string name="library_source_error_name">Enter a source name.</string>
+    <string name="library_source_error_organization">Choose how folders organize books.</string>
+    <string name="library_source_error_choose_folder">Choose a local folder.</string>
+    <string name="library_source_error_webdav_url">Enter a valid HTTP or HTTPS WebDAV root URL.</string>
+    <string name="library_source_error_credentials">Enter both a username and password, or leave both blank.</string>
+    <string name="library_source_error_connection">Could not reach the WebDAV server. Check the network, address, and TLS certificate.</string>
+    <string name="library_source_error_webdav_access_denied">WebDAV access was denied (HTTP %1$d). Check the credentials and account permissions.</string>
+    <string name="library_source_error_not_webdav">That address or method is not a WebDAV endpoint.</string>
+    <string name="library_source_error_webdav_redirect">The WebDAV server redirected the request (HTTP %1$d). Enter its final WebDAV address.</string>
+    <string name="library_source_error_webdav_http_status">The WebDAV server returned HTTP %1$d.</string>
+    <string name="library_source_error_webdav_invalid_response">The server responded, but did not return a valid WebDAV listing.</string>
+    <string name="library_source_error_webdav_parser">This Android version could not safely parse the WebDAV response.</string>
+    <string name="library_source_error_https_credentials">Use an HTTPS WebDAV root when providing credentials.</string>
+    <string name="library_source_error_library_unavailable">The selected folder library is no longer available.</string>
+    <string name="library_source_error_file_unavailable">The selected folder file is unavailable.</string>
+    <string name="library_source_error_webdav_scope">The WebDAV file is outside the selected source.</string>
 </resources>

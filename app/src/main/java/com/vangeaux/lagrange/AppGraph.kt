@@ -45,7 +45,9 @@ class AppGraph private constructor(
             )
             if (bookOrbitRepository == null) {
                 coordinator.setAudioSessionHistoryOpener(null)
-                if (source is GrimmoryRepository || source is AudiobookshelfRepository) {
+                if (source is GrimmoryRepository || source is AudiobookshelfRepository ||
+                    source is com.vangeaux.lagrange.provider.librarysource.LibrarySourceRepository
+                ) {
                     val authenticatedMedia = resolveProviderAuthenticatedMediaModule(source)
                     controller.setStreamingAuthentication(
                         headersProvider = { url -> authenticatedMedia.requestHeaders(url.toString()) },
@@ -98,6 +100,8 @@ class AppGraph private constructor(
                 PROVIDER_KAVITA -> KavitaRepository(context)
                 PROVIDER_GRIMMORY -> GrimmoryRepository(context)
                 PROVIDER_AUDIOBOOKSHELF -> AudiobookshelfRepository(context)
+                com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE ->
+                    com.vangeaux.lagrange.provider.librarysource.LibrarySourceRepository(context)
                 PROVIDER_OPDS -> OpdsRepository(context, activeProfile.serverUrl)
                 PROVIDER_CALIBRE_WEB_AUTOMATED -> OpdsRepository(
                     context, activeProfile.serverUrl, legacyCwaProfileId = activeProfile.id
@@ -178,7 +182,8 @@ internal fun audioPlaybackOpenerForRepositoryType(
 ): (suspend (ReaderState, Boolean) -> Boolean)? {
     val supportsAudiobookPlayback =
         BookOrbitRepository::class.java.isAssignableFrom(repositoryType) ||
-            GrimmoryRepository::class.java.isAssignableFrom(repositoryType) ||
-            AudiobookshelfRepository::class.java.isAssignableFrom(repositoryType)
+        GrimmoryRepository::class.java.isAssignableFrom(repositoryType) ||
+        AudiobookshelfRepository::class.java.isAssignableFrom(repositoryType) ||
+        com.vangeaux.lagrange.provider.librarysource.LibrarySourceRepository::class.java.isAssignableFrom(repositoryType)
     return opener.takeIf { supportsAudiobookPlayback }
 }

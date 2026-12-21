@@ -169,7 +169,7 @@ internal suspend fun openReadiumRemoteComic(
     }
     val client = httpClient ?: resolveActiveProviderAuthenticatedMediaModule(context.applicationContext).let { media ->
         AuthenticatedReadiumHttpClient(
-            delegate = DefaultHttpClient(),
+            delegate = RedirectDisabledReadiumHttpClient(),
             headersProvider = { url -> media.requestHeaders(url.toString()) },
             recoverAuthentication = media::recoverAuthentication
         )
@@ -1202,7 +1202,7 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         val absoluteUrl = AbsoluteUrl(url) ?: return@withContext null
         val media = resolveActiveProviderAuthenticatedMediaModule(applicationContext)
         val client = AuthenticatedReadiumHttpClient(
-            delegate = DefaultHttpClient(),
+            delegate = RedirectDisabledReadiumHttpClient(),
             headersProvider = { requestUrl -> media.requestHeaders(requestUrl.toString()) },
             recoverAuthentication = media::recoverAuthentication
         )

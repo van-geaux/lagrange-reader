@@ -6,7 +6,7 @@
 
 # Lagrange Reader
 
-An offline-first Android reader for BookOrbit, Komga, Kavita, Grimmory, Audiobookshelf, and generic OPDS 1 catalogs.
+An offline-first Android reader for BookOrbit, Komga, Kavita, Grimmory, Audiobookshelf, generic OPDS 1 catalogs, and local-folder/WebDAV libraries.
 
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
 [![Version 2.3.0](https://img.shields.io/badge/version-2.3.0-blue)](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.3.0)
@@ -15,11 +15,11 @@ An offline-first Android reader for BookOrbit, Komga, Kavita, Grimmory, Audioboo
 
 </div>
 
-Lagrange Reader is an independent Android app for reading and listening to books from [BookOrbit](https://github.com/BookOrbit), [Komga](https://komga.org/), [Kavita](https://www.kavitareader.com/), [Grimmory](https://grimmory.org/), and [Audiobookshelf](https://www.audiobookshelf.org/) servers, plus generic OPDS 1 catalogs. It began with a personal need: I wanted an app that lets me take my library with me and read offline.
+Lagrange Reader is an independent Android app for reading and listening to books from [BookOrbit](https://github.com/BookOrbit), [Komga](https://komga.org/), [Kavita](https://www.kavitareader.com/), [Grimmory](https://grimmory.org/), and [Audiobookshelf](https://www.audiobookshelf.org/) servers, plus generic OPDS 1 catalogs, local folders, and WebDAV sources. It began with a personal need: I wanted an app that lets me take my library with me and read offline.
 
-It is now for anyone who wants a native Android experience for a library available from one of these servers or an OPDS 1 catalog, whether they operate the server themselves or access it through an account or catalog URL.
+It is now for anyone who wants a native Android experience for a library available from one of these servers, an OPDS 1 catalog, a local folder, or a WebDAV root, whether they operate the server themselves or access it through an account or catalog URL.
 
-Your configured library source remains the source of truth for its catalog. Lagrange is the Android client: it lets you browse, download, read, listen where supported, and keep working when your connection is unavailable. When you reconnect, queued progress and other supported changes synchronize back to the active source.
+Your configured library source remains the source of truth for its catalog. Lagrange is the Android client: it lets you browse, download, read, listen where supported, and keep working when your connection is unavailable. Progress synchronization is provider-specific; local-folder and WebDAV sources do not sync reading state.
 
 Development was AI-assisted, with the implementation, testing, and product decisions reviewed by the project owner.
 
@@ -80,7 +80,7 @@ The important boundary is simple: the configured provider stays authoritative, w
 
 ## Supported servers and catalogs
 
-Supported sources include native server integrations for BookOrbit, Komga, Kavita, Grimmory, and Audiobookshelf, plus generic OPDS 1 catalog feeds. OPDS is a catalog/feed, not a server product; capabilities and authentication vary by source.
+Supported sources include native server integrations for BookOrbit, Komga, Kavita, Grimmory, and Audiobookshelf, generic OPDS 1 catalog feeds, local folders, and WebDAV. OPDS is a catalog/feed, not a server product; capabilities and authentication vary by source.
 
 - [BookOrbit](docs/providers/bookorbit/)
 - [Komga](docs/providers/komga/)
@@ -88,6 +88,7 @@ Supported sources include native server integrations for BookOrbit, Komga, Kavit
 - [Grimmory](docs/providers/grimmory/) — native `/api/v1` integration; refresh-token rotation and authenticated status/progress read-after-write remain unverified. See the [integration status](docs/providers/grimmory/integration.md).
 - [Audiobookshelf](docs/providers/audiobookshelf/integration.md) — username/password sign-in and optional server-configured OIDC/SSO; live OIDC and device validation remain pending.
 - [OPDS 1 catalogs](docs/providers/opds/integration.md) — generic Atom-feed browsing, acquisition downloads, paging, and optional Basic Auth. Bearer/cookie auth and server-specific extensions are unsupported; existing Calibre-Web Automated profiles remain compatible, but new CWA setup is not offered.
+- [Local folders and WebDAV](docs/providers/folder-libraries.md) — add multiple independent folder sources, choose a per-source folder organization, and browse nested paths from the Library. Server-side reading-state sync is unavailable for these sources.
 
 See the linked integration guides for authentication details. Provider-specific validation is tracked in the [provider function matrix](docs/provider-checklists/module-function-matrix.md).
 

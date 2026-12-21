@@ -239,6 +239,21 @@ Audiobookshelf is integrated as a distinct provider backed by its own server con
 
 - The user confirmed Audiobookshelf online streaming, compact-player-first behavior, and remote EPUB reading; exact build/server/device/item details for the remote EPUB confirmation are not recorded. The separate downloaded-M4B detail-screen retest remains pending. Final source/test/build evidence is in the [integration guide](../providers/audiobookshelf/integration.md), and manual checks are in the [Audiobookshelf checklist](audiobookshelf.md). No download behavior or live progress read-back is claimed.
 
+## Folder libraries implementation checkpoint
+
+Local-folder and WebDAV source integration is implemented as a separate provider adapter. The following `V` statuses reflect source/module implementation and focused automated evidence only; local storage grants, live WebDAV authentication, and reader flows still need device validation. See the [folder libraries guide](../providers/folder-libraries.md) and [manual checklist](folder-libraries.md).
+
+| Function | Status | Source/test evidence | UI/capability note |
+|---|---:|---|---|
+| Add multiple local/WebDAV sources as separate libraries | V | `LibrarySourceStore`, provider library/catalog modules, resolver and source-count tests | Add through the server/profile switcher; source metadata is independent. |
+| Persist source-specific organization | V | Source JSON persistence and catalog projection tests cover both `SERIES_AS_FOLDERS` and `BOOK_AS_FOLDER` | User must choose a mode for each source at add time. |
+| OPDS-style nested path navigation | V | Catalog navigation and nested-path projection tests | Back/breadcrumb behavior remains pending device validation. |
+| Local SAF tree discovery and read access | V | `DocumentFile` adapter and Android source compilation | Persistent grant/revocation behavior needs device validation. |
+| WebDAV PROPFIND and authenticated source scope | V | MockWebServer transport/XML tests and origin/path/credential-scope tests | Live Basic Auth and cross-source isolation remain pending. |
+| EPUB/PDF/comic/audiobook file opening | V | Reader/download module mapping and Kotlin compilation | Format-specific live/device behavior remains pending. |
+| Server-side progress/status/rating/annotation sync | U | Provider modules explicitly report unsupported behavior | Keep synchronization actions hidden or unavailable. |
+| Offline metadata-cache management | U | Provider cache module reports unavailable | Do not reuse BookOrbit cache controls. |
+
 ## Blank target-server column template
 
 When adding a target server, copy this column and replace `[TARGET]` with its provider name. Do not reuse another provider's status without verifying the new provider's contract.

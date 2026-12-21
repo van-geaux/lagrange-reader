@@ -53,6 +53,11 @@ import com.vangeaux.lagrange.core.ProviderFeatureAvailability
 import com.vangeaux.lagrange.core.ProviderSessionModule
 import com.vangeaux.lagrange.core.ServerHostedOidcModule
 import com.vangeaux.lagrange.provider.*
+import com.vangeaux.lagrange.provider.librarysource.LibrarySource
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceCredentialsStore
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceKind
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceStore
+import com.vangeaux.lagrange.provider.librarysource.librarySourceServerProfile
 import com.vangeaux.lagrange.epubtts.EpubTtsModuleImpl
 
 private const val HOME_LIBRARY_REFRESH_CONCURRENCY = 3
@@ -982,6 +987,20 @@ class AppCoordinator internal constructor(
     private var sessionHistoryStore: AudiobookSessionHistoryStore? = null
 
     fun configuredServerProfiles(): List<ServerProfile> = serverProfileStore?.readAll().orEmpty()
+
+    internal fun addLibrarySource(source: LibrarySource, username: String?, password: String?) {
+        val context = uiContext ?: return
+        val sourceStore = LibrarySourceStore(context)
+        if (source.kind == LibrarySourceKind.WEBDAV && !username.isNullOrBlank() && !password.isNullOrBlank()) {
+            LibrarySourceCredentialsStore(context).write(source.id, username, password)
+        }
+        sourceStore.upsert(source)
+        val profiles = serverProfileStore ?: return
+        val fileProfile = profiles.readAll().firstOrNull { it.id == librarySourceServerProfile().id }
+            ?: librarySourceServerProfile()
+        profiles.upsert(fileProfile.copy(lastUsedAtMillis = System.currentTimeMillis()), makeActive = false)
+        switchToServerProfile(fileProfile.id)
+    }
 
     fun switchToServerProfile(profileId: String) {
         val profile = serverProfileStore?.readAll()?.firstOrNull { it.id == profileId } ?: return
