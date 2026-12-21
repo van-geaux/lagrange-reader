@@ -1330,12 +1330,15 @@ internal class AndroidAutoCatalogBridge private constructor(
         }
     }
 
-    suspend fun resolveChildren(parentId: String): List<AndroidAutoNodeSpec> =
+    suspend fun resolveChildren(
+        parentId: String,
+        serviceActiveBook: BookSummary? = null
+    ): List<AndroidAutoNodeSpec> =
         withContext(Dispatchers.IO) {
             val parsed = AndroidAutoMediaId.parse(parentId) ?: return@withContext emptyList()
             val snapshot = loadSnapshot()
             val controller = (application as? BookOrbitApplication)?.audioPlaybackController
-            val liveSessionBook = runCatching {
+            val liveSessionBook = serviceActiveBook ?: runCatching {
                 controller?.session()?.value?.activeBookSummary()
             }.getOrNull()
             val activeBook = liveSessionBook ?: snapshot.activeBook
@@ -3284,7 +3287,10 @@ internal fun onGetAndroidAutoChildren(
     val svc = service
         ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_INVALID_STATE))
     return svc.libraryScope.futureResult {
-        val specs = AndroidAutoCatalogBridge.getInstance(svc).resolveChildren(parentId)
+        val specs = AndroidAutoCatalogBridge.getInstance(svc).resolveChildren(
+            parentId = parentId,
+            serviceActiveBook = svc.activeSession()?.activeBookSummary()
+        )
         val pagedSpecs = paginateAndroidAutoSpecs(specs, page, pageSize)
         val items = pagedSpecs.map { spec ->
             spec.toMediaItem(svc.packageName).also { item ->
