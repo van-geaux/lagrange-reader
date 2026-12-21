@@ -1438,6 +1438,8 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
                 val hasChapters = book.audioChapters.isNotEmpty() || audioFiles.size > 1
                 refreshAndroidAutoCustomLayout(currentSpeed, hasChaptersOverride = hasChapters)
                 grantBookCoverPermissions(this@ReadiumAudioPlaybackService, book)
+                mediaLibrarySession?.notifyChildrenChanged(ANDROID_AUTO_TAB_CONTINUE_ID, Int.MAX_VALUE, null)
+                mediaLibrarySession?.notifyChildrenChanged(ANDROID_AUTO_ACTIVE_CHAPTERS_ID, Int.MAX_VALUE, null)
                 return session.also {
                     refreshAndroidAutoCustomLayout(currentSpeed, hasChaptersOverride = hasChapters)
                     libraryScope.launch {

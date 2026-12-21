@@ -3698,6 +3698,7 @@ internal suspend fun ReadiumAudioPlaybackService.currentSessionMediaItemsWithPos
     val active = activeSession()
         ?: return@withContext MediaItemsWithStartPosition(emptyList(), 0, 0L)
     mediaLibrarySession?.notifyChildrenChanged(ANDROID_AUTO_TAB_CONTINUE_ID, Int.MAX_VALUE, null)
+    mediaLibrarySession?.notifyChildrenChanged(ANDROID_AUTO_ACTIVE_CHAPTERS_ID, Int.MAX_VALUE, null)
     librarySessionPlayer?.notifyTimelineAndMetadataChanged()
     librarySessionPlayer?.armPrePreparedPlaylistGuard()
     val coverUri = androidAutoCoverUri(packageName, active.book.id, active.book.libraryId)
