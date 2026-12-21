@@ -1311,6 +1311,15 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
 
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
 
+    override fun onPause() {
+        // A closing reader stops reading aloud at once, not after its closing transition ends
+        // and onDestroy runs, which let another sentence start.
+        if (isFinishing && !isChangingConfigurations && ::readAloud.isInitialized && readAloud.hasSession) {
+            readAloud.close()
+        }
+        super.onPause()
+    }
+
     override fun onStop() {
         if (
             shouldPauseEpubReadingSessionOnStop(
