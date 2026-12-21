@@ -212,6 +212,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import com.vangeaux.lagrange.provider.librarysource.LibrarySource
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceAddMenu
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
@@ -1769,6 +1771,7 @@ internal fun NativeLibraryBrowserScreen(
     onCancelOfflineCacheUpdate: suspend () -> Unit = {},
     onClearOfflineCache: suspend () -> Unit = {},
     onForgetSavedLoginCredentials: () -> Unit = {},
+    onAddLibrarySource: (LibrarySource, String?, String?) -> Unit = { _, _, _ -> },
     bookDetailRequest: AudioBookDetailRequest? = null,
     onBookDetailRequestConsumed: (Long) -> Unit = {},
     bottomOverlay: (@Composable () -> Unit)? = null
@@ -1898,6 +1901,7 @@ internal fun NativeLibraryBrowserScreen(
     var pendingLocalDelete by remember { mutableStateOf<BookSummary?>(null) }
     var pendingSingleLocalDelete by remember { mutableStateOf(false) }
     var showChangeServerEditor by rememberSaveable { mutableStateOf(false) }
+    var showLibrarySourceAdd by rememberSaveable { mutableStateOf(false) }
 
     var serverProfilesRevision by rememberSaveable { mutableIntStateOf(0) }
     var pendingServerRemoval by remember { mutableStateOf<ServerProfile?>(null) }
@@ -2354,6 +2358,13 @@ internal fun NativeLibraryBrowserScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.browse_choose_server))
+                    OutlinedButton(
+                        onClick = {
+                            showChangeServerEditor = false
+                            showLibrarySourceAdd = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(R.string.library_source_add_action)) }
                     Button(
                         onClick = {
                             showChangeServerEditor = false
@@ -2387,6 +2398,24 @@ internal fun NativeLibraryBrowserScreen(
             dismissButton = {
                 TextButton(onClick = { showChangeServerEditor = false }) { Text(stringResource(R.string.common_cancel)) }
             }
+        )
+    }
+    if (showLibrarySourceAdd) {
+        AlertDialog(
+            onDismissRequest = { showLibrarySourceAdd = false },
+            title = { Text(stringResource(R.string.library_source_add_title)) },
+            text = {
+                LibrarySourceAddMenu(
+                    modifier = Modifier.fillMaxWidth(),
+                    onDismiss = { showLibrarySourceAdd = false },
+                    onSourceAdded = { source, username, password ->
+                        onAddLibrarySource(source, username, password)
+                        showLibrarySourceAdd = false
+                        serverProfilesRevision += 1
+                    }
+                )
+            },
+            confirmButton = {}
         )
     }
     pendingServerRemoval?.let { profile ->

@@ -4,9 +4,9 @@ import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.readium.r2.shared.util.AbsoluteUrl
@@ -71,7 +71,7 @@ internal class AuthenticatedMedia3HttpDataSource(
         val absoluteUrl = AbsoluteUrl(uri.toString())
             ?: throw IOException("The audiobook stream URL is invalid.")
         val headers = runBlocking { headersProvider(absoluteUrl) }
-        return DefaultHttpDataSource.Factory()
+        return OkHttpDataSource.Factory(newRedirectDisabledOkHttpClient())
             .setDefaultRequestProperties(headers)
             .createDataSource()
             .also { dataSource ->

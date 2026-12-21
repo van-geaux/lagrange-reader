@@ -586,6 +586,7 @@ private fun BookOrbitDestination(
             onCancelOfflineCacheUpdate = coordinator::cancelOfflineCacheUpdate,
             onClearOfflineCache = coordinator::clearOfflineCache,
             onForgetSavedLoginCredentials = coordinator::forgetSavedLoginCredentials,
+            onAddLibrarySource = coordinator::addLibrarySource,
             bookDetailRequest = audioPlaybackController?.bookDetailRequest?.collectAsState()?.value,
             onBookDetailRequestConsumed = { sequence ->
                 audioPlaybackController?.consumeBookDetailRequest(sequence)

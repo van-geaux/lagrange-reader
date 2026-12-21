@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange
 
 import android.content.Context
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -31,6 +32,7 @@ fun serverProviderDisplayName(providerId: String): String = when (providerId) {
     PROVIDER_AUDIOBOOKSHELF -> "Audiobookshelf"
     PROVIDER_OPDS -> "OPDS"
     PROVIDER_CALIBRE_WEB_AUTOMATED -> "Calibre-Web Automated"
+    PROVIDER_LIBRARY_SOURCE -> "Folder libraries"
     else -> "server"
 }
 

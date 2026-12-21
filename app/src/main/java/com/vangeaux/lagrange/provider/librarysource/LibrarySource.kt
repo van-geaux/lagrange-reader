@@ -1,0 +1,142 @@
+package com.vangeaux.lagrange.provider.librarysource
+
+import android.content.Context
+import com.vangeaux.lagrange.ServerProfile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+import java.util.UUID
+
+const val PROVIDER_LIBRARY_SOURCE = "library-source"
+internal const val LIBRARY_SOURCE_PROFILE_ID = "library-source-profile"
+internal const val LIBRARY_SOURCE_SERVER_URL = "library-source://local"
+
+internal fun librarySourceServerProfile(): ServerProfile = ServerProfile(
+    id = LIBRARY_SOURCE_PROFILE_ID,
+    serverUrl = LIBRARY_SOURCE_SERVER_URL,
+    providerId = PROVIDER_LIBRARY_SOURCE,
+    displayName = "Folder libraries"
+)
+
+private fun isValidLibrarySourceWebDavRoot(value: String): Boolean = runCatching {
+    val uri = URI(value)
+    val pathSegments = uri.path.orEmpty().split('/')
+    (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) &&
+        !uri.host.isNullOrBlank() && uri.userInfo == null && uri.query == null && uri.fragment == null &&
+        pathSegments.none { it == "." || it == ".." }
+}.getOrDefault(false)
+
+internal fun isSecureWebDavRoot(value: String): Boolean = runCatching {
+    val uri = URI(value)
+    uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+        uri.userInfo == null && uri.query == null && uri.fragment == null
+}.getOrDefault(false)
+
+internal fun requiresHttpsForWebDavCredentials(root: String, username: String, password: String): Boolean =
+    username.isNotBlank() && password.isNotBlank() && !isSecureWebDavRoot(root)
+
+internal enum class LibrarySourceKind(val storageValue: String) {
+    LOCAL_FOLDER("local_folder"),
+    WEBDAV("webdav");
+
+    companion object {
+        fun fromStorage(value: String?): LibrarySourceKind? = entries.firstOrNull { it.storageValue == value }
+    }
+}
+
+internal enum class FolderOrganization(val storageValue: String) {
+    SERIES_AS_FOLDERS("series_as_folders"),
+    BOOK_AS_FOLDER("book_as_folder");
+
+    companion object {
+        fun fromStorage(value: String?): FolderOrganization =
+            entries.firstOrNull { it.storageValue == value } ?: BOOK_AS_FOLDER
+    }
+}
+
+internal data class LibrarySource(
+    val id: String,
+    val name: String,
+    val kind: LibrarySourceKind,
+    val root: String,
+    val organization: FolderOrganization
+) {
+    init {
+        require(id.isNotBlank())
+        require(name.isNotBlank())
+        require(root.isNotBlank())
+        when (kind) {
+            LibrarySourceKind.LOCAL_FOLDER -> require(root.startsWith("content://"))
+            LibrarySourceKind.WEBDAV -> require(isValidLibrarySourceWebDavRoot(root))
+        }
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("kind", kind.storageValue)
+        .put("root", root)
+        .put("organization", organization.storageValue)
+
+    companion object {
+        fun fromJson(json: JSONObject): LibrarySource? {
+            val id = json.optString("id").trim().takeIf(String::isNotEmpty) ?: return null
+            val name = json.optString("name").trim().takeIf(String::isNotEmpty) ?: return null
+            val kind = LibrarySourceKind.fromStorage(json.optString("kind")) ?: return null
+            val root = json.optString("root").trim().takeIf(String::isNotEmpty) ?: return null
+            return runCatching {
+                LibrarySource(
+                    id = id,
+                    name = name,
+                    kind = kind,
+                    root = root,
+                    organization = FolderOrganization.fromStorage(json.optString("organization"))
+                )
+            }.getOrNull()
+        }
+    }
+}
+
+internal class LibrarySourceStore(context: Context) {
+    private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+    @Synchronized
+    fun readAll(): List<LibrarySource> = runCatching {
+        val array = JSONArray(preferences.getString(SOURCES_KEY, "[]"))
+        buildList {
+            for (index in 0 until array.length()) {
+                array.optJSONObject(index)?.let(LibrarySource::fromJson)?.let(::add)
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    @Synchronized
+    fun upsert(source: LibrarySource) {
+        val sources = readAll().associateBy { it.id }.toMutableMap()
+        sources[source.id] = source
+        save(sources.values.toList())
+    }
+
+    @Synchronized
+    fun remove(sourceId: String) {
+        save(readAll().filterNot { it.id == sourceId })
+    }
+
+    @Synchronized
+    fun updateOrganization(sourceId: String, organization: FolderOrganization): Boolean {
+        val current = readAll().firstOrNull { it.id == sourceId } ?: return false
+        upsert(current.copy(organization = organization))
+        return true
+    }
+
+    private fun save(sources: List<LibrarySource>) {
+        preferences.edit().putString(SOURCES_KEY, JSONArray(sources.map(LibrarySource::toJson)).toString()).apply()
+    }
+
+    private companion object {
+        const val PREFERENCES_NAME = "library_sources"
+        const val SOURCES_KEY = "sources"
+    }
+}
+
+internal fun newLibrarySourceId(): String = "source-${UUID.randomUUID()}"
