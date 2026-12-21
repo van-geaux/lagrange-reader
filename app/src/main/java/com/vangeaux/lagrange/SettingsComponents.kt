@@ -333,7 +333,7 @@ internal fun SettingsCollapsibleGroup(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(6.dp),
+                            .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         content = content
                     )
@@ -353,7 +353,7 @@ internal fun SettingsRowSurface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = if (nested) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            MaterialTheme.colorScheme.surface
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
