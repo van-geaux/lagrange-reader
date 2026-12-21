@@ -495,10 +495,7 @@ internal fun buildAndroidAutoContinueListeningSpecs(
         )
         if (resolvedActive.audioChapters.isNotEmpty()) {
             nodes += AndroidAutoNodeSpec(
-                mediaId = AndroidAutoMediaId.BookChapters(
-                    bookId = resolvedActive.id,
-                    fileId = resolvedActive.fileId
-                ).encode(),
+                mediaId = AndroidAutoMediaId.ActiveChapters.encode(),
                 title = AndroidAutoStrings.get(
                     R.string.auto_chapters_title,
                     "Chapters · ${resolvedActive.title}",
@@ -1363,7 +1360,8 @@ internal class AndroidAutoCatalogBridge private constructor(
                     )
                 }
                 is AndroidAutoMediaId.BookChapters -> {
-                    val book = findBook(parsed.bookId, parsed.fileId, snapshot)
+                    val book = activeBook?.takeIf { it.id == parsed.bookId }
+                        ?: findBook(parsed.bookId, parsed.fileId, snapshot)
                         ?: return@withContext emptyList()
                     val hydrated = hydrateBookChapters(book, snapshot.serverUrl)
                     val prefs = AppPreferencesStore(application).read()
