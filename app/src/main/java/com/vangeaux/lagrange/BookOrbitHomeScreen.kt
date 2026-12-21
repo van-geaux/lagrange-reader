@@ -14716,7 +14716,7 @@ internal fun BookDetails(
     }
     LaunchedEffect(state.serverUrl, displayBook.id, displayBook.fileId, displayBook.mediaKind) {
         sessionHistory = if (displayBook.mediaKind == MediaKind.AUDIO) {
-            sessionHistoryLoader(displayBook)
+            sessionHistoryLoader(displayBook.copy(fileId = null))
         } else {
             emptyList()
         }
@@ -15344,7 +15344,7 @@ internal fun BookDetails(
                     serverReadingAttempts = serverReadingAttempts,
                     onEventClick = { event ->
                         showSessionHistory = false
-                        onSessionHistoryEntryClick(displayBook, event.positionMs)
+                        onSessionHistoryEntryClick(displayBook.copy(fileId = event.fileId), event.positionMs)
                     },
                     onClearClick = { showClearSessionHistory = true },
                     onCloseClick = { showSessionHistory = false }
@@ -15362,7 +15362,7 @@ internal fun BookDetails(
                     onClick = {
                         showClearSessionHistory = false
                         sessionHistory = emptyList()
-                        onClearSessionHistory(displayBook)
+                        onClearSessionHistory(displayBook.copy(fileId = null))
                     }
                 ) {
                     Text(stringResource(R.string.browse_clear))

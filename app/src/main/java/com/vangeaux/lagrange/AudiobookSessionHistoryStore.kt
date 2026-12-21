@@ -82,6 +82,15 @@ internal interface AudiobookSessionHistoryDao {
         fileId: String?
     ): List<AudiobookSessionEventEntity>
 
+    @Query(
+        """
+        SELECT * FROM audiobook_session_history
+        WHERE serverUrl = :serverUrl AND bookId = :bookId
+        ORDER BY occurredAtMillis DESC
+        """
+    )
+    suspend fun readForBookAcrossFiles(serverUrl: String, bookId: String): List<AudiobookSessionEventEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(event: AudiobookSessionEventEntity): Long
 
@@ -98,6 +107,9 @@ internal interface AudiobookSessionHistoryDao {
         """
     )
     suspend fun clearBook(serverUrl: String, bookId: String, fileId: String?)
+
+    @Query("DELETE FROM audiobook_session_history WHERE serverUrl = :serverUrl AND bookId = :bookId")
+    suspend fun clearBookAcrossFiles(serverUrl: String, bookId: String)
 }
 
 @Database(
@@ -119,6 +131,14 @@ internal class AudiobookSessionHistoryStore(context: Context) {
             bookId = book.id,
             fileId = book.fileId
         ).map(AudiobookSessionEventEntity::toModel)
+    }
+
+    suspend fun readAcrossFiles(serverUrl: String, book: BookSummary): List<AudiobookSessionEvent> = mutex.withLock {
+        dao.readForBookAcrossFiles(serverUrl, book.id).map(AudiobookSessionEventEntity::toModel)
+    }
+
+    suspend fun clearAcrossFiles(serverUrl: String, book: BookSummary) = mutex.withLock {
+        dao.clearBookAcrossFiles(serverUrl, book.id)
     }
 
     suspend fun record(
