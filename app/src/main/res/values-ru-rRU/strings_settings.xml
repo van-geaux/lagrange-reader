@@ -151,7 +151,6 @@
     <!-- Library reader profile -->
     <string name="settings_reading_config_eyebrow">Параметры чтения</string>
     <string name="settings_library_reader_profile">Профиль чтения для библиотеки</string>
-    <string name="settings_library_reader_profile_summary">Направление чтения, оформление текста, поля и раскладка для разных форматов сохраняются отдельно для каждой библиотеки.</string>
     <string name="settings_reader_group_navigation_and_tap_zones">Навигация &amp; зоны касания</string>
     <string name="settings_reader_group_display">Отображение в читалке</string>
     <string name="settings_reader_group_appearance">Внешний вид</string>

@@ -7850,16 +7850,13 @@ private fun ReaderSettingsConfiguration(
 ) {
     val selectedLibrary = libraries.firstOrNull { it.id == selectedLibraryId }
     val value = preferences ?: LibraryReaderPreferences()
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        SettingsGroup(title = stringResource(R.string.settings_reading_config_eyebrow)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingsGroup {
             SettingsDropdownRow(
                 title = stringResource(R.string.settings_library_reader_profile),
                 selectedLabel = selectedLibrary?.name
                     ?: stringResource(R.string.settings_no_libraries),
-                summary = stringResource(R.string.settings_library_reader_profile_summary),
+                summary = stringResource(R.string.browse_choose_library),
                 testTag = "options-reading-library",
                 options = libraries.map { it.id to it.name },
                 optionTestTag = { libraryId -> "options-reading-library-$libraryId" },
@@ -7868,6 +7865,18 @@ private fun ReaderSettingsConfiguration(
             )
         }
         if (selectedLibrary != null) {
+            Text(
+                stringResource(R.string.settings_reading_config_eyebrow),
+                modifier = Modifier
+                    .padding(top = 16.dp, bottom = 8.dp)
+                    .semantics { heading() },
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
             SettingsCollapsibleGroup(
                 title = stringResource(R.string.settings_reader_group_navigation_and_tap_zones),
                 testTag = "options-reading-section-navigation"
@@ -8184,6 +8193,7 @@ private fun ReaderSettingsConfiguration(
                     },
                     asSettingsRows = true
                 )
+            }
             }
         }
     }
