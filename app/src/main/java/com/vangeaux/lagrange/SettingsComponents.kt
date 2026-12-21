@@ -66,38 +66,6 @@ internal fun SettingsGroup(
     }
 }
 
-/**
- * Outer large-rounded card for settings that contain nested choice or control cards.
- */
-@Composable
-internal fun SettingsCompositeGroup(
-    modifier: Modifier = Modifier,
-    title: String? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        SettingsSectionTitle(title)
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp
-        ) {
-            CompositionLocalProvider(LocalSettingsNestedCard provides true) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    content = content
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun SettingsSectionTitle(title: String?) {
     if (!title.isNullOrBlank()) {

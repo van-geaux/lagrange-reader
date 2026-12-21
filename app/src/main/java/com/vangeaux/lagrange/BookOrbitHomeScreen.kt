@@ -6959,7 +6959,7 @@ internal fun AutomaticBookDownloadConfiguration(
         maximumText = formatAutomaticDownloadGiB(candidate.maximumBytes)
         pendingConfirmation = null
     }
-    SettingsCompositeGroup(
+    SettingsGroup(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
@@ -7535,7 +7535,7 @@ private fun OfflineLibraryCacheConfiguration(
     val selectedIds = preferences.offlineCacheLibraryIds
     val hasContentType = preferences.offlineCacheDetailsEnabled || preferences.offlineCacheCoversEnabled
     val isRunning = status.state == OfflineCacheRunState.RUNNING
-    SettingsCompositeGroup(
+    SettingsGroup(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)
