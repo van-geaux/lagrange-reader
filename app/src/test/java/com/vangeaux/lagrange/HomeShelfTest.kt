@@ -526,6 +526,30 @@ class HomeShelfTest {
     }
 
     @Test
+    fun `local currently reading see all uses downloaded books`() {
+        val downloadedReading = BookSummary("local-library", "downloaded-reading", "file-1", "Reading")
+            .copy(localPath = "/local/book.epub", progressPercent = 7.5f, lastReadAtMillis = 1_234L)
+        val state = BrowserState(
+            serverUrl = "library-source://local",
+            libraries = emptyList(),
+            selectedLibraryId = null,
+            books = emptyList(),
+            homeBooks = emptyList()
+        )
+
+        assertEquals(
+            listOf("downloaded-reading"),
+            homeSectionSourceBooks(
+                state = state,
+                section = HomeSection.CURRENTLY_READING,
+                serverWide = true,
+                downloadedLocalBooks = listOf(downloadedReading),
+                usesLocalBooksAsHome = true
+            ).map { it.id }
+        )
+    }
+
+    @Test
     fun `partial currently reading shelf stays library scoped and preserves fallback sections`() {
         val currentA = BookSummary("library-a", "reading-a", "file-a", "Server A")
         val currentB = BookSummary("library-b", "reading-b", "file-b", "Server B")

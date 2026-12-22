@@ -7,6 +7,17 @@ import com.vangeaux.lagrange.core.*
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+private fun EpubReaderPosition.hasMeaningfulReadingProgress(): Boolean {
+    val locations = locatorJson
+        ?.let { json -> runCatching { JSONObject(json).optJSONObject("locations") }.getOrNull() }
+    val locatorProgress = maxOf(
+        locations?.optDouble("progression", 0.0) ?: 0.0,
+        locations?.optDouble("totalProgression", 0.0) ?: 0.0
+    )
+    return chapterIndex > 0 || pageIndex > 0 || (progressPercent ?: 0f) > 0f || locatorProgress > 0.0
+}
 
 private fun librarySourceApplicationContext(context: Context): Context =
     runCatching { context.applicationContext }.getOrNull() ?: context
@@ -26,7 +37,8 @@ class LibrarySourceRepository internal constructor(
     private val downloadStore: DownloadStore? = null,
     private val webDavDownload: suspend (String, File, String?, String) -> Unit = { url, target, auth, root ->
         com.vangeaux.lagrange.provider.webdav.WebDavClient().download(url, target, auth, root)
-    }
+    },
+    private val readerScopeResolver: (Context, String?) -> EpubReaderScope? = ::resolveEpubReaderScope
 ) : BookOrbitDataSource {
     private val appContext = librarySourceApplicationContext(context)
     private val persistentDownloadStore by lazy { downloadStore ?: DownloadStore(appContext) }
@@ -65,6 +77,10 @@ class LibrarySourceRepository internal constructor(
     override suspend fun loadBookDetail(book: BookSummary) = catalog.loadBookDetail(book)
     override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = null
     override suspend fun loadLocalBooks(): List<BookSummary> = withContext(Dispatchers.IO) {
+        val savedEpubPositions = runCatching {
+            readerScopeResolver(appContext, LIBRARY_SOURCE_SERVER_URL)
+                ?.let { scope -> EpubReaderPositionStore(appContext).readAll(scope) }
+        }.getOrNull().orEmpty()
         buildList {
             for (source in sources().filter { it.kind == LibrarySourceKind.WEBDAV }) {
                 val sourceScope = this@LibrarySourceRepository.storageScopeId(source.id)
@@ -90,7 +106,33 @@ class LibrarySourceRepository internal constructor(
                             downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
                             updatedAtMillis = record.sourceUpdatedAtMillis
                         )
-                        book.takeIf { downloadedFilePassesIntegrity(it, File(record.localPath)) }
+                        val localFile = File(record.localPath)
+                        if (!downloadedFilePassesIntegrity(book, localFile)) return@mapNotNull null
+                        val matchingPositions = if (book.mediaKind == MediaKind.EPUB) {
+                            savedEpubPositions.filter { it.bookId == book.id && it.fileId == book.fileId }
+                        } else {
+                            emptyList()
+                        }
+                        val fingerprint = if (matchingPositions.isNotEmpty()) {
+                            runCatching { epubPublicationFingerprint(localFile) }.getOrNull()
+                        } else {
+                            null
+                        }
+                        val position = matchingPositions.firstOrNull {
+                            it.publicationFingerprint == fingerprint
+                        }
+                        position?.let { saved ->
+                            book.copy(
+                                progressPageIndex = saved.chapterIndex,
+                                readerPageIndex = saved.pageIndex,
+                                readerPageCount = saved.pageCount,
+                                readerLocatorJson = saved.locatorJson,
+                                progressPercent = saved.progressPercent,
+                                lastReadAtMillis = saved.updatedAtMillis.takeIf {
+                                    saved.hasMeaningfulReadingProgress()
+                                }
+                            )
+                        } ?: book
                     }
                     .forEach(::add)
             }

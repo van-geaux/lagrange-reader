@@ -23,7 +23,8 @@
 - [ ] Confirm malformed XML containing a DTD/external entity is rejected by the Android platform parser test on the target API level.
 - [ ] Confirm server-side progress, reading status, ratings, and offline metadata-cache controls are absent or explicitly unavailable.
 - [ ] Confirm a WebDAV source remains usable after app process restart and that source credentials are restored without re-entering them.
+- [x] User-confirmed: a downloaded EPUB with saved reading progress appears in Currently Reading after swiping the app away and reopening (2026-12-22, SM-S931B, build `2.3.2-issue-553-test.1` / versionCode 40). This confirms only the reported Home shelf behavior, not live authentication or server-side progress sync.
 
 ## Automated evidence
 
-Current JVM coverage includes WebDAV path/XML/client behavior, source serialization, per-source folder organization, source/path URL-scope validation, folder catalog navigation/detail projection, and provider resolver identity. The Android platform parser security test has compiled but not been executed on a device/API level. Kotlin main, unit-test, and Android-test source compilation are separate gates. Device and live WebDAV behavior remain unverified until the checks above are exercised.
+Current JVM coverage includes WebDAV path/XML/client behavior, source serialization, per-source folder organization, source/path URL-scope validation, folder catalog navigation/detail projection, and provider resolver identity. The Android platform parser security test has compiled but not been executed on a device/API level. Kotlin main, unit-test, and Android-test source compilation are separate gates. All other device and live WebDAV behavior remains unverified beyond the scoped user-confirmed shelf check above.

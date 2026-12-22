@@ -241,7 +241,7 @@ Audiobookshelf is integrated as a distinct provider backed by its own server con
 
 ## Folder libraries implementation checkpoint
 
-Local-folder and WebDAV source integration is implemented as a separate provider adapter. The following `V` statuses reflect source/module implementation and focused automated evidence only; local storage grants, live WebDAV authentication, and reader flows still need device validation. See the [folder libraries guide](../providers/folder-libraries.md) and [manual checklist](folder-libraries.md).
+Local-folder and WebDAV source integration is implemented as a separate provider adapter. The following `V` statuses reflect source/module implementation and focused automated evidence only; local storage grants and live WebDAV authentication remain pending. On 2026-12-22, the user confirmed one scoped behavior on SM-S931B, build `2.3.2-issue-553-test.1` (versionCode 40): a downloaded EPUB with saved reading progress appeared in Currently Reading after the app was swiped away and reopened. This does not validate other reader formats or server-side progress sync. See the [folder libraries guide](../providers/folder-libraries.md) and [manual checklist](folder-libraries.md).
 
 | Function | Status | Source/test evidence | UI/capability note |
 |---|---:|---|---|

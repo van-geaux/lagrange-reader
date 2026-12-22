@@ -1453,8 +1453,13 @@ internal fun homeFeedBooks(books: List<BookSummary>, libraryId: String?): List<B
 internal fun homeSectionSourceBooks(
     state: BrowserState,
     section: HomeSection,
-    serverWide: Boolean
+    serverWide: Boolean,
+    downloadedLocalBooks: List<BookSummary> = emptyList(),
+    usesLocalBooksAsHome: Boolean = false
 ): List<BookSummary> {
+    if (usesLocalBooksAsHome && section == HomeSection.CURRENTLY_READING) {
+        return downloadedLocalBooks
+    }
     val shelves = homeFeedShelves(state.homeShelves, state.selectedLibraryId.takeUnless { serverWide })
     shelves.seriesBySection[section]?.let { return it }
     if (section in shelves.booksBySection) {
@@ -2686,6 +2691,9 @@ internal fun NativeLibraryBrowserScreen(
                                 bannerCache = homeBannerCache,
                                 onSeeAllLibraries = { showHomeLibraryPicker = true },
                                 coverLoader = coverLoader,
+                                localBooksLoader = localBooksLoader,
+                                usesLocalBooksAsHome = homeUsesLocalBooksAsHome,
+                                canEditReadingStatus = readingStatusOptions.isNotEmpty(),
                                 onOpenLibrary = {
                                     showLibraryPicker = state.selectedLibraryId == null
                                     selectPrimary(PrimaryRoot.LIBRARIES)
@@ -3264,6 +3272,13 @@ internal fun NativeLibraryBrowserScreen(
                     is HomeSectionDestination -> {
                         val section = destination.section
                         val serverWide = destination.libraryId == null
+                        val downloadedLocalBooks = if (
+                            homeUsesLocalBooksAsHome && section == HomeSection.CURRENTLY_READING
+                        ) {
+                            rememberLocalBooksShelf(state, localBooksLoader).books.orEmpty()
+                        } else {
+                            emptyList()
+                        }
                         if (section in setOf(
                                 HomeSection.RECENTLY_ADDED_SERIES,
                                 HomeSection.RECENTLY_UPDATED_SERIES
@@ -3359,11 +3374,14 @@ internal fun NativeLibraryBrowserScreen(
                                     books = homeSectionSourceBooks(
                                         state = state,
                                         section = section,
-                                        serverWide = serverWide
+                                        serverWide = serverWide,
+                                        downloadedLocalBooks = downloadedLocalBooks,
+                                        usesLocalBooksAsHome = homeUsesLocalBooksAsHome
                                     ),
                                     state = state,
                                     localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
                                     serverWide = serverWide,
+                                    canEditReadingStatus = readingStatusOptions.isNotEmpty(),
                                     recentBooksPageLoader = recentBooksPageLoader,
                                     modifier = Modifier.padding(contentPadding),
                                     coverLoader = coverLoader,
@@ -10194,6 +10212,8 @@ private const val NOW_READING_PREVIEW_LIMIT = 3 // Featured book plus two in-pro
 
 private fun LazyListScope.nowReadingItems(
     books: List<BookSummary>,
+    isLoadingLocalBooks: Boolean,
+    canEditReadingStatus: Boolean,
     state: BrowserState,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onBookSelected: (BookSummary) -> Unit,
@@ -10220,7 +10240,7 @@ private fun LazyListScope.nowReadingItems(
     }
     if (books.isEmpty()) {
         item(key = "now-reading-empty") {
-            if (state.isLoadingBooks || state.isRefreshing) {
+            if (state.isLoadingBooks || state.isRefreshing || isLoadingLocalBooks) {
                 LoadingFeedRow(stringResource(R.string.browse_loading_books))
             } else {
                 Surface(modifier = Modifier.padding(horizontal = 20.dp), shape = MaterialTheme.shapes.large,
@@ -10250,10 +10270,10 @@ private fun LazyListScope.nowReadingItems(
                 downloadState = state.cardDownloadState(book), progressRow = true, leadProgress = isLead, readingHero = isLead,
                 onDownload = onDownload?.let { action -> { action(book) } }, onCancelDownload = onCancelDownload?.let { action -> { action(book) } },
                 onClearFailedDownload = onClearFailedDownload?.let { action -> { action(book) } }, onDeleteLocalCopy = { onDeleteLocalCopy(book) },
-                onMarkAsRead = if (state.isOfflineSnapshot) null else { { onMarkAsRead(book) } },
-                onMarkAsUnread = if (state.isOfflineSnapshot) null else { { onMarkAsUnread(book) } },
-                onMarkAsStatus = onMarkAsStatus.takeUnless { state.isOfflineSnapshot },
-                onRemoveFromCurrentlyReading = if (state.isOfflineSnapshot) null else { { onRemoveFromCurrentlyReading(book) } },
+                onMarkAsRead = if (state.isOfflineSnapshot || !canEditReadingStatus) null else { { onMarkAsRead(book) } },
+                onMarkAsUnread = if (state.isOfflineSnapshot || !canEditReadingStatus) null else { { onMarkAsUnread(book) } },
+                onMarkAsStatus = onMarkAsStatus.takeUnless { state.isOfflineSnapshot || !canEditReadingStatus },
+                onRemoveFromCurrentlyReading = if (state.isOfflineSnapshot || !canEditReadingStatus) null else { { onRemoveFromCurrentlyReading(book) } },
                 onContinue = if (isLead) { { onContinueBook(book) } } else null
             )
         }
@@ -10276,6 +10296,9 @@ internal fun ReadingHomeScreen(
     bannerCache: HomeBannerCache,
     onSeeAllLibraries: () -> Unit,
     coverLoader: suspend (BookSummary) -> ByteArray?,
+    localBooksLoader: suspend () -> List<BookSummary>? = { null },
+    usesLocalBooksAsHome: Boolean = false,
+    canEditReadingStatus: Boolean = true,
     onOpenLibrary: () -> Unit,
     onLibraryTileSelected: (String) -> Unit,
     onBookSelected: (BookSummary) -> Unit,
@@ -10292,12 +10315,23 @@ internal fun ReadingHomeScreen(
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)?,
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit
 ) {
-    val readingBooks = remember(state.homeShelves, state.homeBooks) {
+    val localBooksShelf = if (usesLocalBooksAsHome) {
+        rememberLocalBooksShelf(state, localBooksLoader)
+    } else {
+        null
+    }
+    val downloadedLocalBooks = localBooksShelf?.books.orEmpty()
+    val readingBooks = remember(
+        state.homeShelves,
+        state.homeBooks,
+        downloadedLocalBooks,
+        usesLocalBooksAsHome
+    ) {
         homeCurrentlyReadingBooks(
             books = state.homeBooks,
             providerShelves = state.homeShelves,
-            downloadedLocalBooks = emptyList(),
-            usesLocalBooksAsHome = false
+            downloadedLocalBooks = downloadedLocalBooks,
+            usesLocalBooksAsHome = usesLocalBooksAsHome
         ).distinctBy { it.libraryId to it.id }
     }
     var artworkRound by remember { mutableIntStateOf(0) }
@@ -10320,6 +10354,8 @@ internal fun ReadingHomeScreen(
         ) {
             nowReadingItems(
                 books = readingBooks,
+                isLoadingLocalBooks = localBooksShelf?.isLoading == true,
+                canEditReadingStatus = canEditReadingStatus,
                 state = state,
                 coverLoader = coverLoader,
                 onBookSelected = onBookSelected,
@@ -12717,6 +12753,7 @@ internal fun HomeSectionScreen(
     state: BrowserState,
     localOnDeckEnabled: Boolean = true,
     serverWide: Boolean,
+    canEditReadingStatus: Boolean = true,
     recentBooksPageLoader: suspend (String, HomeSection, Int) -> LibraryBooksPage,
     modifier: Modifier,
     coverLoader: suspend (BookSummary) -> ByteArray?,
@@ -12820,9 +12857,9 @@ internal fun HomeSectionScreen(
         allowSeriesCollapse = false,
         totalBooks = sectionBooks.size,
         jumpRailEnabled = false,
-        onMarkAsRead = onMarkAsRead,
-        onMarkAsUnread = onMarkAsUnread,
-        onMarkAsStatus = onMarkAsStatus,
+        onMarkAsRead = onMarkAsRead.takeIf { canEditReadingStatus },
+        onMarkAsUnread = onMarkAsUnread.takeIf { canEditReadingStatus },
+        onMarkAsStatus = onMarkAsStatus.takeIf { canEditReadingStatus },
         onDownload = onDownload,
         onCancelDownload = onCancelDownload,
         onClearFailedDownload = onClearFailedDownload,
