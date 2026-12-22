@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +62,21 @@ internal sealed interface EpubReaderDialogContent {
 
     data object TtsPrivacy : EpubReaderDialogContent
 }
+
+internal data class EpubQuotePlatformDialogPalette(
+    val surface: Int,
+    val onSurface: Int,
+    val primary: Int
+)
+
+internal fun epubQuotePlatformDialogPalette(theme: EpubReaderTheme): EpubQuotePlatformDialogPalette =
+    theme.readerDialogColorScheme().let { scheme ->
+        EpubQuotePlatformDialogPalette(
+            surface = scheme.surface.toArgb(),
+            onSurface = scheme.onSurface.toArgb(),
+            primary = scheme.primary.toArgb()
+        )
+    }
 
 @Composable
 internal fun EpubReaderDialogHost(

@@ -40,9 +40,19 @@ internal fun updateEpubQuoteCoverPosition(
     schedulePreviewUpdate()
 }
 
+internal fun updateEpubQuoteCoverBlurRadius(
+    value: Int,
+    setBlurRadius: (Int) -> Unit,
+    schedulePreviewUpdate: () -> Unit
+) {
+    setBlurRadius(value.coerceIn(0, 12))
+    schedulePreviewUpdate()
+}
+
 @Composable
 internal fun EpubQuoteCoverPreview(
     bitmap: Bitmap,
+    readerTheme: EpubReaderTheme = EpubReaderTheme.Light,
     previewRevision: Int,
     coverMode: Boolean,
     portraitCover: Boolean,
@@ -112,9 +122,11 @@ internal fun EpubQuoteCoverPreview(
                 Text(
                     text = stringResource(R.string.epub_selection_quote_cover_blur),
                     style = MaterialTheme.typography.bodySmall,
+                    color = readerTheme.readerDialogColorScheme().onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
+                        .testTag("epub-quote-cover-blur-label")
                 )
                 Slider(
                     value = epubQuoteCoverBlurRadiusForSlider(blurRadius).toFloat(),

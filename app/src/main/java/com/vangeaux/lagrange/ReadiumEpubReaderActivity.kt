@@ -6120,6 +6120,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             return
         }
         val colorChoices = epubQuoteBackgroundColors()
+        val dialogPalette = epubQuotePlatformDialogPalette(selectedTheme)
         var selectedMode = EpubQuoteBackgroundMode.SOLID_COLOR
         var selectedColor = colorChoices.first()
         val coverModeState = mutableStateOf(false)
@@ -6166,9 +6167,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 bottomMargin = dpToPx(8)
             }
             setContent {
-                EpubReaderMaterialTheme(selectedTheme) {
+                EpubReaderOverlayTheme(selectedTheme) {
                     EpubQuoteCoverPreview(
                         bitmap = previewBitmapState.value,
+                        readerTheme = selectedTheme,
                         previewRevision = previewRevisionState.intValue,
                         coverMode = coverModeState.value,
                         portraitCover = backgroundCover?.let { it.height > it.width } == true,
@@ -6182,8 +6184,14 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                             )
                         },
                         onVerticalPositionChangeFinished = { flushPreviewUpdate() },
-                        onBlurRadiusChange = { coverBlurState.intValue = it },
-                        onBlurRadiusChangeFinished = ::updatePreview,
+                        onBlurRadiusChange = { value ->
+                            updateEpubQuoteCoverBlurRadius(
+                                value,
+                                setBlurRadius = { coverBlurState.intValue = it },
+                                schedulePreviewUpdate = schedulePreviewUpdate
+                            )
+                        },
+                        onBlurRadiusChangeFinished = { flushPreviewUpdate() },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -6203,10 +6211,12 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dpToPx(20), dpToPx(4), dpToPx(20), dpToPx(8))
+            setBackgroundColor(dialogPalette.surface)
         }
         val backgroundLabel = TextView(this).apply {
             setText(R.string.epub_selection_quote_background)
             setTextSize(14f)
+            setTextColor(dialogPalette.onSurface)
         }
         val modeGroup = android.widget.RadioGroup(this).apply {
             orientation = android.widget.RadioGroup.VERTICAL
@@ -6224,6 +6234,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 )
                 id = View.generateViewId()
                 tag = mode
+                setTextColor(dialogPalette.onSurface)
+                buttonTintList = android.content.res.ColorStateList.valueOf(dialogPalette.primary)
             })
         }
         val colorPalette = ComposeView(this).apply {
@@ -6232,7 +6244,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dpToPx(8) }
             setContent {
-                EpubReaderMaterialTheme(selectedTheme) {
+                EpubReaderOverlayTheme(selectedTheme) {
                     var selectedId by remember { mutableStateOf(selectedColor.id) }
                     EpubColorSwatchPalette(
                         colors = colorChoices.map { choice ->
@@ -6261,7 +6273,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         content.addView(backgroundLabel)
         content.addView(modeGroup)
         content.addView(colorPalette)
-        val scroll = ScrollView(this).apply { addView(content) }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(dialogPalette.surface)
+            addView(content)
+        }
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.epub_selection_quote_preview))
             .setView(scroll)
@@ -6278,6 +6293,18 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             backgroundCover?.takeIf { !it.isRecycled }?.recycle()
         }
         dialog.show()
+        dialog.window?.setBackgroundDrawable(
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(dialogPalette.surface)
+                cornerRadius = dpToPx(28).toFloat()
+            }
+        )
+        val alertTitleId = resources.getIdentifier("alertTitle", "id", "android")
+        if (alertTitleId != 0) {
+            dialog.findViewById<TextView>(alertTitleId)?.setTextColor(dialogPalette.onSurface)
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(dialogPalette.primary)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(dialogPalette.primary)
     }
 
     private fun renderSelectionQuote(
