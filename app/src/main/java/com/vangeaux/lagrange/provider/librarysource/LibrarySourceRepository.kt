@@ -40,6 +40,7 @@ class LibrarySourceRepository internal constructor(
         librarySourceDownloadStorageScopeId(sourceId)
     },
     private val downloadStore: DownloadStore? = null,
+    private val catalogStorage: LibrarySourceDirectoryAccess? = null,
     private val webDavDownload: suspend (String, File, String?, String) -> Unit = { url, target, auth, root ->
         com.vangeaux.lagrange.provider.webdav.WebDavClient().download(url, target, auth, root)
     },
@@ -54,8 +55,9 @@ class LibrarySourceRepository internal constructor(
     internal val credentials by lazy { LibrarySourceCredentialsStore(appContext) }
     internal val catalog by lazy {
         LibrarySourceCatalogModule(
-            sources = sourceStore::readAll,
-            storage = LibrarySourceStorageAccess(appContext, credentials::authorization),
+            sources = sources,
+            storage = catalogStorage ?: LibrarySourceStorageAccess(appContext, credentials::authorization),
+            projectDownloadedState = ::projectDownloadedState,
             rootTitle = { appContext.getString(R.string.library_source_root_title) }
         )
     }
@@ -155,6 +157,72 @@ class LibrarySourceRepository internal constructor(
 
     private fun coverCacheIdentity(book: BookSummary, kind: String, locator: String): String =
         "library-source-cover-v1\u0000$kind\u0000${book.fileId ?: book.id}\u0000${book.updatedAtMillis ?: 0L}\u0000$locator"
+
+    private suspend fun projectDownloadedState(books: List<BookSummary>): List<BookSummary> =
+        withContext(Dispatchers.IO) {
+            if (books.isEmpty()) return@withContext books
+            val relevantSourceIds = books.mapNotNull(BookSummary::libraryId).toSet()
+            val webDavSources = sources().filter {
+                it.kind == LibrarySourceKind.WEBDAV && it.id in relevantSourceIds
+            }
+            val recordsBySource = webDavSources.associate { source ->
+                val scopes = listOfNotNull(
+                    runCatching { storageScopeId(source.id) }.getOrNull()?.takeIf(String::isNotBlank),
+                    runCatching { downloadStorageScopeId(appContext, LIBRARY_SOURCE_SERVER_URL) }
+                        .getOrNull()?.takeIf(String::isNotBlank)
+                ).distinct()
+                val records = scopes.flatMap { scope ->
+                    runCatching {
+                        persistentDownloadStore.readAll(LIBRARY_SOURCE_SERVER_URL, scope)
+                    }.getOrDefault(emptyList())
+                }.filter { it.libraryId == source.id && it.status == DownloadRecordStatus.COMPLETE }
+                source.id to records
+            }
+            books.map { book ->
+                val source = webDavSources.firstOrNull { it.id == book.libraryId } ?: return@map book
+                val record = recordsBySource[source.id].orEmpty()
+                    .asSequence()
+                    .filter { candidate ->
+                        candidate.libraryId == book.libraryId &&
+                            candidate.bookId == book.id &&
+                            candidate.fileId == book.fileId &&
+                            candidate.status == DownloadRecordStatus.COMPLETE
+                    }
+                    .sortedByDescending(DownloadRecord::downloadedAtMillis)
+                    .firstOrNull { candidate ->
+                        !downloadUpdateAvailable(book, candidate) &&
+                            runCatching {
+                                downloadedLocatorPassesIntegrity(
+                                    appContext,
+                                    book.copy(
+                                        filename = candidate.filename ?: book.filename,
+                                        format = candidate.mimeType ?: book.format,
+                                        mediaKind = candidate.mediaKind
+                                    ),
+                                    candidate.localPath
+                                )
+                            }.getOrDefault(false)
+                    } ?: return@map book
+                val formatCandidates = normalizedAvailableFormats(
+                    listOf(
+                        record.mimeType to record.mediaKind,
+                        record.filename?.substringAfterLast('.') to MediaKind.UNKNOWN,
+                        record.localPath.substringAfterLast('/').substringAfterLast('.') to MediaKind.UNKNOWN
+                    )
+                )
+                val availableFormats = book.availableFormats.ifEmpty {
+                    normalizedAvailableFormats(listOf(book.format to book.mediaKind))
+                }
+                val downloadedFormats = formatCandidates.filter { it in availableFormats }
+                book.copy(
+                    localPath = record.localPath,
+                    downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
+                    downloadedFormats = (book.downloadedFormats + downloadedFormats).distinct(),
+                    offlineSizeBytes = record.sizeBytes?.takeIf { it > 0L }
+                        ?: localAccess.length(record.localPath).takeIf { it > 0L }
+                )
+            }
+        }
 
     private suspend fun resolveLocalCoverFile(
         book: BookSummary,
@@ -376,6 +444,8 @@ class LibrarySourceRepository internal constructor(
                             format = record.mimeType,
                             mediaKind = record.mediaKind,
                             localPath = record.localPath,
+                            offlineSizeBytes = record.sizeBytes?.takeIf { it > 0L }
+                                ?: localAccess.length(record.localPath).takeIf { it > 0L },
                             downloadedSourceUpdatedAtMillis = record.sourceUpdatedAtMillis,
                             updatedAtMillis = record.sourceUpdatedAtMillis
                         )

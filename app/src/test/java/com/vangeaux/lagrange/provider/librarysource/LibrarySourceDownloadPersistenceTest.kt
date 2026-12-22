@@ -154,6 +154,7 @@ class LibrarySourceDownloadPersistenceTest {
             val reopenedBooks = LibrarySourceModuleSet(reopenedRepository).localBooks.loadLocalBooks()
             assertEquals(book.id, reopenedBooks.single().id)
             assertEquals(downloaded.locator, reopenedBooks.single().localPath)
+            assertEquals(File(downloaded.locator).length(), reopenedBooks.single().offlineSizeBytes)
             val projectedBook = reopenedBooks.single()
             assertEquals(0, projectedBook.progressPageIndex)
             assertEquals(2, projectedBook.readerPageIndex)

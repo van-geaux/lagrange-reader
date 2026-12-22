@@ -33,6 +33,7 @@ internal fun interface LibrarySourceDirectoryAccess {
 internal class LibrarySourceCatalogModule(
     private val sources: () -> List<LibrarySource>,
     private val storage: LibrarySourceDirectoryAccess,
+    private val projectDownloadedState: suspend (List<BookSummary>) -> List<BookSummary> = { it },
     private val rootTitle: () -> String
 ) : LibraryModule, BookCatalogModule, BookDetailModule {
     private val coverImageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
@@ -66,10 +67,14 @@ internal class LibrarySourceCatalogModule(
         val (source, path) = resolveTarget(allSources, libraryId)
         val entries = storage.list(source, path)
         val books = mutableListOf<BookSummary>()
+        val directBookIndexes = mutableListOf<Int>()
         val navigation = mutableListOf<CatalogNavigationEntry>()
         for (entry in entries) {
             if (!entry.isDirectory) {
-                entry.toBook(source, entries)?.let(books::add)
+                entry.toBook(source, entries)?.let { book ->
+                    directBookIndexes += books.size
+                    books += book
+                }
                 continue
             }
             if (source.organization == FolderOrganization.SERIES_AS_FOLDERS) {
@@ -77,9 +82,10 @@ internal class LibrarySourceCatalogModule(
                 continue
             }
             val children = storage.list(source, entry.relativePath)
-            val files = children.mapNotNull { child ->
+            val rawFiles = children.mapNotNull { child ->
                 if (child.isDirectory) null else child.toBook(source, children)
             }
+            val files = projectDownloadedState(rawFiles)
             if (files.isNotEmpty()) {
                 val seriesPath = entry.relativePath.substringBeforeLast('/', "")
                 val seriesName = seriesPath.substringAfterLast('/').takeIf(String::isNotBlank)
@@ -91,10 +97,20 @@ internal class LibrarySourceCatalogModule(
                     seriesName = seriesName,
                     availableFormats = files.flatMap { book ->
                         normalizedAvailableFormats(listOf(book.format to book.mediaKind))
-                    }.distinct()
+                    }.distinct(),
+                    downloadedFormats = files.flatMap(BookSummary::downloadedFormats).distinct(),
+                    offlineSizeBytes = files.mapNotNull(BookSummary::offlineSizeBytes)
+                        .sumOf(Long::toLong)
+                        .takeIf { it > 0L }
                 )
             } else if (children.any { it.isDirectory }) {
                 navigation += entry.toNavigation(source)
+            }
+        }
+        if (directBookIndexes.isNotEmpty()) {
+            val projectedDirectBooks = projectDownloadedState(directBookIndexes.map(books::get))
+            directBookIndexes.zip(projectedDirectBooks).forEach { (index, projectedBook) ->
+                books[index] = projectedBook
             }
         }
         return LibraryBooksPage(
@@ -126,7 +142,7 @@ internal class LibrarySourceCatalogModule(
         val folderPath = bookFolderPath(source, book.id)
         val entries = folderPath?.let { storage.list(source, it) }
             ?: findEntries(source, book)
-        val files = entries.mapNotNull { entry ->
+        val rawFiles = entries.mapNotNull { entry ->
             if (entry.isDirectory) null else entry.toBook(source, entries)?.let { fileBook ->
                 BookFileOption(
                     book = fileBook.copy(
@@ -141,7 +157,13 @@ internal class LibrarySourceCatalogModule(
                 )
             }
         }
-        val selected = files.firstOrNull { it.fileId == book.fileId }?.book ?: book
+        val projectedBooks = projectDownloadedState(rawFiles.map(BookFileOption::book))
+        val files = rawFiles.mapIndexed { index, option ->
+            projectedBooks.getOrNull(index)?.let { option.copy(book = it) } ?: option
+        }
+        val selected = files.firstOrNull { it.fileId == book.fileId }?.book
+            ?: projectDownloadedState(listOf(book)).firstOrNull()
+            ?: book
         return BookDetailInfo(
             book = selected,
             fileCount = files.size,
