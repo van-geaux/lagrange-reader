@@ -3,7 +3,11 @@ package com.vangeaux.lagrange.provider.librarysource
 import android.content.Context
 import android.content.ContextWrapper
 import com.vangeaux.lagrange.BookSummary
+import com.vangeaux.lagrange.CoverCacheStore
+import com.vangeaux.lagrange.DownloadRecord
+import com.vangeaux.lagrange.DownloadStore
 import com.vangeaux.lagrange.MediaKind
+import com.vangeaux.lagrange.downloadedFilePassesIntegrity
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.ByteArrayOutputStream
@@ -46,6 +50,64 @@ class LibrarySourceCoverModuleTest {
             )
             val covers = LibrarySourceModuleSet(
                 LibrarySourceRepository(context = context, sources = { listOf(source) }, authorization = { null })
+            ).covers
+
+            assertArrayEquals(coverBytes, covers.loadBookCover(book))
+            assertNull(covers.loadHomeBannerCover(book))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `WebDAV catalog book reuses its validated local download for cover`() = runBlocking {
+        val root = java.nio.file.Files.createTempDirectory(
+            File(System.getenv("TMPDIR") ?: ".").toPath(),
+            "library-source-downloaded-epub-cover-"
+        ).toFile()
+        try {
+            val context = TestContext(File(root, "files").apply { mkdirs() }, File(root, "cache").apply { mkdirs() })
+            val coverBytes = ByteArray(2048) { (it % 251).toByte() }
+            val downloadedFile = File(root, "downloaded-book.epub").apply { writeBytes(epubArchive(coverBytes)) }
+            val source = webDavSource("https://dav.example/library/")
+            val fileId = "${source.id}:file:book.epub"
+            val book = BookSummary(
+                libraryId = source.id,
+                id = "downloaded-epub-1",
+                fileId = fileId,
+                title = "Downloaded EPUB",
+                filename = "book.epub",
+                format = "epub",
+                mediaKind = MediaKind.EPUB
+            )
+            val storageScope = "cover-test-scope"
+            val downloadStore = DownloadStore(File(root, "download-store").apply { mkdirs() })
+            downloadStore.save(
+                DownloadRecord(
+                    serverUrl = LIBRARY_SOURCE_SERVER_URL,
+                    storageScopeId = storageScope,
+                    fileId = fileId,
+                    bookId = book.id,
+                    libraryId = source.id,
+                    title = book.title,
+                    filename = book.filename,
+                    localPath = downloadedFile.absolutePath,
+                    mediaKind = MediaKind.EPUB,
+                    sizeBytes = downloadedFile.length()
+                )
+            )
+            assertEquals(fileId, downloadStore.find(LIBRARY_SOURCE_SERVER_URL, fileId, storageScope)?.fileId)
+            assertEquals(true, downloadedFilePassesIntegrity(book, downloadedFile))
+            val localIdentity = "library-source-cover-v1\u0000local\u0000$fileId\u00000\u0000${downloadedFile.absolutePath}\u0000${downloadedFile.length()}\u0000${downloadedFile.lastModified()}"
+            CoverCacheStore(context).save(LIBRARY_SOURCE_SERVER_URL, book.id, localIdentity, coverBytes)
+            val covers = LibrarySourceModuleSet(
+                LibrarySourceRepository(
+                    context = context,
+                    sources = { listOf(source) },
+                    authorization = { null },
+                    storageScopeId = { storageScope },
+                    downloadStore = downloadStore
+                )
             ).covers
 
             assertArrayEquals(coverBytes, covers.loadBookCover(book))

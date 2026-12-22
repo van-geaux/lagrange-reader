@@ -63,22 +63,23 @@ class LibrarySourceRepository internal constructor(
 
     internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
         val source = sources().firstOrNull { it.id == book.libraryId } ?: return@withContext null
-        coverCacheIdentityCandidates(book, source).firstNotNullOfOrNull { identity ->
+        val localFile = resolveLocalCoverFile(book, source, includeDownloadedRecord = false)
+        coverCacheIdentityCandidates(book, source, localFile).firstNotNullOfOrNull { identity ->
             coverCache.read(LIBRARY_SOURCE_SERVER_URL, book.id, identity)
         }
     }
 
     internal suspend fun loadLibrarySourceHomeBannerCover(book: BookSummary): ByteArray? =
-        loadLibrarySourceBookCover(book.copy(localPath = null))
+        loadLibrarySourceBookCover(book.copy(localPath = null), includeDownloadedRecord = false)
 
-    internal suspend fun loadLibrarySourceBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
+    internal suspend fun loadLibrarySourceBookCover(
+        book: BookSummary,
+        includeDownloadedRecord: Boolean = true
+    ): ByteArray? = withContext(Dispatchers.IO) {
         val source = sources().firstOrNull { it.id == book.libraryId } ?: return@withContext null
         val sidecarUrl = coverLocatorFor(source, book.audiobookCoverUrl ?: book.coverUrl)
         val sidecarIdentity = sidecarUrl?.let { coverCacheIdentity(book, "sidecar", it) }
-        val localFile = book.localPath
-            ?.takeUnless(String::isContentLocator)
-            ?.let(::File)
-            ?.takeIf(File::isFile)
+        val localFile = resolveLocalCoverFile(book, source, includeDownloadedRecord)
         val localIdentity = localFile?.let { coverCacheIdentity(book, "local", localFileIdentity(it)) }
         val remoteUrl = (book.downloadUrl ?: book.streamUrl)
             ?.takeIf { source.kind == LibrarySourceKind.WEBDAV }
@@ -134,11 +135,15 @@ class LibrarySourceRepository internal constructor(
         bytes
     }
 
-    private fun coverCacheIdentityCandidates(book: BookSummary, source: LibrarySource): List<String> = buildList {
+    private fun coverCacheIdentityCandidates(
+        book: BookSummary,
+        source: LibrarySource,
+        localFile: File?
+    ): List<String> = buildList {
         coverLocatorFor(source, book.audiobookCoverUrl ?: book.coverUrl)?.let {
             add(coverCacheIdentity(book, "sidecar", it))
         }
-        book.localPath?.takeUnless(String::isContentLocator)?.let(::File)?.takeIf(File::isFile)?.let {
+        localFile?.takeIf(File::isFile)?.let {
             add(coverCacheIdentity(book, "local", localFileIdentity(it)))
         }
         if (source.kind == LibrarySourceKind.WEBDAV) {
@@ -150,6 +155,32 @@ class LibrarySourceRepository internal constructor(
 
     private fun coverCacheIdentity(book: BookSummary, kind: String, locator: String): String =
         "library-source-cover-v1\u0000$kind\u0000${book.fileId ?: book.id}\u0000${book.updatedAtMillis ?: 0L}\u0000$locator"
+
+    private suspend fun resolveLocalCoverFile(
+        book: BookSummary,
+        source: LibrarySource,
+        includeDownloadedRecord: Boolean
+    ): File? {
+        book.localPath
+            ?.takeUnless(String::isContentLocator)
+            ?.let(::File)
+            ?.takeIf(File::isFile)
+            ?.let { return it }
+        if (!includeDownloadedRecord || source.kind != LibrarySourceKind.WEBDAV) return null
+
+        val fileId = book.fileId?.takeIf(String::isNotBlank) ?: book.id
+        val scope = runCatching { storageScopeId(source.id) }.getOrNull()?.takeIf(String::isNotBlank) ?: return null
+        val record = runCatching {
+            persistentDownloadStore.find(LIBRARY_SOURCE_SERVER_URL, fileId, scope)
+        }.getOrNull()
+            ?.takeIf { it.status == DownloadRecordStatus.COMPLETE }
+            ?.takeUnless { downloadUpdateAvailable(book, it) }
+            ?.takeIf { runCatching { downloadedLocatorPassesIntegrity(appContext, book, it.localPath) }.getOrDefault(false) }
+            ?: return null
+        return runCatching {
+            localAccess.materialize(record.localPath, fileId, book.format ?: book.filename)
+        }.getOrNull()?.takeIf(File::isFile)
+    }
 
     private fun localFileIdentity(file: File): String =
         "${file.absolutePath}\u0000${file.length()}\u0000${file.lastModified()}"
