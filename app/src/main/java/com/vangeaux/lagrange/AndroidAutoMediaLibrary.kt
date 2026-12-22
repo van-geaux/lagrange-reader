@@ -1902,7 +1902,7 @@ internal object AndroidAutoSpeedController {
     @androidx.annotation.OptIn(UnstableApi::class)
     fun buildCycleSpeedCommandButton(currentSpeed: Float): CommandButton {
         val activePreset = findCurrentPreset(currentSpeed)
-        return CommandButton.Builder()
+        return CommandButton.Builder(CommandButton.ICON_UNDEFINED)
             .setDisplayName(
                 AndroidAutoStrings.get(
                     R.string.auto_playback_speed,
@@ -1912,6 +1912,7 @@ internal object AndroidAutoSpeedController {
             )
             .setSessionCommand(SessionCommand(ACTION_CYCLE_SPEED, Bundle.EMPTY))
             .setIconResId(activePreset.iconResId)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
             .setEnabled(true)
             .build()
     }
@@ -1927,6 +1928,7 @@ internal fun audiobookAutoMediaButtonPreferences(
         CommandButton.Builder(CommandButton.ICON_SKIP_BACK_30)
             .setSessionCommand(audiobookAutoSeekBackSessionCommand)
             .setDisplayName("Replay 30 seconds") // i18n-ignore: Android Auto accessibility label
+            .setSlots(CommandButton.SLOT_BACK)
             .setEnabled(true)
             .build()
     )
@@ -1934,6 +1936,7 @@ internal fun audiobookAutoMediaButtonPreferences(
         CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD_30)
             .setSessionCommand(audiobookSeekForwardSessionCommand)
             .setDisplayName("Forward 30 seconds") // i18n-ignore: Android Auto accessibility label
+            .setSlots(CommandButton.SLOT_FORWARD)
             .setEnabled(true)
             .build()
     )
@@ -1945,6 +1948,7 @@ internal fun audiobookAutoMediaButtonPreferences(
                 .setDisplayName(
                     AndroidAutoStrings.get(R.string.auto_previous_chapter, "Previous chapter")
                 )
+                .setSlots(CommandButton.SLOT_OVERFLOW)
                 .setEnabled(true)
                 .build()
         )
@@ -1952,6 +1956,7 @@ internal fun audiobookAutoMediaButtonPreferences(
             CommandButton.Builder(CommandButton.ICON_NEXT)
                 .setSessionCommand(audiobookNextChapterSessionCommand)
                 .setDisplayName(AndroidAutoStrings.get(R.string.auto_next_chapter, "Next chapter"))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
                 .setEnabled(true)
                 .build()
         )
@@ -1969,11 +1974,10 @@ internal fun audiobookAutoPlayerCommands(
     .remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
     .build()
 
+@androidx.annotation.OptIn(UnstableApi::class)
 internal fun androidAutoSessionExtras(): Bundle = Bundle().apply {
-    putBoolean("android.media.browse.SLOT_RESERVATION_SKIP_TO_PREV", false)
-    putBoolean("android.media.browse.SLOT_RESERVATION_SKIP_TO_NEXT", false)
-    putBoolean("androidx.media.MediaSessionCompat.Extras.KEY_SLOT_RESERVATION_SKIP_TO_PREV", false)
-    putBoolean("androidx.media.MediaSessionCompat.Extras.KEY_SLOT_RESERVATION_SKIP_TO_NEXT", false)
+    putBoolean(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_PREV, false)
+    putBoolean(MediaConstants.EXTRAS_KEY_SLOT_RESERVATION_SEEK_TO_NEXT, false)
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -2914,9 +2918,9 @@ internal class LagrangeLibrarySessionPlayer(
             }
             .build()
 
-    override fun hasPreviousMediaItem(): Boolean = true
+    override fun hasPreviousMediaItem(): Boolean = !isAutoConnected()
 
-    override fun hasNextMediaItem(): Boolean = true
+    override fun hasNextMediaItem(): Boolean = !isAutoConnected()
 
     override fun seekToPreviousMediaItem() {
         if (isAutoConnected()) {
@@ -3536,7 +3540,8 @@ internal fun ReadiumAudioPlaybackService.refreshAndroidAutoCustomLayout(
         audiobookExternalPlayerCommands(session.player.availableCommands)
     }
 
-    session.setCustomLayout(activeLayout)
+    session.setSessionExtras(androidAutoSessionExtras())
+    session.setMediaButtonPreferences(activeLayout)
     session.connectedControllers.forEach { controller ->
         session.setAvailableCommands(controller, sessionCommands, activePlayerCommands)
     }
