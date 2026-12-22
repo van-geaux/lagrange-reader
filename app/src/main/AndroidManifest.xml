@@ -96,16 +96,6 @@
         </provider>
 
         <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.epubquotes"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/epub_quotes_paths" />
-        </provider>
-
-        <provider
             android:name=".AndroidAutoCoverProvider"
             android:authorities="${applicationId}.auto.covers"
             android:enabled="true"

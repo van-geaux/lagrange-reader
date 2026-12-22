@@ -6302,7 +6302,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 ?.forEach(File::delete)
             val image = File(folder, "quote-${UUID.randomUUID()}.png")
             image.outputStream().use { output -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, output) }
-            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.epubquotes", image)
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.updates", image)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
