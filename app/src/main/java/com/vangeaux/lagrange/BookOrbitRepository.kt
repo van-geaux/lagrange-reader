@@ -130,9 +130,21 @@ internal fun combineBookReadingActivities(
     audioActivity == null -> fileActivity
     fileActivity == null -> audioActivity
     audioActivity.fileId == fileActivity.fileId -> audioActivity.copy(
-        lastReadAtMillis = fileActivity.lastReadAtMillis
+        lastReadAtMillis = listOfNotNull(
+            fileActivity.lastReadAtMillis,
+            audioActivity.lastReadAtMillis
+        ).maxOrNull()
     )
-    else -> null
+    else -> {
+        val fileTimestamp = fileActivity.lastReadAtMillis
+        val audioTimestamp = audioActivity.lastReadAtMillis
+        when {
+            fileTimestamp == null || audioTimestamp == null -> null
+            audioTimestamp > fileTimestamp -> audioActivity
+            fileTimestamp > audioTimestamp -> fileActivity
+            else -> null
+        }
+    }
 }
 
 internal fun loadBookLastReadAt(bookId: String, request: (String) -> String): Long? =
@@ -5260,6 +5272,7 @@ internal object BookOrbitPayloadParser {
                 ?: throw UserFacingException("BookOrbit returned no audiobook asset identity."),
             positionMs = root.numberValue("positionMs", "position_ms")?.toLong() ?: 0L,
             percentage = root.numberValue("percentage")?.toFloat()?.coerceIn(0f, 100f),
+            capturedAtMillis = root.timestampValue("capturedAt", "captured_at"),
             revision = root.numberValue("revision")?.toInt() ?: 0,
             manifestRevision = root.stringValue("manifestRevision", "manifest_revision").orEmpty()
         )
@@ -5278,7 +5291,7 @@ internal object BookOrbitPayloadParser {
         val progressPercent = state.percentage?.let(::normalizeStoredProgressPercent) ?: return null
         return BookReadingActivity(
             fileId = fileId,
-            lastReadAtMillis = null,
+            lastReadAtMillis = state.capturedAtMillis,
             progressPercent = progressPercent
         )
     }

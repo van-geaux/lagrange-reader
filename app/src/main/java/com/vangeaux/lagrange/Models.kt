@@ -161,6 +161,7 @@ internal data class AudiobookPlaybackState(
     val assetId: String,
     val positionMs: Long,
     val percentage: Float?,
+    val capturedAtMillis: Long? = null,
     val revision: Int,
     val manifestRevision: String
 )
