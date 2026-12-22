@@ -497,11 +497,7 @@ internal fun buildAndroidAutoContinueListeningSpecs(
         if (resolvedActive.audioChapters.isNotEmpty()) {
             nodes += AndroidAutoNodeSpec(
                 mediaId = AndroidAutoMediaId.ActiveChapters.encode(),
-                title = AndroidAutoStrings.get(
-                    R.string.auto_chapters_title,
-                    "Chapters · ${resolvedActive.title}",
-                    resolvedActive.title
-                ),
+                title = "Chapters",
                 subtitle = AndroidAutoStrings.quantity(
                     R.plurals.auto_chapters_count,
                     resolvedActive.audioChapters.size,
@@ -894,8 +890,8 @@ internal fun buildAndroidAutoChapterSpecs(
             ).encode(),
             title = chapterTitle,
             subtitle = rowSubtitle,
-            artist = book.author,
-            albumTitle = book.title,
+            artist = null,
+            albumTitle = null,
             isBrowsable = false,
             isPlayable = true,
             mediaType = MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER,
@@ -1486,11 +1482,7 @@ internal class AndroidAutoCatalogBridge private constructor(
                 val active = snapshot.activeBook ?: return@withContext null
                 AndroidAutoNodeSpec(
                     mediaId = ANDROID_AUTO_ACTIVE_CHAPTERS_ID,
-                    title = AndroidAutoStrings.get(
-                        R.string.auto_chapters_title,
-                        "Chapters · ${active.title}",
-                        active.title
-                    ),
+                    title = "Chapters",
                     subtitle = AndroidAutoStrings.quantity(
                         R.plurals.auto_chapters_count,
                         active.audioChapters.size,
