@@ -14,6 +14,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -160,6 +161,146 @@ class ReadiumEpubOpenInstrumentedTest {
         } finally {
             epub.delete()
         }
+    }
+
+    @Test
+    fun selectionActionModeCallbackShowsAndDismissesTheAnchoredWindow() = runBlocking<Unit> {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val epub = File(context.cacheDir, "readium-selection-context-${System.nanoTime()}.epub")
+        val readerKey = "instrumented-selection-context-${System.nanoTime()}"
+        writeMultiResourceEpub(epub)
+        try {
+            ActivityScenario.launch<ReadiumEpubReaderActivity>(
+                ReadiumEpubReaderActivity.createIntent(
+                    context = context,
+                    file = epub,
+                    title = "Selection context regression",
+                    readerKey = readerKey,
+                    launchMode = ReaderLaunchMode.NORMAL,
+                    initialChapter = 0,
+                    initialPage = 0,
+                    initialPageCount = 1,
+                    initialPercent = null
+                )
+            ).use { scenario ->
+                awaitEpubLocator(scenario, context, readerKey)
+                val mode = TestSelectionActionMode()
+                var callback: android.view.ActionMode.Callback? = null
+                scenario.onActivity { activity ->
+                    callback = activity.javaClass
+                        .getDeclaredMethod("highlightActionModeCallback")
+                        .apply { isAccessible = true }
+                        .invoke(activity) as android.view.ActionMode.Callback
+                    assertTrue(requireNotNull(callback).onCreateActionMode(mode, null))
+                }
+                var popupVisible = false
+                for (attempt in 0 until 40) {
+                    scenario.onActivity { activity ->
+                        val field = activity.javaClass
+                            .getDeclaredField("selectionContextPopupView")
+                            .apply { isAccessible = true }
+                        popupVisible = (field.get(activity) as? android.view.View)?.visibility ==
+                            android.view.View.VISIBLE
+                    }
+                    if (popupVisible) break
+                    delay(100L)
+                }
+                assertTrue("the selection callback should show its anchored popup", popupVisible)
+                scenario.onActivity { activity ->
+                    requireNotNull(callback).onDestroyActionMode(mode)
+                    val field = activity.javaClass
+                        .getDeclaredField("selectionContextPopupView")
+                        .apply { isAccessible = true }
+                    assertEquals(null, field.get(activity))
+                }
+            }
+        } finally {
+            epub.delete()
+        }
+    }
+
+    @Test
+    fun quoteCoverDecoderKeepsNativeSizeAndReturnsMutableBitmap() {
+        val source = Bitmap.createBitmap(480, 640, Bitmap.Config.ARGB_8888)
+        val encoded = ByteArrayOutputStream().use { output ->
+            assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, output))
+            output.toByteArray()
+        }
+        source.recycle()
+
+        val decoded = requireNotNull(decodeMutableEpubQuoteCover(encoded))
+        try {
+            assertTrue("decoded cover bitmap must be mutable", decoded.isMutable)
+            assertEquals(480, decoded.width)
+            assertEquals(640, decoded.height)
+        } finally {
+            if (!decoded.isRecycled) decoded.recycle()
+        }
+    }
+
+    @Test
+    fun platformAlertDialogCanHostActivityOwnedComposePalette() = runBlocking<Unit> {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val epub = File(context.cacheDir, "readium-dialog-compose-owner-${System.nanoTime()}.epub")
+        val readerKey = "instrumented-dialog-compose-owner-${System.nanoTime()}"
+        writeMultiResourceEpub(epub)
+        try {
+            ActivityScenario.launch<ReadiumEpubReaderActivity>(
+                ReadiumEpubReaderActivity.createIntent(
+                    context = context,
+                    file = epub,
+                    title = "Dialog Compose owner regression",
+                    readerKey = readerKey,
+                    launchMode = ReaderLaunchMode.NORMAL,
+                    initialChapter = 0,
+                    initialPage = 0,
+                    initialPageCount = 1,
+                    initialPercent = null
+                )
+            ).use { scenario ->
+                awaitEpubLocator(scenario, context, readerKey)
+                var dialog: android.app.AlertDialog? = null
+                try {
+                    scenario.onActivity { activity ->
+                        val palette = androidx.compose.ui.platform.ComposeView(activity)
+                        dialog = android.app.AlertDialog.Builder(activity)
+                            .setView(palette)
+                            .create()
+                        val decor = requireNotNull(dialog?.window?.decorView)
+                        installEpubDialogViewTreeOwners(decor, activity)
+                        assertSame(activity, decor.findViewTreeLifecycleOwner())
+                        palette.setContent {
+                            androidx.compose.material3.Text("Dialog palette owner regression")
+                        }
+                        requireNotNull(dialog).show()
+                        assertTrue(requireNotNull(dialog).isShowing)
+                    }
+                } finally {
+                    scenario.onActivity { dialog?.dismiss() }
+                }
+            }
+        } finally {
+            epub.delete()
+        }
+    }
+
+    private class TestSelectionActionMode : android.view.ActionMode() {
+        private var title: CharSequence? = null
+        private var subtitle: CharSequence? = null
+        private var customView: android.view.View? = null
+
+        override fun setTitle(title: CharSequence?) { this.title = title }
+        override fun setTitle(resId: Int) = Unit
+        override fun getTitle(): CharSequence? = title
+        override fun setSubtitle(subtitle: CharSequence?) { this.subtitle = subtitle }
+        override fun setSubtitle(resId: Int) = Unit
+        override fun getSubtitle(): CharSequence? = subtitle
+        override fun setCustomView(view: android.view.View?) { customView = view }
+        override fun getCustomView(): android.view.View? = customView
+        override fun invalidate() = Unit
+        override fun finish() = Unit
+        override fun getMenu(): android.view.Menu? = null
+        override fun getMenuInflater(): android.view.MenuInflater? = null
     }
 
     @Test

@@ -51,6 +51,11 @@ import androidx.annotation.StringRes
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,8 +65,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BorderColor
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -72,22 +89,29 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -97,6 +121,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -117,6 +144,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 import java.util.zip.ZipEntry
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -2156,6 +2184,8 @@ internal fun epubCurrentDocumentInstallScript(
     append("\n")
     append(readiumEpubImageLayoutScript())
     append("\n")
+    append(readiumEpubUnderlineColorOverrideScript())
+    append("\n")
     append(if (oledText) readiumEpubOledTextStyleScript() else readiumEpubOledTextStyleRemovalScript())
     append("\n")
     append(gestureScript)
@@ -2229,21 +2259,81 @@ internal fun ContinuousChapterTransitionProgress(
 
 internal fun shouldOpenEpubImageViewer(gesture: String): Boolean = gesture == "long_press"
 
+internal data class EpubPaletteColorChoice(
+    val id: String,
+    @StringRes val labelRes: Int,
+    val color: Int
+)
+
+internal fun epubPaletteColors(): List<EpubPaletteColorChoice> = listOf(
+    EpubPaletteColorChoice("black", R.string.epub_highlight_black, 0xFF000000.toInt()),
+    EpubPaletteColorChoice("white", R.string.epub_highlight_white, 0xFFFFFFFF.toInt()),
+    EpubPaletteColorChoice("red", R.string.epub_highlight_red, 0xFFF44336.toInt()),
+    EpubPaletteColorChoice("orange", R.string.epub_highlight_orange, 0xFFFF9800.toInt()),
+    EpubPaletteColorChoice("yellow", R.string.epub_highlight_yellow, 0xFFFFEB3B.toInt()),
+    EpubPaletteColorChoice("lime", R.string.epub_highlight_lime, 0xFF76FF03.toInt()),
+    EpubPaletteColorChoice("green", R.string.epub_highlight_green, 0xFF00C853.toInt()),
+    EpubPaletteColorChoice("cyan", R.string.epub_highlight_cyan, 0xFF00BCD4.toInt()),
+    EpubPaletteColorChoice("blue", R.string.epub_highlight_blue, 0xFF2196F3.toInt()),
+    EpubPaletteColorChoice("purple", R.string.epub_highlight_purple, 0xFF9C27B0.toInt()),
+    EpubPaletteColorChoice("pink", R.string.epub_highlight_pink, 0xFFE91E63.toInt())
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EpubColorSwatchPalette(
+    colors: List<EpubPaletteColorChoice>,
+    selectedId: String,
+    onSelected: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        colors.forEach { choice ->
+            val isSelected = choice.id == selectedId
+            val description = stringResource(choice.labelRes)
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(ComposeColor(choice.color))
+                    .border(
+                        width = if (isSelected) 3.dp else 1.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        shape = CircleShape
+                    )
+                    .clickable(onClickLabel = description) { onSelected(choice.id) }
+                    .semantics {
+                        contentDescription = description
+                        role = Role.RadioButton
+                        selected = isSelected
+                    }
+                    .testTag("epub-color-swatch-${choice.id}")
+            )
+        }
+    }
+}
+
 internal data class HighlightChoice(
-    val label: String,
     @StringRes val labelRes: Int,
     val color: String,
     val style: String,
     val previewColor: Int
 )
 
-internal fun epubHighlightChoices() = listOf(
-    HighlightChoice("Yellow highlight", R.string.epub_highlight_yellow, "yellow", "highlight", 0xFFFFEB3B.toInt()),
-    HighlightChoice("Green highlight", R.string.epub_highlight_green, "green", "highlight", 0xFF4CAF50.toInt()),
-    HighlightChoice("Blue highlight", R.string.epub_highlight_blue, "blue", "highlight", 0xFF2196F3.toInt()),
-    HighlightChoice("Pink highlight", R.string.epub_highlight_pink, "pink", "highlight", 0xFFE91E63.toInt()),
-    HighlightChoice("Yellow underline", R.string.epub_highlight_yellow_underline, "yellow", "underline", 0xFFFFEB3B.toInt())
-)
+internal fun epubHighlightChoices(): List<HighlightChoice> = listOf("highlight", "underline").flatMap { style ->
+    epubPaletteColors().map { choice ->
+        HighlightChoice(
+            labelRes = choice.labelRes,
+            color = choice.id,
+            style = style,
+            previewColor = choice.color
+        )
+    }
+}
 
 internal enum class EpubSelectionActionPresentation {
     ALWAYS,
@@ -2271,20 +2361,284 @@ internal fun locatorForTtsSelection(locator: Locator, cssSelector: String?): Loc
 }
 
 internal fun epubSelectionActions(
+    highlightAvailable: Boolean = true,
     mediaOverlayAvailable: Boolean = false,
     textToSpeechAvailable: Boolean = false
 ): List<EpubSelectionAction> = buildList {
-    add(EpubSelectionAction("Copy"))
-    add(EpubSelectionAction("Share"))
+    add(EpubSelectionAction("Copy", EpubSelectionActionPresentation.ALWAYS))
+    add(EpubSelectionAction("Web search", EpubSelectionActionPresentation.ALWAYS))
+    add(EpubSelectionAction("Translate", EpubSelectionActionPresentation.ALWAYS))
+    add(EpubSelectionAction("Create quote", EpubSelectionActionPresentation.ALWAYS))
     if (mediaOverlayAvailable) {
         add(EpubSelectionAction("Play narration", EpubSelectionActionPresentation.ALWAYS))
     }
     if (textToSpeechAvailable) {
         add(EpubSelectionAction("Listen from here", EpubSelectionActionPresentation.ALWAYS))
     }
-    add(EpubSelectionAction("Web search", EpubSelectionActionPresentation.OVERFLOW))
-    add(EpubSelectionAction("Highlight"))
-    add(EpubSelectionAction("Highlight + Note", EpubSelectionActionPresentation.OVERFLOW))
+    if (highlightAvailable) {
+        add(EpubSelectionAction("Highlight", EpubSelectionActionPresentation.ALWAYS))
+    }
+}
+
+internal data class EpubSelectionBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+internal data class EpubSelectionPopupPlacement(val left: Int, val top: Int)
+
+internal fun epubSelectionPopupPlacement(
+    selection: EpubSelectionBounds,
+    popupWidth: Int,
+    popupHeight: Int,
+    windowWidth: Int,
+    windowHeight: Int,
+    safeTop: Int,
+    safeBottom: Int,
+    gap: Int,
+    safeLeft: Int = 0,
+    safeRight: Int = windowWidth
+): EpubSelectionPopupPlacement {
+    val width = windowWidth.coerceAtLeast(0)
+    val height = windowHeight.coerceAtLeast(0)
+    val popupWidth = popupWidth.coerceAtLeast(0)
+    val popupHeight = popupHeight.coerceAtLeast(0)
+    val leftInset = safeLeft.coerceIn(0, width)
+    val rightInset = safeRight.coerceIn(leftInset, width)
+    val lastLeft = (rightInset - popupWidth).coerceAtLeast(leftInset)
+    val left = (((selection.left.toLong() + selection.right) / 2L) - popupWidth / 2L)
+        .coerceIn(leftInset.toLong(), lastLeft.toLong())
+        .toInt()
+    val topInset = safeTop.coerceIn(0, height)
+    val bottomInset = safeBottom.coerceIn(topInset, height)
+    val lastTop = (bottomInset - popupHeight).coerceAtLeast(topInset)
+    val above = selection.top - popupHeight - gap
+    val below = selection.bottom + gap
+    val top = when {
+        above >= topInset -> above
+        below <= lastTop -> below
+        else -> lastTop
+    }
+    return EpubSelectionPopupPlacement(left, top)
+}
+
+internal fun boundEpubQuoteText(text: String, maxCodePoints: Int): String {
+    if (text.isEmpty()) return ""
+    if (maxCodePoints <= 0) return "…"
+    if (text.codePointCount(0, text.length) <= maxCodePoints) return text
+    val boundary = text.offsetByCodePoints(0, maxCodePoints)
+    return text.substring(0, boundary).trimEnd() + "…"
+}
+
+internal data class EpubQuoteCoverDrawRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+)
+
+internal fun epubQuoteCoverDrawRect(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    targetSize: Int,
+    verticalPosition: Float
+): EpubQuoteCoverDrawRect {
+    val size = targetSize.coerceAtLeast(1).toFloat()
+    val width = sourceWidth.coerceAtLeast(1).toFloat()
+    val height = sourceHeight.coerceAtLeast(1).toFloat()
+    val scale = maxOf(size / width, size / height)
+    val scaledWidth = width * scale
+    val scaledHeight = height * scale
+    val left = (size - scaledWidth) / 2f
+    val position = if (verticalPosition.isFinite()) verticalPosition.coerceIn(0f, 1f) else 0.5f
+    val top = -(scaledHeight - size).coerceAtLeast(0f) * position
+    return EpubQuoteCoverDrawRect(left, top, left + scaledWidth, top + scaledHeight)
+}
+
+internal fun epubQuoteSquareDimension(lineCount: Int): Int =
+    (lineCount.coerceAtLeast(0) * 62 + 400).coerceIn(1080, 4096)
+
+internal fun decodeMutableEpubQuoteCover(bytes: ByteArray): Bitmap? {
+    val options = BitmapFactory.Options().apply {
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+        inMutable = true
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+internal fun installEpubDialogViewTreeOwners(
+    view: View,
+    owner: androidx.activity.ComponentActivity
+) {
+    view.setViewTreeLifecycleOwner(owner)
+    view.setViewTreeSavedStateRegistryOwner(owner)
+    view.setViewTreeViewModelStoreOwner(owner)
+}
+
+internal fun epubQuoteImageDimension(
+    lineCount: Int,
+    coverWidth: Int?,
+    coverHeight: Int?
+): Int {
+    val coverShortSide = if (coverWidth != null && coverHeight != null && coverWidth > 0 && coverHeight > 0) {
+        minOf(coverWidth, coverHeight)
+    } else {
+        0
+    }
+    return maxOf(epubQuoteSquareDimension(lineCount), coverShortSide)
+}
+
+internal enum class EpubQuoteBackgroundMode {
+    SOLID_COLOR,
+    BLURRED_COVER
+}
+
+internal data class EpubQuoteBackgroundColorChoice(
+    val id: String,
+    @StringRes val labelRes: Int,
+    val color: Int
+)
+
+internal const val DEFAULT_EPUB_QUOTE_BACKGROUND_COLOR = 0xFFF9F6EE.toInt()
+
+internal fun epubQuoteBackgroundModes(coverAvailable: Boolean): List<EpubQuoteBackgroundMode> =
+    if (coverAvailable) {
+        listOf(EpubQuoteBackgroundMode.SOLID_COLOR, EpubQuoteBackgroundMode.BLURRED_COVER)
+    } else {
+        listOf(EpubQuoteBackgroundMode.SOLID_COLOR)
+    }
+
+internal fun epubQuoteBackgroundColors(): List<EpubQuoteBackgroundColorChoice> = buildList {
+    add(EpubQuoteBackgroundColorChoice("cream", R.string.epub_quote_background_cream, DEFAULT_EPUB_QUOTE_BACKGROUND_COLOR))
+    addAll(epubPaletteColors().map { choice ->
+        EpubQuoteBackgroundColorChoice(choice.id, choice.labelRes, choice.color)
+    })
+}
+
+internal fun epubQuoteTextColor(backgroundColor: Int): Int {
+    val red = (backgroundColor ushr 16) and 0xFF
+    val green = (backgroundColor ushr 8) and 0xFF
+    val blue = backgroundColor and 0xFF
+    val luminance = (red * 299 + green * 587 + blue * 114) / 1000
+    return if (luminance < 128) 0xFFFFFFFF.toInt() else 0xFF282724.toInt()
+}
+
+internal fun effectiveEpubQuoteBackgroundMode(
+    requested: EpubQuoteBackgroundMode,
+    coverAvailable: Boolean
+): EpubQuoteBackgroundMode =
+    if (requested == EpubQuoteBackgroundMode.BLURRED_COVER && !coverAvailable) {
+        EpubQuoteBackgroundMode.SOLID_COLOR
+    } else {
+        requested
+    }
+
+internal fun blurredEpubQuotePixels(
+    source: IntArray,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    blurRadius: Int
+): IntArray {
+    require(sourceWidth > 0 && sourceHeight > 0 && source.size == sourceWidth * sourceHeight)
+    if (blurRadius <= 0) return source
+    val radius = blurRadius.coerceAtMost(maxOf(sourceWidth, sourceHeight))
+    val line = IntArray(maxOf(sourceWidth, sourceHeight))
+    for (y in 0 until sourceHeight) {
+        val rowOffset = y * sourceWidth
+        System.arraycopy(source, rowOffset, line, 0, sourceWidth)
+        blurEpubQuoteLine(line, sourceWidth, radius, source, rowOffset, stride = 1)
+    }
+    for (x in 0 until sourceWidth) {
+        for (y in 0 until sourceHeight) line[y] = source[y * sourceWidth + x]
+        blurEpubQuoteLine(line, sourceHeight, radius, source, x, stride = sourceWidth)
+    }
+    return source
+}
+
+private fun blurEpubQuoteLine(
+    line: IntArray,
+    length: Int,
+    radius: Int,
+    output: IntArray,
+    outputOffset: Int,
+    stride: Int
+) {
+    val windowSize = radius * 2 + 1
+    var alpha = 0
+    var red = 0
+    var green = 0
+    var blue = 0
+    for (index in -radius..radius) {
+        val pixel = line[index.coerceIn(0, length - 1)]
+        alpha += pixel ushr 24 and 0xFF
+        red += pixel ushr 16 and 0xFF
+        green += pixel ushr 8 and 0xFF
+        blue += pixel and 0xFF
+    }
+    for (index in 0 until length) {
+        output[outputOffset + index * stride] =
+            ((alpha / windowSize) shl 24) or
+                ((red / windowSize) shl 16) or
+                ((green / windowSize) shl 8) or
+                (blue / windowSize)
+        val removed = line[(index - radius).coerceIn(0, length - 1)]
+        val added = line[(index + radius + 1).coerceIn(0, length - 1)]
+        alpha += (added ushr 24 and 0xFF) - (removed ushr 24 and 0xFF)
+        red += (added ushr 16 and 0xFF) - (removed ushr 16 and 0xFF)
+        green += (added ushr 8 and 0xFF) - (removed ushr 8 and 0xFF)
+        blue += (added and 0xFF) - (removed and 0xFF)
+    }
+}
+
+internal fun epubQuoteCoverBlurRadiusForSlider(level: Int): Int = level.coerceIn(0, 12)
+
+internal fun wrapEpubQuoteText(
+    text: String,
+    maxWidth: Float,
+    measure: (String) -> Float
+): List<String> {
+    if (text.isBlank()) return emptyList()
+    if (!maxWidth.isFinite() || maxWidth <= 0f) return listOf(text.trim())
+    val result = mutableListOf<String>()
+    var current = ""
+
+    fun flush() {
+        if (current.isNotEmpty()) result += current
+        current = ""
+    }
+
+    fun addOversizedWord(word: String) {
+        var chunk = ""
+        var index = 0
+        while (index < word.length) {
+            val codePoint = word.codePointAt(index)
+            val piece = String(Character.toChars(codePoint))
+            val candidate = chunk + piece
+            if (chunk.isNotEmpty() && measure(candidate) > maxWidth) {
+                if (current.isNotEmpty()) flush()
+                result += chunk
+                chunk = piece
+            } else {
+                chunk = candidate
+            }
+            index += Character.charCount(codePoint)
+        }
+        current = chunk
+    }
+
+    text.trim().split(Regex("\\s+")).filter(String::isNotEmpty).forEach { word ->
+        val candidate = if (current.isEmpty()) word else "$current $word"
+        when {
+            measure(word) > maxWidth -> {
+                flush()
+                addOversizedWord(word)
+            }
+            current.isEmpty() || measure(candidate) <= maxWidth -> current = candidate
+            else -> {
+                flush()
+                current = word
+            }
+        }
+    }
+    flush()
+    return result
 }
 
 internal suspend fun <T> captureSelectionBeforeAction(
@@ -2417,22 +2771,36 @@ internal fun epubCfiSpineIndex(cfi: String?): Int? {
 }
 
 private val NAMED_HIGHLIGHT_COLORS = mapOf(
-    "yellow" to 0x33FFEB3B,
-    "green" to 0x334CAF50,
-    "blue" to 0x332196F3,
-    "pink" to 0x33E91E63,
-    "orange" to 0x33FF9800,
-    "purple" to 0x339C27B0
+    "black" to 0xFF000000.toInt(),
+    "white" to 0xFFFFFFFF.toInt(),
+    "red" to 0xFFF44336.toInt(),
+    "orange" to 0xFFFF9800.toInt(),
+    "yellow" to 0xFFFFEB3B.toInt(),
+    "lime" to 0xFF76FF03.toInt(),
+    "green" to 0xFF00C853.toInt(),
+    "cyan" to 0xFF00BCD4.toInt(),
+    "blue" to 0xFF2196F3.toInt(),
+    "purple" to 0xFF9C27B0.toInt(),
+    "pink" to 0xFFE91E63.toInt()
 )
 
 internal fun highlightTintForColor(color: String?): Int {
     val value = color?.trim()?.lowercase().orEmpty()
     NAMED_HIGHLIGHT_COLORS[value]?.let { return it }
     if (value.startsWith("#")) {
-        runCatching { Color.parseColor(value) }.getOrNull()?.let { return it }
+        runCatching { Color.parseColor(value) }.getOrNull()?.let { parsed ->
+            return (parsed and 0x00FFFFFF) or 0xFF000000.toInt()
+        }
     }
     return NAMED_HIGHLIGHT_COLORS.getValue(DEFAULT_HIGHLIGHT_COLOR)
 }
+
+internal fun epubAnnotationDecorationStyle(style: String?, color: String?): Decoration.Style =
+    if (style?.trim()?.lowercase() == "underline") {
+        Decoration.Style.Underline(tint = highlightTintForColor(color), isActive = false)
+    } else {
+        Decoration.Style.Highlight(tint = highlightTintForColor(color), isActive = false)
+    }
 
 internal fun annotationLocatorJson(
     cfi: String,
@@ -2603,6 +2971,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     private var publication: Publication? = null
     private var navigator: EpubNavigatorFragment? = null
+    private var selectionActionModeOwner: ActionMode? = null
+    private var selectionContextPopupView: ComposeView? = null
+    private var selectionContextPopupJob: Job? = null
     private var continuousWebController: ReflowableWebRenditionController? = null
     private var rendererHealthJob: Job? = null
     private var rendererHealthConfirmed = false
@@ -3953,12 +4324,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             configuration = EpubNavigatorFragment.Configuration(
                 readiumCssRsProperties = epubSpreadRsProperties(twoPageSpreadActive),
                 shouldApplyInsetsPadding = false,
-                selectionActionModeCallback = if (
-                    epubAnnotationFeaturesEnabled(intent) ||
-                    (!isPreview && (mediaOverlayPlaylist.isNotEmpty() || ttsAvailable))
-                ) {
-                    highlightActionModeCallback()
-                } else null
+                selectionActionModeCallback = highlightActionModeCallback()
             )
         )
         supportFragmentManager.fragmentFactory = fragmentFactory
@@ -5313,16 +5679,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             Decoration(
                 id = id,
                 locator = locator,
-                style = when (annotation.style?.trim()?.lowercase()) {
-                    "underline" -> Decoration.Style.Underline(
-                        tint = highlightTintForColor(annotation.color),
-                        isActive = false
-                    )
-                    else -> Decoration.Style.Highlight(
-                        tint = highlightTintForColor(annotation.color),
-                        isActive = false
-                    )
-                }
+                style = epubAnnotationDecorationStyle(annotation.style, annotation.color)
             )
         }
         runCatching { fragment.applyDecorations(decorations, HIGHLIGHT_DECORATION_GROUP) }
@@ -5330,64 +5687,216 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
 
     private fun selectionActionMenu(action: EpubSelectionAction): Pair<Int, Int> = when (action.label) {
         "Copy" -> ACTION_COPY to R.string.epub_selection_copy
-        "Share" -> ACTION_SHARE to R.string.epub_selection_share
+        "Web search" -> ACTION_WEB_SEARCH to R.string.epub_selection_web_search
+        "Translate" -> ACTION_TRANSLATE to R.string.epub_selection_translate
+        "Create quote" -> ACTION_CREATE_QUOTE to R.string.epub_selection_quote
         "Play narration" -> ACTION_PLAY_NARRATION to R.string.epub_selection_play_narration
         "Listen from here" -> ACTION_TTS_FROM_SELECTION to R.string.epub_selection_listen_from_here
-        "Web search" -> ACTION_WEB_SEARCH to R.string.epub_selection_web_search
-        "Highlight" -> ACTION_HIGHLIGHT to R.string.epub_selection_highlight
-        else -> ACTION_HIGHLIGHT_WITH_NOTE to R.string.epub_selection_highlight_note
+        else -> ACTION_HIGHLIGHT to R.string.epub_selection_highlight
     }
 
     private fun highlightActionModeCallback(): ActionMode.Callback = object : ActionMode.Callback {
         override fun onCreateActionMode(mode: ActionMode?, menu: Menu?): Boolean {
-            epubSelectionActions(
+            val activeMode = mode ?: return false
+            val actions = epubSelectionActions(
+                highlightAvailable = epubAnnotationFeaturesEnabled(intent),
                 mediaOverlayAvailable = !isPreview && mediaOverlayPlaylist.isNotEmpty(),
                 textToSpeechAvailable = !isPreview && ttsAvailable
-            ).forEachIndexed { order, action ->
-                val (actionId, labelRes) = selectionActionMenu(action)
-                val menuItem = menu?.add(0, actionId, order, getString(labelRes))
-                    ?: return@forEachIndexed
-                val showAsAction = when (action.presentation) {
-                    EpubSelectionActionPresentation.ALWAYS -> MenuItem.SHOW_AS_ACTION_ALWAYS
-                    EpubSelectionActionPresentation.IF_ROOM -> MenuItem.SHOW_AS_ACTION_IF_ROOM
-                    EpubSelectionActionPresentation.OVERFLOW -> MenuItem.SHOW_AS_ACTION_NEVER
-                }
-                menuItem.setShowAsAction(showAsAction)
-            }
+            )
+            menu?.clear()
+            activeMode.title = ""
+            selectionActionModeOwner = activeMode
+            showSelectionContextPopup(activeMode, actions)
             return true
         }
 
         override fun onPrepareActionMode(mode: ActionMode?, menu: Menu?): Boolean = false
 
-        override fun onActionItemClicked(mode: ActionMode?, item: MenuItem?): Boolean {
-            val action = item?.itemId ?: return false
-            if (action !in SELECTION_ACTIONS) return false
-            captureCurrentSelection(
-                mode = mode,
-                requireCfi = action == ACTION_HIGHLIGHT || action == ACTION_HIGHLIGHT_WITH_NOTE,
-                captureMediaOverlayFragment = action == ACTION_PLAY_NARRATION,
-                captureTtsSelection = action == ACTION_TTS_FROM_SELECTION
-            ) { selection ->
-                when (action) {
-                    ACTION_COPY -> copySelection(selection)
-                    ACTION_SHARE -> shareSelection(selection)
-                    ACTION_WEB_SEARCH -> searchSelection(selection)
-                    ACTION_PLAY_NARRATION -> playNarrationForSelection(selection)
-                    ACTION_TTS_FROM_SELECTION -> requestTtsPlayback(
-                        EpubListenChoice.TTS_FROM_HERE,
-                        restoredLocator = selection.ttsLocator ?: selection.selection.locator,
-                        selectionText = selectedText(selection.selection)
-                    )
-                    ACTION_HIGHLIGHT -> showHighlightChoiceDialog(selection, note = null)
-                    ACTION_HIGHLIGHT_WITH_NOTE -> promptForNote(existingNote = null) { note ->
-                        showHighlightChoiceDialog(selection, note)
+        override fun onActionItemClicked(mode: ActionMode?, item: MenuItem?): Boolean = false
+
+        override fun onDestroyActionMode(mode: ActionMode?) {
+            dismissSelectionContextPopup(mode)
+        }
+    }
+
+    @Suppress("RtlHardcoded") // Popup placement returns physical root-view coordinates.
+    private fun showSelectionContextPopup(mode: ActionMode, actions: List<EpubSelectionAction>) {
+        dismissSelectionContextPopup(selectionActionModeOwner)
+        selectionActionModeOwner = mode
+        selectionContextPopupJob = lifecycleScope.launch {
+            val selectionRect = runCatching { navigator?.currentSelection()?.rect }.getOrNull()
+            if (selectionActionModeOwner !== mode || isFinishing || isDestroyed) return@launch
+
+            val root = rootView
+            val coordinateView = focusedSelectionWebView() ?: navigator?.view ?: root
+            val sourceLocation = IntArray(2)
+            val rootLocation = IntArray(2)
+            coordinateView.getLocationOnScreen(sourceLocation)
+            root.getLocationOnScreen(rootLocation)
+            val selectionBounds = selectionRect?.let { rect ->
+                EpubSelectionBounds(
+                    left = sourceLocation[0] - rootLocation[0] + rect.left.roundToInt(),
+                    top = sourceLocation[1] - rootLocation[1] + rect.top.roundToInt(),
+                    right = sourceLocation[0] - rootLocation[0] + rect.right.roundToInt(),
+                    bottom = sourceLocation[1] - rootLocation[1] + rect.bottom.roundToInt()
+                )
+            } ?: run {
+                val centerX = sourceLocation[0] - rootLocation[0] + coordinateView.width / 2
+                val centerY = sourceLocation[1] - rootLocation[1] + coordinateView.height / 2
+                EpubSelectionBounds(centerX, centerY, centerX, centerY)
+            }
+            val horizontalInset = dpToPx(8)
+            val popupWidth = (root.width - horizontalInset * 2)
+                .coerceAtLeast(1)
+                .coerceAtMost(dpToPx(360))
+            val popupView = ComposeView(this@ReadiumEpubReaderActivity).apply {
+                visibility = View.INVISIBLE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setContent {
+                    EpubReaderMaterialTheme(selectedTheme) {
+                        EpubSelectionContextWindow(actions) { action ->
+                            removeSelectionContextPopupView(mode)
+                            handleSelectionAction(mode, action)
+                        }
                     }
                 }
             }
-            return true
+            selectionContextPopupView = popupView
+            root.addView(
+                popupView,
+                FrameLayout.LayoutParams(popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            popupView.post {
+                if (selectionActionModeOwner !== mode || selectionContextPopupView !== popupView) return@post
+                val availableHeight = root.height.coerceAtLeast(1)
+                val placement = epubSelectionPopupPlacement(
+                    selection = selectionBounds,
+                    popupWidth = popupView.width.takeIf { it > 0 } ?: popupWidth,
+                    popupHeight = popupView.height,
+                    windowWidth = root.width,
+                    windowHeight = availableHeight,
+                    safeTop = dpToPx(8),
+                    safeBottom = (availableHeight - dpToPx(8)).coerceAtLeast(dpToPx(8)),
+                    gap = dpToPx(8),
+                    safeLeft = horizontalInset,
+                    safeRight = (root.width - horizontalInset).coerceAtLeast(horizontalInset)
+                )
+                (popupView.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+                    params.gravity = Gravity.TOP or Gravity.LEFT
+                    params.leftMargin = placement.left
+                    params.topMargin = placement.top
+                    popupView.layoutParams = params
+                }
+                popupView.visibility = View.VISIBLE
+                popupView.bringToFront()
+                ViewCompat.setElevation(popupView, dpToPx(8).toFloat())
+            }
         }
+    }
 
-        override fun onDestroyActionMode(mode: ActionMode?) = Unit
+    private fun focusedSelectionWebView(): WebView? {
+        val navigatorView = navigator?.view ?: return null
+        var view: View? = navigatorView.findFocus()
+        while (view != null) {
+            if (view is WebView) return view
+            view = view.parent as? View
+        }
+        return firstWebViewDescendant(navigatorView)
+    }
+
+    private fun firstWebViewDescendant(view: View): WebView? {
+        if (view is WebView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                firstWebViewDescendant(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun removeSelectionContextPopupView(mode: ActionMode? = null) {
+        if (mode != null && selectionActionModeOwner !== mode) return
+        selectionContextPopupView?.let { popup ->
+            (popup.parent as? ViewGroup)?.removeView(popup)
+            popup.disposeComposition()
+        }
+        selectionContextPopupView = null
+    }
+
+    private fun dismissSelectionContextPopup(mode: ActionMode?) {
+        if (mode != null && selectionActionModeOwner !== mode) return
+        selectionContextPopupJob?.cancel()
+        selectionContextPopupJob = null
+        removeSelectionContextPopupView(mode)
+        selectionActionModeOwner = null
+    }
+
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun EpubSelectionContextWindow(
+        actions: List<EpubSelectionAction>,
+        onAction: (String) -> Unit
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp
+        ) {
+            FlowRow(
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                actions.forEach { action ->
+                    val (actionId, labelRes) = selectionActionMenu(action)
+                    val icon = when (actionId) {
+                        ACTION_COPY -> Icons.Filled.ContentCopy
+                        ACTION_WEB_SEARCH -> Icons.Filled.Search
+                        ACTION_TRANSLATE -> Icons.Filled.Translate
+                        ACTION_CREATE_QUOTE -> Icons.Filled.FormatQuote
+                        ACTION_PLAY_NARRATION -> Icons.Filled.PlayCircle
+                        ACTION_TTS_FROM_SELECTION -> Icons.Filled.RecordVoiceOver
+                        else -> Icons.Filled.BorderColor
+                    }
+                    IconButton(
+                        onClick = { onAction(action.label) },
+                        modifier = Modifier.semantics {
+                            contentDescription = getString(labelRes)
+                        }
+                    ) {
+                        Icon(icon, contentDescription = null)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleSelectionAction(mode: ActionMode, actionLabel: String) {
+        val action = selectionActionMenu(EpubSelectionAction(actionLabel)).first
+        if (action !in SELECTION_ACTIONS) return
+        captureCurrentSelection(
+            mode = mode,
+            requireCfi = action == ACTION_HIGHLIGHT,
+            captureMediaOverlayFragment = action == ACTION_PLAY_NARRATION,
+            captureTtsSelection = action == ACTION_TTS_FROM_SELECTION
+        ) { selection ->
+            when (action) {
+                ACTION_COPY -> copySelection(selection)
+                ACTION_WEB_SEARCH -> searchSelection(selection)
+                ACTION_TRANSLATE -> translateSelection(selection)
+                ACTION_CREATE_QUOTE -> shareSelectionQuote(selection)
+                ACTION_PLAY_NARRATION -> playNarrationForSelection(selection)
+                ACTION_TTS_FROM_SELECTION -> requestTtsPlayback(
+                    EpubListenChoice.TTS_FROM_HERE,
+                    restoredLocator = selection.ttsLocator ?: selection.selection.locator,
+                    selectionText = selectedText(selection.selection)
+                )
+                ACTION_HIGHLIGHT -> showHighlightEditor(selection)
+            }
+        }
     }
 
     private fun captureCurrentSelection(
@@ -5537,20 +6046,6 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         Toast.makeText(this, getString(R.string.epub_selection_copied), Toast.LENGTH_SHORT).show()
     }
 
-    private fun shareSelection(captured: CapturedEpubSelection) {
-        val selection = captured.selection
-        val text = selectedText(selection) ?: return
-        startActivity(
-            Intent.createChooser(
-                Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, text)
-                },
-                getString(R.string.epub_share_selected_text)
-            )
-        )
-    }
-
     private fun searchSelection(captured: CapturedEpubSelection) {
         val selection = captured.selection
         val text = selectedText(selection) ?: return
@@ -5565,50 +6060,431 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         }
     }
 
-    private fun showHighlightChoiceDialog(selection: CapturedEpubSelection, note: String?) {
-        if (isFinishing || isDestroyed) return
-        val choices = epubHighlightChoices()
-        val adapter = object : ArrayAdapter<HighlightChoice>(
-            this,
-            android.R.layout.simple_list_item_1,
-            choices
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val view = super.getView(position, convertView, parent) as TextView
-                val choice = getItem(position) ?: return view
-                view.text = getString(choice.labelRes)
-                view.setPadding(dpToPx(20), view.paddingTop, dpToPx(20), view.paddingBottom)
-                val swatch = if (choice.style == "underline") {
-                    ColorDrawable(choice.previewColor).apply {
-                        setBounds(0, 0, dpToPx(32), dpToPx(4))
-                    }
-                } else {
-                    GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dpToPx(4).toFloat()
-                        setColor(choice.previewColor)
-                        setBounds(0, 0, dpToPx(32), dpToPx(20))
-                    }
-                }
-                view.setCompoundDrawables(swatch, null, null, null)
-                view.compoundDrawablePadding = dpToPx(16)
-                return view
-            }
+    private fun translateSelection(captured: CapturedEpubSelection) {
+        val text = selectedText(captured.selection) ?: return
+        runCatching {
+            startActivity(Intent("android.intent.action.TRANSLATE").putExtra(Intent.EXTRA_TEXT, text))
+        }.onFailure {
+            Toast.makeText(this, getString(R.string.epub_selection_translate_unavailable), Toast.LENGTH_LONG).show()
         }
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.epub_highlight_style_title))
-            .setAdapter(adapter) { _, which ->
-                choices.getOrNull(which)?.let { choice ->
-                    createHighlightFromSelection(
-                        selection = selection,
-                        note = note,
-                        color = choice.color,
-                        style = choice.style
+    }
+
+    private fun shareSelectionQuote(captured: CapturedEpubSelection) {
+        val text = selectedText(captured.selection) ?: return
+        lifecycleScope.launch {
+            val cover = loadSelectionQuoteCover()
+            if (isFinishing || isDestroyed) {
+                cover?.recycle()
+                return@launch
+            }
+            showSelectionQuoteEditor(text, cover)
+        }
+    }
+
+    @SuppressLint("LogNotTimber")
+    private suspend fun loadSelectionQuoteCover(): Bitmap? {
+        val currentBookId = bookId?.takeIf(String::isNotBlank) ?: return null
+        val book = BookSummary(
+            libraryId = libraryId,
+            id = currentBookId,
+            fileId = intent.getStringExtra(EXTRA_FILE_ID),
+            title = displayTitle,
+            author = displayAuthor,
+            mediaKind = MediaKind.EPUB,
+            coverUrl = intent.getStringExtra(EXTRA_COVER_URL),
+            localPath = readLocalPublicationFile(intent)?.absolutePath
+        )
+        return try {
+            val serverUrl = intent.getStringExtra(EXTRA_PERSISTENCE_SERVER)
+                ?: ServerProfileStore(applicationContext).active()?.serverUrl.orEmpty()
+            val bytes = withContext(Dispatchers.IO) {
+                resolveProviderRepository(applicationContext, serverUrl).loadBookCover(book)
+            } ?: return null
+            withContext(Dispatchers.Default) {
+                decodeMutableEpubQuoteCover(bytes)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Log.w(TAG, "Could not load the EPUB quote background cover.", error)
+            null
+        }
+    }
+
+    private suspend fun showSelectionQuoteEditor(text: String, cover: Bitmap?) {
+        val backgroundCover = cover
+        if (isFinishing || isDestroyed) {
+            backgroundCover?.takeIf { !it.isRecycled }?.recycle()
+            return
+        }
+        val colorChoices = epubQuoteBackgroundColors()
+        val dialogPalette = epubQuotePlatformDialogPalette(selectedTheme)
+        var selectedMode = EpubQuoteBackgroundMode.SOLID_COLOR
+        var selectedColor = colorChoices.first()
+        val coverModeState = mutableStateOf(false)
+        val coverPositionState = mutableFloatStateOf(0.5f)
+        val coverBlurState = mutableIntStateOf(0)
+        val previewRevisionState = mutableIntStateOf(0)
+        var previewBitmap = renderSelectionQuote(
+            text = text,
+            title = displayTitle,
+            author = displayAuthor,
+            backgroundMode = selectedMode,
+            backgroundColor = selectedColor.color,
+            cover = backgroundCover
+        )
+        val previewBitmapState = mutableStateOf(previewBitmap)
+        fun updatePreview() {
+            previewBitmap = renderSelectionQuote(
+                text = text,
+                title = displayTitle,
+                author = displayAuthor,
+                backgroundMode = selectedMode,
+                backgroundColor = selectedColor.color,
+                cover = backgroundCover,
+                coverVerticalPosition = coverPositionState.floatValue,
+                coverBlurRadius = coverBlurState.intValue,
+                existingBitmap = previewBitmap
+            )
+            previewBitmapState.value = previewBitmap
+            previewRevisionState.intValue += 1
+        }
+        var previewUpdatePending = false
+        var schedulePreviewUpdate: () -> Unit = {}
+        var flushPreviewUpdate: () -> Unit = ::updatePreview
+        val previewUpdate = Runnable {
+            previewUpdatePending = false
+            updatePreview()
+        }
+        val preview = ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dpToPx(8)
+                bottomMargin = dpToPx(8)
+            }
+            setContent {
+                EpubReaderOverlayTheme(selectedTheme) {
+                    EpubQuoteCoverPreview(
+                        bitmap = previewBitmapState.value,
+                        readerTheme = selectedTheme,
+                        previewRevision = previewRevisionState.intValue,
+                        coverMode = coverModeState.value,
+                        portraitCover = backgroundCover?.let { it.height > it.width } == true,
+                        verticalPosition = coverPositionState.floatValue,
+                        blurRadius = coverBlurState.intValue,
+                        onVerticalPositionChange = { value ->
+                            updateEpubQuoteCoverPosition(
+                                value,
+                                setPosition = { coverPositionState.floatValue = it },
+                                schedulePreviewUpdate = schedulePreviewUpdate
+                            )
+                        },
+                        onVerticalPositionChangeFinished = { flushPreviewUpdate() },
+                        onBlurRadiusChange = { value ->
+                            updateEpubQuoteCoverBlurRadius(
+                                value,
+                                setBlurRadius = { coverBlurState.intValue = it },
+                                schedulePreviewUpdate = schedulePreviewUpdate
+                            )
+                        },
+                        onBlurRadiusChangeFinished = { flushPreviewUpdate() },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
+        }
+        schedulePreviewUpdate = {
+            if (!previewUpdatePending) {
+                previewUpdatePending = true
+                preview.postOnAnimation(previewUpdate)
+            }
+        }
+        flushPreviewUpdate = {
+            preview.removeCallbacks(previewUpdate)
+            previewUpdatePending = false
+            updatePreview()
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dpToPx(20), dpToPx(4), dpToPx(20), dpToPx(8))
+            setBackgroundColor(dialogPalette.surface)
+        }
+        val backgroundLabel = TextView(this).apply {
+            setText(R.string.epub_selection_quote_background)
+            setTextSize(14f)
+            setTextColor(dialogPalette.onSurface)
+        }
+        val modeGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+        }
+        epubQuoteBackgroundModes(coverAvailable = backgroundCover != null).forEach { mode ->
+            modeGroup.addView(android.widget.RadioButton(this).apply {
+                setText(
+                    getString(
+                        if (mode == EpubQuoteBackgroundMode.BLURRED_COVER) {
+                            R.string.epub_selection_quote_background_cover
+                        } else {
+                            R.string.epub_selection_quote_background_solid
+                        }
+                    )
+                )
+                id = View.generateViewId()
+                tag = mode
+                setTextColor(dialogPalette.onSurface)
+                buttonTintList = android.content.res.ColorStateList.valueOf(dialogPalette.primary)
+            })
+        }
+        val colorPalette = ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpToPx(8) }
+            setContent {
+                EpubReaderOverlayTheme(selectedTheme) {
+                    var selectedId by remember { mutableStateOf(selectedColor.id) }
+                    EpubColorSwatchPalette(
+                        colors = colorChoices.map { choice ->
+                            EpubPaletteColorChoice(choice.id, choice.labelRes, choice.color)
+                        },
+                        selectedId = selectedId,
+                        onSelected = { id ->
+                            selectedId = id
+                            selectedColor = colorChoices.firstOrNull { it.id == id } ?: colorChoices.first()
+                            updatePreview()
+                        }
+                    )
+                }
+            }
+        }
+        modeGroup.check(modeGroup.getChildAt(0).id)
+        modeGroup.setOnCheckedChangeListener { group, checkedId ->
+            selectedMode = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? EpubQuoteBackgroundMode
+                ?: EpubQuoteBackgroundMode.SOLID_COLOR
+            val showColors = selectedMode == EpubQuoteBackgroundMode.SOLID_COLOR
+            coverModeState.value = !showColors
+            colorPalette.visibility = if (showColors) View.VISIBLE else View.GONE
+            updatePreview()
+        }
+        content.addView(preview)
+        content.addView(backgroundLabel)
+        content.addView(modeGroup)
+        content.addView(colorPalette)
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(dialogPalette.surface)
+            addView(content)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.epub_selection_quote_preview))
+            .setView(scroll)
+            .setPositiveButton(getString(R.string.epub_selection_quote_share)) { _, _ ->
+                shareQuoteBitmap(previewBitmap)
+            }
             .setNegativeButton(getString(R.string.common_cancel), null)
-            .show()
+            .create()
+        dialog.window?.decorView?.let { installEpubDialogViewTreeOwners(it, this) }
+        dialog.setOnDismissListener {
+            preview.removeCallbacks(previewUpdate)
+            previewUpdatePending = false
+            if (!previewBitmap.isRecycled) previewBitmap.recycle()
+            backgroundCover?.takeIf { !it.isRecycled }?.recycle()
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(dialogPalette.surface)
+                cornerRadius = dpToPx(28).toFloat()
+            }
+        )
+        val alertTitleId = resources.getIdentifier("alertTitle", "id", "android")
+        if (alertTitleId != 0) {
+            dialog.findViewById<TextView>(alertTitleId)?.setTextColor(dialogPalette.onSurface)
+        }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(dialogPalette.primary)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(dialogPalette.primary)
+    }
+
+    private fun renderSelectionQuote(
+        text: String,
+        title: String,
+        author: String,
+        backgroundMode: EpubQuoteBackgroundMode = EpubQuoteBackgroundMode.SOLID_COLOR,
+        backgroundColor: Int = DEFAULT_EPUB_QUOTE_BACKGROUND_COLOR,
+        cover: Bitmap? = null,
+        coverVerticalPosition: Float = 0.5f,
+        coverBlurRadius: Int = 0,
+        existingBitmap: Bitmap? = null
+    ): Bitmap {
+        val content = boundEpubQuoteText(text.trim(), maxCodePoints = 6000)
+        val quotePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL)
+            textSize = 48f
+        }
+        val maxWidth = 900f
+        val lines = wrapEpubQuoteText(content, maxWidth) { quotePaint.measureText(it) }
+        val dimension = epubQuoteImageDimension(lines.size, cover?.width, cover?.height)
+        val bitmap = existingBitmap?.takeIf {
+            !it.isRecycled && it.isMutable && it.width == dimension && it.height == dimension
+        } ?: createBitmap(dimension, dimension, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap).apply {
+            drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
+        }
+        val effectiveMode = effectiveEpubQuoteBackgroundMode(backgroundMode, coverAvailable = cover != null)
+        val useCover = effectiveMode == EpubQuoteBackgroundMode.BLURRED_COVER && cover != null
+        if (useCover) {
+            val destination = epubQuoteCoverDrawRect(
+                sourceWidth = cover.width,
+                sourceHeight = cover.height,
+                targetSize = dimension,
+                verticalPosition = coverVerticalPosition
+            )
+            canvas.drawBitmap(
+                cover,
+                null,
+                android.graphics.RectF(destination.left, destination.top, destination.right, destination.bottom),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+            )
+            val blurRadius = epubQuoteCoverBlurRadiusForSlider(coverBlurRadius)
+            if (blurRadius > 0) {
+                val coverPixels = IntArray(dimension * dimension)
+                bitmap.getPixels(coverPixels, 0, dimension, 0, 0, dimension, dimension)
+                blurredEpubQuotePixels(coverPixels, dimension, dimension, blurRadius)
+                bitmap.setPixels(coverPixels, 0, dimension, 0, 0, dimension, dimension)
+            }
+            canvas.drawColor(0x80F9F6EE.toInt())
+            quotePaint.color = 0xFF282724.toInt()
+        } else {
+            canvas.drawColor(backgroundColor)
+            quotePaint.color = epubQuoteTextColor(backgroundColor)
+        }
+        val availableQuoteHeight = (dimension - 420).toFloat()
+        val scale = (availableQuoteHeight / (lines.size.coerceAtLeast(1) * 62f)).coerceAtMost(1f)
+        quotePaint.textSize = (48f * scale).coerceAtLeast(12f)
+        val finalLineHeight = quotePaint.textSize * 1.25f
+        val totalHeight = lines.size * finalLineHeight
+        var y = 160f + (availableQuoteHeight - totalHeight) / 2f + quotePaint.textSize
+        lines.forEach { quoteLine ->
+            canvas.drawText(quoteLine, (dimension - quotePaint.measureText(quoteLine)) / 2f, y, quotePaint)
+            y += finalLineHeight
+        }
+        val titleText = title.ifBlank { getString(R.string.epub_selection_unknown_book) }
+        val authorText = author.ifBlank { getString(R.string.epub_selection_unknown_author) }
+        val footerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = quotePaint.color
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            textAlign = android.graphics.Paint.Align.CENTER
+            textSize = 30f
+        }
+        val textPaint = android.text.TextPaint(footerPaint)
+        val footerMaxWidth = (dimension - 180).toFloat()
+        val boundedTitle = android.text.TextUtils.ellipsize(
+            titleText,
+            textPaint,
+            footerMaxWidth,
+            android.text.TextUtils.TruncateAt.END
+        ).toString()
+        val boundedAuthor = android.text.TextUtils.ellipsize(
+            authorText,
+            textPaint,
+            footerMaxWidth,
+            android.text.TextUtils.TruncateAt.END
+        ).toString()
+        canvas.drawText(boundedTitle, dimension / 2f, dimension - 150f, footerPaint)
+        canvas.drawText(boundedAuthor, dimension / 2f, dimension - 90f, footerPaint)
+        return bitmap
+    }
+
+    @SuppressLint("LogNotTimber")
+    private fun shareQuoteBitmap(bitmap: Bitmap) {
+        runCatching {
+            val folder = File(cacheDir, "epub-quotes").apply { mkdirs() }
+            folder.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }
+                ?.forEach(File::delete)
+            val image = File(folder, "quote-${UUID.randomUUID()}.png")
+            image.outputStream().use { output -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, output) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.updates", image)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, getString(R.string.epub_selection_quote_preview), uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, getString(R.string.epub_selection_quote_share)))
+        }.onFailure { error ->
+            Log.e(TAG, "Could not share the EPUB quote image.", error)
+            Toast.makeText(this, getString(R.string.epub_selection_quote_unavailable), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showHighlightEditor(selection: CapturedEpubSelection) {
+        if (isFinishing || isDestroyed) return
+        val selectedColor = mutableStateOf(DEFAULT_HIGHLIGHT_COLOR)
+        var selectedStyle = DEFAULT_HIGHLIGHT_STYLE
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dpToPx(24), dpToPx(12), dpToPx(24), dpToPx(4))
+        }
+        val styleGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+            listOf(
+                getString(R.string.epub_highlight_style_highlight) to "highlight",
+                getString(R.string.epub_highlight_style_underline) to "underline"
+            ).forEach { (label, value) ->
+                addView(android.widget.RadioButton(context).apply {
+                    text = label
+                    id = View.generateViewId()
+                    tag = value
+                })
+            }
+            check(getChildAt(0).id)
+            setOnCheckedChangeListener { group, checkedId ->
+                selectedStyle = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? String ?: "highlight"
+            }
+        }
+        val colorPalette = ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpToPx(12) }
+            setContent {
+                EpubReaderMaterialTheme(selectedTheme) {
+                    var selectedId by remember { mutableStateOf(selectedColor.value) }
+                    EpubColorSwatchPalette(
+                        colors = epubPaletteColors(),
+                        selectedId = selectedId,
+                        onSelected = { id ->
+                            selectedId = id
+                            selectedColor.value = id
+                        }
+                    )
+                }
+            }
+        }
+        val note = EditText(this).apply {
+            hint = getString(R.string.epub_bookmarks_note_hint)
+            minLines = 2
+            maxLines = 4
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        content.addView(styleGroup)
+        content.addView(colorPalette)
+        content.addView(note)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.epub_highlight_style_title))
+            .setView(content)
+            .setPositiveButton(getString(R.string.epub_note_save)) { _, _ ->
+                createHighlightFromSelection(
+                    selection = selection,
+                    note = note.text.toString().trim().ifBlank { null },
+                    color = selectedColor.value,
+                    style = selectedStyle
+                )
+            }
+            .setNegativeButton(getString(R.string.common_cancel), null)
+            .create()
+        dialog.window?.decorView?.let { installEpubDialogViewTreeOwners(it, this) }
+        dialog.show()
     }
 
     private fun createHighlightFromSelection(
@@ -7675,6 +8551,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         private const val EXTRA_REMOTE_PUBLICATION_URL = "readium_epub_remote_publication_url"
         private const val EXTRA_TITLE = "readium_epub_title"
         private const val EXTRA_AUTHOR = "readium_epub_author"
+        private const val EXTRA_COVER_URL = "readium_epub_cover_url"
         private const val EXTRA_READER_KEY = "readium_epub_reader_key"
         private const val EXTRA_PUBLICATION_FINGERPRINT = "readium_epub_publication_fingerprint"
         private const val EXTRA_PERSISTENCE_SERVER = "readium_epub_persistence_server"
@@ -7719,19 +8596,19 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         private const val FOLIATE_BOOKMARK_CFI_LOCATOR_ASSET = "foliate-bookmark-cfi-locator.js"
         private const val ACTION_COPY = 1000
         private const val ACTION_HIGHLIGHT = 1001
-        private const val ACTION_HIGHLIGHT_WITH_NOTE = 1002
         private const val ACTION_PLAY_NARRATION = 1005
         private const val ACTION_TTS_FROM_SELECTION = 1006
-        private const val ACTION_SHARE = 1003
         private const val ACTION_WEB_SEARCH = 1004
+        private const val ACTION_TRANSLATE = 1007
+        private const val ACTION_CREATE_QUOTE = 1008
         private val SELECTION_ACTIONS = setOf(
             ACTION_COPY,
-            ACTION_SHARE,
             ACTION_WEB_SEARCH,
+            ACTION_TRANSLATE,
+            ACTION_CREATE_QUOTE,
             ACTION_PLAY_NARRATION,
             ACTION_TTS_FROM_SELECTION,
-            ACTION_HIGHLIGHT,
-            ACTION_HIGHLIGHT_WITH_NOTE
+            ACTION_HIGHLIGHT
         )
 
         fun createIntent(
@@ -7742,6 +8619,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             bookId: String? = null,
             title: String,
             author: String? = null,
+            coverUrl: String? = null,
             readerKey: String,
             publicationFingerprint: String? = null,
             persistenceScope: EpubReaderScope? = null,
@@ -7781,6 +8659,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             .putExtra(EXTRA_BOOK_ID, bookId)
             .putExtra(EXTRA_TITLE, title)
             .putExtra(EXTRA_AUTHOR, author)
+            .putExtra(EXTRA_COVER_URL, coverUrl)
             .putExtra(EXTRA_READER_KEY, readerKey)
             .apply {
                 publicationFingerprint?.takeIf(String::isNotBlank)?.let {

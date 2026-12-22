@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -161,6 +162,22 @@ class EpubReaderThemedDialogsInstrumentedTest {
         composeRule.runOnIdle { dialog.value = EpubReaderDialogContent.TtsPrivacy }
         composeRule.onNodeWithText("Continue").performClick()
         composeRule.runOnIdle { assertEquals(1, continueCount) }
+    }
+
+    @Test
+    fun quotePlatformDialogPaletteFollowsSelectedReaderTheme() {
+        val themes = listOf(EpubReaderTheme.Light, EpubReaderTheme.Dark, EpubReaderTheme.OledBlack)
+        val palettes = themes.map(::epubQuotePlatformDialogPalette)
+
+        themes.zip(palettes).forEach { (theme, palette) ->
+            val scheme = theme.readerDialogColorScheme()
+            assertEquals(scheme.surface.toArgb(), palette.surface)
+            assertEquals(scheme.onSurface.toArgb(), palette.onSurface)
+            assertEquals(scheme.primary.toArgb(), palette.primary)
+            assertNotEquals("dialog text must remain visible", palette.surface, palette.onSurface)
+        }
+        assertNotEquals("light and dark surfaces must differ", palettes[0].surface, palettes[1].surface)
+        assertNotEquals("dark and OLED surfaces must differ", palettes[1].surface, palettes[2].surface)
     }
 
     @Test
