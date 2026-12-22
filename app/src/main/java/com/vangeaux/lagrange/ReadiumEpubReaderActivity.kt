@@ -6150,6 +6150,13 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             previewBitmapState.value = previewBitmap
             previewRevisionState.intValue += 1
         }
+        var previewUpdatePending = false
+        var schedulePreviewUpdate: () -> Unit = {}
+        var flushPreviewUpdate: () -> Unit = ::updatePreview
+        val previewUpdate = Runnable {
+            previewUpdatePending = false
+            updatePreview()
+        }
         val preview = ComposeView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -6167,14 +6174,31 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                         portraitCover = backgroundCover?.let { it.height > it.width } == true,
                         verticalPosition = coverPositionState.floatValue,
                         blurRadius = coverBlurState.intValue,
-                        onVerticalPositionChange = { coverPositionState.floatValue = it },
-                        onVerticalPositionChangeFinished = ::updatePreview,
+                        onVerticalPositionChange = { value ->
+                            updateEpubQuoteCoverPosition(
+                                value,
+                                setPosition = { coverPositionState.floatValue = it },
+                                schedulePreviewUpdate = schedulePreviewUpdate
+                            )
+                        },
+                        onVerticalPositionChangeFinished = { flushPreviewUpdate() },
                         onBlurRadiusChange = { coverBlurState.intValue = it },
                         onBlurRadiusChangeFinished = ::updatePreview,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
+        }
+        schedulePreviewUpdate = {
+            if (!previewUpdatePending) {
+                previewUpdatePending = true
+                preview.postOnAnimation(previewUpdate)
+            }
+        }
+        flushPreviewUpdate = {
+            preview.removeCallbacks(previewUpdate)
+            previewUpdatePending = false
+            updatePreview()
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -6248,6 +6272,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             .create()
         dialog.window?.decorView?.let { installEpubDialogViewTreeOwners(it, this) }
         dialog.setOnDismissListener {
+            preview.removeCallbacks(previewUpdate)
+            previewUpdatePending = false
             if (!previewBitmap.isRecycled) previewBitmap.recycle()
             backgroundCover?.takeIf { !it.isRecycled }?.recycle()
         }

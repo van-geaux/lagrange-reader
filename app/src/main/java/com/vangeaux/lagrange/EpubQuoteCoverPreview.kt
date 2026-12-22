@@ -31,6 +31,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
+internal fun updateEpubQuoteCoverPosition(
+    value: Float,
+    setPosition: (Float) -> Unit,
+    schedulePreviewUpdate: () -> Unit
+) {
+    setPosition(value.coerceIn(0f, 1f))
+    schedulePreviewUpdate()
+}
+
 @Composable
 internal fun EpubQuoteCoverPreview(
     bitmap: Bitmap,

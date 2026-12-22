@@ -3,10 +3,13 @@ package com.vangeaux.lagrange
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -59,6 +62,57 @@ class EpubQuoteCoverPreviewInstrumentedTest {
         assertTrue(positionBounds.height >= imageBounds.height)
         assertTrue(positionBounds.width < imageBounds.width)
         assertTrue(blurBounds.top > imageBounds.bottom)
+    }
+
+    @Test
+    fun draggingPositionSliderRequestsPreviewUpdateBeforeRelease() {
+        val bitmap = Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888)
+        val position = mutableFloatStateOf(0.5f)
+        val previewRevision = mutableIntStateOf(0)
+        var revisionAtRelease = -1
+        composeRule.setContent {
+            MaterialTheme {
+                EpubQuoteCoverPreview(
+                    bitmap = bitmap,
+                    previewRevision = previewRevision.intValue,
+                    coverMode = true,
+                    portraitCover = true,
+                    verticalPosition = position.floatValue,
+                    blurRadius = 0,
+                    onVerticalPositionChange = { value ->
+                        updateEpubQuoteCoverPosition(
+                            value,
+                            setPosition = { position.floatValue = it },
+                            schedulePreviewUpdate = { previewRevision.intValue++ }
+                        )
+                    },
+                    onVerticalPositionChangeFinished = { revisionAtRelease = previewRevision.intValue },
+                    onBlurRadiusChange = {},
+                    onBlurRadiusChangeFinished = {},
+                    modifier = Modifier.size(width = 320.dp, height = 500.dp)
+                )
+            }
+        }
+
+        val slider = composeRule.onNodeWithTag("epub-quote-cover-position-slider")
+        val sliderHeight = slider.fetchSemanticsNode().boundsInRoot.height
+        slider.performTouchInput {
+            val start = center
+            down(start)
+            moveTo(start + androidx.compose.ui.geometry.Offset(0f, -sliderHeight / 3f))
+            advanceEventTime(100)
+        }
+
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertTrue("drag should change cover position", position.floatValue != 0.5f)
+            assertTrue("cover preview should update while the thumb is down", previewRevision.intValue > 0)
+            assertTrue("release callback must not run during the drag", revisionAtRelease == -1)
+        }
+        slider.performTouchInput { up() }
+        composeRule.runOnIdle {
+            assertTrue("release should observe the latest preview", revisionAtRelease > 0)
+        }
     }
 
     @Test
