@@ -230,10 +230,7 @@ class ReadiumEpubOpenInstrumentedTest {
 
         val decoded = requireNotNull(decodeMutableEpubQuoteCover(encoded))
         try {
-            assertTrue("decoded cover must be mutable for the in-place blur", decoded.isMutable)
-            assertEquals(480, decoded.width)
-            assertEquals(640, decoded.height)
-            assertSame(decoded, blurredEpubQuoteCover(decoded))
+            assertTrue("decoded cover bitmap must be mutable", decoded.isMutable)
             assertEquals(480, decoded.width)
             assertEquals(640, decoded.height)
         } finally {

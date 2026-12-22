@@ -85,6 +85,8 @@
     <string name="epub_selection_quote_background">Фон</string>
     <string name="epub_selection_quote_background_solid">Сплошной цвет</string>
     <string name="epub_selection_quote_background_cover">Размытая обложка</string>
+    <string name="epub_selection_quote_cover_position">Вертикальное положение обложки</string>
+    <string name="epub_selection_quote_cover_blur">Уровень размытия</string>
     <string name="epub_quote_background_cream">Кремовый</string>
     <string name="epub_quote_background_sage">Шалфейный</string>
     <string name="epub_quote_background_sky">Небесно-голубой</string>

@@ -165,10 +165,25 @@ class EpubAnnotationSelectionTest {
     }
 
     @Test
-    fun `quote cover blur radius scales without changing cover resolution`() {
-        assertEquals(3, epubQuoteCoverBlurRadius(100, 400))
-        assertEquals(6, epubQuoteCoverBlurRadius(1200, 1800))
-        assertEquals(12, epubQuoteCoverBlurRadius(4096, 4096))
+    fun `portrait quote cover keeps its aspect ratio and slider moves square crop vertically`() {
+        val top = epubQuoteCoverDrawRect(1200, 1800, 1200, verticalPosition = 0f)
+        val center = epubQuoteCoverDrawRect(1200, 1800, 1200, verticalPosition = 0.5f)
+        val bottom = epubQuoteCoverDrawRect(1200, 1800, 1200, verticalPosition = 1f)
+
+        assertEquals(1200f, top.right - top.left, 0.01f)
+        assertEquals(1800f, top.bottom - top.top, 0.01f)
+        assertEquals(0f, top.top, 0.01f)
+        assertEquals(-300f, center.top, 0.01f)
+        assertEquals(-600f, bottom.top, 0.01f)
+    }
+
+    @Test
+    fun `quote cover blur slider maps zero to no blur and clamps to twelve pixels`() {
+        assertEquals(0, epubQuoteCoverBlurRadiusForSlider(0))
+        assertEquals(6, epubQuoteCoverBlurRadiusForSlider(6))
+        assertEquals(12, epubQuoteCoverBlurRadiusForSlider(12))
+        assertEquals(0, epubQuoteCoverBlurRadiusForSlider(-1))
+        assertEquals(12, epubQuoteCoverBlurRadiusForSlider(30))
     }
 
     @Test

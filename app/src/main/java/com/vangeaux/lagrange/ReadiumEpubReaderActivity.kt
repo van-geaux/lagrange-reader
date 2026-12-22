@@ -89,6 +89,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -2427,6 +2429,31 @@ internal fun boundEpubQuoteText(text: String, maxCodePoints: Int): String {
     return text.substring(0, boundary).trimEnd() + "…"
 }
 
+internal data class EpubQuoteCoverDrawRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+)
+
+internal fun epubQuoteCoverDrawRect(
+    sourceWidth: Int,
+    sourceHeight: Int,
+    targetSize: Int,
+    verticalPosition: Float
+): EpubQuoteCoverDrawRect {
+    val size = targetSize.coerceAtLeast(1).toFloat()
+    val width = sourceWidth.coerceAtLeast(1).toFloat()
+    val height = sourceHeight.coerceAtLeast(1).toFloat()
+    val scale = maxOf(size / width, size / height)
+    val scaledWidth = width * scale
+    val scaledHeight = height * scale
+    val left = (size - scaledWidth) / 2f
+    val position = if (verticalPosition.isFinite()) verticalPosition.coerceIn(0f, 1f) else 0.5f
+    val top = -(scaledHeight - size).coerceAtLeast(0f) * position
+    return EpubQuoteCoverDrawRect(left, top, left + scaledWidth, top + scaledHeight)
+}
+
 internal fun epubQuoteSquareDimension(lineCount: Int): Int =
     (lineCount.coerceAtLeast(0) * 62 + 400).coerceIn(1080, 4096)
 
@@ -2562,18 +2589,7 @@ private fun blurEpubQuoteLine(
     }
 }
 
-internal fun epubQuoteCoverBlurRadius(width: Int, height: Int): Int =
-    (minOf(width, height).coerceAtLeast(1) / 180).coerceIn(3, 12)
-
-internal fun blurredEpubQuoteCover(source: Bitmap): Bitmap {
-    val width = source.width
-    val height = source.height
-    val pixels = IntArray(width * height)
-    source.getPixels(pixels, 0, width, 0, 0, width, height)
-    blurredEpubQuotePixels(pixels, width, height, epubQuoteCoverBlurRadius(width, height))
-    source.setPixels(pixels, 0, width, 0, 0, width, height)
-    return source
-}
+internal fun epubQuoteCoverBlurRadiusForSlider(level: Int): Int = level.coerceIn(0, 12)
 
 internal fun wrapEpubQuoteText(
     text: String,
@@ -6098,14 +6114,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
     }
 
     private suspend fun showSelectionQuoteEditor(text: String, cover: Bitmap?) {
-        val backgroundCover = cover?.let { source ->
-            try {
-                withContext(Dispatchers.Default) { blurredEpubQuoteCover(source) }
-            } catch (cancelled: CancellationException) {
-                if (!source.isRecycled) source.recycle()
-                throw cancelled
-            }
-        }
+        val backgroundCover = cover
         if (isFinishing || isDestroyed) {
             backgroundCover?.takeIf { !it.isRecycled }?.recycle()
             return
@@ -6113,6 +6122,10 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val colorChoices = epubQuoteBackgroundColors()
         var selectedMode = EpubQuoteBackgroundMode.SOLID_COLOR
         var selectedColor = colorChoices.first()
+        val coverModeState = mutableStateOf(false)
+        val coverPositionState = mutableFloatStateOf(0.5f)
+        val coverBlurState = mutableIntStateOf(0)
+        val previewRevisionState = mutableIntStateOf(0)
         var previewBitmap = renderSelectionQuote(
             text = text,
             title = displayTitle,
@@ -6121,15 +6134,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             backgroundColor = selectedColor.color,
             cover = backgroundCover
         )
-        val preview = android.widget.ImageView(this).apply {
-            setImageBitmap(previewBitmap)
-            contentDescription = getString(R.string.epub_selection_quote_preview)
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(dpToPx(260), dpToPx(260)).apply {
-                gravity = Gravity.CENTER
-                setMargins(dpToPx(12), dpToPx(8), dpToPx(12), dpToPx(8))
-            }
-        }
+        val previewBitmapState = mutableStateOf(previewBitmap)
         fun updatePreview() {
             previewBitmap = renderSelectionQuote(
                 text = text,
@@ -6138,9 +6143,38 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
                 backgroundMode = selectedMode,
                 backgroundColor = selectedColor.color,
                 cover = backgroundCover,
+                coverVerticalPosition = coverPositionState.floatValue,
+                coverBlurRadius = coverBlurState.intValue,
                 existingBitmap = previewBitmap
             )
-            preview.setImageBitmap(previewBitmap)
+            previewBitmapState.value = previewBitmap
+            previewRevisionState.intValue += 1
+        }
+        val preview = ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dpToPx(8)
+                bottomMargin = dpToPx(8)
+            }
+            setContent {
+                EpubReaderMaterialTheme(selectedTheme) {
+                    EpubQuoteCoverPreview(
+                        bitmap = previewBitmapState.value,
+                        previewRevision = previewRevisionState.intValue,
+                        coverMode = coverModeState.value,
+                        portraitCover = backgroundCover?.let { it.height > it.width } == true,
+                        verticalPosition = coverPositionState.floatValue,
+                        blurRadius = coverBlurState.intValue,
+                        onVerticalPositionChange = { coverPositionState.floatValue = it },
+                        onVerticalPositionChangeFinished = ::updatePreview,
+                        onBlurRadiusChange = { coverBlurState.intValue = it },
+                        onBlurRadiusChangeFinished = ::updatePreview,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -6195,6 +6229,7 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
             selectedMode = group.findViewById<android.widget.RadioButton>(checkedId)?.tag as? EpubQuoteBackgroundMode
                 ?: EpubQuoteBackgroundMode.SOLID_COLOR
             val showColors = selectedMode == EpubQuoteBackgroundMode.SOLID_COLOR
+            coverModeState.value = !showColors
             colorPalette.visibility = if (showColors) View.VISIBLE else View.GONE
             updatePreview()
         }
@@ -6226,6 +6261,8 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         backgroundMode: EpubQuoteBackgroundMode = EpubQuoteBackgroundMode.SOLID_COLOR,
         backgroundColor: Int = DEFAULT_EPUB_QUOTE_BACKGROUND_COLOR,
         cover: Bitmap? = null,
+        coverVerticalPosition: Float = 0.5f,
+        coverBlurRadius: Int = 0,
         existingBitmap: Bitmap? = null
     ): Bitmap {
         val content = boundEpubQuoteText(text.trim(), maxCodePoints = 6000)
@@ -6245,12 +6282,25 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         val effectiveMode = effectiveEpubQuoteBackgroundMode(backgroundMode, coverAvailable = cover != null)
         val useCover = effectiveMode == EpubQuoteBackgroundMode.BLURRED_COVER && cover != null
         if (useCover) {
+            val destination = epubQuoteCoverDrawRect(
+                sourceWidth = cover.width,
+                sourceHeight = cover.height,
+                targetSize = dimension,
+                verticalPosition = coverVerticalPosition
+            )
             canvas.drawBitmap(
                 cover,
                 null,
-                Rect(0, 0, dimension, dimension),
+                android.graphics.RectF(destination.left, destination.top, destination.right, destination.bottom),
                 android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
             )
+            val blurRadius = epubQuoteCoverBlurRadiusForSlider(coverBlurRadius)
+            if (blurRadius > 0) {
+                val coverPixels = IntArray(dimension * dimension)
+                bitmap.getPixels(coverPixels, 0, dimension, 0, 0, dimension, dimension)
+                blurredEpubQuotePixels(coverPixels, dimension, dimension, blurRadius)
+                bitmap.setPixels(coverPixels, 0, dimension, 0, 0, dimension, dimension)
+            }
             canvas.drawColor(0x80F9F6EE.toInt())
             quotePaint.color = 0xFF282724.toInt()
         } else {

@@ -90,6 +90,8 @@
     <string name="epub_selection_quote_background">Background</string>
     <string name="epub_selection_quote_background_solid">Solid color</string>
     <string name="epub_selection_quote_background_cover">Blurred cover</string>
+    <string name="epub_selection_quote_cover_position">Cover vertical position</string>
+    <string name="epub_selection_quote_cover_blur">Blur level</string>
     <string name="epub_quote_background_cream">Cream</string>
     <string name="epub_quote_background_sage">Sage</string>
     <string name="epub_quote_background_sky">Sky</string>

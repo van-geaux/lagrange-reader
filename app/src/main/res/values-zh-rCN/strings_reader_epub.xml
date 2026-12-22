@@ -85,6 +85,8 @@
     <string name="epub_selection_quote_background">背景</string>
     <string name="epub_selection_quote_background_solid">纯色</string>
     <string name="epub_selection_quote_background_cover">模糊封面</string>
+    <string name="epub_selection_quote_cover_position">封面垂直位置</string>
+    <string name="epub_selection_quote_cover_blur">模糊程度</string>
     <string name="epub_quote_background_cream">奶油色</string>
     <string name="epub_quote_background_sage">鼠尾草绿</string>
     <string name="epub_quote_background_sky">天蓝色</string>
