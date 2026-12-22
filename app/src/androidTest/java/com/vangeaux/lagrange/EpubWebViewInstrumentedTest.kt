@@ -144,6 +144,72 @@ class EpubWebViewInstrumentedTest {
     }
 
     @Test
+    fun nightModeKeepsSelectedReadiumUnderlineBorderColor() {
+        val loaded = CountDownLatch(1)
+        lateinit var webView: WebView
+        composeRule.setContent {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView, url: String?) {
+                                super.onPageFinished(view, url)
+                                loaded.countDown()
+                            }
+                        }
+                        loadDataWithBaseURL(
+                            "https://reader.test/",
+                            """
+                                <html style="readium-night-on; color: #FEFEFE">
+                                  <head>
+                                    <style>
+                                      :root[style*=readium-night-on] :not(a) {
+                                        color: inherit !important;
+                                        background-color: transparent !important;
+                                        border-color: currentColor !important;
+                                      }
+                                      .r2-underline-42 {
+                                        border: 0 solid var(--underline-color);
+                                        border-bottom-width: 2px;
+                                      }
+                                    </style>
+                                  </head>
+                                  <body>
+                                    <div id="underline" class="r2-underline-42"
+                                      style="--underline-color: rgb(244, 67, 54);"></div>
+                                    <div id="highlight" class="r2-highlight-43"
+                                      style="background-color: rgb(0, 200, 83) !important;"></div>
+                                    <a id="link" href="#" style="border-bottom: 2px solid rgb(0, 188, 212);">link</a>
+                                  </body>
+                                </html>
+                            """.trimIndent(),
+                            "text/html",
+                            Charsets.UTF_8.name(),
+                            null
+                        )
+                    }.also { webView = it }
+                }
+            )
+        }
+
+        assertTrue("EPUB underline fixture did not finish loading", loaded.await(10, TimeUnit.SECONDS))
+        val colorExpressions = listOf(
+            "getComputedStyle(document.getElementById('underline')).borderBottomColor",
+            "getComputedStyle(document.getElementById('highlight')).backgroundColor",
+            "getComputedStyle(document.getElementById('link')).borderBottomColor"
+        )
+        val beforeColors = javascriptStringArray(webView, colorExpressions.joinToString(",", "[", "]"))
+        assertEquals(listOf("rgb(254, 254, 254)", "rgb(0, 200, 83)", "rgb(0, 188, 212)"), beforeColors)
+
+        evaluateJavascript(webView, epubCurrentDocumentInstallScript("/* no-op */"))
+
+        val afterColors = javascriptStringArray(webView, colorExpressions.joinToString(",", "[", "]"))
+        assertEquals(listOf("rgb(244, 67, 54)", "rgb(0, 200, 83)", "rgb(0, 188, 212)"), afterColors)
+    }
+
+    @Test
     fun knownGoodTranslatedPagesStayVisibleWhenExternalVerticalPaddingResizesWebView() {
         val loaded = CountDownLatch(1)
         lateinit var webView: WebView

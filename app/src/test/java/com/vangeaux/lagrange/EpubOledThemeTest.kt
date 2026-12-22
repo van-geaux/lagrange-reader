@@ -156,11 +156,14 @@ class EpubOledThemeTest {
         assertTrue(oled.contains(readiumEpubOledTextStyleScript()))
         assertFalse(oled.contains(readiumEpubOledTextStyleRemovalScript()))
         assertTrue(oled.contains("bookorbit-readium-epub-image-color-preservation"))
+        assertTrue(oled.contains(readiumEpubUnderlineColorOverrideScript()))
         assertTrue(oled.endsWith("gesture-installer"))
         // Not OLED: a style left from an OLED reading background is removed in place.
         assertFalse(normal.contains(readiumEpubOledTextStyleScript()))
+        assertTrue(normal.contains(readiumEpubUnderlineColorOverrideScript()))
         assertEquals(
             readiumEpubImageColorOverrideScript() + "\n" + readiumEpubImageLayoutScript() + "\n" +
+                readiumEpubUnderlineColorOverrideScript() + "\n" +
                 readiumEpubOledTextStyleRemovalScript() + "\n" + "gesture-installer",
             normal
         )

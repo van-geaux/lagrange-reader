@@ -167,6 +167,26 @@ internal fun epubOledPageStyleActive(preferences: LibraryReaderPreferences): Boo
         activeCustomReaderBackground(preferences) == null &&
         !(preferences.useCustomTextColor && preferences.customTextColor != null)
 
+private const val EPUB_UNDERLINE_COLOR_STYLE_ID = "lagrange-readium-epub-underline-color"
+
+/** ReadiumCSS night mode forces every non-link border to the current text color. */
+internal fun readiumEpubUnderlineColorOverrideScript(): String = """
+    (function() {
+      const styleId = '$EPUB_UNDERLINE_COLOR_STYLE_ID';
+      if (document.getElementById(styleId)) return 'already-installed';
+      const style = document.createElement('style');
+      style.id = styleId;
+      style.textContent = `
+        :root[style*=readium-night-on] :not(a)[class^="r2-underline-"],
+        :root[style*=readium-night-on] :not(a)[class*=" r2-underline-"] {
+          border-color: var(--underline-color) !important;
+        }
+      `;
+      (document.head || document.documentElement).appendChild(style);
+      return 'installed';
+    })();
+""".trimIndent()
+
 /** Removes the in-page OLED style, so a reading background change away from OLED applies live. */
 internal fun readiumEpubOledTextStyleRemovalScript(): String =
     "(function(){const s=document.getElementById('$EPUB_OLED_TEXT_STYLE_ID');" +

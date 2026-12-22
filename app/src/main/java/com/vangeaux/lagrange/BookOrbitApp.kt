@@ -1015,6 +1015,7 @@ private fun ReaderScreen(
                 bookId = state.book.id,
                 title = state.book.title,
                 author = state.book.author,
+                coverUrl = state.book.coverUrl,
                 readerKey = epubReaderPersistenceKey(
                     profileId = activeProfile?.id.orEmpty(),
                     providerId = activeProfile?.providerId.orEmpty(),
