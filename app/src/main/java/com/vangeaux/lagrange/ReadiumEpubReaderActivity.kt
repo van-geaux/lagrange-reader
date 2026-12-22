@@ -2318,7 +2318,6 @@ internal fun EpubColorSwatchPalette(
 }
 
 internal data class HighlightChoice(
-    val label: String,
     @StringRes val labelRes: Int,
     val color: String,
     val style: String,
@@ -2328,7 +2327,6 @@ internal data class HighlightChoice(
 internal fun epubHighlightChoices(): List<HighlightChoice> = listOf("highlight", "underline").flatMap { style ->
     epubPaletteColors().map { choice ->
         HighlightChoice(
-            label = "${choice.id.replaceFirstChar(Char::uppercase)} color",
             labelRes = choice.labelRes,
             color = choice.id,
             style = style,
