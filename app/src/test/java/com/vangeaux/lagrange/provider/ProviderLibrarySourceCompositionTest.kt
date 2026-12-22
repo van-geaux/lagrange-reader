@@ -36,7 +36,7 @@ class ProviderLibrarySourceCompositionTest {
 
     @Test
     fun librarySourceUnsupportedFeaturesDoNotUseBookOrbitFallbackModules() = runBlocking {
-        val repository = LibrarySourceRepository(context)
+        val repository = LibrarySourceRepository(context, sources = { emptyList() })
 
         assertEquals(
             ServerReadingHistoryStatus.UNSUPPORTED,

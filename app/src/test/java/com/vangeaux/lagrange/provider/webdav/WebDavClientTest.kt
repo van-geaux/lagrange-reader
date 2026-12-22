@@ -302,6 +302,98 @@ class WebDavClientTest {
         }
     }
 
+    @Test
+    fun `range read returns only the validated requested bytes`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(206)
+                    .addHeader("Content-Range", "bytes 4-7/20")
+                    .addHeader("Content-Length", "4")
+                    .setBody("EFGH")
+            )
+            server.start()
+
+            val result = WebDavClient().readRange(server.url("/dav/book.epub").toString(), 4L, 4)
+            assertEquals(4L, result.start)
+            assertEquals(7L, result.endInclusive)
+            assertEquals(20L, result.totalLength)
+            assertEquals("EFGH", result.bytes.toString(Charsets.UTF_8))
+            val request = server.takeRequest(1, TimeUnit.SECONDS)
+                ?: throw AssertionError("Expected a WebDAV range request.")
+            assertEquals("bytes=4-7", request.getHeader("Range"))
+            assertEquals("identity", request.getHeader("Accept-Encoding"))
+        }
+    }
+
+    @Test
+    fun `range read refuses a server that ignores Range`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(200).setBody("whole-book"))
+            server.start()
+
+            val failure = runCatching {
+                WebDavClient().readRange(server.url("/dav/book.epub").toString(), 4L, 4)
+            }.exceptionOrNull()
+            val request = server.takeRequest(1, TimeUnit.SECONDS)
+                ?: throw AssertionError("Expected a WebDAV range request.")
+
+            assertEquals("bytes=4-7", request.getHeader("Range"))
+            assertEquals(true, failure is java.io.IOException)
+        }
+    }
+
+    @Test
+    fun `range read rejects a mismatched Content Range`() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(206)
+                    .addHeader("Content-Range", "bytes 5-8/20")
+                    .setBody("FGHI")
+            )
+            server.start()
+
+            val failure = runCatching {
+                WebDavClient().readRange(server.url("/dav/book.epub").toString(), 4L, 4)
+            }.exceptionOrNull()
+
+            assertEquals(true, failure is java.io.IOException)
+        }
+    }
+
+    @Test
+    fun `range read preserves scoped authorization across a safe redirect`() = runBlocking {
+        val requests = mutableListOf<Request>()
+        val authorization = "Basic dXNlcjpwYXNz"
+        val root = "https://dav.example.test/dav/"
+
+        WebDavClient(oneRedirectRangeClient(
+            "https://dav.example.test/dav/redirected/book.epub?ticket=signed",
+            requests
+        )).readRange("https://dav.example.test/dav/book.epub", 4L, 4, authorization, root)
+
+        assertEquals(2, requests.size)
+        assertEquals(authorization, requests[0].header("Authorization"))
+        assertEquals(authorization, requests[1].header("Authorization"))
+        assertEquals("bytes=4-7", requests[0].header("Range"))
+        assertEquals("bytes=4-7", requests[1].header("Range"))
+    }
+
+    @Test
+    fun `range read drops scoped authorization on an external HTTPS redirect`() = runBlocking {
+        val requests = mutableListOf<Request>()
+        val authorization = "Basic dXNlcjpwYXNz"
+        val root = "https://dav.example.test/dav/"
+
+        WebDavClient(oneRedirectRangeClient("https://files.example.test/book.epub", requests))
+            .readRange("https://dav.example.test/dav/book.epub", 4L, 4, authorization, root)
+
+        assertEquals(2, requests.size)
+        assertEquals(authorization, requests[0].header("Authorization"))
+        assertNull(requests[1].header("Authorization"))
+    }
+
     private fun oneRedirectClient(
         location: String,
         requests: MutableList<Request>,
@@ -325,6 +417,33 @@ class WebDavClientTest {
                         }
                     )
                 if (requests.size == 1) response.header("Location", location)
+                response.build()
+            }
+            .build()
+
+    private fun oneRedirectRangeClient(
+        location: String,
+        requests: MutableList<Request>
+    ): OkHttpClient =
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .addInterceptor { chain ->
+                val request = chain.request()
+                requests += request
+                val response = Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(if (requests.size == 1) 302 else 206)
+                    .message(if (requests.size == 1) "Found" else "Partial Content")
+                    .body(
+                        if (requests.size == 1) ByteArray(0).toResponseBody(null)
+                        else "EFGH".toResponseBody("application/octet-stream".toMediaType())
+                    )
+                if (requests.size == 1) {
+                    response.header("Location", location)
+                } else {
+                    response.header("Content-Range", "bytes 4-7/20")
+                }
                 response.build()
             }
             .build()

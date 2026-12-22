@@ -20,6 +20,7 @@
 - [ ] Confirm an unreachable server or invalid credentials are not saved as a source.
 - [ ] Browse nested folders, use Back/breadcrumbs, and confirm a sibling path, external origin, or redirect target receives no source credentials; redirects are rejected before following.
 - [ ] Open EPUB/audio remotely and PDF/comic through the available local materialization path.
+- [ ] Verify WebDAV sidecar and embedded covers for downloaded and undownloaded EPUB, CBZ, CBR, CB7, and audiobook files. Confirm unsupported embedded PDF covers do not trigger a full-book request; a separate image sidecar remains eligible.
 - [ ] Confirm malformed XML containing a DTD/external entity is rejected by the Android platform parser test on the target API level.
 - [ ] Confirm server-side progress, reading status, ratings, and offline metadata-cache controls are absent or explicitly unavailable.
 - [ ] Confirm a WebDAV source remains usable after app process restart and that source credentials are restored without re-entering them.
@@ -27,4 +28,4 @@
 
 ## Automated evidence
 
-Current JVM coverage includes WebDAV path/XML/client behavior, source serialization, per-source folder organization, source/path URL-scope validation, folder catalog navigation/detail projection, and provider resolver identity. The Android platform parser security test has compiled but not been executed on a device/API level. Kotlin main, unit-test, and Android-test source compilation are separate gates. All other device and live WebDAV behavior remains unverified beyond the scoped user-confirmed shelf check above.
+Current JVM coverage includes WebDAV path/XML/client behavior, bounded range transport and authorization scoping, source serialization, per-source folder organization, source/path URL-scope validation, folder catalog navigation/detail and cover projection, provider resolver identity, range-only EPUB and 7z/CB7 extraction, offline local CB7 extraction, and the audio range-copy bridge. Embedded remote PDF extraction remains unsupported so the client never materializes the complete remote PDF; real WebDAV, audio-framework, and device behavior remain unverified beyond the scoped user-confirmed shelf check above. The Android platform parser security test has compiled but has not been executed on a device/API level. Kotlin main, unit-test, and Android-test source compilation are separate gates.

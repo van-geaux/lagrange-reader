@@ -24,6 +24,7 @@ class LibrarySourceCatalogModuleTest {
         val storage = FakeStorage()
         storage.add(source, "", folder("Series A", "Series A"))
         storage.add(source, "Series A", file("Book 1.epub", "Series A/Book 1.epub"))
+        storage.add(source, "Series A", file("Book 1.jpg", "Series A/Book 1.jpg"))
         val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
 
         val rootPage = module.loadBooksPage(source.id, 0)
@@ -35,6 +36,25 @@ class LibrarySourceCatalogModuleTest {
         assertEquals("Series A", nestedPage.items.single().seriesName)
         assertEquals(MediaKind.EPUB, nestedPage.items.single().mediaKind)
         assertEquals("https://dav.example/library/Series%20A/Book%201.epub", nestedPage.items.single().downloadUrl)
+        assertEquals("https://dav.example/library/Series%20A/Book%201.jpg", nestedPage.items.single().coverUrl)
+    }
+
+    @Test
+    fun `generic folder cover is not shared by multiple books in a series directory`() = runBlocking {
+        val source = source("source-covers", LibrarySourceKind.WEBDAV, FolderOrganization.SERIES_AS_FOLDERS)
+        val storage = FakeStorage()
+        storage.add(source, "", folder("Series", "Series"))
+        storage.add(source, "Series", file("Book.epub", "Series/Book.epub"))
+        storage.add(source, "Series", file("Book.png", "Series/Book.png"))
+        storage.add(source, "Series", file("Other.cbz", "Series/Other.cbz"))
+        storage.add(source, "Series", file("cover.jpg", "Series/cover.jpg"))
+        val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
+
+        val page = module.loadBooksPage("${source.id}::Series", 0)
+
+        assertEquals(2, page.items.size)
+        assertEquals("https://dav.example/library/Series/Book.png", page.items.single { it.filename == "Book.epub" }.coverUrl)
+        assertEquals(null, page.items.single { it.filename == "Other.cbz" }.coverUrl)
     }
 
     @Test
@@ -62,6 +82,7 @@ class LibrarySourceCatalogModuleTest {
 
         assertNotNull(detail)
         assertEquals("Book One", book.title)
+        assertEquals("content://tree/cover", book.coverUrl)
         assertEquals(1, detail!!.availableFiles.size)
         assertEquals("Book One.epub", detail.availableFiles.single().filename)
         assertEquals("content://tree/book-one", detail.availableFiles.single().localPath)

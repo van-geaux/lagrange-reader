@@ -35,6 +35,10 @@ internal class LibrarySourceCatalogModule(
     private val storage: LibrarySourceDirectoryAccess,
     private val rootTitle: () -> String
 ) : LibraryModule, BookCatalogModule, BookDetailModule {
+    private val coverImageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+    private val coverImageExtensionOrder = listOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+    private val genericCoverNames = setOf("cover", "folder", "front")
+
     override val catalogRootTargetId: String = LIBRARY_SOURCES_ROOT_TARGET
 
     override suspend fun loadLibraries(): List<LibrarySummary> =
@@ -65,7 +69,7 @@ internal class LibrarySourceCatalogModule(
         val navigation = mutableListOf<CatalogNavigationEntry>()
         for (entry in entries) {
             if (!entry.isDirectory) {
-                entry.toBook(source)?.let(books::add)
+                entry.toBook(source, entries)?.let(books::add)
                 continue
             }
             if (source.organization == FolderOrganization.SERIES_AS_FOLDERS) {
@@ -74,7 +78,7 @@ internal class LibrarySourceCatalogModule(
             }
             val children = storage.list(source, entry.relativePath)
             val files = children.mapNotNull { child ->
-                if (child.isDirectory) null else child.toBook(source)
+                if (child.isDirectory) null else child.toBook(source, children)
             }
             if (files.isNotEmpty()) {
                 val seriesPath = entry.relativePath.substringBeforeLast('/', "")
@@ -121,9 +125,9 @@ internal class LibrarySourceCatalogModule(
         val source = sources().firstOrNull { book.libraryId == it.id } ?: return null
         val folderPath = bookFolderPath(source, book.id)
         val entries = folderPath?.let { storage.list(source, it) }
-            ?: listOfNotNull(findEntry(source, book))
+            ?: findEntries(source, book)
         val files = entries.mapNotNull { entry ->
-            if (entry.isDirectory) null else entry.toBook(source)?.let { fileBook ->
+            if (entry.isDirectory) null else entry.toBook(source, entries)?.let { fileBook ->
                 BookFileOption(
                     book = fileBook.copy(
                         id = book.id,
@@ -152,10 +156,10 @@ internal class LibrarySourceCatalogModule(
     override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
         throw UnsupportedOperationException("Ratings are not available for folder libraries.")
 
-    private suspend fun findEntry(source: LibrarySource, book: BookSummary): LibraryStorageEntry? {
-        val path = book.fileId?.removePrefix("${source.id}:file:") ?: return null
+    private suspend fun findEntries(source: LibrarySource, book: BookSummary): List<LibraryStorageEntry> {
+        val path = book.fileId?.removePrefix("${source.id}:file:") ?: return emptyList()
         val parent = path.substringBeforeLast('/', "")
-        return storage.list(source, parent).firstOrNull { it.relativePath == path }
+        return storage.list(source, parent).takeIf { entries -> entries.any { it.relativePath == path } }.orEmpty()
     }
 
     private fun resolveTarget(known: List<LibrarySource>, targetId: String): Pair<LibrarySource, String> {
@@ -170,7 +174,10 @@ internal class LibrarySourceCatalogModule(
         return CatalogNavigationEntry(target, name, target)
     }
 
-    private fun LibraryStorageEntry.toBook(source: LibrarySource): BookSummary? {
+    private fun LibraryStorageEntry.toBook(
+        source: LibrarySource,
+        siblings: List<LibraryStorageEntry>
+    ): BookSummary? {
         val extension = name.substringAfterLast('.', "").lowercase()
         val mediaKind = mediaKindFor(extension) ?: return null
         val fileId = "${source.id}:file:$relativePath"
@@ -180,6 +187,7 @@ internal class LibrarySourceCatalogModule(
         val seriesPath = if (isBookFolderContent) containingFolder.substringBeforeLast('/', "") else containingFolder
         val seriesName = seriesPath.substringAfterLast('/').takeIf(String::isNotBlank)
         val remoteUrl = locator.takeIf { source.kind == LibrarySourceKind.WEBDAV }
+        val coverUrl = siblingCoverFor(this, siblings, source.organization)?.locator
         return BookSummary(
             libraryId = source.id,
             id = bookId,
@@ -190,6 +198,7 @@ internal class LibrarySourceCatalogModule(
             mediaKind = mediaKind,
             streamUrl = remoteUrl.takeIf { mediaKind == MediaKind.AUDIO },
             downloadUrl = remoteUrl,
+            coverUrl = coverUrl,
             localPath = locator.takeIf { source.kind == LibrarySourceKind.LOCAL_FOLDER },
             updatedAtMillis = modifiedAtMillis,
             seriesId = seriesName?.let { "${source.id}:series:$seriesPath" },
@@ -197,6 +206,36 @@ internal class LibrarySourceCatalogModule(
             availableFormats = normalizedAvailableFormats(listOf(extension to mediaKind))
         )
     }
+
+    private fun siblingCoverFor(
+        book: LibraryStorageEntry,
+        siblings: List<LibraryStorageEntry>,
+        organization: FolderOrganization
+    ): LibraryStorageEntry? {
+        val imageEntries = siblings.filter { entry ->
+            !entry.isDirectory && entry.name.substringAfterLast('.', "").lowercase() in coverImageExtensions
+        }
+        val bookBaseName = book.name.substringBeforeLast('.', book.name)
+        imageEntries.filter { entry ->
+            entry.name.substringBeforeLast('.', entry.name).equals(bookBaseName, ignoreCase = true)
+        }.preferredCoverCandidate()?.let { return it }
+
+        val bookCount = siblings.count { entry ->
+            !entry.isDirectory && mediaKindFor(entry.name.substringAfterLast('.', "").lowercase()) != null
+        }
+        if (organization != FolderOrganization.BOOK_AS_FOLDER && bookCount != 1) return null
+        return imageEntries.filter { entry ->
+            entry.name.substringBeforeLast('.', entry.name).lowercase() in genericCoverNames
+        }.preferredCoverCandidate()
+    }
+
+    private fun List<LibraryStorageEntry>.preferredCoverCandidate(): LibraryStorageEntry? =
+        minWithOrNull(
+            compareBy<LibraryStorageEntry> {
+                coverImageExtensionOrder.indexOf(it.name.substringAfterLast('.', "").lowercase())
+                    .takeIf { index -> index >= 0 } ?: coverImageExtensionOrder.size
+            }.thenBy { it.name.lowercase() }
+        )
 
     private fun bookFolderId(source: LibrarySource, path: String): String = "${source.id}:book:$path"
 

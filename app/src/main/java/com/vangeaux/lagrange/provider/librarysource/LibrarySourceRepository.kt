@@ -1,10 +1,15 @@
 package com.vangeaux.lagrange.provider.librarysource
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import com.vangeaux.lagrange.R
 import com.vangeaux.lagrange.*
 import com.vangeaux.lagrange.core.*
+import com.vangeaux.lagrange.provider.webdav.WebDavClient
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -42,6 +47,8 @@ class LibrarySourceRepository internal constructor(
 ) : BookOrbitDataSource {
     private val appContext = librarySourceApplicationContext(context)
     private val persistentDownloadStore by lazy { downloadStore ?: DownloadStore(appContext) }
+    private val coverCache by lazy { CoverCacheStore(appContext) }
+    private val coverWebDavClient by lazy { WebDavClient() }
     internal val profiles by lazy { ServerProfileStore(appContext) }
     internal val sourceStore by lazy { LibrarySourceStore(appContext) }
     internal val credentials by lazy { LibrarySourceCredentialsStore(appContext) }
@@ -53,6 +60,241 @@ class LibrarySourceRepository internal constructor(
         )
     }
     private val localAccess by lazy { LocalDownloadAccess(appContext) }
+
+    internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
+        val source = sources().firstOrNull { it.id == book.libraryId } ?: return@withContext null
+        coverCacheIdentityCandidates(book, source).firstNotNullOfOrNull { identity ->
+            coverCache.read(LIBRARY_SOURCE_SERVER_URL, book.id, identity)
+        }
+    }
+
+    internal suspend fun loadLibrarySourceHomeBannerCover(book: BookSummary): ByteArray? =
+        loadLibrarySourceBookCover(book.copy(localPath = null))
+
+    internal suspend fun loadLibrarySourceBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
+        val source = sources().firstOrNull { it.id == book.libraryId } ?: return@withContext null
+        val sidecarUrl = coverLocatorFor(source, book.audiobookCoverUrl ?: book.coverUrl)
+        val sidecarIdentity = sidecarUrl?.let { coverCacheIdentity(book, "sidecar", it) }
+        val localFile = book.localPath
+            ?.takeUnless(String::isContentLocator)
+            ?.let(::File)
+            ?.takeIf(File::isFile)
+        val localIdentity = localFile?.let { coverCacheIdentity(book, "local", localFileIdentity(it)) }
+        val remoteUrl = (book.downloadUrl ?: book.streamUrl)
+            ?.takeIf { source.kind == LibrarySourceKind.WEBDAV }
+            ?.let { scopedLibrarySourceWebDavUrl(source, it) }
+        val embeddedIdentity = remoteUrl?.let { coverCacheIdentity(book, "embedded", it) }
+
+        listOfNotNull(sidecarIdentity, localIdentity, embeddedIdentity)
+            .firstNotNullOfOrNull { identity -> coverCache.read(LIBRARY_SOURCE_SERVER_URL, book.id, identity) }
+            ?.let { return@withContext it }
+
+        if (sidecarUrl != null && sidecarIdentity != null) {
+            val bytes = runCatching { readSourceCoverImage(source, sidecarUrl) }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) {
+                coverCache.save(LIBRARY_SOURCE_SERVER_URL, book.id, sidecarIdentity, bytes)
+                return@withContext bytes
+            }
+        }
+
+        if (localFile != null && localIdentity != null) {
+            val bytes = if (book.mediaKind == MediaKind.COMIC && bookCoverFormat(book) in setOf("cbr", "cb7")) {
+                extractLocalComicArchiveCover(localFile)
+            } else {
+                extractLocalCover(localFile, preferEmbeddedAudioCover = book.mediaKind == MediaKind.AUDIO)
+            }
+            if (bytes != null && bytes.isNotEmpty()) {
+                coverCache.save(LIBRARY_SOURCE_SERVER_URL, book.id, localIdentity, bytes)
+                return@withContext bytes
+            }
+        }
+
+        if (source.kind == LibrarySourceKind.WEBDAV && remoteUrl != null && embeddedIdentity != null) {
+            val bytes = runCatching { extractRemoteEmbeddedCover(book, source, remoteUrl) }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() && it.size.toLong() <= MAX_COVER_IMAGE_RESPONSE_BYTES }
+            if (bytes != null) {
+                coverCache.save(LIBRARY_SOURCE_SERVER_URL, book.id, embeddedIdentity, bytes)
+                return@withContext bytes
+            }
+        }
+        null
+    }
+
+    internal suspend fun loadLibrarySourceCatalogImage(url: String): ByteArray? = withContext(Dispatchers.IO) {
+        if (!isCoverImageLocator(url)) return@withContext null
+        val source = sources().filter { coverLocatorFor(it, url) != null }.singleOrNull()
+            ?: return@withContext null
+        val cached = coverCache.read(LIBRARY_SOURCE_SERVER_URL, url, url)
+        if (cached != null && cached.isNotEmpty()) return@withContext cached
+        val bytes = runCatching { readSourceCoverImage(source, url) }.getOrNull()
+            ?.takeIf(ByteArray::isNotEmpty)
+            ?: return@withContext null
+        coverCache.save(LIBRARY_SOURCE_SERVER_URL, url, url, bytes)
+        bytes
+    }
+
+    private fun coverCacheIdentityCandidates(book: BookSummary, source: LibrarySource): List<String> = buildList {
+        coverLocatorFor(source, book.audiobookCoverUrl ?: book.coverUrl)?.let {
+            add(coverCacheIdentity(book, "sidecar", it))
+        }
+        book.localPath?.takeUnless(String::isContentLocator)?.let(::File)?.takeIf(File::isFile)?.let {
+            add(coverCacheIdentity(book, "local", localFileIdentity(it)))
+        }
+        if (source.kind == LibrarySourceKind.WEBDAV) {
+            (book.downloadUrl ?: book.streamUrl)
+                ?.let { scopedLibrarySourceWebDavUrl(source, it) }
+                ?.let { add(coverCacheIdentity(book, "embedded", it)) }
+        }
+    }
+
+    private fun coverCacheIdentity(book: BookSummary, kind: String, locator: String): String =
+        "library-source-cover-v1\u0000$kind\u0000${book.fileId ?: book.id}\u0000${book.updatedAtMillis ?: 0L}\u0000$locator"
+
+    private fun localFileIdentity(file: File): String =
+        "${file.absolutePath}\u0000${file.length()}\u0000${file.lastModified()}"
+
+    private fun coverLocatorFor(source: LibrarySource, value: String?): String? {
+        val locator = value?.takeIf(::isCoverImageLocator) ?: return null
+        return when (source.kind) {
+            LibrarySourceKind.WEBDAV -> scopedLibrarySourceWebDavUrl(source, locator)
+            LibrarySourceKind.LOCAL_FOLDER -> locator.takeIf { isLocalDocumentWithinSource(source, it) }
+        }
+    }
+
+    private fun isLocalDocumentWithinSource(source: LibrarySource, value: String): Boolean = runCatching {
+        val root = Uri.parse(source.root)
+        val candidate = Uri.parse(value)
+        if (root.scheme != "content" || candidate.scheme != "content" || root.authority != candidate.authority) {
+            return@runCatching false
+        }
+        val rootDocumentId = DocumentsContract.getTreeDocumentId(root)
+        val candidateDocumentId = DocumentsContract.getDocumentId(candidate)
+        candidateDocumentId == rootDocumentId || candidateDocumentId.startsWith("$rootDocumentId/")
+    }.getOrDefault(false)
+
+    private fun readSourceCoverImage(source: LibrarySource, url: String): ByteArray? {
+        return when (source.kind) {
+            LibrarySourceKind.WEBDAV -> readWebDavCoverImage(source, url)
+            LibrarySourceKind.LOCAL_FOLDER -> {
+                if (!isLocalDocumentWithinSource(source, url)) return null
+                val input = appContext.contentResolver.openInputStream(Uri.parse(url)) ?: return null
+                input.use {
+                    readBoundedCatalogImageBytes(
+                        input = it,
+                        declaredLength = -1L,
+                        maxBytes = MAX_COVER_IMAGE_RESPONSE_BYTES
+                    )
+                }
+            }
+        }
+    }
+
+    private fun readWebDavCoverImage(source: LibrarySource, url: String): ByteArray? {
+        val scopedUrl = scopedLibrarySourceWebDavUrl(source, url) ?: return null
+        val authorization = authorization(source.id)?.takeIf { isSecureWebDavRoot(source.root) }
+        val first = coverWebDavClient.readRangeBlocking(
+            scopedUrl,
+            start = 0L,
+            length = MAX_WEB_DAV_COVER_RANGE_BYTES,
+            authorization = authorization,
+            authorizationScopeRoot = source.root
+        )
+        if (first.totalLength !in 1L..MAX_COVER_IMAGE_RESPONSE_BYTES) return null
+        val expectedFirstLength = minOf(first.totalLength, MAX_WEB_DAV_COVER_RANGE_BYTES.toLong()).toInt()
+        if (first.start != 0L || first.bytes.size != expectedFirstLength) return null
+        val output = ByteArrayOutputStream(first.totalLength.toInt())
+        output.write(first.bytes)
+        var offset = first.bytes.size.toLong()
+        while (offset < first.totalLength) {
+            val length = minOf(MAX_WEB_DAV_COVER_RANGE_BYTES.toLong(), first.totalLength - offset).toInt()
+            val response = coverWebDavClient.readRangeBlocking(
+                scopedUrl,
+                start = offset,
+                length = length,
+                authorization = authorization,
+                authorizationScopeRoot = source.root
+            )
+            if (response.start != offset || response.totalLength != first.totalLength || response.bytes.size != length) {
+                throw IOException("The WebDAV cover range response was incomplete.")
+            }
+            output.write(response.bytes)
+            offset += response.bytes.size
+        }
+        return output.toByteArray()
+    }
+
+    private fun extractRemoteEmbeddedCover(
+        book: BookSummary,
+        source: LibrarySource,
+        remoteUrl: String
+    ): ByteArray? {
+        if (book.mediaKind == MediaKind.PDF || book.mediaKind == MediaKind.UNKNOWN) return null
+        val authorization = authorization(source.id)?.takeIf { isSecureWebDavRoot(source.root) }
+        val reader = BoundedWebDavRangeReader(
+            readRange = { start, length ->
+                coverWebDavClient.readRangeBlocking(
+                    remoteUrl,
+                    start,
+                    length,
+                    authorization,
+                    source.root
+                )
+            }
+        )
+        return try {
+            when (book.mediaKind) {
+                MediaKind.EPUB -> RemoteZipCoverExtractor.extract(reader)
+                MediaKind.COMIC -> when (bookCoverFormat(book)) {
+                    "cbz" -> RemoteZipCoverExtractor.extract(reader)
+                    "cbr", "cb7" -> RemoteComicCoverExtractor.extract(reader)
+                    else -> null
+                }
+                MediaKind.AUDIO -> RemoteAudioCoverExtractor.extract(reader)
+                MediaKind.PDF, MediaKind.UNKNOWN -> null
+            }
+        } finally {
+            reader.close()
+        }
+    }
+
+    private fun bookCoverFormat(book: BookSummary): String? = sequenceOf(book.filename, book.format)
+        .filterNotNull()
+        .map { value -> value.substringAfterLast('/').substringAfterLast('.').trimStart('.').lowercase() }
+        .firstOrNull { it in SUPPORTED_EMBEDDED_COVER_FORMATS }
+
+    private fun extractLocalComicArchiveCover(file: File): ByteArray? {
+        val fileLength = file.length()
+        if (!file.isFile || fileLength <= 1L) return null
+        val reader = BoundedWebDavRangeReader(
+            readRange = { start, length ->
+                if (file.length() != fileLength || start < 0L || start > fileLength - length) {
+                    throw IOException("The local comic archive changed during cover extraction.")
+                }
+                val bytes = ByteArray(length)
+                java.io.RandomAccessFile(file, "r").use { randomAccess ->
+                    randomAccess.seek(start)
+                    randomAccess.readFully(bytes)
+                }
+                com.vangeaux.lagrange.provider.webdav.WebDavRangeResponse(
+                    start = start,
+                    endInclusive = start + length - 1L,
+                    totalLength = fileLength,
+                    bytes = bytes
+                )
+            }
+        )
+        return try {
+            RemoteComicCoverExtractor.extract(reader)
+        } finally {
+            reader.close()
+        }
+    }
+
+    private fun isCoverImageLocator(value: String): Boolean {
+        val path = runCatching { java.net.URI(value).path }.getOrNull() ?: return false
+        return path.substringAfterLast('.', "").lowercase() in COVER_IMAGE_EXTENSIONS
+    }
 
     override suspend fun getServerUrl(): String? = LIBRARY_SOURCE_SERVER_URL
     override suspend fun setServerUrl(serverUrl: String) = Unit
@@ -297,5 +539,10 @@ class LibrarySourceRepository internal constructor(
     override suspend fun canReachServer(serverUrl: String): Boolean = true
     override suspend fun checkServer(serverUrl: String): ServerCheckResult = ServerCheckResult.Reachable
 
-    internal companion object { const val LIBRARY_SOURCE_SERVER_URL = "library-source://local" }
+    internal companion object {
+        const val LIBRARY_SOURCE_SERVER_URL = "library-source://local"
+        private const val MAX_WEB_DAV_COVER_RANGE_BYTES = 1024 * 1024
+        private val COVER_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+        private val SUPPORTED_EMBEDDED_COVER_FORMATS = setOf("cbz", "cbr", "cb7")
+    }
 }

@@ -84,8 +84,10 @@ internal class LibrarySourceModuleSet(private val repository: LibrarySourceRepos
         override suspend fun loadAuthorBooks(authorId: String, page: Int): AuthorBooksPage? = unavailable()
     }
     val covers: BookCoverModule = object : BookCoverModule {
-        override suspend fun loadBookCover(book: BookSummary): ByteArray? = null
-        override suspend fun loadCatalogImage(url: String): ByteArray? = null
+        override suspend fun loadHomeBannerCover(book: BookSummary) = repository.loadLibrarySourceHomeBannerCover(book)
+        override suspend fun loadCachedBookCover(book: BookSummary) = repository.loadCachedBookCover(book)
+        override suspend fun loadBookCover(book: BookSummary) = repository.loadLibrarySourceBookCover(book)
+        override suspend fun loadCatalogImage(url: String) = repository.loadLibrarySourceCatalogImage(url)
     }
     val backgroundCache: BackgroundCacheModule = object : BackgroundCacheModule {
         override val isAvailable = false
