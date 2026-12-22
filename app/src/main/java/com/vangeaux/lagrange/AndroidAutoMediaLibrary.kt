@@ -830,7 +830,7 @@ internal fun buildAndroidAutoChapterSpecs(
         val rawChapterDurationMs = nextStartMs
             ?.minus(chapter.startMs)
             ?.takeIf { it > 0L }
-        val scaledStartMs = scaleAudioTimeMs(chapter.startMs, playbackSpeed, scaleBySpeed)
+        val rawStartMs = chapter.startMs.coerceAtLeast(0L)
         val scaledChapterDurationMs = rawChapterDurationMs?.let {
             scaleAudioTimeMs(it, playbackSpeed, scaleBySpeed)
         }
@@ -856,8 +856,16 @@ internal fun buildAndroidAutoChapterSpecs(
         val chapterTitle = chapter.title.sanitizeAudiobookTitle().ifBlank {
             AndroidAutoStrings.get(R.string.auto_chapter_fallback, "Chapter ${index + 1}", index + 1)
         }
-        val timestampLabel = formatAndroidAutoTimestamp(scaledStartMs)
-        val durationLabel = scaledChapterDurationMs?.let { " · ${formatAndroidAutoDuration(it)}" }.orEmpty()
+        val timestampLabel = formatAndroidAutoTimestamp(rawStartMs)
+        val activeBookSubtitle = listOfNotNull(
+            book.title.takeIf { it.isNotBlank() },
+            book.author?.takeIf { it.isNotBlank() }
+        ).joinToString(" · ")
+        val rowSubtitle = if (index == activeChapterIndex && activeBookSubtitle.isNotBlank()) {
+            activeBookSubtitle
+        } else {
+            timestampLabel
+        }
         AndroidAutoNodeSpec(
             mediaId = AndroidAutoMediaId.Chapter(
                 bookId = book.id,
@@ -866,11 +874,7 @@ internal fun buildAndroidAutoChapterSpecs(
                 startMs = chapter.startMs
             ).encode(),
             title = chapterTitle,
-            subtitle = AndroidAutoStrings.get(
-                R.string.auto_chapter_starts_at,
-                "Starts at $timestampLabel$durationLabel",
-                "$timestampLabel$durationLabel"
-            ),
+            subtitle = rowSubtitle,
             artist = book.author,
             albumTitle = book.title,
             isBrowsable = false,
@@ -2620,6 +2624,16 @@ internal class LagrangeLibrarySessionPlayer(
         return if (isScaled()) scaleAudioTimeMs(raw, actualSpeed(), true) else raw
     }
 
+    override fun getPlaylistMetadata(): androidx.media3.common.MediaMetadata {
+        val active = sessionProvider?.invoke()
+        if (!active?.book?.audioChapters.isNullOrEmpty()) {
+            return androidx.media3.common.MediaMetadata.Builder()
+                .setTitle("Chapters")
+                .build()
+        }
+        return super.getPlaylistMetadata()
+    }
+
     override fun getCurrentTimeline(): Timeline {
         val active = sessionProvider?.invoke()
         val chapters = active?.book?.audioChapters
@@ -2628,6 +2642,15 @@ internal class LagrangeLibrarySessionPlayer(
             val totalMs = active.totalDurationMs()
             val speed = actualSpeed()
             val scaled = isScaled()
+            val currentPosMs = active.absolutePositionMs().coerceAtLeast(0L)
+            val activeChapterIdx = chapters.indexOfLast { it.startMs <= currentPosMs }.coerceAtLeast(0)
+            val coverUri = contextProvider?.invoke()?.packageName?.let { pkg ->
+                androidAutoCoverUri(pkg, active.book.id, active.book.libraryId)
+            }
+            val activeBookSubtitle = listOfNotNull(
+                active.book.title.takeIf { it.isNotBlank() },
+                active.book.author?.takeIf { it.isNotBlank() }
+            ).joinToString(" · ")
             
             return object : Timeline() {
                 override fun getWindowCount(): Int = chapters.size
@@ -2648,7 +2671,23 @@ internal class LagrangeLibrarySessionPlayer(
                         androidx.media3.common.MediaItem.Builder()
                             .setMediaId(chapId)
                             .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder()
-                                .setTitle(chapter.title ?: "Chapter ${windowIndex + 1}")
+                                .setTitle(
+                                    chapter.title.sanitizeAudiobookTitle().ifBlank {
+                                        AndroidAutoStrings.get(
+                                            R.string.auto_chapter_fallback,
+                                            "Chapter ${windowIndex + 1}",
+                                            windowIndex + 1
+                                        )
+                                    }
+                                )
+                                .setSubtitle(
+                                    if (windowIndex == activeChapterIdx && activeBookSubtitle.isNotBlank()) {
+                                        activeBookSubtitle
+                                    } else {
+                                        formatAndroidAutoTimestamp(chapter.startMs.coerceAtLeast(0L))
+                                    }
+                                )
+                                .apply { if (coverUri != null) setArtworkUri(coverUri) }
                                 .build())
                             .build(),
                         null,
