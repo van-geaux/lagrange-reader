@@ -17,6 +17,12 @@ internal interface PdfPageTextSource {
     fun pageText(pageIndex: Int): String?
 
     /**
+     * The page's lines, with where each sits on the page when that can be read, for read aloud
+     * to tell paragraphs, captions and boxes apart. Null as for [pageText].
+     */
+    fun pageLines(pageIndex: Int): List<PdfTextLine>? = pageText(pageIndex)?.let(::pdfTextLines)
+
+    /**
      * The first page from [fromPageIndex] on that has any words in it, or null when none does, as
      * in a scanned book. Gives up with null once [isActive] says the answer is no longer wanted.
      */
@@ -57,8 +63,14 @@ internal object PdfiumPageTextNative {
     /** [pagePointer] is an open page as the wrapper's `openPage` returns it. */
     fun pageText(pagePointer: Long): String? = if (loaded) nativePageText(pagePointer) else null
 
+    /** The page's characters with their boxes, as [pdfLinesFromChars] reads them, or null. */
+    fun pageChars(pagePointer: Long): FloatArray? = if (loaded) nativePageChars(pagePointer) else null
+
     @JvmStatic
     private external fun nativePageText(pagePointer: Long): String?
+
+    @JvmStatic
+    private external fun nativePageChars(pagePointer: Long): FloatArray?
 }
 
 /**
@@ -83,6 +95,17 @@ internal class PdfiumPageTextSource(
             null
         } else {
             PdfiumPageTextNative.pageText(core.openPage(document, pageIndex))
+        }
+    }
+
+    /** Goes by the text alone when the characters' boxes cannot be read. */
+    override fun pageLines(pageIndex: Int): List<PdfTextLine>? = withDocument { core, document ->
+        if (pageIndex !in 0 until core.getPageCount(document)) {
+            null
+        } else {
+            val page = core.openPage(document, pageIndex)
+            PdfiumPageTextNative.pageChars(page)?.let(::pdfLinesFromChars)
+                ?: PdfiumPageTextNative.pageText(page)?.let(::pdfTextLines)
         }
     }
 

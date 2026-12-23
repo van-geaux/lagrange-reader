@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -50,6 +51,24 @@ class PdfReadAloudTextInstrumentedTest {
         assertEquals(0, source.firstPageWithText(0))
         assertEquals(2, source.firstPageWithText(1))
         assertNull(source.firstPageWithText(3))
+        file.delete()
+    }
+
+    @Test
+    fun readsEachLineWithWhereItSitsOnThePage() {
+        val file = textPdf(listOf(firstPage))
+        val source = PdfiumPageTextSource(context, file)
+
+        val lines = requireNotNull(source.pageLines(0))
+        assertEquals(firstPage, lines.map(PdfTextLine::text))
+        val boxes = lines.map { line -> requireNotNull(line.box) }
+        boxes.forEach { box ->
+            assertTrue(box.width > 0f && box.height > 0f && box.glyphHeight > 0f)
+            assertFalse(box.rotated)
+        }
+        // PDF pages count upwards: the second line sits below the first.
+        assertTrue(boxes[1].top < boxes[0].bottom)
+        assertNull(source.pageLines(1))
         file.delete()
     }
 

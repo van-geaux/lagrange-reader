@@ -126,7 +126,9 @@ internal class PdfTextContentService(
 ) : ContentService {
     // Both read the file, so neither is touched before an iterator runs off the main thread.
     private val pageCount by lazy { textSource.pageCount }
-    private val speech by lazy { PdfSpeechPages(pageCount, textSource::pageText) }
+    private val speech by lazy {
+        PdfSpeechPages.laidOut(pageCount, textSource::pageLines)
+    }
 
     /** The page reading aloud was started on, see [startAt]. */
     @Volatile

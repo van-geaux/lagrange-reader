@@ -8,7 +8,24 @@ package com.vangeaux.lagrange
  */
 
 /** PDFium puts one of these where a word is split by a hyphen at the end of a line. */
-private const val HYPHEN_BREAK_MARKERS = "\u0002\uFFFE"
+internal const val PDF_HYPHEN_BREAK_MARKER = '\u0002'
+private const val HYPHEN_BREAK_MARKERS = "$PDF_HYPHEN_BREAK_MARKER\uFFFE"
+
+/** Bullets and arrow glyphs: list marks, or the pointers set before a caption. */
+private const val MARK_CHARS =
+    "\u2022\u2023\u2043\u2219\u25A0-\u25FF\u2190-\u21FF\u2794-\u27BF\u2B00-\u2BFF"
+private val leadingBullet = Regex("^[$MARK_CHARS]")
+/**
+ * What a paragraph can start with that is not worth speaking: bullets, arrows, and the stray
+ * punctuation or letter a symbol font's arrow comes out as, as in ", OUTER SPACE" or
+ * "u ESCAPING GRAVITY". A lone lowercase letter other than "a", "i" or "o" before a capital
+ * starts no English sentence.
+ */
+private val leadingMarks = Regex("^(?:[.,;:$MARK_CHARS]+\\s+|[b-hj-np-z]\\s+(?=\\p{Lu}))+")
+/** A bullet or arrow standing on its own between words. */
+private val markBetweenWords = Regex("(?<=\\s)[$MARK_CHARS]+(?=\\s)")
+
+internal fun pdfStartsWithBullet(line: String): Boolean = leadingBullet.containsMatchIn(line)
 private const val SOFT_HYPHEN = '\u00AD'
 private const val LINE_END_HYPHENS = "-\u2010"
 
@@ -67,14 +84,16 @@ internal fun pdfHasLetterOrDigit(text: CharSequence): Boolean {
  */
 internal fun pdfPageLines(pageText: String): List<String> =
     pageText.split("\r\n", "\n", "\r")
-        .map { line ->
-            // Whitespace first: a tab between two words is a control character too.
-            line.replace(whitespaceRun, " ")
-                .filter { char -> char in HYPHEN_BREAK_MARKERS || !char.isISOControl() }
-                .trim()
-        }
+        .map(::pdfCleanLine)
         .dropWhile(String::isEmpty)
         .dropLastWhile(String::isEmpty)
+
+/** A line with its whitespace runs made single spaces, control characters dropped, trimmed. */
+internal fun pdfCleanLine(line: String): String =
+    // Whitespace first: a tab between two words is a control character too.
+    line.replace(whitespaceRun, " ")
+        .filter { char -> char in HYPHEN_BREAK_MARKERS || !char.isISOControl() }
+        .trim()
 
 /** Two lines match when they differ only in their digits, as "Chapter 3 - 44" and "- 46" do. */
 private fun runningLineKey(line: String): String =
@@ -86,24 +105,32 @@ private fun runningLineKey(line: String): String =
  * lines of the pages around this one; two pages each way covers headers that alternate between
  * left and right pages.
  */
-internal fun pdfBodyLines(lines: List<String>, neighbours: List<List<String>>): List<String> {
+internal fun pdfBodyLines(lines: List<String>, neighbours: List<List<String>>): List<String> =
+    pdfBodyLines(lines, neighbours) { it }
+
+internal fun <T> pdfBodyLines(
+    lines: List<T>,
+    neighbours: List<List<T>>,
+    text: (T) -> String
+): List<T> {
     var body = lines
-    fun isRunning(line: String, edge: (List<String>) -> String?): Boolean {
+    fun isRunning(line: String, edge: (List<T>) -> T?): Boolean {
         if (line.isEmpty() || line.length > MAX_RUNNING_LINE_LENGTH) return false
         if (pageNumber.matches(line)) return true
         val mayBeNumber = possiblePageNumber.matches(line)
         val key = runningLineKey(line)
         return neighbours.any { other ->
-            val otherLine = edge(other) ?: return@any false
+            val otherLine = edge(other)?.let(text) ?: return@any false
             runningLineKey(otherLine) == key ||
                 (mayBeNumber && possiblePageNumber.matches(otherLine))
         }
     }
-    if (body.isNotEmpty() && isRunning(body.first()) { it.firstOrNull() }) {
-        body = body.drop(1).dropWhile(String::isEmpty)
+    val isEmpty = { line: T -> text(line).isEmpty() }
+    if (body.isNotEmpty() && isRunning(text(body.first())) { it.firstOrNull() }) {
+        body = body.drop(1).dropWhile(isEmpty)
     }
-    if (body.isNotEmpty() && isRunning(body.last()) { it.lastOrNull() }) {
-        body = body.dropLast(1).dropLastWhile(String::isEmpty)
+    if (body.isNotEmpty() && isRunning(text(body.last())) { it.lastOrNull() }) {
+        body = body.dropLast(1).dropLastWhile(isEmpty)
     }
     return body
 }
@@ -117,18 +144,41 @@ internal fun pdfParagraphs(lines: List<String>): List<String> {
     val lengths = lines.filter(String::isNotEmpty).map(String::length).sorted()
     val typicalLength = lengths.takeIf { it.size >= MIN_LINES_FOR_TYPICAL_LENGTH }
         ?.let { it[it.size / 2] }
+    return pdfJoinLines(lines) { index, _ ->
+        typicalLength != null && lines[index].length < typicalLength * SHORT_LINE_RATIO
+    }
+}
+
+/**
+ * Joins lines into paragraphs, putting back together a word split by a hyphen at the end of a
+ * line. A blank line ends a paragraph, and so does a line [endsParagraphAfter] says ends one; it
+ * is given the line's index and the index of the line its paragraph started with. Bullets and
+ * arrows that start a paragraph or stand between its words are dropped.
+ */
+internal fun pdfJoinLines(
+    lines: List<String>,
+    endsParagraphAfter: (index: Int, paragraphStart: Int) -> Boolean
+): List<String> {
     val paragraphs = mutableListOf<String>()
     val current = StringBuilder()
     var joinNextDirectly = false
-    fun endParagraph() {
-        val text = current.toString().replace(whitespaceRun, " ").trim()
+    var paragraphStart = 0
+    fun endParagraph(nextStart: Int) {
+        val text = current.toString()
+            // A marker PDFium left inside a line carries nothing to speak.
+            .filter { char -> char !in HYPHEN_BREAK_MARKERS && char != SOFT_HYPHEN }
+            .replace(markBetweenWords, " ")
+            .replace(whitespaceRun, " ")
+            .trim()
+            .replace(leadingMarks, "")
         if (pdfHasLetterOrDigit(text)) paragraphs += text
         current.clear()
         joinNextDirectly = false
+        paragraphStart = nextStart
     }
     lines.forEachIndexed { index, line ->
         if (line.isEmpty()) {
-            endParagraph()
+            endParagraph(index + 1)
             return@forEachIndexed
         }
         if (current.isNotEmpty() && !joinNextDirectly) current.append(' ')
@@ -141,14 +191,10 @@ internal fun pdfParagraphs(lines: List<String>): List<String> {
             else -> false
         }
         current.append(if (joinNextDirectly) line.dropLast(1) else line)
-        val short = typicalLength != null && line.length < typicalLength * SHORT_LINE_RATIO
-        if (short && !joinNextDirectly) endParagraph()
+        if (!joinNextDirectly && endsParagraphAfter(index, paragraphStart)) endParagraph(index + 1)
     }
-    endParagraph()
-    // A marker PDFium left inside a line carries nothing to speak.
-    return paragraphs.map { paragraph ->
-        paragraph.filter { char -> char !in HYPHEN_BREAK_MARKERS && char != SOFT_HYPHEN }
-    }
+    endParagraph(lines.size)
+    return paragraphs
 }
 
 /** Whether the text stops before its sentence does, as the last paragraph of a page often will. */
@@ -194,13 +240,21 @@ internal fun pdfSpeakablePieces(paragraph: String): List<String> {
 /**
  * The paragraphs to speak for each page of a document. A sentence that runs over the end of a
  * page is finished on that page, so it is spoken in one piece and the page turns after it.
- * [pageText] gives a page's raw text, or null when it cannot be read.
+ * [readLines] gives a page's lines, or null when they cannot be read.
  */
-internal class PdfSpeechPages(
+internal class PdfSpeechPages private constructor(
     private val pageCount: Int,
-    private val pageText: (Int) -> String?
+    private val readLines: LinesReader
 ) {
-    private val lines = PageCache<List<String>>()
+    /** [pageText] gives a page's raw text, or null when it cannot be read. */
+    constructor(pageCount: Int, pageText: (Int) -> String?) :
+        this(pageCount, LinesReader { index -> pageText(index)?.let(::pdfTextLines) })
+
+    fun interface LinesReader {
+        fun read(pageIndex: Int): List<PdfTextLine>?
+    }
+
+    private val lines = PageCache<List<PdfTextLine>>()
     private val bodies = PageCache<List<String>>()
 
     /**
@@ -243,11 +297,23 @@ internal class PdfSpeechPages(
         val neighbours = (pageIndex - 2..pageIndex + 2)
             .filter { it != pageIndex && it in 0 until pageCount }
             .map(::lines)
-        pdfParagraphs(pdfBodyLines(lines(pageIndex), neighbours))
+        val body = pdfBodyLines(lines(pageIndex), neighbours, PdfTextLine::text)
+        if (body.all { line -> line.text.isEmpty() || line.box != null }) {
+            pdfLaidOutParagraphs(body)
+        } else {
+            pdfParagraphs(body.map(PdfTextLine::text))
+        }
     }
 
-    private fun lines(pageIndex: Int): List<String> = lines.get(pageIndex) {
-        pageText(pageIndex)?.let(::pdfPageLines).orEmpty()
+    /** Text set sideways, such as a spine label or the marks on a scale, is not read. */
+    private fun lines(pageIndex: Int): List<PdfTextLine> = lines.get(pageIndex) {
+        readLines.read(pageIndex).orEmpty().filter { line -> line.box?.rotated != true }
+    }
+
+    companion object {
+        /** [pageLines] gives a page's lines with where they sit on the page, when it can. */
+        fun laidOut(pageCount: Int, pageLines: (Int) -> List<PdfTextLine>?): PdfSpeechPages =
+            PdfSpeechPages(pageCount, LinesReader(pageLines))
     }
 
     /** Speech moves through the pages in order, so a few recent pages are all that is reused. */
