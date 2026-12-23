@@ -9,10 +9,12 @@ import com.vangeaux.lagrange.provider.kavita.KavitaRepository
 import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
 import com.vangeaux.lagrange.provider.opds.OpdsRepository
 import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfRepository
-
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceRepository
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
+import com.vangeaux.lagrange.provider.librarysource.librarySourceRepositoryForProfile
 
 class ProviderRepositoryResolver(private val context: Context) {
-    @Suppress("UNUSED_PARAMETER")
     suspend fun resolve(
         _serverUrl: String,
         providerId: String,
@@ -23,6 +25,15 @@ class ProviderRepositoryResolver(private val context: Context) {
             PROVIDER_KAVITA -> KavitaRepository(context)
             PROVIDER_GRIMMORY -> GrimmoryRepository(context)
             PROVIDER_AUDIOBOOKSHELF -> AudiobookshelfRepository(context)
+            PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV -> {
+                val profiles = ServerProfileStore(context)
+                val matches = { profile: ServerProfile ->
+                    profile.providerId == providerId && persistenceServerUrlsMatch(profile.serverUrl, _serverUrl)
+                }
+                val profile = profiles.active()?.takeIf(matches) ?: profiles.readAll().firstOrNull(matches)
+                profile?.let { librarySourceRepositoryForProfile(context, it) }
+                    ?: LibrarySourceRepository(context)
+            }
             PROVIDER_OPDS -> OpdsRepository(context, _serverUrl)
             PROVIDER_CALIBRE_WEB_AUTOMATED -> {
                 val profiles = ServerProfileStore(context)

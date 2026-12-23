@@ -48,24 +48,46 @@ import com.vangeaux.lagrange.provider.opds.OpdsModuleSet
 import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfRepository
 import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfModuleSet
 import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfOidcModuleImpl
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceRepository
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceModuleSet
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
+import com.vangeaux.lagrange.provider.librarysource.librarySourceRepositoryForProfile
 
 
 internal fun resolveProviderDownloadModule(repository: BookOrbitDataSource): DownloadModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).downloads
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).downloads
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).downloads
         is KomgaRepository -> KomgaModuleSet(repository).downloads
         is KavitaRepository -> KavitaModuleSet(repository).modules.downloads
         is OpdsRepository -> repository.downloadModule
         else -> BookOrbitModuleSet(repository).modules.downloads
     }
 
+internal fun providerProfileMatchesServer(profile: ServerProfile, serverUrl: String): Boolean = when (profile.providerId) {
+    PROVIDER_OPDS, PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV -> profile.serverUrl == serverUrl
+    else -> serverUrlsMatch(profile.serverUrl, serverUrl)
+}
+
+internal fun resolveProviderRepositoryForProvider(context: Context, providerId: String): BookOrbitDataSource = when (providerId) {
+    PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV -> {
+        val profile = runCatching { ServerProfileStore(context).active() }
+            .getOrNull()?.takeIf { it.providerId == providerId }
+        profile?.let { librarySourceRepositoryForProfile(context, it) }
+            ?: LibrarySourceRepository(context)
+    }
+    PROVIDER_KOMGA -> KomgaRepository(context)
+    PROVIDER_KAVITA -> KavitaRepository(context)
+    PROVIDER_GRIMMORY -> GrimmoryRepository(context)
+    PROVIDER_AUDIOBOOKSHELF -> AudiobookshelfRepository(context)
+    else -> BookOrbitRepository(context)
+}
+
 internal fun resolveProviderRepository(context: Context, serverUrl: String): BookOrbitDataSource {
     val profiles = ServerProfileStore(context)
-    val matches = { profile: ServerProfile ->
-        if (profile.providerId == PROVIDER_OPDS) profile.serverUrl == serverUrl
-        else serverUrlsMatch(profile.serverUrl, serverUrl)
-    }
+    val matches = { profile: ServerProfile -> providerProfileMatchesServer(profile, serverUrl) }
     val profile = profiles.active()?.takeIf(matches)
         ?: profiles.readAll().firstOrNull(matches)
     return when (profile?.providerId) {
@@ -73,6 +95,8 @@ internal fun resolveProviderRepository(context: Context, serverUrl: String): Boo
         PROVIDER_KAVITA -> KavitaRepository(context)
         PROVIDER_GRIMMORY -> GrimmoryRepository(context)
         PROVIDER_AUDIOBOOKSHELF -> AudiobookshelfRepository(context)
+        PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV -> librarySourceRepositoryForProfile(context, profile)
+            ?: LibrarySourceRepository(context)
         PROVIDER_CALIBRE_WEB_AUTOMATED -> OpdsRepository(context, profile.serverUrl, legacyCwaProfileId = profile.id)
         PROVIDER_OPDS -> OpdsRepository(
             context,
@@ -90,6 +114,7 @@ internal fun resolveProviderLocalBooksModule(repository: BookOrbitDataSource): L
             override suspend fun loadLocalBooks(): List<BookSummary> =
                 throw UnsupportedOperationException("Audiobookshelf Local Books and offline media are not available in this integration.")
         }
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).localBooks
         is KomgaRepository -> KomgaModuleSet(repository).localBooks
         is KavitaRepository -> KavitaModuleSet(repository).modules.localBooks
         is OpdsRepository -> object : LocalBooksModule {
@@ -102,6 +127,7 @@ internal fun resolveProviderReadingStatusModule(repository: BookOrbitDataSource)
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).readingStatus
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).readingStatus
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).readingStatus
         is KomgaRepository -> KomgaModuleSet(repository).readingStatus
         is KavitaRepository -> KavitaModuleSet(repository).modules.readingStatus
         is OpdsRepository -> object : ReadingStatusModule {
@@ -119,6 +145,7 @@ internal fun resolveProviderReadingProgressModule(repository: BookOrbitDataSourc
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).readingProgress
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).progress
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).readingProgress
         is KomgaRepository -> KomgaModuleSet(repository).readingProgress
         is KavitaRepository -> KavitaModuleSet(repository).modules.readingProgress
         is OpdsRepository -> object : ReadingProgressModule {
@@ -134,6 +161,7 @@ internal fun resolveProviderReadingProgressModule(repository: BookOrbitDataSourc
 internal fun resolveProviderReadingSessionModule(repository: BookOrbitDataSource): ReadingSessionModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).readingSessions
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).readingSessions
         is AudiobookshelfRepository -> object : ReadingSessionModule {
             override suspend fun loadBookReadingSessions(bookId: String, page: Int, pageSize: Int) = BookReadingSessionsResult(status = ServerReadingHistoryStatus.UNSUPPORTED)
             override suspend fun loadBookReadingAttempts(bookId: String, page: Int, pageSize: Int) = ReadingAttemptsResult(status = ServerReadingHistoryStatus.UNSUPPORTED)
@@ -150,6 +178,7 @@ internal fun resolveProviderReadingSessionModule(repository: BookOrbitDataSource
 internal fun resolveProviderAnnotationModule(repository: BookOrbitDataSource): AnnotationModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).annotations
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).annotations
         is AudiobookshelfRepository -> object : AnnotationModule {
             override suspend fun loadAnnotations(filter: AnnotationsFilter, page: Int, pageSize: Int): BookAnnotationsPage =
                 throw UnsupportedOperationException("Audiobookshelf annotations are not available.")
@@ -175,6 +204,7 @@ internal fun resolveProviderAnnotationModule(repository: BookOrbitDataSource): A
 internal fun resolveProviderEpubBookmarkModule(repository: BookOrbitDataSource): EpubBookmarkModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).epubBookmarks
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).epubBookmarks
         is AudiobookshelfRepository -> object : EpubBookmarkModule {
             override val isAvailable = false
             override val supportsEditing = false
@@ -196,6 +226,7 @@ internal fun resolveProviderEpubBookmarkModule(repository: BookOrbitDataSource):
 internal fun resolveProviderAchievementModule(repository: BookOrbitDataSource): AchievementModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).achievements
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).achievements
         is AudiobookshelfRepository -> object : AchievementModule { override suspend fun loadAchievements() = AchievementCatalogue(status = AchievementCatalogueStatus.UNSUPPORTED) }
         is KomgaRepository -> KomgaModuleSet(repository).achievements
         is KavitaRepository -> KavitaModuleSet(repository).modules.achievements
@@ -206,6 +237,7 @@ internal fun resolveProviderAchievementModule(repository: BookOrbitDataSource): 
 internal fun resolveProviderStatisticsModule(repository: BookOrbitDataSource): StatisticsModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).statistics
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).statistics
         is AudiobookshelfRepository -> object : StatisticsModule { override suspend fun loadUserStatistics() = UserStatistics(status = UserStatisticsStatus.UNSUPPORTED) }
         is KomgaRepository -> KomgaModuleSet(repository).statistics
         is KavitaRepository -> KavitaModuleSet(repository).modules.statistics
@@ -216,6 +248,7 @@ internal fun resolveProviderStatisticsModule(repository: BookOrbitDataSource): S
 internal fun resolveProviderSmartScopeModule(repository: BookOrbitDataSource): SmartScopeModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).smartScopes
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).smartScopes
         is AudiobookshelfRepository -> object : SmartScopeModule {
             override suspend fun loadSmartScopes(): List<SmartScope> =
                 throw UnsupportedOperationException("Audiobookshelf smart scopes are not available.")
@@ -229,6 +262,7 @@ internal fun resolveProviderSmartScopeModule(repository: BookOrbitDataSource): S
 internal fun resolveProviderCollectionCatalogModule(repository: BookOrbitDataSource): CollectionCatalogModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).collections
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).collections
         is AudiobookshelfRepository -> object : CollectionCatalogModule {
             override suspend fun loadCollections(): List<BookCollection> =
                 throw UnsupportedOperationException("Audiobookshelf collections are not available.")
@@ -244,6 +278,7 @@ internal fun resolveProviderCollectionCatalogModule(repository: BookOrbitDataSou
 internal fun resolveProviderAuthorModule(repository: BookOrbitDataSource): AuthorModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).authors
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).authors
         is AudiobookshelfRepository -> object : AuthorModule {
             override suspend fun loadAuthorsCatalog(query: String?, page: Int): AuthorCatalogPage =
                 throw UnsupportedOperationException("Audiobookshelf author browsing is not available.")
@@ -260,6 +295,7 @@ internal fun resolveProviderBookDetailModule(repository: BookOrbitDataSource): B
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).bookDetail
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).detail
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).detail
         is KomgaRepository -> KomgaModuleSet(repository).bookDetail
         is KavitaRepository -> KavitaModuleSet(repository).modules.bookDetail
         is OpdsRepository -> repository.catalogModule
@@ -269,6 +305,7 @@ internal fun resolveProviderBookDetailModule(repository: BookOrbitDataSource): B
 internal fun resolveProviderBookCoverModule(repository: BookOrbitDataSource): BookCoverModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).covers
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).covers
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).covers
         is KomgaRepository -> KomgaModuleSet(repository).covers
         is KavitaRepository -> KavitaModuleSet(repository).modules.covers
@@ -280,6 +317,7 @@ internal fun resolveProviderBookCatalogModule(repository: BookOrbitDataSource): 
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).bookCatalog
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).catalog
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).catalog
         is KomgaRepository -> KomgaModuleSet(repository).bookCatalog
         is KavitaRepository -> KavitaModuleSet(repository).modules.bookCatalog
         is OpdsRepository -> repository.catalogModule
@@ -290,6 +328,7 @@ internal fun resolveProviderSeriesCatalogModule(repository: BookOrbitDataSource)
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).seriesCatalog
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).seriesCatalog
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).seriesCatalog
         is KomgaRepository -> KomgaModuleSet(repository).seriesCatalog
         is KavitaRepository -> KavitaModuleSet(repository).modules.seriesCatalog
         is OpdsRepository -> OpdsModuleSet(repository).seriesCatalog
@@ -300,6 +339,7 @@ internal fun resolveProviderReaderModule(repository: BookOrbitDataSource): Reade
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).reader
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).reader
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).reader
         is KomgaRepository -> KomgaModuleSet(repository).reader
         is KavitaRepository -> KavitaModuleSet(repository).modules.reader
         is OpdsRepository -> object : ReaderModule {
@@ -319,6 +359,7 @@ internal fun resolveProviderHomeShelfModule(repository: BookOrbitDataSource): Ho
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).home
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).home
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).home
         is KomgaRepository -> KomgaModuleSet(repository).home
         is KavitaRepository -> KavitaModuleSet(repository).modules.home
         is OpdsRepository -> OpdsModuleSet(repository).home
@@ -329,6 +370,7 @@ internal fun resolveProviderLibraryModule(repository: BookOrbitDataSource): Libr
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).libraries
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).libraries
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).libraries
         is KomgaRepository -> KomgaModuleSet(repository).libraries
         is KavitaRepository -> KavitaModuleSet(repository).modules.libraries
         is OpdsRepository -> repository.catalogModule
@@ -339,6 +381,7 @@ internal fun resolveProviderLoginModule(repository: BookOrbitDataSource): LoginM
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).login
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).login
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).login
         is KomgaRepository -> KomgaModuleSet(repository).login
         is KavitaRepository -> KavitaModuleSet(repository).modules.login
         is OpdsRepository -> object : LoginModule {
@@ -357,6 +400,7 @@ internal fun resolveProviderServerDetectionModule(repository: BookOrbitDataSourc
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).serverDetection
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).serverDetection
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).serverDetection
         is KomgaRepository -> KomgaModuleSet(repository).serverDetection
         is KavitaRepository -> KavitaModuleSet(repository).modules.serverDetection
         is OpdsRepository -> object : ServerDetectionModule {
@@ -375,6 +419,7 @@ internal fun resolveProviderServerSelectionModule(repository: BookOrbitDataSourc
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).serverSelection
         is KomgaRepository -> KomgaModuleSet(repository).serverSelection
         is KavitaRepository -> KavitaModuleSet(repository).modules.serverSelection
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).serverSelection
         else -> object : ServerSelectionModule {
         override suspend fun getServerUrl() = repository.getServerUrl()
         override suspend fun setServerUrl(serverUrl: String) = repository.setServerUrl(serverUrl)
@@ -400,6 +445,7 @@ internal fun resolveProviderCacheModule(repository: BookOrbitDataSource): CacheM
         is KomgaRepository -> KomgaModuleSet(repository).cache
         is KavitaRepository -> KavitaModuleSet(repository).modules.cache
         is OpdsRepository -> OpdsModuleSet(repository).cache
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).cache
         else -> object : CacheModule {
         override val offlineCacheAvailable: Boolean = true
         override suspend fun loadCachedBrowserState() = repository.loadCachedBrowserState()
@@ -417,6 +463,7 @@ internal fun resolveProviderFeatureAvailability(repository: BookOrbitDataSource)
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).featureAvailability
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).featureAvailability
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).featureAvailability
         is KomgaRepository -> KomgaModuleSet(repository).featureAvailability
         is KavitaRepository -> KavitaModuleSet(repository).featureAvailability
         is OpdsRepository -> repository.featureAvailability
@@ -427,6 +474,7 @@ internal fun resolveProviderSessionModule(repository: BookOrbitDataSource): Prov
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).session
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).session
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).session
         is KomgaRepository -> KomgaModuleSet(repository).session
         is KavitaRepository -> KavitaModuleSet(repository).session
         is OpdsRepository -> OpdsModuleSet(repository).session
@@ -454,6 +502,7 @@ internal fun resolveProviderAuthenticatedMediaModule(repository: BookOrbitDataSo
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).authenticatedMedia
         is AudiobookshelfRepository -> AudiobookshelfModuleSet(repository).authenticatedMedia
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).authenticatedMedia
         is KomgaRepository -> KomgaModuleSet(repository).authenticatedMedia
         is KavitaRepository -> KavitaModuleSet(repository).authenticatedMedia
         is OpdsRepository -> object : AuthenticatedMediaModule {
@@ -478,6 +527,7 @@ internal fun resolveProviderAuthenticatedMediaModule(repository: BookOrbitDataSo
 internal fun resolveProviderBackgroundCacheModule(repository: BookOrbitDataSource): BackgroundCacheModule =
     when (repository) {
         is GrimmoryRepository -> GrimmoryModuleSet(repository).backgroundCache
+        is LibrarySourceRepository -> LibrarySourceModuleSet(repository).backgroundCache
         is AudiobookshelfRepository -> object : BackgroundCacheModule {
             override val isAvailable = false
             override suspend fun warmCoverCacheBatch(expectedServerUrl: String, libraryId: String, startIndex: Int, maxDownloads: Int): Int? = null

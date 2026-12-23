@@ -263,7 +263,7 @@ internal class DownloadStorageSelectionStore(context: Context) {
 
 internal class LocalDownloadAccess(private val context: Context) {
     private val appContext = context.applicationContext
-    private val resolver = appContext.contentResolver
+    private val resolver by lazy { appContext.contentResolver }
 
     fun exists(locator: String): Boolean = when {
         locator.isContentLocator() -> runCatching {

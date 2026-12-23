@@ -7,6 +7,9 @@
     public <init>();
 }
 
+# Commons Compress includes an optional Zstandard codec that is not shipped by this app.
+-dontwarn com.github.luben.zstd.ZstdInputStream
+
 # These PDFium-backed viewer members are accessed by name for link hit-testing, and to stop a
 # running snap before an instant page turn.
 -keepclassmembers class com.github.barteksc.pdfviewer.PDFView {

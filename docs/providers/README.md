@@ -22,6 +22,10 @@ Provider-specific contracts and implementation notes live under this directory. 
 
 - [Generic OPDS 1 integration](./opds/integration.md) — HTTP Basic authentication, Atom navigation, acquisitions, pagination, and legacy CWA compatibility boundaries.
 
+## Local folders and WebDAV
+
+- [Folder libraries](./folder-libraries.md) — multiple independent local/WebDAV sources, fixed book-folder browsing, Library navigation, credential scope, and unsupported sync features.
+
 ## Grimmory
 
 - [Integration](./grimmory/integration.md) — native `/api/v1` authentication, account identity, catalog/content/download routes, capability limits, and current verification state.

@@ -901,7 +901,7 @@ internal suspend fun openReadiumEpub(
                 .resolveActiveProviderAuthenticatedMediaModule(appContext)
                 .let { media ->
                     AuthenticatedReadiumHttpClient(
-                        delegate = DefaultHttpClient(),
+                        delegate = RedirectDisabledReadiumHttpClient(),
                         headersProvider = { requestUrl -> media.requestHeaders(requestUrl.toString()) },
                         recoverAuthentication = media::recoverAuthentication
                     )

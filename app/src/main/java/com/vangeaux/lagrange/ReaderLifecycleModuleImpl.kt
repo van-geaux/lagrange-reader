@@ -8,6 +8,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal suspend fun markDownloadedBookAccessedIfScoped(
+    storageScopeId: String?,
+    fileId: String?,
+    markAccessed: suspend (String) -> Boolean
+): Boolean {
+    if (storageScopeId.isNullOrBlank() || fileId.isNullOrBlank()) return false
+    return markAccessed(fileId)
+}
+
 /** Shared reader-session persistence, independent of the selected provider. */
 class ReaderLifecycleModuleImpl(context: Context) : ReaderLifecycleModule {
     private val appContext = context.applicationContext
@@ -21,6 +30,7 @@ class ReaderLifecycleModuleImpl(context: Context) : ReaderLifecycleModule {
         book: BookSummary,
         launchMode: ReaderLaunchMode
     ) = offMainInOrder {
+        val downloadScopeId = downloadStorageScopeId(appContext, serverUrl)
         resolveEpubReaderScope(appContext, serverUrl)?.let { scope ->
             downloadStorageScopeId(appContext, scope.serverUrl, scope.profileId)?.let { storageScopeId ->
                 activeReaderStore.save(scope, storageScopeId, book, launchMode)
@@ -31,9 +41,11 @@ class ReaderLifecycleModuleImpl(context: Context) : ReaderLifecycleModule {
             serverUrl = serverUrl,
             fileId = book.fileId,
             localPath = book.localPath,
-            storageScopeId = downloadStorageScopeId(appContext, serverUrl)
+            storageScopeId = downloadScopeId
         )
-        book.fileId?.let { downloadStore.markAccessed(serverUrl, it) }
+        markDownloadedBookAccessedIfScoped(downloadScopeId, book.fileId) { fileId ->
+            downloadStore.markAccessed(serverUrl, fileId)
+        }
         Unit
     }
 

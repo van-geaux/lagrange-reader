@@ -34,18 +34,20 @@ internal fun downloadStorageScopeId(
     val normalizedServer = normalizeServerUrl(serverUrl) ?: serverUrl.trim().trimEnd('/')
     val profileStore = ServerProfileStore(context)
     val profile = if (profileId.isNullOrBlank()) {
-        profileStore.active()?.takeIf { serverUrlsMatch(it.serverUrl, normalizedServer) }
+        profileStore.active()?.takeIf { persistenceServerUrlsMatch(it.serverUrl, normalizedServer) }
     } else {
         profileStore.readAll().firstOrNull {
-            it.id == profileId && serverUrlsMatch(it.serverUrl, normalizedServer)
+            it.id == profileId && persistenceServerUrlsMatch(it.serverUrl, normalizedServer)
         }
     } ?: return null
-    val account = AuthenticatedAccountScopeStore(context).read(profile.id)
-        ?: when (profile.providerId) {
-            PROVIDER_OPDS -> "anonymous-feed:${profile.serverUrl}"
-            PROVIDER_CALIBRE_WEB_AUTOMATED -> "legacy-cwa-profile:${profile.id}"
-            else -> return null
-        }
+    val account = readerPersistenceAccountScope(
+        profile,
+        AuthenticatedAccountScopeStore(context).read(profile.id)
+    ) ?: when (profile.providerId) {
+        PROVIDER_OPDS -> "anonymous-feed:${profile.serverUrl}"
+        PROVIDER_CALIBRE_WEB_AUTOMATED -> "legacy-cwa-profile:${profile.id}"
+        else -> return null
+    }
     val identity = "${profile.providerId}\u0000$normalizedServer\u0000${profile.id}\u0000$account"
     return MessageDigest.getInstance("SHA-256")
         .digest(identity.toByteArray(Charsets.UTF_8))

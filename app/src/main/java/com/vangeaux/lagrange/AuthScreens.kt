@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 
@@ -56,6 +57,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.vangeaux.lagrange.provider.librarysource.LibrarySource
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceAddMenu
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceKind
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,13 +72,34 @@ internal fun ServerSetupScreen(
     configuredServerProfiles: List<ServerProfile>,
     message: String?,
     onSwitchServer: (String) -> Unit,
-    onContinue: (String, String, String) -> Unit
+    onContinue: (String, String, String) -> Unit,
+    onAddLibrarySource: (LibrarySource, String?, String?) -> Unit
 ) {
     var server by remember(initialServerUrl) { mutableStateOf(initialServerUrl) }
     var serverName by remember(initialServerUrl, initialServerName) { mutableStateOf(initialServerName) }
     var providerId by remember(initialServerUrl, initialProviderId) { mutableStateOf(initialProviderId) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
+    var sourceEditorKind by rememberSaveable(initialServerUrl, initialProviderId) {
+        mutableStateOf<LibrarySourceKind?>(null)
+    }
+    sourceEditorKind?.let { kind ->
+        val editorModifier = if (kind == LibrarySourceKind.WEBDAV) {
+            Modifier.fillMaxSize().statusBarsPadding().padding(top = 16.dp)
+        } else {
+            Modifier.fillMaxSize()
+        }
+        LibrarySourceAddMenu(
+            onSourceAdded = { source, username, password ->
+                onAddLibrarySource(source, username, password)
+                sourceEditorKind = null
+            },
+            modifier = editorModifier,
+            onDismiss = { sourceEditorKind = null },
+            initialKind = kind
+        )
+        return
+    }
     val serverDescription = if (providerId.isNotBlank()) {
         stringResource(R.string.setup_your_provider_server, serverProviderDisplayName(providerId))
     } else {
@@ -144,11 +171,22 @@ internal fun ServerSetupScreen(
                         onDismissRequest = { providerMenuExpanded = false },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        listOf(PROVIDER_BOOKORBIT, PROVIDER_KOMGA, PROVIDER_KAVITA, PROVIDER_GRIMMORY, PROVIDER_AUDIOBOOKSHELF, PROVIDER_OPDS).forEach { option ->
+                        listOf(
+                            PROVIDER_BOOKORBIT, PROVIDER_KOMGA, PROVIDER_KAVITA, PROVIDER_GRIMMORY,
+                            PROVIDER_AUDIOBOOKSHELF, PROVIDER_OPDS, PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV
+                        ).forEach { option ->
                             DropdownMenuItem(
                                 text = { Text(serverProviderDisplayName(option)) },
                                 onClick = {
-                                    providerId = option
+                                    if (option == PROVIDER_LIBRARY_SOURCE || option == PROVIDER_WEBDAV) {
+                                        sourceEditorKind = if (option == PROVIDER_WEBDAV) {
+                                            LibrarySourceKind.WEBDAV
+                                        } else {
+                                            LibrarySourceKind.LOCAL_FOLDER
+                                        }
+                                    } else {
+                                        providerId = option
+                                    }
                                     providerMenuExpanded = false
                                     errorRes = null
                                 }
@@ -276,7 +314,7 @@ internal fun ConfiguredServerCard(
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
                     ) {
                         Text(
-                            profile.providerId,
+                            serverProviderBadgeLabel(profile.providerId),
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             style = MaterialTheme.typography.labelSmall
                         )

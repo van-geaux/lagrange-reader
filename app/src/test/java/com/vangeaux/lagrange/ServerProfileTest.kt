@@ -3,10 +3,19 @@ package com.vangeaux.lagrange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
 import java.io.File
 import kotlin.io.path.createTempDirectory
 
 class ServerProfileTest {
+    @Test
+    fun localLibraryProviderBadgeUsesLocalLabelWithoutChangingProviderIdentity() {
+        assertEquals("local", serverProviderBadgeLabel(PROVIDER_LIBRARY_SOURCE))
+        assertEquals("webdav", serverProviderBadgeLabel(PROVIDER_WEBDAV))
+        assertEquals("library-source", PROVIDER_LIBRARY_SOURCE)
+    }
+
     @Test
     fun profileIdentityNormalizesEquivalentServerUrls() {
         assertEquals(

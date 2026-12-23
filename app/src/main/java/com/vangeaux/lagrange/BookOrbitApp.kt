@@ -409,7 +409,8 @@ private fun BookOrbitDestination(
             configuredServerProfiles = coordinator.configuredServerProfiles(),
             message = screen.message,
             onSwitchServer = coordinator::switchToServerProfile,
-            onContinue = coordinator::saveServer
+            onContinue = coordinator::saveServer,
+            onAddLibrarySource = coordinator::addLibrarySource
         )
         is AppScreen.Login -> if (screen.oidcSignIn != null) {
             OidcSignInDialog(
@@ -586,6 +587,7 @@ private fun BookOrbitDestination(
             onCancelOfflineCacheUpdate = coordinator::cancelOfflineCacheUpdate,
             onClearOfflineCache = coordinator::clearOfflineCache,
             onForgetSavedLoginCredentials = coordinator::forgetSavedLoginCredentials,
+            onAddLibrarySource = coordinator::addLibrarySource,
             bookDetailRequest = audioPlaybackController?.bookDetailRequest?.collectAsState()?.value,
             onBookDetailRequestConsumed = { sequence ->
                 audioPlaybackController?.consumeBookDetailRequest(sequence)
@@ -966,7 +968,9 @@ private fun ReaderScreen(
             val activeProfile = remember(epubSource, state.book.id, state.book.fileId) {
                 ServerProfileStore(context).active()
             }
-            val accountScope = activeProfile?.id?.let { AuthenticatedAccountScopeStore(context).read(it) }
+            val authenticatedAccountScope = activeProfile?.id?.let { AuthenticatedAccountScopeStore(context).read(it) }
+            val accountScope = authenticatedAccountScope
+                ?: activeProfile?.localPersistenceScopeId?.takeIf(String::isNotBlank)
             val readerAccountScope = remember(activeProfile?.id, accountScope) {
                 accountScope ?: "unresolved-${UUID.randomUUID()}"
             }
