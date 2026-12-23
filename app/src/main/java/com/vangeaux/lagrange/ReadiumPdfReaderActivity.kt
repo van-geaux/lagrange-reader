@@ -9,6 +9,7 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -41,7 +42,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.github.barteksc.pdfviewer.PDFView
+import com.github.barteksc.pdfviewer.util.FitPolicy
+import com.shockwave.pdfium.PdfiumCore
 import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,7 +55,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.readium.adapter.pdfium.document.PdfiumDocumentFactory
-import org.readium.adapter.pdfium.navigator.PdfiumDocumentFragment
 import org.readium.adapter.pdfium.navigator.PdfiumEngineProvider
 import org.readium.adapter.pdfium.navigator.PdfiumNavigatorFragment
 import org.readium.adapter.pdfium.navigator.PdfiumPreferences
@@ -58,6 +62,7 @@ import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.navigator.pdf.PdfNavigatorFragment
 import org.readium.r2.navigator.preferences.Axis
+import org.readium.r2.navigator.preferences.Fit
 import org.readium.r2.navigator.preferences.ReadingProgression as ReadiumReadingProgression
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
@@ -132,18 +137,83 @@ internal fun readiumReadingProgression(
     ReadiumReadingProgression.LTR
 }
 
+/**
+ * [viewerFit] is the scaling the viewer hook applies. It is not a Readium setting, so it is carried
+ * in the spacing (see [pdfiumPageSpacing]) to make Readium reload the viewer when it changes. This
+ * relies on Readium passing the spacing through as given: check it when updating Readium.
+ *
+ * Continuous layout needs `scroll`: without it Readium pages sideways whatever the axis says.
+ *
+ * Readium's own fit resolves to contain while the viewer pages sideways and is left alone there.
+ * When it scrolls down the pages it resolves to width, and Readium then zooms each load to the
+ * page width, so the other scalings ask for contain to keep theirs.
+ */
 internal fun pdfiumPreferencesFor(
-    preferences: LibraryReaderPreferences
-): PdfiumPreferences = PdfiumPreferences(
-    pageSpacing = if (
-        preferences.pdfLayoutMode == ReaderLayoutMode.PAGINATED &&
-        preferences.joinPdfFacingPages
-    ) 0.0 else preferences.pdfPageGapDp.toDouble(),
-    readingProgression = readiumReadingProgression(preferences.readingDirection),
-    scrollAxis = when (preferences.pdfLayoutMode) {
-        ReaderLayoutMode.PAGINATED -> Axis.HORIZONTAL
-        ReaderLayoutMode.CONTINUOUS -> Axis.VERTICAL
+    preferences: LibraryReaderPreferences,
+    viewerFit: PdfViewerFit = PdfViewerFit.WIDTH,
+    reloadGeneration: Int = 0
+): PdfiumPreferences {
+    val continuous = preferences.pdfLayoutMode == ReaderLayoutMode.CONTINUOUS
+    return PdfiumPreferences(
+        fit = if (continuous && viewerFit != PdfViewerFit.WIDTH) Fit.CONTAIN else null,
+        pageSpacing = pdfiumPageSpacing(
+            gapDp = if (!continuous && preferences.joinPdfFacingPages) {
+                0.0
+            } else {
+                preferences.pdfPageGapDp.toDouble()
+            },
+            viewerFit = viewerFit,
+            reloadGeneration = reloadGeneration
+        ),
+        readingProgression = readiumReadingProgression(preferences.readingDirection),
+        scroll = continuous,
+        scrollAxis = if (continuous) Axis.VERTICAL else Axis.HORIZONTAL
+    )
+}
+
+/** Readium's own rule: the viewer pages sideways unless it is told to scroll down the page. */
+internal fun pdfiumLayoutIsPaged(preferences: PdfiumPreferences): Boolean =
+    preferences.scroll != true || preferences.scrollAxis == Axis.HORIZONTAL
+
+/**
+ * Readium lays the pages out in reverse when it pages sideways right to left, so the viewer then
+ * counts its pages from the far end. Check this rule when updating Readium.
+ */
+internal fun pdfiumPagesAreReversed(preferences: PdfiumPreferences): Boolean =
+    pdfiumLayoutIsPaged(preferences) &&
+        preferences.readingProgression == ReadiumReadingProgression.RTL
+
+/**
+ * Converts between the viewer's page index and the page in reading order; the same sum works both
+ * ways. [reversed] must describe the document the viewer holds, see [pdfiumPagesAreReversed].
+ */
+internal fun pdfiumMirroredPageIndex(pageIndex: Int, pageCount: Int, reversed: Boolean): Int =
+    if (reversed) pageCount - 1 - pageIndex else pageIndex
+
+/**
+ * The typical page shape, read from a few pages of the file before the viewer has opened it.
+ * Returns null when the file cannot be read this way; the loaded viewer is asked instead.
+ */
+internal fun samplePdfPageAspect(context: Context, file: File): Float? = runCatching {
+    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+        val pdfiumCore = PdfiumCore(context)
+        val document = pdfiumCore.newDocument(descriptor)
+        try {
+            typicalPdfPageAspect(
+                pdfPageAspectSampleIndices(pdfiumCore.getPageCount(document)).mapNotNull { index ->
+                    val size = pdfiumCore.getPageSize(document, index)
+                    pdfAspectRatio(size.width.toFloat(), size.height.toFloat())
+                }
+            )
+        } finally {
+            pdfiumCore.closeDocument(document)
+        }
     }
+}.getOrNull()
+
+private class PreparedPdf(
+    val pageLocators: List<Locator>,
+    val typicalPageAspect: Float?
 )
 
 internal fun pdfColorMatrix(inverted: Boolean): FloatArray = if (inverted) {
@@ -197,6 +267,28 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private var currentPageCount by mutableStateOf(1)
     private var pageLocators: List<Locator> = emptyList()
     private var pdfiumPageIndexObserved = false
+    private var pdfViewerFit = PdfViewerFit.WIDTH
+    private var pdfFillViewerFit: PdfViewerFit? = null
+    private var pdfTypicalPageAspect: Float? = null
+    private var pdfPageAspectMeasured = false
+    private var pdfReloadGeneration = 0
+    /** Whether the document the viewer holds was loaded with its pages in reverse order. */
+    private var pdfViewerPagesReversed = false
+    private val pdfLoadTracker = PdfViewerLoadTracker()
+    private val pdfViewListener = object : PdfiumEngineProvider.Listener {
+        override fun onConfigurePdfView(configurator: PDFView.Configurator) {
+            configurePdfView(configurator)
+        }
+    }
+    private val pdfViewLayoutListener = View.OnLayoutChangeListener {
+            _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+        val oldWidth = oldRight - oldLeft
+        val oldHeight = oldBottom - oldTop
+        if (right - left != oldWidth || bottom - top != oldHeight) {
+            pdfLoadTracker.onViewSizeChanged(hadSize = oldWidth > 0 && oldHeight > 0)
+            onPdfViewSizeChanged()
+        }
+    }
     private var publicationLoaded = false
     private var tapZoneTutorialHasShown = false
     private var tapZoneTutorialHideJob: Job? = null
@@ -224,10 +316,13 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         if (!canNavigateWithVolumeButtons()) return super.dispatchKeyEvent(event)
         if (event.action != KeyEvent.ACTION_DOWN) return true
         if (event.repeatCount > 0) return true
-        when (action) {
-            VolumeButtonNavigationAction.PREVIOUS -> navigator?.goBackward(true)
-            VolumeButtonNavigationAction.NEXT -> navigator?.goForward(true)
+        val pdfNavigator = navigator ?: return true
+        val animated = preparePdfPageTurn()
+        val moved = when (action) {
+            VolumeButtonNavigationAction.PREVIOUS -> pdfNavigator.goBackward(animated)
+            VolumeButtonNavigationAction.NEXT -> pdfNavigator.goForward(animated)
         }
+        if (moved) centerPdfPage()
         return true
     }
 
@@ -263,9 +358,20 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         val appPreferences = AppPreferencesStore(this).read()
         showTapZoneTutorialAfterChanges = appPreferences.showPdfTapZoneTutorialAfterChanges
         appThemeMode = appPreferences.themeMode
+        // Same default as the EPUB reader: a library without a saved profile shows the time and
+        // battery on tablet-like screens.
+        val tabletLayoutEnabled = resolveTabletLayoutEnabled(
+            preference = appPreferences.tabletLayoutMode,
+            widthDp = resources.configuration.screenWidthDp,
+            heightDp = resources.configuration.screenHeightDp
+        )
         readerPreferences = readerPreferenceOwner?.let { owner ->
-            appPreferences.readerPreferencesFor(owner, libraryId)
-        } ?: LibraryReaderPreferences()
+            appPreferences.readerPreferencesFor(
+                owner,
+                libraryId,
+                tabletLayoutEnabled = tabletLayoutEnabled
+            )
+        } ?: defaultReaderStatusPreferences(tabletLayoutEnabled)
         readingDirection = readerPreferences.readingDirection
         isPreview = intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
         followInitialPage = readerFollowsInitialPageOnCreate(
@@ -352,7 +458,9 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
                             currentPage = currentPage,
                             pageCount = currentPageCount,
                             modifier = Modifier.fillMaxSize(),
-                            showBorder = readerPreferences.showHeaderFooterBorders
+                            showBorder = readerPreferences.showHeaderFooterBorders,
+                            showTimeAndBattery = readerPreferences.showTimeAndBattery,
+                            announceAsComic = false
                         )
                     }
                 }
@@ -581,17 +689,30 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             showError(getString(R.string.pdf_no_readable_pages))
             return
         }
+        // Fill needs the page shape before the viewer is configured, or the first load would have
+        // to be thrown away.
+        val sampleFile = intent.getStringExtra(EXTRA_FILE_PATH)
+            ?.takeIf { readerPreferences.pdfPageFit == PdfPageFit.FILL }
+            ?.let(::File)
         prepareAndAttachPublicationWhenResumed(
             publication = openedPublication,
-            prepare = { withContext(Dispatchers.IO) { openedPublication.positions() } }
-        ) { loadedPageLocators ->
+            prepare = {
+                withContext(Dispatchers.IO) {
+                    PreparedPdf(
+                        pageLocators = openedPublication.positions(),
+                        typicalPageAspect = sampleFile?.let { file ->
+                            samplePdfPageAspect(applicationContext, file)
+                        }
+                    )
+                }
+            }
+        ) { prepared ->
             publication = openedPublication
             readingSessionReporter.start(
                 intent.getFloatExtra(EXTRA_INITIAL_PERCENT, Float.NaN).takeUnless(Float::isNaN)
             )
-            pageLocators = loadedPageLocators
+            pageLocators = prepared.pageLocators
             currentPageCount = pageLocators.size.coerceAtLeast(1)
-            publicationLoaded = true
             val initialLocator = requestedLocator
                 ?.takeIf { saved ->
                     openedPublication.readingOrder.any { link ->
@@ -599,11 +720,20 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
                     }
                 }
                 ?: initialLocator(openedPublication)
+            // The viewer holds page 0 until it has loaded. Start from the page being opened, so
+            // closing during the load hands back that page and not the first one.
+            currentPage = pdfiumVisiblePageIndex(
+                reportedPageIndex = initialLocator?.locations?.position ?: 1,
+                pageCount = currentPageCount
+            )
+            publicationLoaded = true
+            pdfTypicalPageAspect = prepared.typicalPageAspect
+            resolvePdfViewerFit()
             val fragmentFactory = PdfNavigatorFragment.createFactory(
                 publication = openedPublication,
                 initialLocator = initialLocator,
-                preferences = pdfiumPreferencesFor(readerPreferences),
-                pdfEngineProvider = PdfiumEngineProvider()
+                preferences = currentPdfiumPreferences(),
+                pdfEngineProvider = PdfiumEngineProvider(listener = pdfViewListener)
             )
             supportFragmentManager.fragmentFactory = fragmentFactory
             @Suppress("UNCHECKED_CAST")
@@ -623,17 +753,21 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
                 readingDirection = { readingDirection },
                 tapZoneLayout = { readerPreferences.tapZoneLayout },
                 tapZoneInvertMode = { readerPreferences.tapZoneInvertMode },
-                onMenu = ::toggleChrome
+                onMenu = ::toggleChrome,
+                animatedTransition = ::preparePdfPageTurn,
+                onPageTurned = ::centerPdfPage
             )
             fragment.addInputListener(
                 PdfHyperlinkTapHandler(
                     navigator = fragment,
                     onExternalLink = ::openPdfExternalLink,
                     onInternalLink = ::openPdfInternalLink,
-                    fallback = directionalNavigation
+                    fallback = directionalNavigation,
+                    pagesReversed = { pdfViewerPagesReversed }
                 )
             )
             navigator = fragment
+            pdfDocumentView(fragment)?.addOnLayoutChangeListener(pdfViewLayoutListener)
             applyPdfColorInversion()
             observePdfiumPageIndex(fragment)
             lifecycleScope.launch {
@@ -660,7 +794,14 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
 
     private fun openPdfInternalLink(pageIndex: Int): Boolean {
         val locator = pageLocators.getOrNull(pageIndex) ?: return false
-        return navigator?.go(locator) == true
+        return goToPdfLocator(locator)
+    }
+
+    private fun goToPdfLocator(locator: Locator): Boolean {
+        preparePdfPageTurn()
+        val moved = navigator?.go(locator) == true
+        if (moved) centerPdfPage()
+        return moved
     }
 
     private fun initialLocator(openedPublication: Publication): Locator? {
@@ -700,23 +841,23 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     }
 
     private fun observePdfiumPageIndex(fragment: PdfiumNavigatorFragment) {
-        val documentFragment = fragment.childFragmentManager.fragments
-            .filterIsInstance<PdfiumDocumentFragment>()
-            .firstOrNull()
-            ?: return
-        val pdfView = documentFragment.view ?: return
+        val pdfView = pdfDocumentView(fragment) as? PDFView ?: return
         pdfiumPageIndexObserved = true
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
-                    val visiblePage = (pdfView as? android.view.ViewGroup)
-                        ?.let { view ->
-                            runCatching {
-                                view.javaClass.getMethod("getCurrentPage").invoke(view) as Int
-                            }.getOrNull()
+                    // A viewer with no document, on first load or while it reloads, does not hold
+                    // the reader's page.
+                    if (pdfView.pageCount > 0) {
+                        if (measurePdfPageAspect(pdfView) && resolvePdfViewerFit()) {
+                            navigator?.submitPreferences(currentPdfiumPreferences())
                         }
-                    if (visiblePage != null) {
-                        val nextPage = visiblePage.coerceIn(0, currentPageCount - 1)
+                        // The viewer counts from the far end when its pages are reversed.
+                        val nextPage = pdfiumMirroredPageIndex(
+                            pageIndex = pdfView.currentPage,
+                            pageCount = pdfView.pageCount,
+                            reversed = pdfViewerPagesReversed
+                        ).coerceIn(0, currentPageCount - 1)
                         if (nextPage != currentPage) {
                             currentPage = nextPage
                             readingSessionReporter.activity(currentProgressPercent())
@@ -729,6 +870,137 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         }
     }
 
+    private fun currentPdfiumPreferences(): PdfiumPreferences =
+        pdfiumPreferencesFor(readerPreferences, pdfViewerFit, pdfReloadGeneration)
+
+    /**
+     * Readium builds a new viewer configuration for every load and leaves the scaling at the
+     * viewer's default, fit width. Nothing is set for that default, so it behaves as it always has.
+     */
+    private fun configurePdfView(configurator: PDFView.Configurator) {
+        pdfLoadTracker.onLoadStarted()
+        // Readium has just emptied the viewer and decides the page order for this load now.
+        val preferences = currentPdfiumPreferences()
+        pdfViewerPagesReversed = pdfiumPagesAreReversed(preferences)
+        if (isDestroyed) return
+        val viewerFit = pdfViewerFit
+        if (viewerFit == PdfViewerFit.WIDTH) return
+        configurator.pageFitPolicy(
+            if (viewerFit == PdfViewerFit.HEIGHT) FitPolicy.HEIGHT else FitPolicy.BOTH
+        )
+        if (pdfViewerSeparatesPages(
+                viewerFit = viewerFit,
+                paged = pdfiumLayoutIsPaged(preferences),
+                pageCount = currentPageCount
+            )
+        ) {
+            configurator.autoSpacing(true)
+        }
+        // The viewer jumps to its page right after this callback and leaves it at the left edge.
+        configurator.onLoad { rootView.post { centerPdfPage() } }
+        configurator.onDraw { _, _, _, _ ->
+            if (pdfLoadTracker.onDrawn()) rootView.post { reloadPdfViewer() }
+        }
+    }
+
+    /** The shape of the area the viewer draws in, from the container until the viewer has a size. */
+    private fun pdfViewportAspect(): Float? {
+        val pdfView = navigator?.let(::pdfDocumentView)
+        if (pdfView != null && pdfView.width > 0 && pdfView.height > 0) {
+            return pdfAspectRatio(pdfView.width.toFloat(), pdfView.height.toFloat())
+        }
+        return pdfAspectRatio(
+            (readerContainer.width - readerContainer.paddingLeft - readerContainer.paddingRight)
+                .toFloat(),
+            (readerContainer.height - readerContainer.paddingTop - readerContainer.paddingBottom)
+                .toFloat()
+        )
+    }
+
+    /** Returns true when the viewer scaling changed, which only a reload can apply. */
+    private fun resolvePdfViewerFit(): Boolean {
+        val pageFit = readerPreferences.pdfPageFit
+        val next = pdfViewerFitFor(
+            pageFit = pageFit,
+            typicalPageAspect = pdfTypicalPageAspect,
+            viewAspect = pdfViewportAspect(),
+            previousFill = pdfFillViewerFit
+        )
+        pdfFillViewerFit = next.takeIf { pageFit == PdfPageFit.FILL }
+        val changed = next != pdfViewerFit
+        pdfViewerFit = next
+        return changed
+    }
+
+    /**
+     * Fill needs the document's page shape. When it was not read from the file, because Fill was
+     * chosen with the book open or the file could not be sampled, the loaded viewer has it.
+     * Returns true when the shape was measured by this call.
+     */
+    private fun measurePdfPageAspect(pdfView: PDFView): Boolean {
+        if (pdfPageAspectMeasured || pdfTypicalPageAspect != null) return false
+        if (readerPreferences.pdfPageFit != PdfPageFit.FILL) return false
+        val pageCount = pdfView.pageCount
+        if (pageCount <= 0) return false
+        pdfPageAspectMeasured = true
+        pdfTypicalPageAspect = typicalPdfPageAspect(
+            pdfPageAspectSampleIndices(pageCount).mapNotNull { index ->
+                val size = pdfView.getPageSize(index)
+                pdfAspectRatio(size.width, size.height)
+            }
+        )
+        return true
+    }
+
+    private fun onPdfViewSizeChanged() {
+        if (resolvePdfViewerFit()) {
+            // Fill scales the other way for the new shape. Reloading waits for the layout pass.
+            rootView.post { navigator?.submitPreferences(currentPdfiumPreferences()) }
+        } else {
+            centerPdfPage()
+        }
+    }
+
+    /** Reloads the viewer with unchanged settings, for pages sized to an earlier view size. */
+    private fun reloadPdfViewer() {
+        pdfReloadGeneration++
+        navigator?.submitPreferences(currentPdfiumPreferences())
+    }
+
+    /**
+     * Call right before a page turn or jump; returns whether a turn is animated. The default
+     * scaling keeps its animated turns, and so does scrolling down the pages, where nothing needs
+     * centring. The other scalings jump when paging sideways, so the page can be centred at once,
+     * and a snap still running from a swipe is stopped first, or it would move the view back.
+     */
+    private fun preparePdfPageTurn(): Boolean {
+        if (pdfViewerFit == PdfViewerFit.WIDTH) return true
+        if (!pdfiumLayoutIsPaged(currentPdfiumPreferences())) return true
+        navigator?.let(::pdfDocumentView)?.let(::stopPdfViewerAnimations)
+        return false
+    }
+
+    /**
+     * Centres the current page when it is narrower than the view. The viewer centres on its own
+     * after a swipe, but a programmatic jump leaves the page at the left edge.
+     */
+    private fun centerPdfPage() {
+        if (pdfViewerFit == PdfViewerFit.WIDTH) return
+        val pdfView = navigator?.let(::pdfDocumentView) as? PDFView ?: return
+        if (pdfView.isRecycled || pdfView.pageCount <= 0 || pdfView.isSwipeVertical) return
+        val page = pdfView.currentPage
+        val zoom = pdfView.zoom
+        val pageOffset = pdfiumPageOffsetForViewer(pdfView, page, zoom) ?: return
+        val centeredOffset = pdfCenteredPageXOffset(
+            pageOffset = pageOffset,
+            pageLength = pdfView.getPageSize(page).width * zoom,
+            viewLength = pdfView.width.toFloat()
+        ) ?: return
+        if (abs(centeredOffset - pdfView.currentXOffset) < 0.5f) return
+        pdfView.moveTo(centeredOffset, pdfView.currentYOffset)
+        pdfView.loadPages()
+    }
+
     private fun currentProgressPercent(): Float = if (currentPageCount <= 1) {
         100f
     } else {
@@ -738,7 +1010,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private fun goToPage(index: Int) {
         val targetPage = index.coerceIn(0, currentPageCount - 1)
         val locator = pageLocators.getOrNull(targetPage) ?: return
-        navigator?.go(locator)
+        goToPdfLocator(locator)
     }
 
     private fun applyReaderPreferences(next: LibraryReaderPreferences) {
@@ -754,7 +1026,9 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         navigator?.publicationView?.layoutDirection = if (
             normalized.readingDirection == LibraryReadingDirection.RIGHT_TO_LEFT
         ) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        navigator?.submitPreferences(pdfiumPreferencesFor(normalized))
+        (navigator?.let(::pdfDocumentView) as? PDFView)?.let(::measurePdfPageAspect)
+        resolvePdfViewerFit()
+        navigator?.submitPreferences(currentPdfiumPreferences())
         applyPdfColorInversion()
         val store = AppPreferencesStore(this)
         readerPreferenceOwner?.let { owner ->

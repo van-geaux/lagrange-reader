@@ -99,6 +99,25 @@ internal const val MAX_EPUB_PARAGRAPH_SPACING = 2f
 private const val READER_PREFERENCES_STORAGE_VERSION = 5
 private const val READER_PREFERENCES_PROFILES_KEY = "profiles"
 
+/**
+ * Continuous PDFs used to page sideways exactly like paginated ones, and continuous was the
+ * default. The layout saved under the old "pdfLayout" name is therefore not a choice anyone saw
+ * take effect, so it is not read: the layout is stored under this name, and a profile from before
+ * it keeps paging sideways until continuous is chosen.
+ */
+private const val PDF_LAYOUT_STORAGE_KEY = "pdfPageLayout"
+
+/**
+ * True for a profile saved while continuous PDFs still paged sideways with the old layout set to
+ * continuous. Its pages kept their gap whatever the facing-page switch said, and still should.
+ */
+private fun storedBeforeContinuousPdf(item: JSONObject): Boolean =
+    !item.has(PDF_LAYOUT_STORAGE_KEY) &&
+        readerLayoutModeFromStorage(
+            item.optString("pdfLayout"),
+            ReaderLayoutMode.CONTINUOUS
+        ) == ReaderLayoutMode.CONTINUOUS
+
 /** Fallback profile used for libraries that have no explicit profile yet (and for local books). */
 internal const val DEFAULT_READER_PROFILE_KEY = "__default__"
 
@@ -133,10 +152,11 @@ data class LibraryReaderPreferences(
     val showChapterTitle: Boolean = false,
     val pageTurnAnimationEnabled: Boolean = true,
     val showHeaderFooterBorders: Boolean = false,
-    val pdfLayoutMode: ReaderLayoutMode = ReaderLayoutMode.CONTINUOUS,
+    val pdfLayoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
     val pdfPageGapDp: Float = DEFAULT_READER_PAGE_GAP_DP,
     val joinPdfFacingPages: Boolean = false,
     val invertPdfColors: Boolean = false,
+    val pdfPageFit: PdfPageFit = PdfPageFit.WIDTH,
     val comicLayoutMode: ReaderLayoutMode = ReaderLayoutMode.PAGINATED,
     /** Controls automatic transitions in continuous EPUB and comic readers. */
     val continuousAutoNavigation: Boolean = true,
@@ -621,10 +641,13 @@ private fun libraryReaderPreferenceStorageValue(value: LibraryReaderPreferences)
             put("showChapterTitle", normalized.showChapterTitle)
             put("pageTurnAnimationEnabled", normalized.pageTurnAnimationEnabled)
             put("showHeaderFooterBorders", normalized.showHeaderFooterBorders)
+            // Older builds read only "pdfLayout".
             put("pdfLayout", readerLayoutModeStorageValue(normalized.pdfLayoutMode))
+            put(PDF_LAYOUT_STORAGE_KEY, readerLayoutModeStorageValue(normalized.pdfLayoutMode))
             put("pdfPageGapDp", normalized.pdfPageGapDp.toDouble())
             put("joinPdfFacingPages", normalized.joinPdfFacingPages)
             put("invertPdfColors", normalized.invertPdfColors)
+            put("pdfPageFit", pdfPageFitStorageValue(normalized.pdfPageFit))
             put("comicLayout", readerLayoutModeStorageValue(normalized.comicLayoutMode))
             put("continuousAutoNavigation", normalized.continuousAutoNavigation)
             put("comicPageGapDp", normalized.comicPageGapDp.toDouble())
@@ -724,15 +747,17 @@ internal fun readerPreferencesStorageFromStorage(
                         pageTurnAnimationEnabled = item.optBoolean("pageTurnAnimationEnabled", true),
                         showHeaderFooterBorders = item.optBoolean("showHeaderFooterBorders", false),
                         pdfLayoutMode = readerLayoutModeFromStorage(
-                            item.optString("pdfLayout"),
-                            ReaderLayoutMode.CONTINUOUS
+                            item.optString(PDF_LAYOUT_STORAGE_KEY),
+                            ReaderLayoutMode.PAGINATED
                         ),
                         pdfPageGapDp = item.optDouble(
                             "pdfPageGapDp",
                             DEFAULT_READER_PAGE_GAP_DP.toDouble()
                         ).toFloat(),
-                        joinPdfFacingPages = item.optBoolean("joinPdfFacingPages", false),
+                        joinPdfFacingPages = item.optBoolean("joinPdfFacingPages", false) &&
+                            !storedBeforeContinuousPdf(item),
                         invertPdfColors = item.optBoolean("invertPdfColors", false),
+                        pdfPageFit = pdfPageFitFromStorage(item.optString("pdfPageFit")),
                         comicLayoutMode = readerLayoutModeFromStorage(
                             item.optString("comicLayout"),
                             ReaderLayoutMode.PAGINATED

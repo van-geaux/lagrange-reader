@@ -165,7 +165,7 @@ Reader options and **Options → Library → reader profile** use shared control
 - `ReaderTextColorSettings` — Default/Custom text color and the color-picker dialog.
 
 The Library editor also gained the previously missing volume-page-navigation, page-progress, and
-PDF facing-page controls. Reading direction, tap zones, font size, layout modes, margins, spread,
+PDF facing-page controls. The PDF page-fit dropdown is in both places. Reading direction, tap zones, font size, layout modes, margins, spread,
 and EPUB alignment/hyphenation were already present.
 
 EPUB page-margin settings include an **Exclude margins from tap zone** slider. It ranges

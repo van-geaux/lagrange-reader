@@ -24,7 +24,9 @@ internal class LibraryDirectionalNavigationAdapter(
     private val onSwipeStarted: () -> Unit = {},
     /** Called when Readium reports the end of an observed swipe gesture. */
     private val onSwipeFinished: (horizontalOffset: Float) -> Unit = {},
-    private val animatedTransition: () -> Boolean = { true }
+    private val animatedTransition: () -> Boolean = { true },
+    /** Called after Readium has accepted a tap-zone turn. */
+    private val onPageTurned: () -> Unit = {}
 ) : InputListener {
     private var swipeInProgress = false
 
@@ -45,7 +47,9 @@ internal class LibraryDirectionalNavigationAdapter(
             ReaderTapZoneAction.PREVIOUS -> {
                 onPageTurn()
                 navigator.goBackward(animatedTransition()).also { moved ->
-                    if (!moved) {
+                    if (moved) {
+                        onPageTurned()
+                    } else {
                         onPageTurnCancelled()
                         onBoundaryTurnCancelled(ComicPageTurnDirection.PREVIOUS)
                     }
@@ -54,7 +58,9 @@ internal class LibraryDirectionalNavigationAdapter(
             ReaderTapZoneAction.NEXT -> {
                 onPageTurn()
                 navigator.goForward(animatedTransition()).also { moved ->
-                    if (!moved) {
+                    if (moved) {
+                        onPageTurned()
+                    } else {
                         onPageTurnCancelled()
                         onBoundaryTurnCancelled(ComicPageTurnDirection.NEXT)
                     }

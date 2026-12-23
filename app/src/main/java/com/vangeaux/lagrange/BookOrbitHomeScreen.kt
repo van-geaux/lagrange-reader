@@ -8158,6 +8158,13 @@ private fun ReaderSettingsConfiguration(
                 title = stringResource(R.string.settings_reader_group_pdf_options),
                 testTag = "options-reading-section-pdf"
             ) {
+                ReaderPdfPageFitSettings(
+                    pageFit = value.pdfPageFit,
+                    testTagPrefix = "options-reading-pdf",
+                    onPageFitChange = { fit ->
+                        onPreferencesChange(selectedLibrary.id, value.copy(pdfPageFit = fit))
+                    }
+                )
                 SettingsSwitchRow(
                     title = stringResource(R.string.settings_remove_page_gap),
                     description = stringResource(R.string.settings_remove_page_gap_summary),
@@ -8307,6 +8314,30 @@ private fun ReaderPageGapSettings(
             modifier = Modifier.testTag("$testTagPrefix-page-gap")
         )
     }
+}
+
+@Composable
+private fun ReaderPdfPageFitSettings(
+    pageFit: PdfPageFit,
+    testTagPrefix: String,
+    onPageFitChange: (PdfPageFit) -> Unit
+) {
+    SettingsDropdownRow(
+        title = stringResource(R.string.settings_pdf_page_fit),
+        selectedLabel = stringResource(pageFit.displayNameRes),
+        testTag = "$testTagPrefix-page-fit-dropdown",
+        options = PdfPageFit.values().map { it to stringResource(it.displayNameRes) },
+        optionTestTag = { fit -> "$testTagPrefix-page-fit-${fit.name.lowercase()}" },
+        onSelected = onPageFitChange,
+        summary = stringResource(
+            when (pageFit) {
+                PdfPageFit.WIDTH -> R.string.settings_pdf_page_fit_width_note
+                PdfPageFit.HEIGHT -> R.string.settings_pdf_page_fit_height_note
+                PdfPageFit.PAGE -> R.string.settings_pdf_page_fit_page_note
+                PdfPageFit.FILL -> R.string.settings_pdf_page_fit_fill_note
+            }
+        )
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -8864,7 +8895,7 @@ internal fun ReaderConfigurationControls(
             }
         )
     }
-    if (format == ReaderConfigurationFormat.EPUB) {
+    if (format != ReaderConfigurationFormat.COMIC) {
         AppPreferenceSwitchRow(
             title = stringResource(R.string.settings_show_time_and_battery),
             summary = stringResource(R.string.settings_show_time_and_battery_summary),
@@ -8874,6 +8905,8 @@ internal fun ReaderConfigurationControls(
                 onPreferencesChange(value.copy(showTimeAndBattery = enabled))
             }
         )
+    }
+    if (format == ReaderConfigurationFormat.EPUB) {
         AppPreferenceSwitchRow(
             title = stringResource(R.string.settings_show_chapter_title),
             summary = stringResource(R.string.settings_show_chapter_title_summary),
@@ -9145,6 +9178,11 @@ internal fun ReaderConfigurationControls(
             testTag = "$testTagPrefix-section-pdf",
             visible = initialSection == null
         ) {
+            ReaderPdfPageFitSettings(
+                pageFit = value.pdfPageFit,
+                testTagPrefix = "$testTagPrefix-pdf",
+                onPageFitChange = { onPreferencesChange(value.copy(pdfPageFit = it)) }
+            )
             AppPreferenceSwitchRow(
                 title = stringResource(R.string.settings_remove_page_gap),
                 summary = stringResource(R.string.settings_remove_page_gap_summary),
