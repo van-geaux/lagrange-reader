@@ -497,7 +497,7 @@ internal fun buildAndroidAutoContinueListeningSpecs(
         if (resolvedActive.audioChapters.isNotEmpty()) {
             nodes += AndroidAutoNodeSpec(
                 mediaId = AndroidAutoMediaId.ActiveChapters.encode(),
-                title = "Chapters",
+                title = AndroidAutoStrings.get(R.string.auto_chapters_header, "Chapters"),
                 subtitle = AndroidAutoStrings.quantity(
                     R.plurals.auto_chapters_count,
                     resolvedActive.audioChapters.size,
@@ -1482,7 +1482,7 @@ internal class AndroidAutoCatalogBridge private constructor(
                 val active = snapshot.activeBook ?: return@withContext null
                 AndroidAutoNodeSpec(
                     mediaId = ANDROID_AUTO_ACTIVE_CHAPTERS_ID,
-                    title = "Chapters",
+                    title = AndroidAutoStrings.get(R.string.auto_chapters_header, "Chapters"),
                     subtitle = AndroidAutoStrings.quantity(
                         R.plurals.auto_chapters_count,
                         active.audioChapters.size,
@@ -2671,7 +2671,7 @@ internal class LagrangeLibrarySessionPlayer(
         val active = sessionProvider?.invoke()
         if (!active?.book?.audioChapters.isNullOrEmpty()) {
             return androidx.media3.common.MediaMetadata.Builder()
-                .setTitle("Chapters")
+                .setTitle(AndroidAutoStrings.get(R.string.auto_chapters_header, "Chapters"))
                 .build()
         }
         return super.getPlaylistMetadata()

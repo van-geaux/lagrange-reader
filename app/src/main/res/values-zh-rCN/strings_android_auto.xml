@@ -14,6 +14,7 @@
     <string name="auto_group_suggested">推荐</string>
     <string name="auto_group_continue_listening">继续收听</string>
     <string name="auto_chapters_title">章节 · %1$s</string>
+    <string name="auto_chapters_header">章节</string>
     <plurals name="auto_chapters_count">
         <item quantity="other">%1$d 章</item>
     </plurals>
