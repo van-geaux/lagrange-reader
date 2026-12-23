@@ -73,6 +73,28 @@ class PdfReadAloudTextInstrumentedTest {
     }
 
     @Test
+    fun mapsWhereALineSitsToTheDrawnPage() {
+        val file = textPdf(listOf(firstPage))
+        val source = PdfiumPageTextSource(context, file)
+
+        val lines = requireNotNull(source.pageLines(0))
+        val toView = requireNotNull(source.pageToView(0))
+        val first = lines[0].glyphs
+        val second = lines[1].glyphs
+        assertEquals(pdfLetterOrDigitCount(firstPage[0]), first.size)
+        val firstRect = pdfViewRect(pdfGlyphRects(first).single(), toView)
+        val secondRect = pdfViewRect(pdfGlyphRects(second).single(), toView)
+        listOf(firstRect, secondRect).forEach { rect ->
+            assertTrue(rect.left >= 0f && rect.right <= 1f && rect.left < rect.right)
+            assertTrue(rect.top >= 0f && rect.bottom <= 1f && rect.top < rect.bottom)
+        }
+        // Drawn pages count downwards: the second line is lower on the screen.
+        assertTrue(secondRect.top > firstRect.top)
+        assertNull(source.pageToView(1))
+        file.delete()
+    }
+
+    @Test
     fun aPageOfCharactersThatTakeTwoUnitsIsReadToItsEnd() {
         // PDFium counts a maths letter once and writes it as two units. Room for one each would
         // lose the end of the page, after writing past the room there was.

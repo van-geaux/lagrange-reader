@@ -25,7 +25,7 @@ internal fun pdfSpokenPageIndex(locator: Locator?): Int? =
 /**
  * Read aloud for the PDF reader. It runs a session of the same service that reads EPUBs aloud,
  * with the same controls, voices and settings, and tells the reader which page is being spoken so
- * it can turn to it. A PDF has no sentences to highlight, so the page is all that follows along.
+ * it can turn to it, and where on that page the sentence being spoken is so it can mark it.
  */
 @OptIn(ExperimentalReadiumApi::class)
 internal class PdfReadAloudController(
@@ -40,6 +40,8 @@ internal class PdfReadAloudController(
     private val currentPageLocator: () -> Locator?,
     /** Speech has moved to this page. */
     private val onPageSpoken: (pageIndex: Int) -> Unit,
+    /** The sentence being spoken moved: where it is drawn, or null for nothing to mark. */
+    private val onHighlightChanged: (PdfSpokenHighlight?) -> Unit,
     /** The controls appeared or went, so the reader can make or take back room for them. */
     private val onControlsVisibilityChanged: () -> Unit,
     /** Speech started or stopped while the reader was off screen. */
@@ -71,6 +73,7 @@ internal class PdfReadAloudController(
     private var lastFailureSerial = 0L
     private var lastVoiceCompatibilityWarningSerial = 0L
     private var lastSpokenPage = -1
+    private var highlight: PdfSpokenHighlight? = null
 
     /** A session for this reader is being prepared or is running, playing or paused. */
     val hasSession: Boolean
@@ -249,8 +252,15 @@ internal class PdfReadAloudController(
                     lastSpokenPage = page
                     onPageSpoken(page)
                 }
+                showHighlight(state.pdfHighlight)
             }
         }
+    }
+
+    private fun showHighlight(value: PdfSpokenHighlight?) {
+        if (value == highlight) return
+        highlight = value
+        onHighlightChanged(value)
     }
 
     private fun showControls() {
@@ -266,6 +276,7 @@ internal class PdfReadAloudController(
         canGoNext = false
         voiceLanguageTag = null
         voices = emptyList()
+        showHighlight(null)
         notifyBackgroundPlayback(wasPlaying)
         if (controlsVisible) {
             controlsVisible = false
