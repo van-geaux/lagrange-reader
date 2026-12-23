@@ -1,6 +1,6 @@
 # Local folder and WebDAV libraries
 
-Lagrange can expose each selected local folder or WebDAV root as an independent library. Add sources from the server/profile switcher using **Add folder library**. Choose a source name and one folder organization mode for every source. Sources retain separate roots and, for WebDAV, separate credentials.
+Lagrange can expose each selected local folder or WebDAV root as an independent library. In **Change Server**, choose **Folder libraries** to add a local folder or **WebDAV** to add a WebDAV root; the source editor also remains available from the library-source switcher. Choose a source name and one folder organization mode for every source. Local folders remain grouped under the folder-library profile, while each WebDAV root has its own profile and retains its own root, credentials, downloads, and reader state.
 
 ## Local folders
 

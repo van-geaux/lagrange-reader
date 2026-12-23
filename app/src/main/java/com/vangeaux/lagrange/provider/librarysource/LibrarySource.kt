@@ -9,6 +9,7 @@ import java.net.URI
 import java.util.UUID
 
 const val PROVIDER_LIBRARY_SOURCE = "library-source"
+const val PROVIDER_WEBDAV = "webdav"
 internal const val LIBRARY_SOURCE_PROFILE_ID = "library-source-profile"
 internal const val LIBRARY_SOURCE_SERVER_URL = "library-source://local"
 
@@ -29,6 +30,59 @@ internal fun librarySourceServerProfile(): ServerProfile = ServerProfile(
     displayName = "Folder libraries",
     localPersistenceScopeId = localProfilePersistenceScopeId(LIBRARY_SOURCE_PROFILE_ID)
 )
+
+internal fun librarySourceWebDavServerProfile(source: LibrarySource): ServerProfile {
+    require(source.kind == LibrarySourceKind.WEBDAV)
+    val profileId = "webdav-source-${source.id}"
+    return ServerProfile(
+        id = profileId,
+        serverUrl = source.root,
+        providerId = PROVIDER_WEBDAV,
+        displayName = source.name,
+        selectedLibraryId = source.id,
+        localPersistenceScopeId = localProfilePersistenceScopeId(profileId),
+        librarySourceId = source.id
+    )
+}
+
+internal fun reconcileLibrarySourceProfiles(
+    profiles: List<ServerProfile>,
+    sources: List<LibrarySource>
+): List<ServerProfile> {
+    val webDavSources = sources.filter { it.kind == LibrarySourceKind.WEBDAV }
+    val existingBySource = profiles.asSequence()
+        .filter { it.providerId == PROVIDER_WEBDAV }
+        .associateBy { profile ->
+            profile.librarySourceId
+                ?: profile.id.removePrefix("webdav-source-").takeIf { it != profile.id }
+        }
+    val reconciled = webDavSources.map { source ->
+        val target = librarySourceWebDavServerProfile(source)
+        val existing = existingBySource[source.id]
+            ?: profiles.firstOrNull { it.id == target.id }
+        existing?.copy(
+            serverUrl = target.serverUrl,
+            providerId = PROVIDER_WEBDAV,
+            displayName = target.displayName,
+            selectedLibraryId = source.id,
+            localPersistenceScopeId = existing.localPersistenceScopeId
+                ?: target.localPersistenceScopeId,
+            librarySourceId = source.id
+        ) ?: target
+    }
+    val localSourceIds = sources.asSequence()
+        .filter { it.kind == LibrarySourceKind.LOCAL_FOLDER }
+        .mapTo(mutableSetOf()) { it.id }
+    val retainedProfiles = profiles.filterNot { it.providerId == PROVIDER_WEBDAV }
+        .map { profile ->
+            if (profile.providerId == PROVIDER_LIBRARY_SOURCE && profile.selectedLibraryId !in localSourceIds) {
+                profile.copy(selectedLibraryId = null)
+            } else {
+                profile
+            }
+        }
+    return (retainedProfiles + reconciled).distinctBy(ServerProfile::id)
+}
 
 private fun isValidLibrarySourceWebDavRoot(value: String): Boolean = runCatching {
     val uri = URI(value)

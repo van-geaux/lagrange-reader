@@ -100,8 +100,10 @@ class AppGraph private constructor(
                 PROVIDER_KAVITA -> KavitaRepository(context)
                 PROVIDER_GRIMMORY -> GrimmoryRepository(context)
                 PROVIDER_AUDIOBOOKSHELF -> AudiobookshelfRepository(context)
-                com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE ->
-                    com.vangeaux.lagrange.provider.librarysource.LibrarySourceRepository(context)
+                com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE,
+                com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV ->
+                    com.vangeaux.lagrange.provider.librarysource.librarySourceRepositoryForProfile(context, activeProfile)
+                        ?: com.vangeaux.lagrange.provider.librarysource.LibrarySourceRepository(context)
                 PROVIDER_OPDS -> OpdsRepository(context, activeProfile.serverUrl)
                 PROVIDER_CALIBRE_WEB_AUTOMATED -> OpdsRepository(
                     context, activeProfile.serverUrl, legacyCwaProfileId = activeProfile.id

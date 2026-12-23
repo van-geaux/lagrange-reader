@@ -106,7 +106,7 @@ internal class LibrarySourceModuleSet(private val repository: LibrarySourceRepos
     }
     val authenticatedMedia: AuthenticatedMediaModule = object : AuthenticatedMediaModule {
         override suspend fun requestHeaders(url: String): Map<String, String> =
-            librarySourceAuthorizationHeaders(repository.sourceStore.readAll(), url, repository.credentials::authorization)
+            librarySourceAuthorizationHeaders(repository.configuredSources(), url, repository.credentials::authorization)
         override suspend fun recoverAuthentication() = false
     }
     val session: ProviderSessionModule = object : ProviderSessionModule {
@@ -130,7 +130,9 @@ internal class LibrarySourceModuleSet(private val repository: LibrarySourceRepos
         override suspend fun setServerUrl(serverUrl: String) = repository.setServerUrl(serverUrl)
         override suspend fun clearServer() = repository.clearServer()
         override suspend fun getSelectedLibraryId() =
-            repository.profiles.active()?.takeIf { it.providerId == PROVIDER_LIBRARY_SOURCE }?.selectedLibraryId
+            repository.profiles.active()?.takeIf {
+                it.providerId == PROVIDER_LIBRARY_SOURCE || it.providerId == PROVIDER_WEBDAV
+            }?.selectedLibraryId
         override suspend fun setSelectedLibraryId(libraryId: String) {
             repository.profiles.activeId()?.let { repository.profiles.updateSelectedLibrary(it, libraryId) }
         }

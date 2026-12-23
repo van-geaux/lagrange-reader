@@ -55,7 +55,8 @@ internal fun LibrarySourceAddMenu(
     onSourceAdded: (source: LibrarySource, username: String?, password: String?) -> Unit,
     modifier: Modifier = Modifier,
     onDismiss: (() -> Unit)? = null,
-    webDavClient: WebDavClient? = null
+    webDavClient: WebDavClient? = null,
+    initialKind: LibrarySourceKind = LibrarySourceKind.LOCAL_FOLDER
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -68,7 +69,7 @@ internal fun LibrarySourceAddMenu(
     val httpsCredentialsError = stringResource(R.string.library_source_error_https_credentials)
     val client = webDavClient ?: remember { WebDavClient() }
 
-    var kind by rememberSaveable { mutableStateOf(LibrarySourceKind.LOCAL_FOLDER) }
+    var kind by rememberSaveable(initialKind) { mutableStateOf(initialKind) }
     var name by rememberSaveable { mutableStateOf("") }
     var root by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }

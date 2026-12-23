@@ -18,4 +18,86 @@ class LibrarySourceProfileTest {
             librarySourceServerProfile()
         )
     }
+
+    @Test
+    fun createsOneStableWebDavProfilePerSourceRoot() {
+        val source = LibrarySource(
+            id = "source-a",
+            name = "Comics",
+            kind = LibrarySourceKind.WEBDAV,
+            root = "https://dav.example/library/",
+            organization = FolderOrganization.SERIES_AS_FOLDERS
+        )
+
+        assertEquals(
+            ServerProfile(
+                id = "webdav-source-source-a",
+                serverUrl = "https://dav.example/library/",
+                providerId = PROVIDER_WEBDAV,
+                displayName = "Comics",
+                selectedLibraryId = "source-a",
+                localPersistenceScopeId = "local-profile:webdav-source-source-a",
+                librarySourceId = "source-a"
+            ),
+            librarySourceWebDavServerProfile(source)
+        )
+    }
+
+    @Test
+    fun removesStaleWebDavProfilesAndClearsOnlyInvalidFolderSelection() {
+        val staleWebDav = librarySourceWebDavServerProfile(
+            LibrarySource("stale", "Old", LibrarySourceKind.WEBDAV, "https://dav.example/old", FolderOrganization.BOOK_AS_FOLDER)
+        )
+        val legacyFolderProfile = librarySourceServerProfile().copy(selectedLibraryId = "removed-webdav")
+        val validFolder = LibrarySource(
+            "local-one", "Local", LibrarySourceKind.LOCAL_FOLDER,
+            "content://local/tree", FolderOrganization.BOOK_AS_FOLDER
+        )
+        val replacementWebDav = LibrarySource(
+            "current", "Current", LibrarySourceKind.WEBDAV,
+            "https://dav.example/current", FolderOrganization.BOOK_AS_FOLDER
+        )
+
+        val result = reconcileLibrarySourceProfiles(
+            listOf(staleWebDav, legacyFolderProfile),
+            listOf(validFolder, replacementWebDav)
+        )
+
+        assertEquals(null, result.first { it.id == legacyFolderProfile.id }.selectedLibraryId)
+        assertEquals(listOf("current"), result.filter { it.providerId == PROVIDER_WEBDAV }.map { it.librarySourceId })
+        assertEquals(2, result.size)
+    }
+
+    @Test
+    fun createsDifferentWebDavProfilesForDifferentSourceIdsAtSameRoot() {
+        val first = LibrarySource("source-a", "A", LibrarySourceKind.WEBDAV,
+            "https://dav.example/library", FolderOrganization.BOOK_AS_FOLDER)
+        val second = first.copy(id = "source-b", name = "B")
+
+        org.junit.Assert.assertNotEquals(
+            librarySourceWebDavServerProfile(first).id,
+            librarySourceWebDavServerProfile(second).id
+        )
+    }
+
+    @Test
+    fun reconcilesExistingWebDavProfilesWithoutChangingTheirIdentityOrOtherProfiles() {
+        val source = LibrarySource("source-a", "Renamed", LibrarySourceKind.WEBDAV,
+            "https://dav.example/new-root", FolderOrganization.BOOK_AS_FOLDER)
+        val existing = librarySourceWebDavServerProfile(source).copy(
+            serverUrl = "https://dav.example/old-root",
+            displayName = "Old name",
+            lastUsedAtMillis = 42L
+        )
+        val unrelated = ServerProfile("bookorbit-profile", "https://books.example", displayName = "Books")
+
+        val result = reconcileLibrarySourceProfiles(listOf(existing, unrelated), listOf(source))
+
+        assertEquals(2, result.size)
+        assertEquals(existing.id, result.first { it.providerId == PROVIDER_WEBDAV }.id)
+        assertEquals(42L, result.first { it.providerId == PROVIDER_WEBDAV }.lastUsedAtMillis)
+        assertEquals("https://dav.example/new-root", result.first { it.providerId == PROVIDER_WEBDAV }.serverUrl)
+        assertEquals("Renamed", result.first { it.providerId == PROVIDER_WEBDAV }.displayName)
+        assertEquals(unrelated, result.first { it.id == unrelated.id })
+    }
 }

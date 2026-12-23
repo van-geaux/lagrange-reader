@@ -409,7 +409,8 @@ private fun BookOrbitDestination(
             configuredServerProfiles = coordinator.configuredServerProfiles(),
             message = screen.message,
             onSwitchServer = coordinator::switchToServerProfile,
-            onContinue = coordinator::saveServer
+            onContinue = coordinator::saveServer,
+            onAddLibrarySource = coordinator::addLibrarySource
         )
         is AppScreen.Login -> if (screen.oidcSignIn != null) {
             OidcSignInDialog(

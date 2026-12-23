@@ -2,6 +2,9 @@ package com.vangeaux.lagrange
 
 import android.content.Context
 import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
+import com.vangeaux.lagrange.provider.librarysource.LibrarySource
+import com.vangeaux.lagrange.provider.librarysource.reconcileLibrarySourceProfiles
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -15,7 +18,8 @@ data class ServerProfile(
     val selectedLibraryId: String? = null,
     val lastUsedAtMillis: Long = 0L,
     /** Stable local persistence identity for profiles that do not authenticate remotely. */
-    val localPersistenceScopeId: String? = null
+    val localPersistenceScopeId: String? = null,
+    val librarySourceId: String? = null
 )
 
 const val PROVIDER_BOOKORBIT = "bookorbit"
@@ -52,6 +56,7 @@ fun serverProviderDisplayName(providerId: String): String = when (providerId) {
     PROVIDER_AUDIOBOOKSHELF -> "Audiobookshelf"
     PROVIDER_OPDS -> "OPDS"
     PROVIDER_CALIBRE_WEB_AUTOMATED -> "Calibre-Web Automated"
+    PROVIDER_WEBDAV -> "WebDAV"
     PROVIDER_LIBRARY_SOURCE -> "Folder libraries"
     else -> "server"
 }
@@ -104,6 +109,18 @@ class ServerProfileStore(context: Context) {
     }
 
     @Synchronized
+    internal fun reconcileLibrarySources(sources: List<LibrarySource>) {
+        val reconciled = reconcileLibrarySourceProfiles(readAll(), sources)
+        val active = activeId()
+        val editor = preferences.edit()
+            .putString(PROFILES_KEY, JSONArray(reconciled.map { it.toJson() }).toString())
+        if (reconciled.none { it.id == active }) {
+            editor.putString(ACTIVE_ID_KEY, reconciled.firstOrNull()?.id)
+        }
+        editor.apply()
+    }
+
+    @Synchronized
     fun remove(profileId: String) {
         val remaining = readAll().filterNot { it.id == profileId }
         preferences.edit()
@@ -127,7 +144,10 @@ class ServerProfileStore(context: Context) {
             lastUsedAtMillis = optLong("lastUsedAtMillis", 0L),
             localPersistenceScopeId = optString("localPersistenceScopeId")
                 .takeIf(String::isNotBlank)
-                ?: localProfilePersistenceScopeId(id).takeIf { providerId == PROVIDER_LIBRARY_SOURCE }
+                ?: localProfilePersistenceScopeId(id).takeIf {
+                    providerId == PROVIDER_LIBRARY_SOURCE || providerId == PROVIDER_WEBDAV
+                },
+            librarySourceId = optString("librarySourceId").takeIf(String::isNotBlank)
         )
     }
 
@@ -139,6 +159,7 @@ class ServerProfileStore(context: Context) {
         .put("selectedLibraryId", selectedLibraryId)
         .put("lastUsedAtMillis", lastUsedAtMillis)
         .put("localPersistenceScopeId", localPersistenceScopeId)
+        .put("librarySourceId", librarySourceId)
 
     private companion object {
         const val PREFERENCES_NAME = "server_profiles"

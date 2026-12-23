@@ -51,6 +51,8 @@ import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfOidcModuleImp
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceRepository
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceModuleSet
 import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
+import com.vangeaux.lagrange.provider.librarysource.librarySourceRepositoryForProfile
 
 
 internal fun resolveProviderDownloadModule(repository: BookOrbitDataSource): DownloadModule =
@@ -65,12 +67,17 @@ internal fun resolveProviderDownloadModule(repository: BookOrbitDataSource): Dow
     }
 
 internal fun providerProfileMatchesServer(profile: ServerProfile, serverUrl: String): Boolean = when (profile.providerId) {
-    PROVIDER_OPDS, PROVIDER_LIBRARY_SOURCE -> profile.serverUrl == serverUrl
+    PROVIDER_OPDS, PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV -> profile.serverUrl == serverUrl
     else -> serverUrlsMatch(profile.serverUrl, serverUrl)
 }
 
 internal fun resolveProviderRepositoryForProvider(context: Context, providerId: String): BookOrbitDataSource = when (providerId) {
-    PROVIDER_LIBRARY_SOURCE -> LibrarySourceRepository(context)
+    PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV -> {
+        val profile = runCatching { ServerProfileStore(context).active() }
+            .getOrNull()?.takeIf { it.providerId == providerId }
+        profile?.let { librarySourceRepositoryForProfile(context, it) }
+            ?: LibrarySourceRepository(context)
+    }
     PROVIDER_KOMGA -> KomgaRepository(context)
     PROVIDER_KAVITA -> KavitaRepository(context)
     PROVIDER_GRIMMORY -> GrimmoryRepository(context)
@@ -88,7 +95,8 @@ internal fun resolveProviderRepository(context: Context, serverUrl: String): Boo
         PROVIDER_KAVITA -> KavitaRepository(context)
         PROVIDER_GRIMMORY -> GrimmoryRepository(context)
         PROVIDER_AUDIOBOOKSHELF -> AudiobookshelfRepository(context)
-        PROVIDER_LIBRARY_SOURCE -> LibrarySourceRepository(context)
+        PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV -> librarySourceRepositoryForProfile(context, profile)
+            ?: LibrarySourceRepository(context)
         PROVIDER_CALIBRE_WEB_AUTOMATED -> OpdsRepository(context, profile.serverUrl, legacyCwaProfileId = profile.id)
         PROVIDER_OPDS -> OpdsRepository(
             context,
