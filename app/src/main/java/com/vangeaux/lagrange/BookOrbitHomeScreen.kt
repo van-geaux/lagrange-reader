@@ -213,7 +213,10 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import com.vangeaux.lagrange.provider.librarysource.LibrarySource
+import com.vangeaux.lagrange.provider.librarysource.LIBRARY_SOURCES_ROOT_TARGET
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceAddMenu
+import com.vangeaux.lagrange.provider.librarysource.LibraryDefinition
+import com.vangeaux.lagrange.provider.librarysource.LibraryDefinitionAddMenu
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
@@ -1777,6 +1780,8 @@ internal fun NativeLibraryBrowserScreen(
     onClearOfflineCache: suspend () -> Unit = {},
     onForgetSavedLoginCredentials: () -> Unit = {},
     onAddLibrarySource: (LibrarySource, String?, String?) -> Unit = { _, _, _ -> },
+    librarySourceRoots: List<LibrarySource> = emptyList(),
+    onCreateLibraryDefinition: (LibraryDefinition) -> Unit = {},
     bookDetailRequest: AudioBookDetailRequest? = null,
     onBookDetailRequestConsumed: (Long) -> Unit = {},
     bottomOverlay: (@Composable () -> Unit)? = null
@@ -1907,6 +1912,7 @@ internal fun NativeLibraryBrowserScreen(
     var pendingSingleLocalDelete by remember { mutableStateOf(false) }
     var showChangeServerEditor by rememberSaveable { mutableStateOf(false) }
     var showLibrarySourceAdd by rememberSaveable { mutableStateOf(false) }
+    var showLibraryDefinitionAdd by rememberSaveable { mutableStateOf(false) }
 
     var serverProfilesRevision by rememberSaveable { mutableIntStateOf(0) }
     var pendingServerRemoval by remember { mutableStateOf<ServerProfile?>(null) }
@@ -2416,6 +2422,25 @@ internal fun NativeLibraryBrowserScreen(
                     onSourceAdded = { source, username, password ->
                         onAddLibrarySource(source, username, password)
                         showLibrarySourceAdd = false
+                        serverProfilesRevision += 1
+                    }
+                )
+            },
+            confirmButton = {}
+        )
+    }
+    if (showLibraryDefinitionAdd) {
+        AlertDialog(
+            onDismissRequest = { showLibraryDefinitionAdd = false },
+            title = { Text(stringResource(R.string.library_source_create_library)) },
+            text = {
+                LibraryDefinitionAddMenu(
+                    roots = librarySourceRoots,
+                    modifier = Modifier.fillMaxWidth(),
+                    onDismiss = { showLibraryDefinitionAdd = false },
+                    onCreated = { library ->
+                        onCreateLibraryDefinition(library)
+                        showLibraryDefinitionAdd = false
                         serverProfilesRevision += 1
                     }
                 )
@@ -3475,7 +3500,15 @@ internal fun NativeLibraryBrowserScreen(
                     currentDestination !is SearchDestination &&
                     currentDestination !is MeDestination,
                 backAction = browserBackAction,
-                breadcrumbParent = browserBreadcrumbParent
+                breadcrumbParent = browserBreadcrumbParent,
+                onCreateLibrary = if (
+                    currentDestination is LibrariesDestination &&
+                    state.catalogRootTargetId == LIBRARY_SOURCES_ROOT_TARGET
+                ) {
+                    { showLibraryDefinitionAdd = true }
+                } else {
+                    null
+                }
             )
             state.offlineSessionNotice?.takeIf { state.isOfflineSnapshot }?.let { notice ->
                 // The top bar slot spans the whole window since edge-to-edge, so keep the banner
@@ -3630,6 +3663,7 @@ private fun BrowserTopBar(
     titleContent: (@Composable () -> Unit)? = null,
     onSearch: () -> Unit,
     showSearchAction: Boolean = true,
+    onCreateLibrary: (() -> Unit)? = null
 ) {
     BookOrbitTopBar(
         title = title,
@@ -3642,6 +3676,14 @@ private fun BrowserTopBar(
             Modifier
         },
         actions = {
+            onCreateLibrary?.let { createLibrary ->
+                TextButton(
+                    onClick = createLibrary,
+                    modifier = Modifier.testTag("create-library-top-bar-action")
+                ) {
+                    Text(stringResource(R.string.library_source_create_library))
+                }
+            }
             if (shouldShowBrowserSearchAction(showSearchAction, LocalLibrarySearchAvailable.current)) {
                 IconButton(onClick = onSearch) {
                     Icon(Icons.Default.Search, contentDescription = stringResource(R.string.browse_search))

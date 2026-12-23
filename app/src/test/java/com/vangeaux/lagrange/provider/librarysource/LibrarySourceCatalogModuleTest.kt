@@ -19,6 +19,49 @@ class LibrarySourceCatalogModuleTest {
     }
 
     @Test
+    fun `file as book mode exposes folders for navigation and files separately`() = runBlocking {
+        val source = source("file-books", LibrarySourceKind.WEBDAV).copy(
+            relativePath = "Selected",
+            organization = LibraryOrganization.FILE_AS_BOOK
+        )
+        val storage = FakeStorage()
+        storage.add(source, "Selected", folder("Series", "Selected/Series"))
+        storage.add(source, "Selected/Series", file("Book One.epub", "Selected/Series/Book One.epub"))
+        storage.add(source, "Selected/Series", file("Book Two.pdf", "Selected/Series/Book Two.pdf"))
+        val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Libraries" }
+
+        val libraryPage = module.loadBooksPage(source.id, 0)
+        val seriesPage = module.loadBooksPage(libraryPage.navigationEntries.single().targetId, 0)
+
+        assertEquals(listOf("Series"), libraryPage.navigationEntries.map { it.title })
+        assertEquals(listOf("Book One", "Book Two"), seriesPage.items.map { it.title }.sorted())
+        assertTrue(seriesPage.items.all { it.id == it.fileId })
+        assertEquals(1, module.loadBookDetail(seriesPage.items.first())?.availableFiles?.size)
+    }
+
+    @Test
+    fun `folder as book mode groups files under selected path and retains child library identity`() = runBlocking {
+        val source = source("folder-books", LibrarySourceKind.WEBDAV).copy(
+            relativePath = "Selected",
+            organization = LibraryOrganization.FOLDER_AS_BOOK
+        )
+        val storage = FakeStorage()
+        storage.add(source, "Selected", folder("Series", "Selected/Series"))
+        storage.add(source, "Selected/Series", folder("Book One", "Selected/Series/Book One"))
+        storage.add(source, "Selected/Series/Book One", file("Book.epub", "Selected/Series/Book One/Book.epub"))
+        storage.add(source, "Selected/Series/Book One", file("Book.pdf", "Selected/Series/Book One/Book.pdf"))
+        val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Libraries" }
+
+        val seriesPage = module.loadBooksPage(source.id, 0)
+        val bookPage = module.loadBooksPage(seriesPage.navigationEntries.single().targetId, 0)
+
+        assertEquals("folder-books", bookPage.items.single().libraryId)
+        assertEquals("Book One", bookPage.items.single().title)
+        assertEquals("Series", bookPage.items.single().seriesName)
+        assertEquals(2, module.loadBookDetail(bookPage.items.single())?.availableFiles?.size)
+    }
+
+    @Test
     fun `book folders are projected directly at their parent`() = runBlocking {
         val source = source("source-a", LibrarySourceKind.WEBDAV)
         val storage = FakeStorage()

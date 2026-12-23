@@ -54,6 +54,8 @@ import com.vangeaux.lagrange.core.ProviderSessionModule
 import com.vangeaux.lagrange.core.ServerHostedOidcModule
 import com.vangeaux.lagrange.provider.*
 import com.vangeaux.lagrange.provider.librarysource.LibrarySource
+import com.vangeaux.lagrange.provider.librarysource.LibraryDefinition
+import com.vangeaux.lagrange.provider.librarysource.LibraryDefinitionStore
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceCredentialsStore
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceKind
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceStore
@@ -988,6 +990,34 @@ class AppCoordinator internal constructor(
     private var dismissedReleaseTag: String? = null
     private var sessionHistoryStore: AudiobookSessionHistoryStore? = null
 
+    internal fun configuredLibrarySourceRoots(): List<LibrarySource> =
+        uiContext?.let { LibrarySourceStore(it).readAll() }.orEmpty()
+
+    internal fun configuredLibraryDefinitions(): List<LibraryDefinition> {
+        val roots = configuredLibrarySourceRoots()
+        return uiContext?.let { LibraryDefinitionStore(it).readAll(roots) }.orEmpty()
+    }
+
+    internal fun addLibraryDefinition(library: LibraryDefinition) {
+        val context = uiContext ?: return
+        val roots = LibrarySourceStore(context).readAll()
+        val root = roots.firstOrNull { it.id == library.rootId } ?: return
+        val normalized = runCatching {
+            library.copy(relativePath = com.vangeaux.lagrange.provider.librarysource.safeLibraryDefinitionPath(library.relativePath))
+        }.getOrNull() ?: return
+        LibraryDefinitionStore(context).upsert(normalized, roots)
+        val profiles = serverProfileStore ?: return
+        val profile = if (root.kind == LibrarySourceKind.WEBDAV) {
+            profiles.readAll().firstOrNull { it.librarySourceId == root.id }
+                ?: librarySourceWebDavServerProfile(root)
+        } else {
+            profiles.readAll().firstOrNull { it.providerId == PROVIDER_LIBRARY_SOURCE }
+                ?: librarySourceServerProfile()
+        }
+        profiles.upsert(profile.copy(selectedLibraryId = normalized.id), makeActive = false)
+        switchToServerProfile(profile.id)
+    }
+
     fun configuredServerProfiles(): List<ServerProfile> = serverProfileStore?.readAll().orEmpty()
 
     private fun legacyLibrarySourceMigrationTarget(): ServerProfile? {
@@ -1010,12 +1040,19 @@ class AppCoordinator internal constructor(
     internal fun addLibrarySource(source: LibrarySource, username: String?, password: String?) {
         val context = uiContext ?: return
         val sourceStore = LibrarySourceStore(context)
+        val libraryStore = LibraryDefinitionStore(context)
+        val previousRoots = sourceStore.readAll()
+        val existingLibraryIds = libraryStore.readAll(previousRoots).mapTo(mutableSetOf()) { it.id }
+        val profilesBefore = serverProfileStore?.readAll().orEmpty()
+        val previousLocalSelection = profilesBefore.firstOrNull { it.providerId == PROVIDER_LIBRARY_SOURCE }?.selectedLibraryId
         if (source.kind == LibrarySourceKind.WEBDAV && !username.isNullOrBlank() && !password.isNullOrBlank()) {
             LibrarySourceCredentialsStore(context).write(source.id, username, password)
         }
         sourceStore.upsert(source)
         val profiles = serverProfileStore ?: return
-        profiles.reconcileLibrarySources(sourceStore.readAll())
+        val rootsAfter = sourceStore.readAll()
+        profiles.reconcileLibrarySources(rootsAfter)
+        val validLibraryIds = libraryStore.readAll(rootsAfter).mapTo(existingLibraryIds) { it.id }
         val profile = if (source.kind == LibrarySourceKind.WEBDAV) {
             profiles.readAll().firstOrNull { it.librarySourceId == source.id }
                 ?: librarySourceWebDavServerProfile(source)
@@ -1026,7 +1063,11 @@ class AppCoordinator internal constructor(
         profiles.upsert(
             profile.copy(
                 displayName = if (source.kind == LibrarySourceKind.LOCAL_FOLDER) profile.displayName else source.name,
-                selectedLibraryId = source.id,
+                selectedLibraryId = if (source.kind == LibrarySourceKind.LOCAL_FOLDER) {
+                    previousLocalSelection?.takeIf { it in validLibraryIds }
+                } else {
+                    null
+                },
                 lastUsedAtMillis = System.currentTimeMillis()
             ),
             makeActive = false
@@ -1046,9 +1087,12 @@ class AppCoordinator internal constructor(
                 ?: profile.id.removePrefix("webdav-source-").takeIf { it != profile.id }
             if (sourceId != null) {
                 uiContext?.let { context ->
-                    LibrarySourceStore(context).remove(sourceId)
+                    val sourceStore = LibrarySourceStore(context)
+                    val rootsBeforeRemoval = sourceStore.readAll()
+                    LibraryDefinitionStore(context).removeRoot(sourceId, rootsBeforeRemoval)
+                    sourceStore.remove(sourceId)
                     LibrarySourceCredentialsStore(context).clear(sourceId)
-                    serverProfileStore.reconcileLibrarySources(LibrarySourceStore(context).readAll())
+                    serverProfileStore.reconcileLibrarySources(sourceStore.readAll())
                 }
             }
         }
