@@ -20,7 +20,7 @@ The app uses only folder names and file metadata from the selected source. It do
 
 ## Reading and limits
 
-Folder sources recognize EPUB/KEPUB, PDF, CBZ, CBR, CB7, and the supported audiobook extensions. Local files open from the selected tree. WebDAV EPUBs and audio use their source URLs and per-source authorization; other WebDAV reader paths may materialize a local cache copy before opening.
+Folder sources recognize EPUB/KEPUB, PDF, CBZ, CBR, CB7, and the supported audiobook extensions. Local files open from the selected tree; embedded cover extraction uses the local file access cache, and sibling cover images remain eligible. WebDAV EPUBs and audio use their source URLs and per-source authorization; other WebDAV reader paths may materialize a local cache copy before opening.
 
 Folder libraries do not provide server-side reading-status, reading-progress, rating, annotation, author, or series-catalog synchronization, and do not expose the provider offline-cache update feature. WebDAV cache materializations are app-cache files and may be cleared by Android. Local folder access depends on the persisted system grant and the selected storage remaining available.
 

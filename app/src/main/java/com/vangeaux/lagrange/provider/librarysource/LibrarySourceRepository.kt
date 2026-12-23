@@ -47,7 +47,8 @@ class LibrarySourceRepository internal constructor(
     private val readerScopeResolver: (Context, String?) -> EpubReaderScope? = ::resolveEpubReaderScope,
     private val profileSourceId: String? = null,
     private val profileServerUrl: String? = null,
-    private val profileSourceKind: LibrarySourceKind? = null
+    private val profileSourceKind: LibrarySourceKind? = null,
+    private val localCoverFileMaterializer: ((String, String, String?) -> File?)? = null
 ) : BookOrbitDataSource {
     private val appContext = librarySourceApplicationContext(context)
     private val persistentDownloadStore by lazy { downloadStore ?: DownloadStore(appContext) }
@@ -121,8 +122,11 @@ class LibrarySourceRepository internal constructor(
         }
     }
 
-    internal suspend fun loadLibrarySourceHomeBannerCover(book: BookSummary): ByteArray? =
-        loadLibrarySourceBookCover(book.copy(localPath = null), includeDownloadedRecord = false)
+    internal suspend fun loadLibrarySourceHomeBannerCover(book: BookSummary): ByteArray? {
+        val source = configuredSources().firstOrNull { it.id == book.libraryId } ?: return null
+        val bannerBook = if (source.kind == LibrarySourceKind.LOCAL_FOLDER) book else book.copy(localPath = null)
+        return loadLibrarySourceBookCover(bannerBook, includeDownloadedRecord = false)
+    }
 
     internal suspend fun loadLibrarySourceBookCover(
         book: BookSummary,
@@ -281,6 +285,15 @@ class LibrarySourceRepository internal constructor(
             ?.let(::File)
             ?.takeIf(File::isFile)
             ?.let { return it }
+        if (source.kind == LibrarySourceKind.LOCAL_FOLDER) {
+            val localPath = book.localPath?.takeIf(String::isContentLocator) ?: return null
+            val fileId = book.fileId?.takeIf(String::isNotBlank) ?: book.id
+            val formatHint = book.format ?: book.filename
+            return runCatching {
+                localCoverFileMaterializer?.invoke(localPath, fileId, formatHint)
+                    ?: localAccess.materialize(localPath, fileId, formatHint)
+            }.getOrNull()?.takeIf(File::isFile)
+        }
         if (!includeDownloadedRecord || source.kind != LibrarySourceKind.WEBDAV) return null
 
         val fileId = book.fileId?.takeIf(String::isNotBlank) ?: book.id

@@ -60,6 +60,48 @@ class LibrarySourceCoverModuleTest {
     }
 
     @Test
+    fun `local SAF embedded cover loads through book and Home cover routes`() = runBlocking {
+        val root = java.nio.file.Files.createTempDirectory(
+            File(System.getenv("TMPDIR") ?: ".").toPath(),
+            "library-source-local-saf-cover-"
+        ).toFile()
+        try {
+            val context = TestContext(File(root, "files").apply { mkdirs() }, File(root, "cache").apply { mkdirs() })
+            val coverBytes = ByteArray(1024) { (it % 239).toByte() }
+            val archiveFile = File(root, "book.cb7").apply { writeBytes(sevenZipArchive(coverBytes)) }
+            val source = LibrarySource("local-source", "Local", LibrarySourceKind.LOCAL_FOLDER, "content://local/tree/root")
+            val book = BookSummary(
+                libraryId = source.id,
+                id = "local-book",
+                fileId = "${source.id}:file:Book/book.cb7",
+                title = "Local book",
+                filename = "book.cb7",
+                format = "cb7",
+                mediaKind = MediaKind.COMIC,
+                localPath = "content://local/document/root/Book/book.cb7"
+            )
+            val covers = LibrarySourceModuleSet(
+                LibrarySourceRepository(
+                    context = context,
+                    sources = { listOf(source) },
+                    authorization = { null },
+                    localCoverFileMaterializer = { locator, fileId, format ->
+                        assertEquals(book.localPath, locator)
+                        assertEquals(book.fileId, fileId)
+                        assertEquals("cb7", format)
+                        archiveFile
+                    }
+                )
+            ).covers
+
+            assertArrayEquals(coverBytes, covers.loadBookCover(book))
+            assertArrayEquals(coverBytes, covers.loadHomeBannerCover(book))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `WebDAV catalog book reuses its validated local download for cover`() = runBlocking {
         val root = java.nio.file.Files.createTempDirectory(
             File(System.getenv("TMPDIR") ?: ".").toPath(),
