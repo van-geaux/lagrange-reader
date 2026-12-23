@@ -77,6 +77,10 @@ internal class LibrarySourceCatalogModule(
                 }
                 continue
             }
+            if (source.organization == LibraryOrganization.FILE_AS_BOOK) {
+                navigation += entry.toNavigation(source)
+                continue
+            }
             val children = storage.list(source, entry.relativePath)
             val rawFiles = children.mapNotNull { child ->
                 if (child.isDirectory) null else child.toBook(source, children)
@@ -138,7 +142,14 @@ internal class LibrarySourceCatalogModule(
         val folderPath = bookFolderPath(source, book.id)
         val entries = folderPath?.let { storage.list(source, it) }
             ?: findEntries(source, book)
-        val rawFiles = entries.mapNotNull { entry ->
+        val bookEntries = if (source.organization == LibraryOrganization.FILE_AS_BOOK) {
+            entries.filter { entry ->
+                !entry.isDirectory && "${source.id}:file:${entry.relativePath}" == book.fileId
+            }
+        } else {
+            entries
+        }
+        val rawFiles = bookEntries.mapNotNull { entry ->
             if (entry.isDirectory) null else entry.toBook(source, entries)?.let { fileBook ->
                 BookFileOption(
                     book = fileBook.copy(
@@ -182,13 +193,15 @@ internal class LibrarySourceCatalogModule(
 
     private fun resolveTarget(known: List<LibrarySource>, targetId: String): Pair<LibrarySource, String> {
         val source = known.firstOrNull { targetId == it.id || targetId.startsWith("${it.id}::") }
-            ?: throw IllegalArgumentException("The local library no longer exists.")
-        val path = targetId.removePrefix(source.id).removePrefix("::").trim('/')
+            ?: throw IllegalArgumentException("The library no longer exists.")
+        val pathWithinLibrary = targetId.removePrefix(source.id).removePrefix("::").trim('/')
+        val path = listOf(source.relativePath, pathWithinLibrary).filter(String::isNotBlank).joinToString("/")
         return source to path
     }
 
     private fun LibraryStorageEntry.toNavigation(source: LibrarySource): CatalogNavigationEntry {
-        val target = targetId(source, relativePath)
+        val pathWithinLibrary = relativePath.removePrefix(source.relativePath).trim('/')
+        val target = targetId(source, pathWithinLibrary)
         return CatalogNavigationEntry(target, name, target)
     }
 
@@ -200,10 +213,18 @@ internal class LibrarySourceCatalogModule(
         val mediaKind = mediaKindFor(extension) ?: return null
         val fileId = "${source.id}:file:$relativePath"
         val containingFolder = relativePath.substringBeforeLast('/', "")
-        val isBookFolderContent = containingFolder.isNotBlank()
+        val relativeContainingFolder = containingFolder.removePrefix(source.relativePath).trim('/')
+        val isBookFolderContent =
+            source.organization == LibraryOrganization.FOLDER_AS_BOOK && relativeContainingFolder.isNotBlank()
         val bookId = if (isBookFolderContent) bookFolderId(source, containingFolder) else fileId
-        val seriesPath = if (isBookFolderContent) containingFolder.substringBeforeLast('/', "") else containingFolder
-        val seriesName = seriesPath.substringAfterLast('/').takeIf(String::isNotBlank)
+        val seriesPathWithinLibrary = if (isBookFolderContent) {
+            relativeContainingFolder.substringBeforeLast('/', "")
+        } else {
+            relativeContainingFolder
+        }
+        val seriesPath = listOf(source.relativePath, seriesPathWithinLibrary)
+            .filter(String::isNotBlank).joinToString("/")
+        val seriesName = seriesPathWithinLibrary.substringAfterLast('/').takeIf(String::isNotBlank)
         val remoteUrl = locator.takeIf { source.kind == LibrarySourceKind.WEBDAV }
         val coverUrl = siblingCoverFor(this, siblings)?.locator
         return BookSummary(

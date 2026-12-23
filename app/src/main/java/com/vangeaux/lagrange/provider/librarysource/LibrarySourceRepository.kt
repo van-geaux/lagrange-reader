@@ -48,7 +48,8 @@ class LibrarySourceRepository internal constructor(
     private val profileSourceId: String? = null,
     private val profileServerUrl: String? = null,
     private val profileSourceKind: LibrarySourceKind? = null,
-    private val localCoverFileMaterializer: ((String, String, String?) -> File?)? = null
+    private val localCoverFileMaterializer: ((String, String, String?) -> File?)? = null,
+    private val libraryDefinitions: () -> List<LibraryDefinition>? = { null }
 ) : BookOrbitDataSource {
     private val appContext = librarySourceApplicationContext(context)
     private val persistentDownloadStore by lazy { downloadStore ?: DownloadStore(appContext) }
@@ -57,9 +58,10 @@ class LibrarySourceRepository internal constructor(
     internal val profiles by lazy { ServerProfileStore(appContext) }
     internal val sourceStore by lazy { LibrarySourceStore(appContext) }
     internal val credentials by lazy { LibrarySourceCredentialsStore(appContext) }
+    internal val definitionStore by lazy { LibraryDefinitionStore(appContext) }
     internal val catalog by lazy {
         LibrarySourceCatalogModule(
-            sources = ::configuredSources,
+            sources = ::configuredLibraries,
             storage = catalogStorage ?: LibrarySourceStorageAccess(appContext, credentials::authorization),
             projectDownloadedState = ::projectDownloadedState,
             rootTitle = { appContext.getString(R.string.library_source_root_title) }
@@ -89,6 +91,17 @@ class LibrarySourceRepository internal constructor(
             (profileSourceKind == null || source.kind == profileSourceKind)
     }
 
+    internal fun configuredLibraries(): List<LibrarySource> {
+        val roots = configuredSources()
+        val allRoots = sources()
+        val definitions = libraryDefinitions() ?: runCatching { definitionStore.readAll(allRoots) }
+            .getOrElse { migrateLegacyLibraries(allRoots) }
+        val rootsById = roots.associateBy(LibrarySource::id)
+        return definitions.mapNotNull { definition ->
+            rootsById[definition.rootId]?.let { root -> librarySourceView(root, definition) }
+        }
+    }
+
     private fun downloadPersistenceScopes(sourceId: String, requestedScopeId: String? = null): List<String> =
         listOfNotNull(
             requestedScopeId?.takeIf(String::isNotBlank),
@@ -115,7 +128,7 @@ class LibrarySourceRepository internal constructor(
     }
 
     internal suspend fun loadCachedBookCover(book: BookSummary): ByteArray? = withContext(Dispatchers.IO) {
-        val source = configuredSources().firstOrNull { it.id == book.libraryId } ?: return@withContext null
+        val source = configuredLibraries().firstOrNull { it.id == book.libraryId } ?: return@withContext null
         val localFile = resolveLocalCoverFile(book, source, includeDownloadedRecord = false)
         coverCacheIdentityCandidates(book, source, localFile).firstNotNullOfOrNull { identity ->
             coverCache.read(LIBRARY_SOURCE_SERVER_URL, book.id, identity)
@@ -123,7 +136,7 @@ class LibrarySourceRepository internal constructor(
     }
 
     internal suspend fun loadLibrarySourceHomeBannerCover(book: BookSummary): ByteArray? {
-        val source = configuredSources().firstOrNull { it.id == book.libraryId } ?: return null
+        val source = configuredLibraries().firstOrNull { it.id == book.libraryId } ?: return null
         val bannerBook = if (source.kind == LibrarySourceKind.LOCAL_FOLDER) book else book.copy(localPath = null)
         return loadLibrarySourceBookCover(bannerBook, includeDownloadedRecord = false)
     }
@@ -132,7 +145,7 @@ class LibrarySourceRepository internal constructor(
         book: BookSummary,
         includeDownloadedRecord: Boolean = true
     ): ByteArray? = withContext(Dispatchers.IO) {
-        val source = configuredSources().firstOrNull { it.id == book.libraryId } ?: return@withContext null
+        val source = configuredLibraries().firstOrNull { it.id == book.libraryId } ?: return@withContext null
         val sidecarUrl = coverLocatorFor(source, book.audiobookCoverUrl ?: book.coverUrl)
         val sidecarIdentity = sidecarUrl?.let { coverCacheIdentity(book, "sidecar", it) }
         val localFile = resolveLocalCoverFile(book, source, includeDownloadedRecord)
@@ -216,7 +229,7 @@ class LibrarySourceRepository internal constructor(
         withContext(Dispatchers.IO) {
             if (books.isEmpty()) return@withContext books
             val relevantSourceIds = books.mapNotNull(BookSummary::libraryId).toSet()
-            val webDavSources = configuredSources().filter {
+            val webDavSources = configuredLibraries().filter {
                 it.kind == LibrarySourceKind.WEBDAV && it.id in relevantSourceIds
             }
             val recordsBySource = webDavSources.associate { source ->
@@ -349,7 +362,7 @@ class LibrarySourceRepository internal constructor(
 
     private fun readWebDavCoverImage(source: LibrarySource, url: String): ByteArray? {
         val scopedUrl = scopedLibrarySourceWebDavUrl(source, url) ?: return null
-        val authorization = authorization(source.id)?.takeIf { isSecureWebDavRoot(source.root) }
+        val authorization = authorization(source.rootId)?.takeIf { isSecureWebDavRoot(source.root) }
         val first = coverWebDavClient.readRangeBlocking(
             scopedUrl,
             start = 0L,
@@ -387,7 +400,7 @@ class LibrarySourceRepository internal constructor(
         remoteUrl: String
     ): ByteArray? {
         if (book.mediaKind == MediaKind.PDF || book.mediaKind == MediaKind.UNKNOWN) return null
-        val authorization = authorization(source.id)?.takeIf { isSecureWebDavRoot(source.root) }
+        val authorization = authorization(source.rootId)?.takeIf { isSecureWebDavRoot(source.root) }
         val reader = BoundedWebDavRangeReader(
             readRange = { start, length ->
                 coverWebDavClient.readRangeBlocking(
@@ -480,7 +493,7 @@ class LibrarySourceRepository internal constructor(
             runCatching { EpubReaderPositionStore(appContext).readAll(scope) }.getOrDefault(emptyList())
         }.distinctBy { Triple(it.bookId, it.fileId, it.publicationFingerprint) }
         buildList {
-            for (source in configuredSources().filter { it.kind == LibrarySourceKind.WEBDAV }) {
+            for (source in configuredLibraries().filter { it.kind == LibrarySourceKind.WEBDAV }) {
                 val records = downloadPersistenceScopes(source.id)
                     .flatMap { scope -> downloadPersistenceServerUrls.flatMap { serverUrl ->
                         persistentDownloadStore.readAll(serverUrl, scope)
@@ -556,7 +569,7 @@ class LibrarySourceRepository internal constructor(
         }
         val remote = book.downloadUrl
             ?: throw UserFacingException(appContext.getString(R.string.library_source_error_file_unavailable))
-        val source = configuredSources().firstOrNull { it.id == book.libraryId }
+        val source = configuredLibraries().firstOrNull { it.id == book.libraryId }
             ?: throw UserFacingException(appContext.getString(R.string.library_source_error_library_unavailable))
         val scopedRemote = scopedLibrarySourceWebDavUrl(source, remote)
             ?: throw UserFacingException(appContext.getString(R.string.library_source_error_webdav_scope))
@@ -589,7 +602,7 @@ class LibrarySourceRepository internal constructor(
             }
         }
         val session = sessions.firstOrNull { candidate ->
-            configuredSources().any { it.id == candidate.book.libraryId }
+            configuredLibraries().any { it.id == candidate.book.libraryId }
         } ?: return null
         return restoreActiveReaderState(session, localOnly)
     }
@@ -599,7 +612,7 @@ class LibrarySourceRepository internal constructor(
         localOnly: Boolean
     ): ReaderState? {
         if (session.book.libraryId.isBlank()) return null
-        if (configuredSources().none { it.id == session.book.libraryId }) return null
+        if (configuredLibraries().none { it.id == session.book.libraryId }) return null
         val state = runCatching { buildReaderState(session.book, localOnly) }.getOrNull() ?: return null
         return state.copy(
             book = session.book,
@@ -614,7 +627,7 @@ class LibrarySourceRepository internal constructor(
     override suspend fun saveActiveReader(book: BookSummary, launchMode: ReaderLaunchMode) = Unit
     override suspend fun clearActiveReader() = Unit
     override suspend fun downloadBook(book: BookSummary, storageScopeId: String?, onProgress: (Float?) -> Unit): DownloadedBookFile {
-        val source = configuredSources().firstOrNull { it.id == book.libraryId }
+        val source = configuredLibraries().firstOrNull { it.id == book.libraryId }
             ?: throw UserFacingException(appContext.getString(R.string.library_source_error_library_unavailable))
         val localPath = book.localPath?.takeIf(String::isNotBlank)
         if (source.kind == LibrarySourceKind.LOCAL_FOLDER && localPath?.isContentLocator() == true) {
@@ -664,7 +677,7 @@ class LibrarySourceRepository internal constructor(
             webDavDownload(
                 scopedRemote,
                 staged,
-                authorization(source.id)?.takeIf { isSecureWebDavRoot(source.root) },
+                authorization(source.rootId)?.takeIf { isSecureWebDavRoot(source.root) },
                 source.root
             )
             if (!downloadedFilePassesIntegrity(book, staged)) {

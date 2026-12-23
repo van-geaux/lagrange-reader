@@ -4,6 +4,8 @@ import android.content.Context
 import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
 import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
 import com.vangeaux.lagrange.provider.librarysource.LibrarySource
+import com.vangeaux.lagrange.provider.librarysource.LibrarySourceKind
+import com.vangeaux.lagrange.provider.librarysource.LibraryDefinitionStore
 import com.vangeaux.lagrange.provider.librarysource.reconcileLibrarySourceProfiles
 import org.json.JSONArray
 import org.json.JSONObject
@@ -67,7 +69,8 @@ fun serverProviderDisplayName(providerId: String): String = when (providerId) {
 fun providerServerLabel(providerId: String): String = "${serverProviderDisplayName(providerId)} server"
 
 class ServerProfileStore(context: Context) {
-    private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     @Synchronized
     fun readAll(): List<ServerProfile> = runCatching {
@@ -113,7 +116,13 @@ class ServerProfileStore(context: Context) {
 
     @Synchronized
     internal fun reconcileLibrarySources(sources: List<LibrarySource>) {
-        val reconciled = reconcileLibrarySourceProfiles(readAll(), sources)
+        val localRootIds = sources.asSequence()
+            .filter { it.kind == com.vangeaux.lagrange.provider.librarysource.LibrarySourceKind.LOCAL_FOLDER }
+            .mapTo(mutableSetOf()) { it.id }
+        val validLibraryIds = LibraryDefinitionStore(appContext).readAll(sources)
+            .filter { it.rootId in localRootIds }
+            .mapTo(mutableSetOf()) { it.id }
+        val reconciled = reconcileLibrarySourceProfiles(readAll(), sources, validLibraryIds)
         val active = activeId()
         val editor = preferences.edit()
             .putString(PROFILES_KEY, JSONArray(reconciled.map { it.toJson() }).toString())

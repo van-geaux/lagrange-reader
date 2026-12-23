@@ -39,7 +39,7 @@ class LibrarySourceProfileTest {
                 serverUrl = "https://dav.example/library/",
                 providerId = PROVIDER_WEBDAV,
                 displayName = "Comics",
-                selectedLibraryId = "source-a",
+                selectedLibraryId = null,
                 localPersistenceScopeId = "local-profile:webdav-source-source-a",
                 librarySourceId = "source-a"
             ),
@@ -82,6 +82,22 @@ class LibrarySourceProfileTest {
             librarySourceWebDavServerProfile(first).id,
             librarySourceWebDavServerProfile(second).id
         )
+    }
+
+    @Test
+    fun `reconciling another root preserves selected child library ids`() {
+        val first = LibrarySource("root-a", "A", LibrarySourceKind.WEBDAV, "https://dav.example/a")
+        val second = LibrarySource("root-b", "B", LibrarySourceKind.WEBDAV, "https://dav.example/b")
+        val profile = librarySourceWebDavServerProfile(first).copy(selectedLibraryId = "library-a")
+
+        val result = reconcileLibrarySourceProfiles(
+            listOf(profile),
+            listOf(first, second),
+            setOf("library-a")
+        )
+
+        assertEquals("library-a", result.first { it.librarySourceId == first.id }.selectedLibraryId)
+        assertEquals(null, result.first { it.librarySourceId == second.id }.selectedLibraryId)
     }
 
     @Test
