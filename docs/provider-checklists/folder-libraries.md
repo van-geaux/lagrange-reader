@@ -4,7 +4,7 @@
 
 ## Profiles and isolation
 
-- [ ] In **Change Server**, add a local folder through **Folder libraries** and a WebDAV root through **WebDAV**; confirm the editor starts in the selected source mode.
+- [ ] In **Change Server**, add a local folder through **Local libraries** and a WebDAV root through **WebDAV**; confirm each opens its dedicated editor without a local/WebDAV mode selector.
 - [ ] Add two WebDAV roots, including roots with the same URL but distinct source IDs; switch profiles and confirm each profile sees only its own source and credentials.
 - [ ] Restart the app and confirm WebDAV profile identity, selected library, downloads, and reader state remain scoped to the correct source; remove one WebDAV profile and verify only its source and credentials are removed.
 - [ ] Upgrade from the legacy folder-library profile with a selected WebDAV source and confirm migration opens the matching WebDAV profile without losing existing source/download/reader state.

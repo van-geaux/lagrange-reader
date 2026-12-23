@@ -129,7 +129,7 @@ internal class LibrarySourceCatalogModule(
         loadBooksPage(libraryId, 0)
 
     override suspend fun searchBooks(query: String): List<BookSummary> =
-        throw UnsupportedOperationException("Search is not available for folder libraries.")
+        throw UnsupportedOperationException("Search is not available for local libraries.")
 
     override suspend fun isSearchAvailable(): Boolean = false
 
@@ -172,7 +172,7 @@ internal class LibrarySourceCatalogModule(
     override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = null
 
     override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
-        throw UnsupportedOperationException("Ratings are not available for folder libraries.")
+        throw UnsupportedOperationException("Ratings are not available for local libraries.")
 
     private suspend fun findEntries(source: LibrarySource, book: BookSummary): List<LibraryStorageEntry> {
         val path = book.fileId?.removePrefix("${source.id}:file:") ?: return emptyList()
@@ -182,7 +182,7 @@ internal class LibrarySourceCatalogModule(
 
     private fun resolveTarget(known: List<LibrarySource>, targetId: String): Pair<LibrarySource, String> {
         val source = known.firstOrNull { targetId == it.id || targetId.startsWith("${it.id}::") }
-            ?: throw IllegalArgumentException("The folder library no longer exists.")
+            ?: throw IllegalArgumentException("The local library no longer exists.")
         val path = targetId.removePrefix(source.id).removePrefix("::").trim('/')
         return source to path
     }

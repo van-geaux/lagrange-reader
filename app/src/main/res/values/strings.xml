@@ -131,9 +131,9 @@
     <string name="browse_local_books_empty_help">To read offline, download a book from its details. Saved books will appear here.</string>
 
     <!-- Library sources -->
-    <string name="library_source_root_title">Libraries</string>
-    <string name="library_source_add_title">Add folder library</string>
-    <string name="library_source_add_action">Add folder library</string>
+    <string name="library_source_root_title">Local libraries</string>
+    <string name="library_source_add_title">Add local library</string>
+    <string name="library_source_add_action">Add local library</string>
     <string name="library_source_local_folder">Local folder</string>
     <string name="library_source_webdav">WebDAV</string>
     <string name="library_source_name">Source name</string>
@@ -160,7 +160,7 @@
     <string name="library_source_error_webdav_invalid_response">The server responded, but did not return a valid WebDAV listing.</string>
     <string name="library_source_error_webdav_parser">This Android version could not safely parse the WebDAV response.</string>
     <string name="library_source_error_https_credentials">Use an HTTPS WebDAV root when providing credentials.</string>
-    <string name="library_source_error_library_unavailable">The selected folder library is no longer available.</string>
+    <string name="library_source_error_library_unavailable">The selected local library is no longer available.</string>
     <string name="library_source_error_file_unavailable">The selected folder file is unavailable.</string>
     <string name="library_source_error_webdav_scope">The WebDAV file is outside the selected source.</string>
 </resources>

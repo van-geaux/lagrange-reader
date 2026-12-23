@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,7 +43,7 @@ import kotlinx.coroutines.launch
 import java.net.URI
 
 /**
- * Standalone editor for adding a local-folder or WebDAV library source.
+ * Standalone editor for adding one source kind selected by its caller.
  *
  * A successful WebDAV probe, or a selected local tree with a completed form, invokes
  * [onSourceAdded]. The caller owns source and credential persistence.
@@ -124,28 +123,6 @@ internal fun LibrarySourceAddMenu(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = kind == LibrarySourceKind.LOCAL_FOLDER,
-                    onClick = {
-                        kind = LibrarySourceKind.LOCAL_FOLDER
-                        error = null
-                    },
-                    label = { Text(stringResource(R.string.library_source_local_folder)) }
-                )
-                FilterChip(
-                    selected = kind == LibrarySourceKind.WEBDAV,
-                    onClick = {
-                        kind = LibrarySourceKind.WEBDAV
-                        error = null
-                    },
-                    label = { Text(stringResource(R.string.library_source_webdav)) }
-                )
-            }
-
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it; error = null },

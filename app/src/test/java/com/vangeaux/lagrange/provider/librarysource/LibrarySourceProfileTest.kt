@@ -6,13 +6,18 @@ import org.junit.Test
 
 class LibrarySourceProfileTest {
     @Test
+    fun `local library profile uses local library display name`() {
+        assertEquals("Local libraries", librarySourceServerProfile().displayName)
+    }
+
+    @Test
     fun createsStableFolderLibraryProfile() {
         assertEquals(
             ServerProfile(
                 id = "library-source-profile",
                 serverUrl = "library-source://local",
                 providerId = PROVIDER_LIBRARY_SOURCE,
-                displayName = "Folder libraries",
+                displayName = "Local libraries",
                 localPersistenceScopeId = "local-profile:library-source-profile"
             ),
             librarySourceServerProfile()

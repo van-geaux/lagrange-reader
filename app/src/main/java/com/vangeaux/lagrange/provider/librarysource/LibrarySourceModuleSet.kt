@@ -100,9 +100,9 @@ internal class LibrarySourceModuleSet(private val repository: LibrarySourceRepos
     }
     val seriesCatalog: SeriesCatalogModule = object : SeriesCatalogModule {
         override suspend fun loadSeriesCatalog(filter: SeriesCatalogFilter, page: Int) =
-            throw UnsupportedOperationException("Series catalogs are not available for folder libraries.")
+            throw UnsupportedOperationException("Series catalogs are not available for local libraries.")
         override suspend fun loadSeriesDetail(seriesId: String) =
-            throw UnsupportedOperationException("Series details are not available for folder libraries.")
+            throw UnsupportedOperationException("Series details are not available for local libraries.")
     }
     val authenticatedMedia: AuthenticatedMediaModule = object : AuthenticatedMediaModule {
         override suspend fun requestHeaders(url: String): Map<String, String> =
@@ -113,7 +113,7 @@ internal class LibrarySourceModuleSet(private val repository: LibrarySourceRepos
         override suspend fun saveCurrentProfileSession() = true
         override suspend fun restoreCurrentProfileSession() = true
     }
-    private fun unavailable(): Nothing = throw UnsupportedOperationException("Folder libraries do not synchronize reading state.")
+    private fun unavailable(): Nothing = throw UnsupportedOperationException("Local libraries do not synchronize reading state.")
 
     val login: LoginModule = object : LoginModule {
         override suspend fun getSessionState() = SessionState.Authenticated
@@ -123,7 +123,7 @@ internal class LibrarySourceModuleSet(private val repository: LibrarySourceRepos
     val serverDetection: ServerDetectionModule = object : ServerDetectionModule {
         override suspend fun canReachServer(serverUrl: String) = false
         override suspend fun checkServer(serverUrl: String): ServerCheckResult =
-            throw UnsupportedOperationException("Folder libraries do not use a server profile URL.")
+            throw UnsupportedOperationException("Local libraries do not use a server profile URL.")
     }
     val serverSelection: ServerSelectionModule = object : ServerSelectionModule {
         override suspend fun getServerUrl() = repository.getServerUrl()

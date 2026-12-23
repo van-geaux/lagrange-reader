@@ -27,7 +27,7 @@ internal fun librarySourceServerProfile(): ServerProfile = ServerProfile(
     id = LIBRARY_SOURCE_PROFILE_ID,
     serverUrl = LIBRARY_SOURCE_SERVER_URL,
     providerId = PROVIDER_LIBRARY_SOURCE,
-    displayName = "Folder libraries",
+    displayName = "Local libraries",
     localPersistenceScopeId = localProfilePersistenceScopeId(LIBRARY_SOURCE_PROFILE_ID)
 )
 

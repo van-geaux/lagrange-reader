@@ -461,7 +461,7 @@ class LibrarySourceRepository internal constructor(
     override suspend fun setSelectedLibraryId(libraryId: String) = Unit
     override suspend fun getSessionState(): SessionState = SessionState.Authenticated
     override suspend fun login(username: String, password: String) =
-        throw UnsupportedOperationException("Folder libraries authenticate each WebDAV source separately.")
+        throw UnsupportedOperationException("WebDAV credentials are configured per source.")
 
     override suspend fun loadLibraries() = catalog.loadLibraries()
     override suspend fun loadBooks(libraryId: String) = catalog.loadBooks(libraryId)
@@ -537,7 +537,7 @@ class LibrarySourceRepository internal constructor(
         }
     }
     override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
-        throw UnsupportedOperationException("Ratings are not available for folder libraries.")
+        throw UnsupportedOperationException("Ratings are not available for local libraries.")
     override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState {
         if (localOnly && book.localPath.isNullOrBlank()) {
             throw UserFacingException("The selected folder file is not available offline.")

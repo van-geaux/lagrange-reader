@@ -57,7 +57,7 @@ fun serverProviderDisplayName(providerId: String): String = when (providerId) {
     PROVIDER_OPDS -> "OPDS"
     PROVIDER_CALIBRE_WEB_AUTOMATED -> "Calibre-Web Automated"
     PROVIDER_WEBDAV -> "WebDAV"
-    PROVIDER_LIBRARY_SOURCE -> "Folder libraries"
+    PROVIDER_LIBRARY_SOURCE -> "Local libraries"
     else -> "server"
 }
 
