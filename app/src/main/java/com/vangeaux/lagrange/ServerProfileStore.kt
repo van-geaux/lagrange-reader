@@ -48,6 +48,9 @@ internal fun persistenceServerUrlsMatch(current: String, candidate: String): Boo
         left.rawPath.orEmpty().trimEnd('/') == right.rawPath.orEmpty().trimEnd('/')
 }
 
+fun serverProviderBadgeLabel(providerId: String): String =
+    if (providerId == PROVIDER_LIBRARY_SOURCE) "local" else providerId
+
 fun serverProviderDisplayName(providerId: String): String = when (providerId) {
     PROVIDER_KOMGA -> "Komga"
     PROVIDER_KAVITA -> "Kavita"

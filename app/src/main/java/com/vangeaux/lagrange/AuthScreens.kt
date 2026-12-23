@@ -308,7 +308,7 @@ internal fun ConfiguredServerCard(
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
                     ) {
                         Text(
-                            profile.providerId,
+                            serverProviderBadgeLabel(profile.providerId),
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                             style = MaterialTheme.typography.labelSmall
                         )
