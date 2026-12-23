@@ -132,14 +132,14 @@
 
     <!-- Library sources -->
     <string name="library_source_root_title">Local libraries</string>
-    <string name="library_source_add_title">Add local library</string>
-    <string name="library_source_add_action">Add local library</string>
+    <string name="library_source_add_title">Add root media folder</string>
+    <string name="library_source_add_action">Add root media folder</string>
     <string name="library_source_local_folder">Local folder</string>
     <string name="library_source_webdav">WebDAV</string>
     <string name="library_source_name">Source name</string>
-    <string name="library_source_choose_local_folder">Choose local folder</string>
-    <string name="library_source_change_local_folder">Change local folder</string>
-    <string name="library_source_folder_selected">Folder selected</string>
+    <string name="library_source_choose_local_folder">Choose root media folder</string>
+    <string name="library_source_change_local_folder">Change root media folder</string>
+    <string name="library_source_folder_selected">Root media folder selected</string>
     <string name="library_source_webdav_root">WebDAV root URL</string>
     <string name="library_source_webdav_root_hint" translatable="false">https://example.com/library</string>
     <string name="library_source_username_optional">Username (optional)</string>

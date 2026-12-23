@@ -11,7 +11,8 @@
 
 ## Local folder
 
-- [ ] Add a local folder and confirm Android's persistent read permission is granted.
+- [ ] Add a root media folder and confirm Android's persistent read permission is granted.
+- [ ] Open WebDAV from Server and confirm the source form starts below the status bar with a comfortable top gap.
 - [ ] Add a second folder as a separate library; verify both appear independently in Library selection.
 - [ ] Confirm folders containing supported files appear as one book, and nested folders remain navigable.
 - [ ] Open EPUB, PDF, CBZ, CBR, CB7, and a supported audiobook from the local tree where available.

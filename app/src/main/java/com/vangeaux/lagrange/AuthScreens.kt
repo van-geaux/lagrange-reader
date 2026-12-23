@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 
@@ -83,12 +84,17 @@ internal fun ServerSetupScreen(
         mutableStateOf<LibrarySourceKind?>(null)
     }
     sourceEditorKind?.let { kind ->
+        val editorModifier = if (kind == LibrarySourceKind.WEBDAV) {
+            Modifier.fillMaxSize().statusBarsPadding().padding(top = 16.dp)
+        } else {
+            Modifier.fillMaxSize()
+        }
         LibrarySourceAddMenu(
             onSourceAdded = { source, username, password ->
                 onAddLibrarySource(source, username, password)
                 sourceEditorKind = null
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = editorModifier,
             onDismiss = { sourceEditorKind = null },
             initialKind = kind
         )
