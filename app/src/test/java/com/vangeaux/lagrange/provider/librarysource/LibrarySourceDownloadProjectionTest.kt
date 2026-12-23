@@ -29,8 +29,7 @@ class LibrarySourceDownloadProjectionTest {
                 id = "source-projection",
                 name = "Projection WebDAV",
                 kind = LibrarySourceKind.WEBDAV,
-                root = "https://dav.example/library",
-                organization = FolderOrganization.BOOK_AS_FOLDER
+                root = "https://dav.example/library"
             )
             val remoteFile = LibraryStorageEntry(
                 name = "Book.epub",
@@ -182,8 +181,7 @@ class LibrarySourceDownloadProjectionTest {
         id = id,
         name = id,
         kind = LibrarySourceKind.WEBDAV,
-        root = "https://dav.example/library/$id",
-        organization = FolderOrganization.SERIES_AS_FOLDERS
+        root = "https://dav.example/library/$id"
     )
 
     private fun file(source: LibrarySource, name: String, modifiedAtMillis: Long) = LibraryStorageEntry(

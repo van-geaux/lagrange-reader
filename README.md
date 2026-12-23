@@ -88,7 +88,7 @@ Supported sources include native server integrations for BookOrbit, Komga, Kavit
 - [Grimmory](docs/providers/grimmory/) — native `/api/v1` integration; refresh-token rotation and authenticated status/progress read-after-write remain unverified. See the [integration status](docs/providers/grimmory/integration.md).
 - [Audiobookshelf](docs/providers/audiobookshelf/integration.md) — username/password sign-in and optional server-configured OIDC/SSO; live OIDC and device validation remain pending.
 - [OPDS 1 catalogs](docs/providers/opds/integration.md) — generic Atom-feed browsing, acquisition downloads, paging, and optional Basic Auth. Bearer/cookie auth and server-specific extensions are unsupported; existing Calibre-Web Automated profiles remain compatible, but new CWA setup is not offered.
-- [Local folders and WebDAV](docs/providers/folder-libraries.md) — add multiple independent folder sources, choose a per-source folder organization, and browse nested paths from the Library. Server-side reading-state sync is unavailable for these sources.
+- [Local folders and WebDAV](docs/providers/folder-libraries.md) — add multiple independent folder sources and browse nested paths from the Library with the fixed book-folder layout. Server-side reading-state sync is unavailable for these sources.
 
 See the linked integration guides for authentication details. Provider-specific validation is tracked in the [provider function matrix](docs/provider-checklists/module-function-matrix.md).
 

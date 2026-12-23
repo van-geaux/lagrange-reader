@@ -36,8 +36,7 @@ class LibrarySourceDownloadPersistenceTest {
                 id = "source-webdav",
                 name = "Test WebDAV",
                 kind = LibrarySourceKind.WEBDAV,
-                root = "https://dav.example/library",
-                organization = FolderOrganization.SERIES_AS_FOLDERS
+                root = "https://dav.example/library"
             )
             val scope = "library-source-test-scope"
             val store = DownloadStore(appFiles) { scope }

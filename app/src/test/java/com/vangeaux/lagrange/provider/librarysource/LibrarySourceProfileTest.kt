@@ -25,8 +25,7 @@ class LibrarySourceProfileTest {
             id = "source-a",
             name = "Comics",
             kind = LibrarySourceKind.WEBDAV,
-            root = "https://dav.example/library/",
-            organization = FolderOrganization.SERIES_AS_FOLDERS
+            root = "https://dav.example/library/"
         )
 
         assertEquals(
@@ -46,16 +45,16 @@ class LibrarySourceProfileTest {
     @Test
     fun removesStaleWebDavProfilesAndClearsOnlyInvalidFolderSelection() {
         val staleWebDav = librarySourceWebDavServerProfile(
-            LibrarySource("stale", "Old", LibrarySourceKind.WEBDAV, "https://dav.example/old", FolderOrganization.BOOK_AS_FOLDER)
+            LibrarySource("stale", "Old", LibrarySourceKind.WEBDAV, "https://dav.example/old")
         )
         val legacyFolderProfile = librarySourceServerProfile().copy(selectedLibraryId = "removed-webdav")
         val validFolder = LibrarySource(
             "local-one", "Local", LibrarySourceKind.LOCAL_FOLDER,
-            "content://local/tree", FolderOrganization.BOOK_AS_FOLDER
+            "content://local/tree"
         )
         val replacementWebDav = LibrarySource(
             "current", "Current", LibrarySourceKind.WEBDAV,
-            "https://dav.example/current", FolderOrganization.BOOK_AS_FOLDER
+            "https://dav.example/current"
         )
 
         val result = reconcileLibrarySourceProfiles(
@@ -71,7 +70,7 @@ class LibrarySourceProfileTest {
     @Test
     fun createsDifferentWebDavProfilesForDifferentSourceIdsAtSameRoot() {
         val first = LibrarySource("source-a", "A", LibrarySourceKind.WEBDAV,
-            "https://dav.example/library", FolderOrganization.BOOK_AS_FOLDER)
+            "https://dav.example/library")
         val second = first.copy(id = "source-b", name = "B")
 
         org.junit.Assert.assertNotEquals(
@@ -83,7 +82,7 @@ class LibrarySourceProfileTest {
     @Test
     fun reconcilesExistingWebDavProfilesWithoutChangingTheirIdentityOrOtherProfiles() {
         val source = LibrarySource("source-a", "Renamed", LibrarySourceKind.WEBDAV,
-            "https://dav.example/new-root", FolderOrganization.BOOK_AS_FOLDER)
+            "https://dav.example/new-root")
         val existing = librarySourceWebDavServerProfile(source).copy(
             serverUrl = "https://dav.example/old-root",
             displayName = "Old name",

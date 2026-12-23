@@ -345,8 +345,7 @@ class LibrarySourceCoverModuleTest {
         id = "source-webdav",
         name = "WebDAV",
         kind = LibrarySourceKind.WEBDAV,
-        root = root,
-        organization = FolderOrganization.SERIES_AS_FOLDERS
+        root = root
     )
 
     private class TestContext(private val files: File, private val cache: File) : ContextWrapper(null) {

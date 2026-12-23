@@ -11,55 +11,76 @@ import org.junit.Test
 class LibrarySourceCatalogModuleTest {
     @Test
     fun `multiple configured sources appear as independent libraries`() = runBlocking {
-        val local = source("local", LibrarySourceKind.LOCAL_FOLDER, FolderOrganization.SERIES_AS_FOLDERS)
-        val remote = source("remote", LibrarySourceKind.WEBDAV, FolderOrganization.BOOK_AS_FOLDER)
+        val local = source("local", LibrarySourceKind.LOCAL_FOLDER)
+        val remote = source("remote", LibrarySourceKind.WEBDAV)
         val module = catalog(listOf(local, remote))
 
         assertEquals(listOf("local", "remote"), module.loadLibraries().map { it.id })
     }
 
     @Test
-    fun `series folder is a navigation target and its files become series books`() = runBlocking {
-        val source = source("source-a", LibrarySourceKind.WEBDAV, FolderOrganization.SERIES_AS_FOLDERS)
+    fun `book folders are projected directly at their parent`() = runBlocking {
+        val source = source("source-a", LibrarySourceKind.WEBDAV)
         val storage = FakeStorage()
-        storage.add(source, "", folder("Series A", "Series A"))
-        storage.add(source, "Series A", file("Book 1.epub", "Series A/Book 1.epub"))
-        storage.add(source, "Series A", file("Book 1.jpg", "Series A/Book 1.jpg"))
+        storage.add(source, "", folder("Book One", "Book One"))
+        storage.add(source, "Book One", file("Book 1.epub", "Book One/Book 1.epub"))
+        storage.add(source, "Book One", file("Book 1.jpg", "Book One/Book 1.jpg"))
         val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
 
-        val rootPage = module.loadBooksPage(source.id, 0)
-        val nestedPage = module.loadBooksPage(rootPage.navigationEntries.single().targetId, 0)
+        val page = module.loadBooksPage(source.id, 0)
 
-        assertTrue(rootPage.items.isEmpty())
-        assertEquals("Series A", rootPage.navigationEntries.single().title)
-        assertEquals("Book 1", nestedPage.items.single().title)
-        assertEquals("Series A", nestedPage.items.single().seriesName)
-        assertEquals(MediaKind.EPUB, nestedPage.items.single().mediaKind)
-        assertEquals("https://dav.example/library/Series%20A/Book%201.epub", nestedPage.items.single().downloadUrl)
-        assertEquals("https://dav.example/library/Series%20A/Book%201.jpg", nestedPage.items.single().coverUrl)
+        assertEquals("Book One", page.items.single().title)
+        assertEquals(null, page.items.single().seriesName)
+        assertEquals(MediaKind.EPUB, page.items.single().mediaKind)
+        assertEquals("https://dav.example/library/Book%20One/Book%201.epub", page.items.single().downloadUrl)
+        assertEquals("https://dav.example/library/Book%20One/Book%201.jpg", page.items.single().coverUrl)
+        assertTrue(page.navigationEntries.isEmpty())
     }
 
     @Test
-    fun `generic folder cover is not shared by multiple books in a series directory`() = runBlocking {
-        val source = source("source-covers", LibrarySourceKind.WEBDAV, FolderOrganization.SERIES_AS_FOLDERS)
+    fun `legacy organization value does not change the fixed book-folder layout`() = runBlocking {
+        val source = requireNotNull(
+            LibrarySource.fromJson(
+                org.json.JSONObject()
+                    .put("id", "legacy-source")
+                    .put("name", "Legacy")
+                    .put("kind", "webdav")
+                    .put("root", "https://dav.example/library/")
+                    .put("organization", "series_as_folders")
+            )
+        )
         val storage = FakeStorage()
-        storage.add(source, "", folder("Series", "Series"))
-        storage.add(source, "Series", file("Book.epub", "Series/Book.epub"))
-        storage.add(source, "Series", file("Book.png", "Series/Book.png"))
-        storage.add(source, "Series", file("Other.cbz", "Series/Other.cbz"))
-        storage.add(source, "Series", file("cover.jpg", "Series/cover.jpg"))
+        storage.add(source, "", folder("Book One", "Book One"))
+        storage.add(source, "Book One", file("Book One.epub", "Book One/Book One.epub"))
         val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
 
-        val page = module.loadBooksPage("${source.id}::Series", 0)
+        val page = module.loadBooksPage(source.id, 0)
+
+        assertEquals("Book One", page.items.single().title)
+        assertTrue(page.navigationEntries.isEmpty())
+    }
+
+    @Test
+    fun `generic folder cover stays inside its book folder`() = runBlocking {
+        val source = source("source-covers", LibrarySourceKind.WEBDAV)
+        val storage = FakeStorage()
+        storage.add(source, "", folder("Book One", "Book One"))
+        storage.add(source, "", folder("Book Two", "Book Two"))
+        storage.add(source, "Book One", file("Book.epub", "Book One/Book.epub"))
+        storage.add(source, "Book One", file("cover.jpg", "Book One/cover.jpg"))
+        storage.add(source, "Book Two", file("Other.cbz", "Book Two/Other.cbz"))
+        val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
+
+        val page = module.loadBooksPage(source.id, 0)
 
         assertEquals(2, page.items.size)
-        assertEquals("https://dav.example/library/Series/Book.png", page.items.single { it.filename == "Book.epub" }.coverUrl)
-        assertEquals(null, page.items.single { it.filename == "Other.cbz" }.coverUrl)
+        assertEquals("https://dav.example/library/Book%20One/cover.jpg", page.items.single { it.title == "Book One" }.coverUrl)
+        assertEquals(null, page.items.single { it.title == "Book Two" }.coverUrl)
     }
 
     @Test
     fun `source root page uses supplied localized title`() = runBlocking {
-        val source = source("source-root", LibrarySourceKind.LOCAL_FOLDER, FolderOrganization.SERIES_AS_FOLDERS)
+        val source = source("source-root", LibrarySourceKind.LOCAL_FOLDER)
         val module = LibrarySourceCatalogModule({ listOf(source) }, FakeStorage()) { "Local libraries" }
 
         val rootPage = module.loadBooksPage(LIBRARY_SOURCES_ROOT_TARGET, 0)
@@ -70,7 +91,7 @@ class LibrarySourceCatalogModuleTest {
 
     @Test
     fun `book folder appears once and detail exposes only its readable child files`() = runBlocking {
-        val source = source("source-b", LibrarySourceKind.LOCAL_FOLDER, FolderOrganization.BOOK_AS_FOLDER)
+        val source = source("source-b", LibrarySourceKind.LOCAL_FOLDER)
         val storage = FakeStorage()
         storage.add(source, "", folder("Book One", "Book One"))
         storage.add(source, "Book One", file("Book One.epub", "Book One/Book One.epub", "content://tree/book-one"))
@@ -91,12 +112,11 @@ class LibrarySourceCatalogModuleTest {
     private fun catalog(sources: List<LibrarySource>) =
         LibrarySourceCatalogModule({ sources }, FakeStorage()) { "Library sources" }
 
-    private fun source(id: String, kind: LibrarySourceKind, organization: FolderOrganization) = LibrarySource(
+    private fun source(id: String, kind: LibrarySourceKind) = LibrarySource(
         id = id,
         name = id,
         kind = kind,
-        root = if (kind == LibrarySourceKind.LOCAL_FOLDER) "content://tree/$id" else "https://dav.example/library/",
-        organization = organization
+        root = if (kind == LibrarySourceKind.LOCAL_FOLDER) "content://tree/$id" else "https://dav.example/library/"
     )
 
     private fun folder(name: String, path: String) = LibraryStorageEntry(name, path, true, path)

@@ -11,8 +11,7 @@ class LibrarySourceUrlScopeTest {
         id = "dav",
         name = "DAV",
         kind = LibrarySourceKind.WEBDAV,
-        root = "https://dav.example/remote.php/dav/files/alice/",
-        organization = FolderOrganization.SERIES_AS_FOLDERS
+        root = "https://dav.example/remote.php/dav/files/alice/"
     )
 
     @Test

@@ -9,7 +9,6 @@ import com.vangeaux.lagrange.UserStatisticsStatus
 import kotlinx.coroutines.runBlocking
 import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
 import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
-import com.vangeaux.lagrange.provider.librarysource.FolderOrganization
 import com.vangeaux.lagrange.provider.librarysource.LibrarySource
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceKind
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceRepository
@@ -44,11 +43,11 @@ class ProviderLibrarySourceCompositionTest {
     fun profileRepositoryRoutesOnlyItsLocalFolderOrWebDavSource() {
         val local = LibrarySource(
             "local-one", "Local", LibrarySourceKind.LOCAL_FOLDER,
-            "content://local/tree", FolderOrganization.BOOK_AS_FOLDER
+            "content://local/tree"
         )
         val webDav = LibrarySource(
             "dav-one", "Remote", LibrarySourceKind.WEBDAV,
-            "https://dav.example/library/", FolderOrganization.SERIES_AS_FOLDERS
+            "https://dav.example/library/"
         )
         val secondWebDav = webDav.copy(id = "dav-two", name = "Second remote")
         val sources = listOf(local, webDav, secondWebDav)

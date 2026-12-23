@@ -24,7 +24,7 @@ Provider-specific contracts and implementation notes live under this directory. 
 
 ## Local folders and WebDAV
 
-- [Folder libraries](./folder-libraries.md) — multiple independent local/WebDAV sources, per-source folder organization, Library navigation, credential scope, and unsupported sync features.
+- [Folder libraries](./folder-libraries.md) — multiple independent local/WebDAV sources, fixed book-folder browsing, Library navigation, credential scope, and unsupported sync features.
 
 ## Grimmory
 

@@ -246,7 +246,7 @@ Local-folder and WebDAV source integration is implemented as a separate provider
 | Function | Status | Source/test evidence | UI/capability note |
 |---|---:|---|---|
 | Add multiple local/WebDAV sources as separate libraries | V | `LibrarySourceStore`, provider library/catalog modules, resolver and source-count tests | Add through the server/profile switcher; source metadata is independent. |
-| Persist source-specific organization | V | Source JSON persistence and catalog projection tests cover both `SERIES_AS_FOLDERS` and `BOOK_AS_FOLDER` | User must choose a mode for each source at add time. |
+| Fixed book-folder browsing | V | Catalog projection regression covers directory-as-book layout and nested navigation; legacy JSON organization values are ignored | The add-source flow has no organization selector; existing source roots and credentials remain intact. |
 | OPDS-style nested path navigation | V | Catalog navigation and nested-path projection tests | Back/breadcrumb behavior remains pending device validation. |
 | Local SAF tree discovery and read access | V | `DocumentFile` adapter and Android source compilation | Persistent grant/revocation behavior needs device validation. |
 | WebDAV PROPFIND and authenticated source scope | V | MockWebServer transport/XML tests and origin/path/credential-scope tests | Live Basic Auth and cross-source isolation remain pending. |

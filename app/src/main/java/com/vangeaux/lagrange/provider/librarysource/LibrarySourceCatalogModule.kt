@@ -77,10 +77,6 @@ internal class LibrarySourceCatalogModule(
                 }
                 continue
             }
-            if (source.organization == FolderOrganization.SERIES_AS_FOLDERS) {
-                navigation += entry.toNavigation(source)
-                continue
-            }
             val children = storage.list(source, entry.relativePath)
             val rawFiles = children.mapNotNull { child ->
                 if (child.isDirectory) null else child.toBook(source, children)
@@ -204,12 +200,12 @@ internal class LibrarySourceCatalogModule(
         val mediaKind = mediaKindFor(extension) ?: return null
         val fileId = "${source.id}:file:$relativePath"
         val containingFolder = relativePath.substringBeforeLast('/', "")
-        val isBookFolderContent = source.organization == FolderOrganization.BOOK_AS_FOLDER && containingFolder.isNotBlank()
+        val isBookFolderContent = containingFolder.isNotBlank()
         val bookId = if (isBookFolderContent) bookFolderId(source, containingFolder) else fileId
         val seriesPath = if (isBookFolderContent) containingFolder.substringBeforeLast('/', "") else containingFolder
         val seriesName = seriesPath.substringAfterLast('/').takeIf(String::isNotBlank)
         val remoteUrl = locator.takeIf { source.kind == LibrarySourceKind.WEBDAV }
-        val coverUrl = siblingCoverFor(this, siblings, source.organization)?.locator
+        val coverUrl = siblingCoverFor(this, siblings)?.locator
         return BookSummary(
             libraryId = source.id,
             id = bookId,
@@ -231,8 +227,7 @@ internal class LibrarySourceCatalogModule(
 
     private fun siblingCoverFor(
         book: LibraryStorageEntry,
-        siblings: List<LibraryStorageEntry>,
-        organization: FolderOrganization
+        siblings: List<LibraryStorageEntry>
     ): LibraryStorageEntry? {
         val imageEntries = siblings.filter { entry ->
             !entry.isDirectory && entry.name.substringAfterLast('.', "").lowercase() in coverImageExtensions
@@ -242,10 +237,6 @@ internal class LibrarySourceCatalogModule(
             entry.name.substringBeforeLast('.', entry.name).equals(bookBaseName, ignoreCase = true)
         }.preferredCoverCandidate()?.let { return it }
 
-        val bookCount = siblings.count { entry ->
-            !entry.isDirectory && mediaKindFor(entry.name.substringAfterLast('.', "").lowercase()) != null
-        }
-        if (organization != FolderOrganization.BOOK_AS_FOLDER && bookCount != 1) return null
         return imageEntries.filter { entry ->
             entry.name.substringBeforeLast('.', entry.name).lowercase() in genericCoverNames
         }.preferredCoverCandidate()

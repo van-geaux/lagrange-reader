@@ -6,19 +6,21 @@ import org.json.JSONObject
 
 class LibrarySourceTest {
     @Test
-    fun `source keeps an independent folder organization choice`() {
-        val source = LibrarySource(
-            id = "source-1",
-            name = "Manga",
-            kind = LibrarySourceKind.WEBDAV,
-            root = "https://dav.example/library/",
-            organization = FolderOrganization.SERIES_AS_FOLDERS
+    fun `legacy organization values are ignored and not serialized`() {
+        val restored = requireNotNull(
+            LibrarySource.fromJson(
+                JSONObject()
+                    .put("id", "source-1")
+                    .put("name", "Manga")
+                    .put("kind", "webdav")
+                    .put("root", "https://dav.example/library/")
+                    .put("organization", "series_as_folders")
+            )
         )
 
-        val restored = requireNotNull(LibrarySource.fromJson(source.toJson()))
-
-        assertEquals(source, restored)
-        assertEquals(FolderOrganization.SERIES_AS_FOLDERS, restored.organization)
+        assertEquals("source-1", restored.id)
+        assertEquals("Manga", restored.name)
+        org.junit.Assert.assertFalse(restored.toJson().has("organization"))
     }
 
     @Test
@@ -30,7 +32,7 @@ class LibrarySourceTest {
             "https://dav.example/library/../private"
         ).forEach { root ->
             org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
-                LibrarySource("unsafe", "Unsafe", LibrarySourceKind.WEBDAV, root, FolderOrganization.BOOK_AS_FOLDER)
+                LibrarySource("unsafe", "Unsafe", LibrarySourceKind.WEBDAV, root)
             }
         }
     }
@@ -41,19 +43,5 @@ class LibrarySourceTest {
 
         assertEquals(first, librarySourceDownloadStorageScopeId("source-a"))
         org.junit.Assert.assertNotEquals(first, librarySourceDownloadStorageScopeId("source-b"))
-    }
-
-    @Test
-    fun `unknown organization values safely default to book folders`() {
-        val restored = requireNotNull(LibrarySource.fromJson(
-            JSONObject()
-                .put("id", "source-2")
-                .put("name", "Books")
-                .put("kind", "local_folder")
-                .put("root", "content://tree/2")
-                .put("organization", "not-a-mode")
-        ))
-
-        assertEquals(FolderOrganization.BOOK_AS_FOLDER, restored.organization)
     }
 }

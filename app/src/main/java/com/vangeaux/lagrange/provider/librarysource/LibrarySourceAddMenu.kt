@@ -19,7 +19,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,7 +61,6 @@ internal fun LibrarySourceAddMenu(
     val scope = rememberCoroutineScope()
     val accessError = stringResource(R.string.library_source_error_access)
     val nameError = stringResource(R.string.library_source_error_name)
-    val organizationError = stringResource(R.string.library_source_error_organization)
     val chooseFolderError = stringResource(R.string.library_source_error_choose_folder)
     val webDavUrlError = stringResource(R.string.library_source_error_webdav_url)
     val credentialsError = stringResource(R.string.library_source_error_credentials)
@@ -74,7 +72,6 @@ internal fun LibrarySourceAddMenu(
     var root by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var organization by rememberSaveable { mutableStateOf<FolderOrganization?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var isTesting by remember { mutableStateOf(false) }
 
@@ -98,7 +95,6 @@ internal fun LibrarySourceAddMenu(
 
     fun validateForm(): String? {
         if (name.isBlank()) return nameError
-        if (organization == null) return organizationError
         if (kind == LibrarySourceKind.LOCAL_FOLDER) {
             if (!root.startsWith("content://")) return chooseFolderError
         } else {
@@ -118,7 +114,6 @@ internal fun LibrarySourceAddMenu(
         name = name.trim(),
         kind = LibrarySourceKind.LOCAL_FOLDER,
         root = root,
-        organization = organization!!
     )
 
     Surface(modifier = modifier) {
@@ -210,20 +205,6 @@ internal fun LibrarySourceAddMenu(
                 )
             }
 
-            Text(stringResource(R.string.library_source_folder_organization))
-            OrganizationOption(
-                organization = FolderOrganization.SERIES_AS_FOLDERS,
-                selected = organization == FolderOrganization.SERIES_AS_FOLDERS,
-                enabled = !isTesting,
-                onSelected = { organization = it; error = null }
-            )
-            OrganizationOption(
-                organization = FolderOrganization.BOOK_AS_FOLDER,
-                selected = organization == FolderOrganization.BOOK_AS_FOLDER,
-                enabled = !isTesting,
-                onSelected = { organization = it; error = null }
-            )
-
             error?.let { message ->
                 Text(message, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
             }
@@ -255,8 +236,7 @@ internal fun LibrarySourceAddMenu(
                             id = newLibrarySourceId(),
                             name = name.trim(),
                             kind = LibrarySourceKind.WEBDAV,
-                            root = root.trim(),
-                            organization = organization!!
+                            root = root.trim()
                         )
                         val authorization = librarySourceBasicAuthorization(username, password)
                             ?.takeIf { isSecureWebDavRoot(source.root) }
@@ -289,31 +269,6 @@ internal fun LibrarySourceAddMenu(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun OrganizationOption(
-    organization: FolderOrganization,
-    selected: Boolean,
-    enabled: Boolean,
-    onSelected: (FolderOrganization) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = { onSelected(organization) },
-            enabled = enabled
-        )
-        Text(
-            text = when (organization) {
-                FolderOrganization.SERIES_AS_FOLDERS -> stringResource(R.string.library_source_series_folders)
-                FolderOrganization.BOOK_AS_FOLDER -> stringResource(R.string.library_source_book_folder)
-            }
-        )
     }
 }
 

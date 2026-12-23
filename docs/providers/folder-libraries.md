@@ -1,6 +1,6 @@
 # Local folder and WebDAV libraries
 
-Lagrange can expose each selected local folder or WebDAV root as an independent library. In **Change Server**, choose **Folder libraries** to add a local folder or **WebDAV** to add a WebDAV root; the source editor also remains available from the library-source switcher. Choose a source name and one folder organization mode for every source. Local folders remain grouped under the folder-library profile, while each WebDAV root has its own profile and retains its own root, credentials, downloads, and reader state.
+Lagrange can expose each selected local folder or WebDAV root as an independent library. In **Change Server**, choose **Folder libraries** to add a local folder or **WebDAV** to add a WebDAV root; the source editor also remains available from the library-source switcher. Local folders remain grouped under the folder-library profile, while each WebDAV root has its own profile and retains its own root, credentials, downloads, and reader state.
 
 ## Local folders
 
@@ -12,12 +12,9 @@ Enter the WebDAV collection/root URL exactly as the server exposes it. The app t
 
 WebDAV directory browsing uses depth-one `PROPFIND` requests. Folder navigation and Back follow the same path-oriented Library model used by OPDS; the root lists configured sources, and nested folders retain a source-scoped path.
 
-## Folder organization
+## Folder browsing
 
-Choose one mode per source:
-
-- **Series are folders:** directories are navigation entries. Continue into the desired folder; supported book files in that folder appear as books.
-- **Each book is a folder:** a folder containing supported book files appears as one book, and Book Detail offers the readable files in that folder. Folders with nested folders remain navigable, so a series folder can contain book folders.
+Folder organization is currently fixed: a folder containing supported book files appears as one book, and Book Detail offers its readable files. Folders with nested folders remain navigable. Previously saved organization values are ignored.
 
 The app uses only folder names and file metadata from the selected source. It does not infer a BookOrbit server path or query a BookOrbit server for series grouping.
 

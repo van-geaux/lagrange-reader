@@ -110,22 +110,11 @@ internal enum class LibrarySourceKind(val storageValue: String) {
     }
 }
 
-internal enum class FolderOrganization(val storageValue: String) {
-    SERIES_AS_FOLDERS("series_as_folders"),
-    BOOK_AS_FOLDER("book_as_folder");
-
-    companion object {
-        fun fromStorage(value: String?): FolderOrganization =
-            entries.firstOrNull { it.storageValue == value } ?: BOOK_AS_FOLDER
-    }
-}
-
 internal data class LibrarySource(
     val id: String,
     val name: String,
     val kind: LibrarySourceKind,
-    val root: String,
-    val organization: FolderOrganization
+    val root: String
 ) {
     init {
         require(id.isNotBlank())
@@ -142,7 +131,6 @@ internal data class LibrarySource(
         .put("name", name)
         .put("kind", kind.storageValue)
         .put("root", root)
-        .put("organization", organization.storageValue)
 
     companion object {
         fun fromJson(json: JSONObject): LibrarySource? {
@@ -155,8 +143,7 @@ internal data class LibrarySource(
                     id = id,
                     name = name,
                     kind = kind,
-                    root = root,
-                    organization = FolderOrganization.fromStorage(json.optString("organization"))
+                    root = root
                 )
             }.getOrNull()
         }
@@ -186,13 +173,6 @@ internal class LibrarySourceStore(context: Context) {
     @Synchronized
     fun remove(sourceId: String) {
         save(readAll().filterNot { it.id == sourceId })
-    }
-
-    @Synchronized
-    fun updateOrganization(sourceId: String, organization: FolderOrganization): Boolean {
-        val current = readAll().firstOrNull { it.id == sourceId } ?: return false
-        upsert(current.copy(organization = organization))
-        return true
     }
 
     private fun save(sources: List<LibrarySource>) {
