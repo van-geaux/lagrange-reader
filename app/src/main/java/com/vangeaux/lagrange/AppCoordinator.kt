@@ -1018,6 +1018,20 @@ class AppCoordinator internal constructor(
         switchToServerProfile(profile.id)
     }
 
+    internal fun removeLibraryDefinition(libraryId: String) {
+        val context = uiContext ?: return
+        val roots = LibrarySourceStore(context).readAll()
+        val store = LibraryDefinitionStore(context)
+        if (store.readAll(roots).none { it.id == libraryId }) return
+        store.remove(libraryId, roots)
+        val profiles = serverProfileStore ?: return
+        val active = profiles.active() ?: return
+        if (active.selectedLibraryId == libraryId) {
+            profiles.updateSelectedLibrary(active.id, null)
+            switchToServerProfile(active.id)
+        }
+    }
+
     fun configuredServerProfiles(): List<ServerProfile> = serverProfileStore?.readAll().orEmpty()
 
     private fun legacyLibrarySourceMigrationTarget(): ServerProfile? {
@@ -2277,21 +2291,38 @@ class AppCoordinator internal constructor(
                     if (isCapabilityUnavailableError(error)) 0 else throw error
                 }
                 if (selectedLibrary == null) {
-
-                    showBrowser(
-                        BrowserState(
-                            serverUrl = serverUrl,
-                            libraries = libraries,
-                            selectedLibraryId = null,
-                            books = emptyList(),
-                            isRefreshing = false,
-                            isLoadingLibraries = false,
-                            isLoadingBooks = false,
-                            localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
-                            debugPendingProgressCount = pendingProgressCount,
-                            isOfflineSnapshot = false
+                    val catalog = bookCatalogModule()
+                    val rootTargetId = catalog?.catalogRootTargetId
+                    if (catalog != null && rootTargetId != null) {
+                        val rootPage = catalog.loadBooksPage(rootTargetId, 0)
+                        showBrowser(
+                            catalogBrowserState(
+                                serverUrl = serverUrl,
+                                libraries = libraries,
+                                libraryId = rootTargetId,
+                                page = rootPage,
+                                homeBooks = emptyList(),
+                                pendingProgressCount = pendingProgressCount,
+                                isRefreshing = false,
+                                isCatalogSyncing = false
+                            ).copy(selectedLibraryId = null)
                         )
-                    )
+                    } else {
+                        showBrowser(
+                            BrowserState(
+                                serverUrl = serverUrl,
+                                libraries = libraries,
+                                selectedLibraryId = null,
+                                books = emptyList(),
+                                isRefreshing = false,
+                                isLoadingLibraries = false,
+                                isLoadingBooks = false,
+                                localFilePathOverrides = lastBrowserState?.localFilePathOverrides.orEmpty(),
+                                debugPendingProgressCount = pendingProgressCount,
+                                isOfflineSnapshot = false
+                            )
+                        )
+                    }
                     return@runCatching
                 }
 

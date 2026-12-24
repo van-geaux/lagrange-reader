@@ -161,8 +161,11 @@
     <string name="library_source_error_webdav_parser">This Android version could not safely parse the WebDAV response.</string>
     <string name="library_source_error_https_credentials">Use an HTTPS WebDAV root when providing credentials.</string>
     <string name="library_source_error_library_unavailable">The selected local library is no longer available.</string>
-    <string name="library_source_choose_root">Choose a registered root</string>
     <string name="library_source_library_name">Library name</string>
+    <string name="library_source_choose_subfolder_detail">Browse to a folder beneath the registered root.</string>
+    <string name="library_source_use_entire_root">Use entire registered root</string>
+    <string name="library_source_use_entire_root_detail">Create this library from the root folder itself.</string>
+    <string name="library_source_choose_subfolder">Choose a subfolder</string>
     <string name="library_source_library_path">Library folder: %1$s</string>
     <string name="library_source_path_hint">Choose a folder inside the root. You can create multiple libraries from the same root.</string>
     <string name="library_source_path_up">Parent folder</string>
@@ -173,6 +176,9 @@
     <string name="library_source_folder_as_book">Folder as book</string>
     <string name="library_source_folder_as_book_detail">Supported files inside each book folder are files of the same book.</string>
     <string name="library_source_create_library">Create library</string>
+    <string name="library_source_remove_library">Remove library</string>
+    <string name="library_source_remove_library_title">Remove library?</string>
+    <string name="library_source_remove_library_message">Remove “%1$s” from your library list? The registered root and its files will remain available.</string>
     <string name="library_source_error_path_unavailable">Could not read this folder. Check access and try again.</string>
     <string name="library_source_error_file_unavailable">The selected folder file is unavailable.</string>
     <string name="library_source_error_webdav_scope">The WebDAV file is outside the selected source.</string>

@@ -1,6 +1,6 @@
 # Local folder and WebDAV libraries
 
-A registered local-folder or WebDAV **root** is a reusable connection boundary, not itself a library. In **Change Server**, add a local root with Android's system folder picker or register a WebDAV root URL. Then choose **Create library**, select a root, browse to a folder beneath it, name the library, and choose its organization. One root can parent multiple libraries, and each library keeps its own path and organization choice. WebDAV roots retain separate server profiles and credentials; local roots remain local and share the local-library profile.
+A registered local-folder or WebDAV **root** is a reusable connection boundary, not itself a library. In **Change Server**, add a local root with Android's system folder picker or register a WebDAV root URL. Root registration does not create a library. In the library screen, use **Create library** and explicitly choose either **Use entire registered root** or **Choose a subfolder**. WebDAV creation is bound to the current WebDAV profile's root. Local creation is bound to the most recently registered local root, so no root chooser is needed even when multiple local roots exist. Name the library and choose its organization. One root can parent multiple libraries, each with its own path and organization. WebDAV roots retain separate server profiles and credentials; local roots remain local and share the local-library profile. Use **Remove library** from the selected library menu to remove only that library definition; the root, credentials, files, and download records remain.
 
 ## Local roots
 
@@ -21,7 +21,7 @@ Choose one organization for each library, independently of other libraries using
 
 The app uses folder names and file metadata from the selected root. It does not infer a BookOrbit server path or query a BookOrbit server for series grouping.
 
-Existing root-only configurations are migrated to one library with the previous root's ID, root-relative path, and Folder as book behavior. This preserves existing library, download, and reader identities. WebDAV credentials remain attached to their root. Removing a WebDAV root removes its library definitions and credentials but does not delete downloaded files.
+Existing root-only configurations are migrated once to a library definition that uses the previous root itself, with Folder as book behavior. This preserves existing library, download, and reader identities. Newly registered roots are not automatically added as libraries. Removing a library definition keeps its registered root and credentials and does not delete downloaded files or records. Removing a WebDAV root removes its child library definitions and credentials, but does not delete downloaded files.
 
 ## Reading and limits
 

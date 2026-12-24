@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -48,6 +47,7 @@ internal fun LibraryDefinitionAddMenu(
     var path by rememberSaveable(selectedRootId) { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var organization by rememberSaveable { mutableStateOf(LibraryOrganization.FILE_AS_BOOK) }
+    var useEntireRoot by rememberSaveable(selectedRootId) { mutableStateOf(false) }
     var entries by remember(selectedRootId, path) { mutableStateOf<List<LibraryStorageEntry>?>(null) }
     var error by remember(selectedRootId, path) { mutableStateOf<String?>(null) }
     val storage = remember(context, selectedRootId) {
@@ -72,17 +72,6 @@ internal fun LibraryDefinitionAddMenu(
             if (roots.isEmpty()) {
                 Text(stringResource(R.string.library_source_no_roots))
             } else {
-                Text(stringResource(R.string.library_source_choose_root))
-                roots.forEach { candidate ->
-                    FilterChip(
-                        selected = candidate.id == selectedRoot?.id,
-                        onClick = {
-                            selectedRootId = candidate.id
-                            path = ""
-                        },
-                        label = { Text(candidate.name) }
-                    )
-                }
                 androidx.compose.material3.OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -90,24 +79,41 @@ internal fun LibraryDefinitionAddMenu(
                     label = { Text(stringResource(R.string.library_source_library_name)) },
                     singleLine = true
                 )
-                Text(stringResource(R.string.library_source_library_path, path.ifBlank { "/" }))
-                Text(stringResource(R.string.library_source_path_hint))
-                if (path.isNotBlank()) {
-                    TextButton(onClick = { path = path.substringBeforeLast('/', "") }) {
-                        Text(stringResource(R.string.library_source_path_up))
+                OrganizationChoice(
+                    selected = useEntireRoot,
+                    title = stringResource(R.string.library_source_use_entire_root),
+                    detail = stringResource(R.string.library_source_use_entire_root_detail),
+                    onClick = {
+                        useEntireRoot = true
+                        path = ""
                     }
-                }
-                if (entries == null && error == null) {
-                    CircularProgressIndicator()
-                } else if (error != null) {
-                    Text(error!!)
-                } else {
-                    Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
-                        entries.orEmpty().filter(LibraryStorageEntry::isDirectory).forEach { folder ->
-                            Text(
-                                text = "📁 ${folder.name}",
-                                modifier = Modifier.fillMaxWidth().clickable { path = folder.relativePath }.padding(10.dp)
-                            )
+                )
+                OrganizationChoice(
+                    selected = !useEntireRoot,
+                    title = stringResource(R.string.library_source_choose_subfolder),
+                    detail = stringResource(R.string.library_source_choose_subfolder_detail),
+                    onClick = { useEntireRoot = false }
+                )
+                Text(stringResource(R.string.library_source_library_path, if (useEntireRoot) "/" else path.ifBlank { "/" }))
+                if (!useEntireRoot) {
+                    Text(stringResource(R.string.library_source_path_hint))
+                    if (path.isNotBlank()) {
+                        TextButton(onClick = { path = path.substringBeforeLast('/', "") }) {
+                            Text(stringResource(R.string.library_source_path_up))
+                        }
+                    }
+                    if (entries == null && error == null) {
+                        CircularProgressIndicator()
+                    } else if (error != null) {
+                        Text(error!!)
+                    } else {
+                        Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                            entries.orEmpty().filter(LibraryStorageEntry::isDirectory).forEach { folder ->
+                                Text(
+                                    text = "📁 ${folder.name}",
+                                    modifier = Modifier.fillMaxWidth().clickable { path = folder.relativePath }.padding(10.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -129,7 +135,7 @@ internal fun LibraryDefinitionAddMenu(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_source_cancel)) }
                 Button(
-                    enabled = selectedRoot != null && name.isNotBlank() && entries != null && error == null,
+                    enabled = selectedRoot != null && name.isNotBlank() && (useEntireRoot || path.isNotBlank()) && entries != null && error == null,
                     onClick = {
                         val source = selectedRoot ?: return@Button
                         val cleanName = name.trim()
@@ -139,7 +145,7 @@ internal fun LibraryDefinitionAddMenu(
                                 id = newLibraryDefinitionId(),
                                 rootId = source.id,
                                 name = cleanName,
-                                relativePath = path,
+                                relativePath = libraryDefinitionPath(useEntireRoot, path),
                                 organization = organization
                             )
                         )

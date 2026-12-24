@@ -60,6 +60,12 @@ class LibraryDefinitionTest {
     }
 
     @Test
+    fun `explicit root choice stores empty path while subfolder choice preserves selected path`() {
+        assertEquals("", libraryDefinitionPath(useEntireRoot = true, selectedFolder = "Series/Current"))
+        assertEquals("Series/Current", libraryDefinitionPath(useEntireRoot = false, selectedFolder = "Series/Current"))
+    }
+
+    @Test
     fun `legacy library metadata defaults to folder as book`() {
         val decoded = LibraryOrganization.fromStorage(null)
 

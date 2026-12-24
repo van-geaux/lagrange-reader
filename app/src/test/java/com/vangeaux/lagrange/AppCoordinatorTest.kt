@@ -6798,6 +6798,34 @@ class AppCoordinatorTest {
     }
 
     @Test
+    fun `provider root is loaded when no library definition is selected`() = runTest {
+        val rootTarget = "file-library-sources-root"
+        val rootEntry = CatalogNavigationEntry("source-root", "Registered root", "source-root")
+        val module = NavigationCatalogModule(
+            pages = mapOf(rootTarget to listOf(LibraryBooksPage(page = 0, isComplete = true, navigationEntries = listOf(rootEntry)))),
+            catalogRootTargetId = rootTarget
+        )
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = "library-source://local",
+            loadLibrariesResult = emptyList()
+        )
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+
+        val state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(rootTarget to 0, module.requests.single())
+        assertEquals(rootTarget, state.catalogRootTargetId)
+        assertEquals(listOf(rootEntry), state.catalogNavigationEntries)
+        assertNull(state.selectedLibraryId)
+    }
+
+    @Test
     fun `selecting a Home catalog entry keeps a route back to the configured root`() = runTest {
         val root = "https://books.example.test/proxy/opds/root"
         val recent = "https://books.example.test/proxy/opds/recent"
