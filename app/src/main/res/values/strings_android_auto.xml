@@ -14,6 +14,7 @@
     <string name="auto_group_suggested">Suggested</string>
     <string name="auto_group_continue_listening">Continue Listening</string>
     <string name="auto_chapters_title">Chapters · %1$s</string>
+    <string name="auto_chapters_header">Chapters</string>
     <plurals name="auto_chapters_count">
         <item quantity="one">%1$d chapter</item>
         <item quantity="other">%1$d chapters</item>

@@ -559,6 +559,14 @@ internal class AudiobookMediaSessionCallback(
     ): ListenableFuture<LibraryResult<MediaItem>> =
         onGetAndroidAutoLibraryRoot(serviceProvider(), browser, params)
 
+    override fun onSubscribe(
+        session: MediaLibraryService.MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        parentId: String,
+        params: MediaLibraryService.LibraryParams?
+    ): ListenableFuture<LibraryResult<Void>> =
+        com.google.common.util.concurrent.Futures.immediateFuture(LibraryResult.ofVoid(params))
+
     override fun onGetChildren(
         session: MediaLibraryService.MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
@@ -1461,6 +1469,8 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
                 val hasChapters = book.audioChapters.isNotEmpty() || audioFiles.size > 1
                 refreshAndroidAutoCustomLayout(currentSpeed, hasChaptersOverride = hasChapters)
                 grantBookCoverPermissions(this@ReadiumAudioPlaybackService, book)
+                mediaLibrarySession?.notifyChildrenChanged(ANDROID_AUTO_TAB_CONTINUE_ID, Int.MAX_VALUE, null)
+                mediaLibrarySession?.notifyChildrenChanged(ANDROID_AUTO_ACTIVE_CHAPTERS_ID, Int.MAX_VALUE, null)
                 return session.also {
                     refreshAndroidAutoCustomLayout(currentSpeed, hasChaptersOverride = hasChapters)
                     libraryScope.launch {

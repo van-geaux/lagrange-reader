@@ -14,6 +14,7 @@
     <string name="auto_group_suggested">Рекомендуем</string>
     <string name="auto_group_continue_listening">Продолжить прослушивание</string>
     <string name="auto_chapters_title">Главы · %1$s</string>
+    <string name="auto_chapters_header">Главы</string>
     <plurals name="auto_chapters_count">
         <item quantity="one">%1$d глава</item>
         <item quantity="few">%1$d главы</item>

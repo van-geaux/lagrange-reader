@@ -240,7 +240,7 @@ class AndroidAutoMediaLibraryTest {
         assertEquals(4, nodes.size)
         assertEquals("Project Hail Mary", nodes[0].title)
         assertTrue(nodes[0].isPlayable)
-        assertEquals("Chapters · Project Hail Mary", nodes[1].title)
+        assertEquals("Chapters", nodes[1].title)
         assertTrue(nodes[1].isBrowsable)
         assertFalse(nodes[1].isPlayable)
         assertEquals("Leviathan Wakes", nodes[2].title)

@@ -473,6 +473,7 @@ internal fun buildAndroidAutoContinueListeningSpecs(
     activeBook: BookSummary?,
     catalogBooks: List<BookSummary>,
     localBooks: List<BookSummary>,
+    onDeckBooks: List<BookSummary> = emptyList(),
     maxItems: Int = 30
 ): List<AndroidAutoNodeSpec> {
     val allBooks = mergeAndDeduplicateAudiobooks(
@@ -495,15 +496,8 @@ internal fun buildAndroidAutoContinueListeningSpecs(
         )
         if (resolvedActive.audioChapters.isNotEmpty()) {
             nodes += AndroidAutoNodeSpec(
-                mediaId = AndroidAutoMediaId.BookChapters(
-                    bookId = resolvedActive.id,
-                    fileId = resolvedActive.fileId
-                ).encode(),
-                title = AndroidAutoStrings.get(
-                    R.string.auto_chapters_title,
-                    "Chapters · ${resolvedActive.title}",
-                    resolvedActive.title
-                ),
+                mediaId = AndroidAutoMediaId.ActiveChapters.encode(),
+                title = AndroidAutoStrings.get(R.string.auto_chapters_header, "Chapters"),
                 subtitle = AndroidAutoStrings.quantity(
                     R.plurals.auto_chapters_count,
                     resolvedActive.audioChapters.size,
@@ -540,6 +534,27 @@ internal fun buildAndroidAutoContinueListeningSpecs(
         nodes += bookToAndroidAutoNodeSpec(
             book,
             groupTitle = AndroidAutoStrings.get(R.string.auto_group_in_progress, "In Progress")
+        )
+    }
+
+    val seenBookIds = buildSet {
+        resolvedActive?.id?.let(::add)
+        inProgress.forEach { add(it.id) }
+    }
+    val allBooksById = allBooks.associateBy { it.id }
+    val onDeck = onDeckBooks
+        .asSequence()
+        .filter(::isAudiobookCandidate)
+        .filter { it.id !in seenBookIds }
+        .distinctBy { it.id }
+        .map { book -> allBooksById[book.id]?.let { mergeAudiobookMetadata(book, it) } ?: book }
+        .take(maxItems)
+        .toList()
+
+    onDeck.forEach { book ->
+        nodes += bookToAndroidAutoNodeSpec(
+            book,
+            groupTitle = AndroidAutoStrings.get(R.string.browse_on_deck, "On Deck")
         )
     }
 
@@ -830,7 +845,7 @@ internal fun buildAndroidAutoChapterSpecs(
         val rawChapterDurationMs = nextStartMs
             ?.minus(chapter.startMs)
             ?.takeIf { it > 0L }
-        val scaledStartMs = scaleAudioTimeMs(chapter.startMs, playbackSpeed, scaleBySpeed)
+        val rawStartMs = chapter.startMs.coerceAtLeast(0L)
         val scaledChapterDurationMs = rawChapterDurationMs?.let {
             scaleAudioTimeMs(it, playbackSpeed, scaleBySpeed)
         }
@@ -856,8 +871,16 @@ internal fun buildAndroidAutoChapterSpecs(
         val chapterTitle = chapter.title.sanitizeAudiobookTitle().ifBlank {
             AndroidAutoStrings.get(R.string.auto_chapter_fallback, "Chapter ${index + 1}", index + 1)
         }
-        val timestampLabel = formatAndroidAutoTimestamp(scaledStartMs)
-        val durationLabel = scaledChapterDurationMs?.let { " · ${formatAndroidAutoDuration(it)}" }.orEmpty()
+        val timestampLabel = formatAndroidAutoTimestamp(rawStartMs)
+        val activeBookSubtitle = listOfNotNull(
+            book.title.takeIf { it.isNotBlank() },
+            book.author?.takeIf { it.isNotBlank() }
+        ).joinToString(" · ")
+        val rowSubtitle = if (index == activeChapterIndex && activeBookSubtitle.isNotBlank()) {
+            activeBookSubtitle
+        } else {
+            timestampLabel
+        }
         AndroidAutoNodeSpec(
             mediaId = AndroidAutoMediaId.Chapter(
                 bookId = book.id,
@@ -866,13 +889,9 @@ internal fun buildAndroidAutoChapterSpecs(
                 startMs = chapter.startMs
             ).encode(),
             title = chapterTitle,
-            subtitle = AndroidAutoStrings.get(
-                R.string.auto_chapter_starts_at,
-                "Starts at $timestampLabel$durationLabel",
-                "$timestampLabel$durationLabel"
-            ),
-            artist = book.author,
-            albumTitle = book.title,
+            subtitle = rowSubtitle,
+            artist = null,
+            albumTitle = null,
             isBrowsable = false,
             isPlayable = true,
             mediaType = MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER,
@@ -1164,7 +1183,8 @@ internal data class AndroidAutoCatalogSnapshot(
     val activeBook: BookSummary?,
     val libraries: List<LibrarySummary>,
     val catalogBooks: List<BookSummary>,
-    val localBooks: List<BookSummary>
+    val localBooks: List<BookSummary>,
+    val onDeckBooks: List<BookSummary> = emptyList()
 )
 
 internal fun String.sanitizeAudiobookTitle(): String {
@@ -1250,8 +1270,12 @@ internal class AndroidAutoCatalogBridge private constructor(
             resolveProviderLocalBooksModule(repository).loadLocalBooks()
         }.getOrDefault(emptyList())
 
+        val homeShelfModule = resolveProviderHomeShelfModule(repository)
         val cachedHomeBooks = runCatching {
-            resolveProviderHomeShelfModule(repository).loadCachedHomeBooks()
+            homeShelfModule.loadCachedHomeBooks()
+        }.getOrDefault(emptyList())
+        val onDeckBooks = runCatching {
+            homeShelfModule.loadHomeShelves().booksBySection[HomeSection.ON_DECK].orEmpty()
         }.getOrDefault(emptyList())
 
         val snapshot = if (serverUrl.isNotBlank()) {
@@ -1285,10 +1309,12 @@ internal class AndroidAutoCatalogBridge private constructor(
         }
         val orderedCatalogBooks = applyPersistedReadingActivity(catalogBooks, persistedActivity)
         val orderedLocalBooks = applyPersistedReadingActivity(localBooks, persistedActivity)
+        val orderedOnDeckBooks = applyPersistedReadingActivity(onDeckBooks, persistedActivity)
 
         orderedActiveBook?.let { indexBooks(listOf(it)) }
         indexBooks(orderedLocalBooks)
         indexBooks(orderedCatalogBooks)
+        indexBooks(orderedOnDeckBooks)
 
         AndroidAutoCatalogSnapshot(
             profileId = activeProfile?.id,
@@ -1296,21 +1322,28 @@ internal class AndroidAutoCatalogBridge private constructor(
             activeBook = orderedActiveBook,
             libraries = libraries,
             catalogBooks = orderedCatalogBooks,
-            localBooks = orderedLocalBooks
+            localBooks = orderedLocalBooks,
+            onDeckBooks = orderedOnDeckBooks
         ).also {
             cachedSnapshot = it
             cachedSnapshotAtMs = System.currentTimeMillis()
         }
     }
 
-    suspend fun resolveChildren(parentId: String): List<AndroidAutoNodeSpec> =
+    suspend fun resolveChildren(
+        parentId: String,
+        serviceSession: ReadiumAudioPlaybackService.Session? = null
+    ): List<AndroidAutoNodeSpec> =
         withContext(Dispatchers.IO) {
             val parsed = AndroidAutoMediaId.parse(parentId) ?: return@withContext emptyList()
             val snapshot = loadSnapshot()
             val controller = (application as? BookOrbitApplication)?.audioPlaybackController
-            val liveSessionBook = runCatching {
-                controller?.session()?.value?.activeBookSummary()
+            val resolvedLiveSession = serviceSession ?: runCatching {
+                controller?.session()?.value
             }.getOrNull()
+            val liveSessionBook = resolvedLiveSession?.let { session ->
+                withContext(Dispatchers.Main.immediate) { session.activeBookSummary() }
+            }
             val activeBook = liveSessionBook ?: snapshot.activeBook
 
             when (parsed) {
@@ -1318,7 +1351,8 @@ internal class AndroidAutoCatalogBridge private constructor(
                 AndroidAutoMediaId.TabContinue -> buildAndroidAutoContinueListeningSpecs(
                     activeBook = activeBook,
                     catalogBooks = snapshot.catalogBooks,
-                    localBooks = snapshot.localBooks
+                    localBooks = snapshot.localBooks,
+                    onDeckBooks = snapshot.onDeckBooks
                 )
                 AndroidAutoMediaId.TabDownloaded -> buildAndroidAutoDownloadedSpecs(
                     localBooks = snapshot.localBooks,
@@ -1351,30 +1385,47 @@ internal class AndroidAutoCatalogBridge private constructor(
                     val book = activeBook ?: return@withContext emptyList()
                     val hydrated = hydrateBookChapters(book, snapshot.serverUrl)
                     val prefs = AppPreferencesStore(application).read()
-                    val liveSession = runCatching { controller?.session()?.value }.getOrNull()
-                    val speed = liveSession?.player?.playbackParameters?.speed?.takeIf { it > 0f }
+                    val playbackState = resolvedLiveSession?.let { session ->
+                        withContext(Dispatchers.Main.immediate) {
+                            Triple(
+                                session.player.playbackParameters.speed.takeIf { it > 0f },
+                                session.absolutePositionMs(),
+                                session.totalDurationMs()
+                            )
+                        }
+                    }
+                    val speed = playbackState?.first
                         ?: AppPreferencesStore(application).readAudioPlaybackSpeed()
                     buildAndroidAutoChapterSpecs(
                         book = hydrated,
-                        currentPositionMs = liveSession?.absolutePositionMs() ?: (hydrated.progressPositionMs ?: 0L),
-                        totalDurationMs = liveSession?.totalDurationMs(),
+                        currentPositionMs = playbackState?.second ?: (hydrated.progressPositionMs ?: 0L),
+                        totalDurationMs = playbackState?.third,
                         playbackSpeed = speed,
                         scaleBySpeed = prefs.scaleProgressByPlaybackSpeed
                     )
                 }
                 is AndroidAutoMediaId.BookChapters -> {
-                    val book = findBook(parsed.bookId, parsed.fileId, snapshot)
+                    val book = activeBook?.takeIf { it.id == parsed.bookId }
+                        ?: findBook(parsed.bookId, parsed.fileId, snapshot)
                         ?: return@withContext emptyList()
                     val hydrated = hydrateBookChapters(book, snapshot.serverUrl)
                     val prefs = AppPreferencesStore(application).read()
-                    val liveSession = runCatching { controller?.session()?.value }.getOrNull()
-                        ?.takeIf { it.book.id == hydrated.id }
-                    val speed = liveSession?.player?.playbackParameters?.speed?.takeIf { it > 0f }
+                    val matchingSession = resolvedLiveSession?.takeIf { it.book.id == hydrated.id }
+                    val playbackState = matchingSession?.let { session ->
+                        withContext(Dispatchers.Main.immediate) {
+                            Triple(
+                                session.player.playbackParameters.speed.takeIf { it > 0f },
+                                session.absolutePositionMs(),
+                                session.totalDurationMs()
+                            )
+                        }
+                    }
+                    val speed = playbackState?.first
                         ?: AppPreferencesStore(application).readAudioPlaybackSpeed()
                     buildAndroidAutoChapterSpecs(
                         book = hydrated,
-                        currentPositionMs = liveSession?.absolutePositionMs() ?: (hydrated.progressPositionMs ?: 0L),
-                        totalDurationMs = liveSession?.totalDurationMs(),
+                        currentPositionMs = playbackState?.second ?: (hydrated.progressPositionMs ?: 0L),
+                        totalDurationMs = playbackState?.third,
                         playbackSpeed = speed,
                         scaleBySpeed = prefs.scaleProgressByPlaybackSpeed
                     )
@@ -1431,11 +1482,7 @@ internal class AndroidAutoCatalogBridge private constructor(
                 val active = snapshot.activeBook ?: return@withContext null
                 AndroidAutoNodeSpec(
                     mediaId = ANDROID_AUTO_ACTIVE_CHAPTERS_ID,
-                    title = AndroidAutoStrings.get(
-                        R.string.auto_chapters_title,
-                        "Chapters · ${active.title}",
-                        active.title
-                    ),
+                    title = AndroidAutoStrings.get(R.string.auto_chapters_header, "Chapters"),
                     subtitle = AndroidAutoStrings.quantity(
                         R.plurals.auto_chapters_count,
                         active.audioChapters.size,
@@ -2620,6 +2667,16 @@ internal class LagrangeLibrarySessionPlayer(
         return if (isScaled()) scaleAudioTimeMs(raw, actualSpeed(), true) else raw
     }
 
+    override fun getPlaylistMetadata(): androidx.media3.common.MediaMetadata {
+        val active = sessionProvider?.invoke()
+        if (!active?.book?.audioChapters.isNullOrEmpty()) {
+            return androidx.media3.common.MediaMetadata.Builder()
+                .setTitle(AndroidAutoStrings.get(R.string.auto_chapters_header, "Chapters"))
+                .build()
+        }
+        return super.getPlaylistMetadata()
+    }
+
     override fun getCurrentTimeline(): Timeline {
         val active = sessionProvider?.invoke()
         val chapters = active?.book?.audioChapters
@@ -2628,6 +2685,15 @@ internal class LagrangeLibrarySessionPlayer(
             val totalMs = active.totalDurationMs()
             val speed = actualSpeed()
             val scaled = isScaled()
+            val currentPosMs = active.absolutePositionMs().coerceAtLeast(0L)
+            val activeChapterIdx = chapters.indexOfLast { it.startMs <= currentPosMs }.coerceAtLeast(0)
+            val coverUri = contextProvider?.invoke()?.packageName?.let { pkg ->
+                androidAutoCoverUri(pkg, active.book.id, active.book.libraryId)
+            }
+            val activeBookSubtitle = listOfNotNull(
+                active.book.title.takeIf { it.isNotBlank() },
+                active.book.author?.takeIf { it.isNotBlank() }
+            ).joinToString(" · ")
             
             return object : Timeline() {
                 override fun getWindowCount(): Int = chapters.size
@@ -2648,7 +2714,23 @@ internal class LagrangeLibrarySessionPlayer(
                         androidx.media3.common.MediaItem.Builder()
                             .setMediaId(chapId)
                             .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder()
-                                .setTitle(chapter.title ?: "Chapter ${windowIndex + 1}")
+                                .setTitle(
+                                    chapter.title.sanitizeAudiobookTitle().ifBlank {
+                                        AndroidAutoStrings.get(
+                                            R.string.auto_chapter_fallback,
+                                            "Chapter ${windowIndex + 1}",
+                                            windowIndex + 1
+                                        )
+                                    }
+                                )
+                                .setSubtitle(
+                                    if (windowIndex == activeChapterIdx && activeBookSubtitle.isNotBlank()) {
+                                        activeBookSubtitle
+                                    } else {
+                                        formatAndroidAutoTimestamp(chapter.startMs.coerceAtLeast(0L))
+                                    }
+                                )
+                                .apply { if (coverUri != null) setArtworkUri(coverUri) }
                                 .build())
                             .build(),
                         null,
@@ -3259,7 +3341,10 @@ internal fun onGetAndroidAutoChildren(
     val svc = service
         ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_INVALID_STATE))
     return svc.libraryScope.futureResult {
-        val specs = AndroidAutoCatalogBridge.getInstance(svc).resolveChildren(parentId)
+        val specs = AndroidAutoCatalogBridge.getInstance(svc).resolveChildren(
+            parentId = parentId,
+            serviceSession = svc.activeSession()
+        )
         val pagedSpecs = paginateAndroidAutoSpecs(specs, page, pageSize)
         val items = pagedSpecs.map { spec ->
             spec.toMediaItem(svc.packageName).also { item ->
@@ -3674,6 +3759,7 @@ internal suspend fun ReadiumAudioPlaybackService.currentSessionMediaItemsWithPos
     val active = activeSession()
         ?: return@withContext MediaItemsWithStartPosition(emptyList(), 0, 0L)
     mediaLibrarySession?.notifyChildrenChanged(ANDROID_AUTO_TAB_CONTINUE_ID, Int.MAX_VALUE, null)
+    mediaLibrarySession?.notifyChildrenChanged(ANDROID_AUTO_ACTIVE_CHAPTERS_ID, Int.MAX_VALUE, null)
     librarySessionPlayer?.notifyTimelineAndMetadataChanged()
     librarySessionPlayer?.armPrePreparedPlaylistGuard()
     val coverUri = androidAutoCoverUri(packageName, active.book.id, active.book.libraryId)
