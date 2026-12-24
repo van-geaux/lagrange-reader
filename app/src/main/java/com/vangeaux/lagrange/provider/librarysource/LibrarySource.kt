@@ -230,6 +230,9 @@ internal fun librarySourceView(root: LibrarySource, library: LibraryDefinition):
     )
 }
 
+internal fun libraryDefinitionPath(useEntireRoot: Boolean, selectedFolder: String): String =
+    if (useEntireRoot) "" else safeLibraryDefinitionPath(selectedFolder)
+
 internal fun migrateLegacyLibraries(sources: List<LibrarySource>): List<LibraryDefinition> =
     sources.map { source ->
         LibraryDefinition(

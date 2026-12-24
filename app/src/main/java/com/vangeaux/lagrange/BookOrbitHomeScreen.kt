@@ -217,6 +217,7 @@ import com.vangeaux.lagrange.provider.librarysource.LIBRARY_SOURCES_ROOT_TARGET
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceAddMenu
 import com.vangeaux.lagrange.provider.librarysource.LibraryDefinition
 import com.vangeaux.lagrange.provider.librarysource.LibraryDefinitionAddMenu
+import com.vangeaux.lagrange.provider.librarysource.libraryDefinitionRootBinding
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
@@ -1686,6 +1687,7 @@ internal fun NativeLibraryBrowserScreen(
     onSwitchServer: (String) -> Unit = {},
     onRemoveServer: (String) -> Unit = {},
     onLibrarySelected: (String) -> Unit,
+    onRemoveLibrary: (String) -> Unit = {},
     searchBooks: suspend (String) -> List<BookSummary>,
     localBooksLoader: suspend () -> List<BookSummary>?,
     libraryBooksPageLoader: suspend (String, Int, BookBrowseFilter) -> LibraryBooksPage,
@@ -1781,6 +1783,7 @@ internal fun NativeLibraryBrowserScreen(
     onForgetSavedLoginCredentials: () -> Unit = {},
     onAddLibrarySource: (LibrarySource, String?, String?) -> Unit = { _, _, _ -> },
     librarySourceRoots: List<LibrarySource> = emptyList(),
+    libraryDefinitions: List<LibraryDefinition> = emptyList(),
     onCreateLibraryDefinition: (LibraryDefinition) -> Unit = {},
     bookDetailRequest: AudioBookDetailRequest? = null,
     onBookDetailRequestConsumed: (Long) -> Unit = {},
@@ -1913,10 +1916,18 @@ internal fun NativeLibraryBrowserScreen(
     var showChangeServerEditor by rememberSaveable { mutableStateOf(false) }
     var showLibrarySourceAdd by rememberSaveable { mutableStateOf(false) }
     var showLibraryDefinitionAdd by rememberSaveable { mutableStateOf(false) }
+    var pendingLibraryRemovalId by remember { mutableStateOf<String?>(null) }
 
     var serverProfilesRevision by rememberSaveable { mutableIntStateOf(0) }
     var pendingServerRemoval by remember { mutableStateOf<ServerProfile?>(null) }
     val configuredServerProfiles = remember(state.serverUrl, serverProfilesRevision) { serverProfilesLoader() }
+    val activeServerProfile = configuredServerProfiles.firstOrNull { it.id == state.profileId }
+    val libraryCreationRootBinding = remember(activeServerProfile, librarySourceRoots) {
+        libraryDefinitionRootBinding(
+            activeProfile = activeServerProfile,
+            registeredRoots = librarySourceRoots
+        )
+    }
 
     fun setEntryContentLabel(entryId: NavEntryId, label: String) {
         if (label.isBlank()) return
@@ -2250,6 +2261,26 @@ internal fun NativeLibraryBrowserScreen(
         .takeIf { it.isNotEmpty() }
         ?.joinToString(" › ")
 
+    pendingLibraryRemovalId?.let { libraryId ->
+        val libraryName = state.libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()
+        AlertDialog(
+            onDismissRequest = { pendingLibraryRemovalId = null },
+            title = { Text(stringResource(R.string.library_source_remove_library_title)) },
+            text = { Text(stringResource(R.string.library_source_remove_library_message, libraryName)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingLibraryRemovalId = null
+                    onRemoveLibrary(libraryId)
+                }) { Text(stringResource(R.string.library_source_remove_library)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLibraryRemovalId = null }) {
+                    Text(stringResource(R.string.library_source_cancel))
+                }
+            }
+        )
+    }
+
     pendingCellularDownload?.let { pending ->
         val book = pending.book
         val isUpdate = book.hasDownloadUpdate
@@ -2435,7 +2466,7 @@ internal fun NativeLibraryBrowserScreen(
             title = { Text(stringResource(R.string.library_source_create_library)) },
             text = {
                 LibraryDefinitionAddMenu(
-                    roots = librarySourceRoots,
+                    roots = libraryCreationRootBinding.roots,
                     modifier = Modifier.fillMaxWidth(),
                     onDismiss = { showLibraryDefinitionAdd = false },
                     onCreated = { library ->
@@ -3489,6 +3520,10 @@ internal fun NativeLibraryBrowserScreen(
                             onLibrarySelected = { libraryId ->
                                 showLibraryPicker = false
                                 onLibrarySelected(libraryId)
+                            },
+                            onRemoveLibrary = { libraryId ->
+                                showLibraryPicker = false
+                                pendingLibraryRemovalId = libraryId
                             }
                         )
                     }
@@ -3701,7 +3736,8 @@ private fun LibraryTitlePicker(
     selectedLibraryId: String?,
     loading: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    onLibrarySelected: (String) -> Unit
+    onLibrarySelected: (String) -> Unit,
+    onRemoveLibrary: (String) -> Unit
 ) {
     val openLibrarySelectorDescription = stringResource(R.string.cd_open_library_selector)
     Box {
@@ -3762,18 +3798,28 @@ private fun LibraryTitlePicker(
                     onClick = {},
                     enabled = false
                 )
-                else -> libraries.forEach { library ->
-                    DropdownMenuItem(
-                        text = { Text(library.name) },
-                        onClick = { onLibrarySelected(library.id) },
-                        leadingIcon = {
-                            RadioButton(
-                                selected = library.id == selectedLibraryId,
-                                onClick = null
-                            )
-                        },
-                        modifier = Modifier.testTag("library-picker-item-${library.id}")
-                    )
+                else -> {
+                    libraries.forEach { library ->
+                        DropdownMenuItem(
+                            text = { Text(library.name) },
+                            onClick = { onLibrarySelected(library.id) },
+                            leadingIcon = {
+                                RadioButton(
+                                    selected = library.id == selectedLibraryId,
+                                    onClick = null
+                                )
+                            },
+                            modifier = Modifier.testTag("library-picker-item-${library.id}")
+                        )
+                    }
+                    if (selectedLibraryId != null && libraries.any { it.id == selectedLibraryId }) {
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.library_source_remove_library)) },
+                            onClick = { onRemoveLibrary(selectedLibraryId) },
+                            modifier = Modifier.testTag("library-picker-remove-library")
+                        )
+                    }
                 }
             }
         }
