@@ -7,6 +7,7 @@
 - Android SDK command-line tools
 - Android SDK Platform 35
 - Android SDK Build-Tools 35.0.0
+- Android NDK `27.0.12077973` and CMake `3.22.1`, for the small native library that reads PDF text for read aloud. The Android Gradle Plugin installs both on first build when the SDK licences are accepted; otherwise install them with the SDK manager (`ndk;27.0.12077973`, `cmake;3.22.1`).
 - Git
 
 ## Current local build command

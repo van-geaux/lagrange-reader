@@ -59,7 +59,9 @@ internal fun EpubTtsControls(
     onNext: () -> Unit,
     onSettingsChange: (EpubTtsSettings) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** A PDF has no image descriptions to read, so its settings leave those options out. */
+    forPdf: Boolean = false
 ) {
     var settingsVisible by remember { mutableStateOf(false) }
     val settingsDescription = stringResource(R.string.tts_settings_cd)
@@ -133,7 +135,8 @@ internal fun EpubTtsControls(
                 voiceLanguageTag = voiceLanguageTag,
                 voices = voices,
                 onApply = onSettingsChange,
-                onDismiss = { settingsVisible = false }
+                onDismiss = { settingsVisible = false },
+                forPdf = forPdf
             )
         }
     }
@@ -145,7 +148,8 @@ private fun EpubTtsSettingsDialog(
     voiceLanguageTag: String?,
     voices: List<EpubTtsVoice>,
     onApply: (EpubTtsSettings) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    forPdf: Boolean = false
 ) {
     val normalized = settings.normalized()
     var speedText by remember {
@@ -254,7 +258,13 @@ private fun EpubTtsSettingsDialog(
                     )
                 }
                 Text(
-                    stringResource(R.string.tts_voices_filtered_hint),
+                    stringResource(
+                        if (forPdf) {
+                            R.string.tts_voices_filtered_hint_pdf
+                        } else {
+                            R.string.tts_voices_filtered_hint
+                        }
+                    ),
                     style = MaterialTheme.typography.bodySmall
                 )
                 HorizontalDivider()
@@ -335,45 +345,50 @@ private fun EpubTtsSettingsDialog(
                     )
                 }
                 HorizontalDivider()
-                Text(stringResource(R.string.tts_images_section), style = MaterialTheme.typography.titleSmall)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (!forPdf) {
                     Text(
-                        stringResource(R.string.tts_read_image_descriptions),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge
+                        stringResource(R.string.tts_images_section),
+                        style = MaterialTheme.typography.titleSmall
                     )
-                    Switch(
-                        checked = readImageDescriptions,
-                        onCheckedChange = { readImageDescriptions = it },
-                        modifier = Modifier.testTag("tts-read-image-descriptions")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            stringResource(R.string.tts_read_image_descriptions),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Switch(
+                            checked = readImageDescriptions,
+                            onCheckedChange = { readImageDescriptions = it },
+                            modifier = Modifier.testTag("tts-read-image-descriptions")
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.tts_read_image_descriptions_hint),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            stringResource(R.string.tts_read_image_resource_names),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Switch(
+                            checked = readImageResourceNames,
+                            onCheckedChange = { readImageResourceNames = it },
+                            modifier = Modifier.testTag("tts-read-image-resource-names")
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.tts_read_image_resource_names_hint),
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
-                Text(
-                    stringResource(R.string.tts_read_image_descriptions_hint),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        stringResource(R.string.tts_read_image_resource_names),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Switch(
-                        checked = readImageResourceNames,
-                        onCheckedChange = { readImageResourceNames = it },
-                        modifier = Modifier.testTag("tts-read-image-resource-names")
-                    )
-                }
-                Text(
-                    stringResource(R.string.tts_read_image_resource_names_hint),
-                    style = MaterialTheme.typography.bodySmall
-                )
                 Text(
                     stringResource(R.string.tts_lockscreen_privacy),
                     style = MaterialTheme.typography.titleSmall

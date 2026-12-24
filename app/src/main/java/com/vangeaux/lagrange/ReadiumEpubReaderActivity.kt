@@ -8581,8 +8581,9 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         private const val EXTRA_INITIAL_ANNOTATION_STYLE = "readium_epub_initial_annotation_style"
         private const val EPUB_MEDIA_OVERLAY_DECORATION_GROUP = "epub-media-overlay"
         private const val EPUB_TTS_DECORATION_GROUP = "epub-tts"
-        private const val TTS_PRIVACY_PREFERENCES = "epub_tts_privacy"
-        private const val TTS_PRIVACY_ACKNOWLEDGED = "network_voice_notice_acknowledged"
+        // The PDF reader shows the same notice and shares its acknowledgement.
+        internal const val TTS_PRIVACY_PREFERENCES = "epub_tts_privacy"
+        internal const val TTS_PRIVACY_ACKNOWLEDGED = "network_voice_notice_acknowledged"
         private const val EXTRA_RESULT_CHAPTER = "readium_epub_result_chapter"
         private const val EXTRA_RESULT_PAGE = "readium_epub_result_page"
         private const val EXTRA_RESULT_PAGE_COUNT = "readium_epub_result_page_count"
