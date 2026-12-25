@@ -874,9 +874,9 @@ class BookOrbitPayloadParserTest {
     }
 
     @Test
-    fun `audiobook playback state maps manifest asset to its physical file`() {
+    fun `audiobook playback state maps manifest asset and captured activity time to its physical file`() {
         val activity = BookOrbitPayloadParser.parseAudiobookReadingActivity(
-            playbackPayload = """{"assetId":"asset-b","positionMs":535300,"percentage":53.53,"revision":4}""",
+            playbackPayload = """{"assetId":"asset-b","positionMs":535300,"percentage":53.53,"capturedAt":"2026-07-12T12:00:00Z","revision":4}""",
             manifestPayload = """{"assets":[
                 {"assetId":"asset-b","sequence":2,"format":"m4b"},
                 {"assetId":"asset-a","sequence":1,"format":"mp3"}
@@ -887,15 +887,73 @@ class BookOrbitPayloadParserTest {
         assertEquals(
             BookReadingActivity(
                 fileId = "audio-track-b",
-                lastReadAtMillis = null,
+                lastReadAtMillis = java.time.Instant.parse("2026-07-12T12:00:00Z").toEpochMilli(),
                 progressPercent = 53.53f
             ),
             activity
         )
-        assertNull(
+        assertEquals(
+            activity,
             combineBookReadingActivities(
                 fileActivity = BookReadingActivity("ebook", 2_000L, 22.0f),
                 audioActivity = activity
+            )
+        )
+    }
+
+    @Test
+    fun `newer server audiobook activity outranks older file reading activity`() {
+        val paths = mutableListOf<String>()
+        val activity = loadBookReadingActivity(
+            bookId = "42",
+            audioFileIds = listOf("8", "9")
+        ) { path ->
+            paths += path
+            when (path) {
+                "/api/v1/books/42/progress" -> """[
+                    {"fileId":"7","percentage":22.0,"updatedAt":"2026-07-11T12:00:00Z"}
+                ]"""
+                "/api/v1/audiobooks/42/playback-state" ->
+                    """{"assetId":"asset-b","positionMs":535300,"percentage":53.53,"capturedAt":"2026-07-12T12:00:00Z","revision":4}"""
+                "/api/v1/audiobooks/42/manifest" -> """{"assets":[
+                    {"assetId":"asset-b","sequence":2,"format":"m4b"},
+                    {"assetId":"asset-a","sequence":1,"format":"mp3"}
+                ]}"""
+                else -> error("Unexpected request: $path")
+            }
+        }
+
+        assertEquals(
+            BookReadingActivity(
+                fileId = "9",
+                lastReadAtMillis = java.time.Instant.parse("2026-07-12T12:00:00Z").toEpochMilli(),
+                progressPercent = 53.53f
+            ),
+            activity
+        )
+        assertEquals(
+            listOf(
+                "/api/v1/books/42/progress",
+                "/api/v1/audiobooks/42/playback-state",
+                "/api/v1/audiobooks/42/manifest"
+            ),
+            paths
+        )
+    }
+
+    @Test
+    fun `reading activity with equal cross-format timestamps remains ambiguous`() {
+        val timestamp = java.time.Instant.parse("2026-07-12T12:00:00Z").toEpochMilli()
+        assertNull(
+            combineBookReadingActivities(
+                fileActivity = BookReadingActivity("ebook", timestamp, 22.0f),
+                audioActivity = BookReadingActivity("audio", timestamp, 53.53f)
+            )
+        )
+        assertNull(
+            combineBookReadingActivities(
+                fileActivity = BookReadingActivity("ebook", timestamp, 22.0f),
+                audioActivity = BookReadingActivity("audio", null, 53.53f)
             )
         )
     }

@@ -74,6 +74,10 @@ Validate each visible Home section. Confirm the section label, loading state, em
 
 On 2026-12-15, Van Geaux reported that the Home `Also in progress` omission fix works. This confirms only the reported Currently Reading/Home case. The `perfR8` handoff was provided immediately beforehand, but the exact installed APK, device, and server/library were not identified. The report does not establish the raw server read status or validate every status, offline, ordering, or cross-provider path.
 
+### Issue [#568](https://github.com/van-geaux/lagrange-reader/issues/568) manual confirmation
+
+On 2026-12-25, Van Geaux reported that the issue reporter confirmed the BookOrbit cross-format Now Reading order works on their devices after the tester prerelease was linked. The reporter's issue reply says “Looks good to me!” but does not identify the installed build, device/Android version, or BookOrbit server/library; do not attribute the confirmation specifically to the prerelease without that detail. This validates only the reported case of newer audiobook activity taking priority over older ebook activity, not missing/equal timestamp behavior or other providers.
+
 - [x] Currently reading
 - [x] On deck
 - [x] Want to read
