@@ -16,10 +16,12 @@ WebDAV directory browsing uses depth-one `PROPFIND` requests. Library setup brow
 
 Choose one organization for each library, independently of other libraries using the same root:
 
-- **File as book:** folders are series/navigation entries; each supported file is a separate book. For example, files directly inside a series folder become individual books.
-- **Folder as book:** each folder containing supported book files appears as one book; Book Detail offers the readable files in that folder. Nested series folders remain navigable, and a book folder may contain multiple formats/files.
+- **File as book:** each immediate folder under the library is a series. Supported files directly inside it are separate books, ordered by filename. A supported file directly under the library is a standalone book, using its filename (without extension) as its series name and index `1`.
+- **Folder as book:** each immediate folder under the library is a series. Inside a series, supported files are individual books and folders containing supported files are books whose child files are alternate formats. Direct files and book folders share one filename-sorted sequence for series indexes. A supported file directly under the library is a standalone book, using its filename (without extension) as its series name and index `1`.
+- Folder-book alternate files are preferred in this order: EPUB/KEPUB, audiobook, comic, then PDF. Book Detail exposes the other supported files as alternatives.
+- On local libraries, recognized embedded series and index metadata override the corresponding folder-name and filename-order fallback. Metadata is read from EPUB/KEPUB series collection tags and Calibre series fields, ComicInfo fields inside CBZ, and Android-readable audio album/disc-number tags. Missing or invalid metadata fields keep the folder/filename fallback. WebDAV never reads embedded book metadata, avoiding per-file requests while scanning large libraries.
 
-The app uses folder names and file metadata from the selected root. It does not infer a BookOrbit server path or query a BookOrbit server for series grouping.
+The app does not infer a BookOrbit server path or query a BookOrbit server for series grouping.
 
 Existing root-only configurations are migrated once to a library definition that uses the previous root itself, with Folder as book behavior. This preserves existing library, download, and reader identities. Newly registered roots are not automatically added as libraries. Removing a library definition keeps its registered root and credentials and does not delete downloaded files or records. Removing a WebDAV root removes its child library definitions and credentials, but does not delete downloaded files.
 

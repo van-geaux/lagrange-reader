@@ -33,28 +33,29 @@ class LibrarySourceDownloadProjectionTest {
             )
             val remoteFile = LibraryStorageEntry(
                 name = "Book.epub",
-                relativePath = "Book/Book.epub",
+                relativePath = "Series/Book/Book.epub",
                 isDirectory = false,
-                locator = "https://dav.example/library/Book/Book.epub",
+                locator = "https://dav.example/library/Series/Book/Book.epub",
                 sizeBytes = 777L,
                 modifiedAtMillis = 1_000L
             )
             val alternateFile = LibraryStorageEntry(
                 name = "Book.pdf",
-                relativePath = "Book/Book.pdf",
+                relativePath = "Series/Book/Book.pdf",
                 isDirectory = false,
-                locator = "https://dav.example/library/Book/Book.pdf",
+                locator = "https://dav.example/library/Series/Book/Book.pdf",
                 sizeBytes = 888L,
                 modifiedAtMillis = 2_000L
             )
             val storage = FakeStorage().apply {
-                add(source, "", LibraryStorageEntry("Book", "Book", true, "https://dav.example/library/Book/"))
-                add(source, "Book", remoteFile)
-                add(source, "Book", alternateFile)
+                add(source, "", LibraryStorageEntry("Series", "Series", true, "https://dav.example/library/Series/"))
+                add(source, "Series", LibraryStorageEntry("Book", "Series/Book", true, "https://dav.example/library/Series/Book/"))
+                add(source, "Series/Book", remoteFile)
+                add(source, "Series/Book", alternateFile)
             }
             val localFile = File(root, "Book.epub").apply { writeBytes(minimalEpubBytes()) }
-            val fileId = "${source.id}:file:Book/Book.epub"
-            val bookId = "${source.id}:book:Book"
+            val fileId = "${source.id}:file:Series/Book/Book.epub"
+            val bookId = "${source.id}:book:Series/Book"
             val scope = "projection-scope"
             val store = DownloadStore(File(root, "download-store").apply { mkdirs() }) { scope }
             store.save(
@@ -84,7 +85,9 @@ class LibrarySourceDownloadProjectionTest {
             val catalog = LibrarySourceModuleSet(repository).catalog
             val detailModule = LibrarySourceModuleSet(repository).detail
 
-            val book = catalog.loadBooksPage(source.id, 0).items.single()
+            val libraryRoot = catalog.loadBooksPage(source.id, 0)
+            val seriesPage = catalog.loadBooksPage(libraryRoot.navigationEntries.single().targetId, 0)
+            val book = seriesPage.items.single()
 
             assertTrue("library card must carry completed local state", book.isDownloaded)
             assertEquals(localFile.absolutePath, book.localPath)

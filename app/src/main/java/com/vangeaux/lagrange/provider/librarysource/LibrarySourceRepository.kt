@@ -64,6 +64,7 @@ class LibrarySourceRepository internal constructor(
             sources = ::configuredLibraries,
             storage = catalogStorage ?: LibrarySourceStorageAccess(appContext, credentials::authorization),
             projectDownloadedState = ::projectDownloadedState,
+            embeddedMetadata = LocalEmbeddedLibraryMetadataReader(appContext)::read,
             rootTitle = { appContext.getString(R.string.library_source_root_title) }
         )
     }
