@@ -57,6 +57,33 @@ internal fun BookOrbitTopBar(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     when {
+                        backAction != null && titleContent != null -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = backAction,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .testTag("book_orbit_top_bar_back")
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = stringResource(R.string.browse_back),
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .testTag("book_orbit_top_bar_back_icon")
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    titleContent()
+                                }
+                            }
+                        }
                         backAction != null -> {
                             IconButton(
                                 onClick = backAction,

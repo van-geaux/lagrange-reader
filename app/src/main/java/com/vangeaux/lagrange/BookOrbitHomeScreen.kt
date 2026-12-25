@@ -668,6 +668,48 @@ internal fun initialNavigationFor(openingScreen: DefaultOpeningScreen): Navigati
             .navigate(DownloadsDestination())
     }
 
+internal fun libraryTitlePickerVisible(destination: AppDestination, state: BrowserState): Boolean =
+    destination == LibrariesDestination &&
+        (state.catalogNavigationStack.isEmpty() ||
+            state.catalogRootTargetId == LIBRARY_SOURCES_ROOT_TARGET)
+
+internal fun usesInContentFileLibraryNavigation(
+    destination: AppDestination,
+    state: BrowserState
+): Boolean = destination == LibrariesDestination &&
+    state.catalogRootTargetId == LIBRARY_SOURCES_ROOT_TARGET
+
+internal fun fileLibraryTopBarBackAction(
+    destination: AppDestination,
+    state: BrowserState,
+    backAction: (() -> Unit)?
+): (() -> Unit)? = backAction.takeUnless { usesInContentFileLibraryNavigation(destination, state) }
+
+internal fun fileLibraryTopBarBreadcrumb(
+    destination: AppDestination,
+    state: BrowserState,
+    breadcrumb: String?
+): String? = breadcrumb.takeUnless { usesInContentFileLibraryNavigation(destination, state) }
+
+internal fun libraryIdToOpenOnLibraryScreen(state: BrowserState): String? {
+    if (state.catalogRootTargetId != LIBRARY_SOURCES_ROOT_TARGET) return null
+    if (state.activeCatalogTargetId != null || state.catalogNavigationStack.isNotEmpty()) return null
+    return state.libraries.firstOrNull()?.id
+}
+
+internal fun libraryIdToOpenForDestination(
+    destination: AppDestination,
+    state: BrowserState,
+    requestedLibraryId: String? = null
+): String? {
+    if (destination != LibrariesDestination) return null
+    val requested = requestedLibraryId?.takeIf { requestedId ->
+        state.libraries.any { it.id == requestedId }
+    }
+    if (requested != null) return requested.takeUnless { it == state.selectedLibraryId }
+    return libraryIdToOpenOnLibraryScreen(state)
+}
+
 private const val HOME_PREVIEW_LIMIT = 8
 private const val HOME_BOOK_SHELF = "home-book-shelf"
 private const val HOME_FEATURED_BOOK_SHELF = "home-featured-book-shelf"
@@ -1888,6 +1930,7 @@ internal fun NativeLibraryBrowserScreen(
     val homeBannerCache = remember(state.serverUrl, state.profileId) { HomeBannerCache() }
     var showHomeLibraryPicker by rememberSaveable { mutableStateOf(false) }
     var showLibraryPicker by rememberSaveable { mutableStateOf(false) }
+    var pendingLibrarySelectionId by remember { mutableStateOf<String?>(null) }
     var collectionEntries by remember(state.serverUrl, state.profileId) {
         mutableStateOf<List<BookCollection>>(emptyList())
     }
@@ -1906,6 +1949,7 @@ internal fun NativeLibraryBrowserScreen(
             installNavigation(nextNavigation)
             showHomeLibraryPicker = false
             showLibraryPicker = false
+            pendingLibrarySelectionId = null
         }
     }
     var pendingCellularDownload by remember { mutableStateOf<PendingCellularDownload?>(null) }
@@ -2529,10 +2573,47 @@ internal fun NativeLibraryBrowserScreen(
         showLibraryPicker = false
         selectPrimary(PrimaryRoot.HOME)
     }
-    val openLibraries = {
+    val openSpecificLibrary: (String) -> Unit = { libraryId ->
         showHomeLibraryPicker = false
-        showLibraryPicker = state.selectedLibraryId == null
+        showLibraryPicker = false
+        pendingLibrarySelectionId = libraryId
         selectPrimary(PrimaryRoot.LIBRARIES)
+    }
+    val openLibraries: () -> Unit = {
+        showHomeLibraryPicker = false
+        pendingLibrarySelectionId = null
+        showLibraryPicker = state.selectedLibraryId == null && libraryIdToOpenOnLibraryScreen(state) == null
+        selectPrimary(PrimaryRoot.LIBRARIES)
+    }
+    LaunchedEffect(
+        currentDestination,
+        state.catalogRootTargetId,
+        state.activeCatalogTargetId,
+        state.catalogNavigationStack,
+        state.selectedLibraryId,
+        state.libraries,
+        pendingLibrarySelectionId
+    ) {
+        if (currentDestination != LibrariesDestination) {
+            pendingLibrarySelectionId = null
+            return@LaunchedEffect
+        }
+        val requestedLibraryId = pendingLibrarySelectionId
+        if (requestedLibraryId != null && requestedLibraryId == state.selectedLibraryId) {
+            pendingLibrarySelectionId = null
+            return@LaunchedEffect
+        }
+        val libraryIdToOpen = libraryIdToOpenForDestination(
+            destination = currentDestination,
+            state = state,
+            requestedLibraryId = requestedLibraryId
+        )
+        if (libraryIdToOpen != null) {
+            showLibraryPicker = false
+            onLibrarySelected(libraryIdToOpen)
+        } else if (requestedLibraryId != null && state.libraries.none { it.id == requestedLibraryId }) {
+            pendingLibrarySelectionId = null
+        }
     }
     val openSearch = {
         showHomeLibraryPicker = false
@@ -2705,10 +2786,7 @@ internal fun NativeLibraryBrowserScreen(
                                 state = state,
                                 modifier = Modifier.padding(contentPadding),
                                 onLibrarySelected = { id ->
-                                    showHomeLibraryPicker = false
-                                    showLibraryPicker = false
-                                    selectPrimary(PrimaryRoot.LIBRARIES)
-                                    if (id != state.selectedLibraryId) onLibrarySelected(id)
+                                    openSpecificLibrary(id)
                                 }
                             )
                         } else if (
@@ -2750,15 +2828,8 @@ internal fun NativeLibraryBrowserScreen(
                                 localBooksLoader = localBooksLoader,
                                 usesLocalBooksAsHome = homeUsesLocalBooksAsHome,
                                 canEditReadingStatus = readingStatusOptions.isNotEmpty(),
-                                onOpenLibrary = {
-                                    showLibraryPicker = state.selectedLibraryId == null
-                                    selectPrimary(PrimaryRoot.LIBRARIES)
-                                },
-                                onLibraryTileSelected = { libraryId ->
-                                    showLibraryPicker = false
-                                    selectPrimary(PrimaryRoot.LIBRARIES)
-                                    if (libraryId != state.selectedLibraryId) onLibrarySelected(libraryId)
-                                },
+                                onOpenLibrary = openLibraries,
+                                onLibraryTileSelected = openSpecificLibrary,
                                 onBookSelected = { book -> openBook(book) },
                                 onContinueBook = onContinueBook,
                                 localOnDeckEnabled = appPreferences.showOnDeckWhenShelfSyncDisabled,
@@ -2891,10 +2962,7 @@ internal fun NativeLibraryBrowserScreen(
                         state = state,
                         modifier = Modifier.padding(contentPadding),
                         loader = localBooksLoader,
-                        onBrowse = {
-                            showLibraryPicker = state.selectedLibraryId == null
-                            selectPrimary(PrimaryRoot.LIBRARIES)
-                        },
+                        onBrowse = openLibraries,
                         libraryId = destination.libraryId.takeUnless { homeUsesLocalBooksAsHome },
                         coverLoader = coverLoader,
                         onBookSelected = { book -> openBook(book) },
@@ -3506,8 +3574,7 @@ internal fun NativeLibraryBrowserScreen(
             BrowserTopBar(
                 title = currentPageTitle,
                 titleContent = if (
-                    currentDestination is LibrariesDestination &&
-                    !catalogPathBackAvailable
+                    libraryTitlePickerVisible(currentDestination, state)
                 ) {
                     {
                         LibraryTitlePicker(
@@ -3517,10 +3584,7 @@ internal fun NativeLibraryBrowserScreen(
                             selectedLibraryId = state.selectedLibraryId,
                             loading = state.isLoadingLibraries,
                             onExpandedChange = { showLibraryPicker = it },
-                            onLibrarySelected = { libraryId ->
-                                showLibraryPicker = false
-                                onLibrarySelected(libraryId)
-                            },
+                            onLibrarySelected = openSpecificLibrary,
                             onRemoveLibrary = { libraryId ->
                                 showLibraryPicker = false
                                 pendingLibraryRemovalId = libraryId
@@ -3534,8 +3598,16 @@ internal fun NativeLibraryBrowserScreen(
                 showSearchAction = !showBrowserBottomNavigation &&
                     currentDestination !is SearchDestination &&
                     currentDestination !is MeDestination,
-                backAction = browserBackAction,
-                breadcrumbParent = browserBreadcrumbParent,
+                backAction = fileLibraryTopBarBackAction(
+                    destination = currentDestination,
+                    state = state,
+                    backAction = browserBackAction
+                ),
+                breadcrumbParent = fileLibraryTopBarBreadcrumb(
+                    destination = currentDestination,
+                    state = state,
+                    breadcrumb = browserBreadcrumbParent
+                ),
                 onCreateLibrary = if (
                     currentDestination is LibrariesDestination &&
                     state.catalogRootTargetId == LIBRARY_SOURCES_ROOT_TARGET
