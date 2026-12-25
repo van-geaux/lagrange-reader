@@ -36,8 +36,24 @@ internal data class PdfLineBox(
 /** A printed line is rarely more than this many times taller than its tallest character. */
 private const val MAX_LINE_TO_GLYPH_HEIGHT = 2f
 
-/** A line of page text, with its box when the PDF's layout could be read. */
-internal data class PdfTextLine(val text: String, val box: PdfLineBox? = null)
+/** Where one letter or digit is drawn, in page points, and which line of the page it is on. */
+internal class PdfGlyph(
+    val left: Float,
+    val right: Float,
+    val bottom: Float,
+    val top: Float,
+    val line: Int
+)
+
+/**
+ * A line of page text, with its box when the PDF's layout could be read. [glyphs] holds where each
+ * letter or digit of [text] is drawn, in order, and is empty when that is not known.
+ */
+internal data class PdfTextLine(
+    val text: String,
+    val box: PdfLineBox? = null,
+    val glyphs: List<PdfGlyph> = emptyList()
+)
 
 /** Lines from text alone, without boxes: read aloud then goes by line lengths. */
 internal fun pdfTextLines(pageText: String): List<PdfTextLine> =
@@ -67,6 +83,8 @@ internal fun pdfLinesFromChars(chars: FloatArray): List<PdfTextLine> {
     var placed = 0
     var rotated = 0
     var tallestGlyph = 0f
+    // Left, right, bottom and top of each letter or digit of the line, in order.
+    val glyphEdges = mutableListOf<Float>()
     fun endLine() {
         val box = if (placed > 0) {
             PdfLineBox(
@@ -81,7 +99,23 @@ internal fun pdfLinesFromChars(chars: FloatArray): List<PdfTextLine> {
             null
         }
         tallestGlyph = 0f
-        lines += PdfTextLine(pdfCleanLine(text.toString()), box)
+        val lineText = pdfCleanLine(text.toString())
+        val lineIndex = lines.size
+        val glyphs = if (box != null && glyphEdges.size / 4 == pdfLetterOrDigitCount(lineText)) {
+            List(glyphEdges.size / 4) { i ->
+                PdfGlyph(
+                    glyphEdges[4 * i],
+                    glyphEdges[4 * i + 1],
+                    glyphEdges[4 * i + 2],
+                    glyphEdges[4 * i + 3],
+                    lineIndex
+                )
+            }
+        } else {
+            emptyList()
+        }
+        lines += PdfTextLine(lineText, box, glyphs)
+        glyphEdges.clear()
         text.clear()
         left = Float.POSITIVE_INFINITY
         right = Float.NEGATIVE_INFINITY
@@ -120,6 +154,12 @@ internal fun pdfLinesFromChars(chars: FloatArray): List<PdfTextLine> {
             continue
         }
         text.appendCodePoint(codePoint)
+        if (Character.isLetterOrDigit(codePoint)) {
+            glyphEdges += charLeft
+            glyphEdges += charRight
+            glyphEdges += charBottom
+            glyphEdges += charTop
+        }
         val drawn = flags and CHAR_FLAG_GENERATED == 0 &&
             !Character.isWhitespace(codePoint) &&
             charRight > charLeft && charTop > charBottom
@@ -162,9 +202,178 @@ private val SENTENCE_END = Regex("[.!?:\u2026][\"'\u2019\u201D)\\]]*$")
  * Lines without a box, and blank lines, are treated as [pdfParagraphs] treats them.
  */
 internal fun pdfLaidOutParagraphs(lines: List<PdfTextLine>): List<String> =
-    pdfJoinLines(lines.map(PdfTextLine::text)) { index, paragraphStart ->
+    pdfLaidOutSpokenParagraphs(lines).map(PdfSpokenParagraph::text)
+
+/**
+ * [pdfLaidOutParagraphs] with where each paragraph's letters and digits are drawn, in reading
+ * order: see [pdfReadingOrder].
+ */
+internal fun pdfLaidOutSpokenParagraphs(lines: List<PdfTextLine>): List<PdfSpokenParagraph> {
+    val joined = pdfJoinLineRanges(lines.map(PdfTextLine::text)) { index, paragraphStart ->
         endsParagraphAfter(lines, index, paragraphStart)
     }
+    val blocks = joined.map { paragraph ->
+        val own = lines.subList(paragraph.firstLine, paragraph.lastLine + 1)
+        PdfTextBlock(
+            PdfSpokenParagraph(paragraph.text, paragraphGlyphs(paragraph.text, own)),
+            enclosingBox(own),
+            lineCount = own.count { it.text.isNotEmpty() }
+        )
+    }
+    return pdfReadingOrder(blocks).map(PdfTextBlock::paragraph)
+}
+
+/** A paragraph with the box around its lines, null when a line has none. */
+internal class PdfTextBlock(
+    val paragraph: PdfSpokenParagraph,
+    val box: PdfLineBox?,
+    val lineCount: Int = 1
+)
+
+/**
+ * The paragraph's glyphs, one for each of its letters and digits. Text dropped from the start of
+ * a paragraph, such as an arrow that came out as "u", had glyphs of its own: they are skipped.
+ */
+private fun paragraphGlyphs(text: String, lines: List<PdfTextLine>): List<PdfGlyph> {
+    if (lines.any { line -> line.glyphs.isEmpty() && pdfHasLetterOrDigit(line.text) }) {
+        return emptyList()
+    }
+    val glyphs = lines.flatMap(PdfTextLine::glyphs)
+    val dropped = glyphs.size - pdfLetterOrDigitCount(text)
+    return if (dropped < 0) emptyList() else glyphs.drop(dropped)
+}
+
+private fun enclosingBox(lines: List<PdfTextLine>): PdfLineBox? {
+    val boxes = lines.filter { it.text.isNotEmpty() }.map { it.box ?: return null }
+    if (boxes.isEmpty()) return null
+    return PdfLineBox(
+        left = boxes.minOf(PdfLineBox::left),
+        right = boxes.maxOf(PdfLineBox::right),
+        bottom = boxes.minOf(PdfLineBox::bottom),
+        top = boxes.maxOf(PdfLineBox::top),
+        glyphHeight = boxes.maxOf(PdfLineBox::glyphHeight)
+    )
+}
+
+/**
+ * Puts a page's blocks in the order a reader takes them: the page's title first, then from the
+ * top down and from the left, a column at a time. A PDF stores text in whatever order it was
+ * drawn, which on an illustrated page jumps between boxes. The page is cut at its widest gap that
+ * no block crosses, a gutter between columns or a space between rows, and each part is cut again.
+ * Blocks that no cut can part, as where one overlaps another, go from the top down.
+ */
+internal fun pdfReadingOrder(blocks: List<PdfTextBlock>): List<PdfTextBlock> {
+    if (blocks.size < 2 || blocks.any { it.box == null }) return blocks
+    val typeSize = blocks.map { it.box!!.glyphHeight }.sorted()[blocks.size / 2]
+    val ordered = readingOrder(blocks, unit = max(typeSize, 1f))
+    // The title stays among the blocks while they are ordered: its column starts at the top.
+    val title = pageTitle(blocks, typeSize) ?: return ordered
+    return listOf(title) + (ordered - title)
+}
+
+/** The block in much larger type than the page's text at the very top, if there is one. */
+private fun pageTitle(blocks: List<PdfTextBlock>, typeSize: Float): PdfTextBlock? {
+    val highest = blocks.maxOf { it.box!!.top }
+    return blocks
+        .filter { block ->
+            val box = block.box!!
+            box.glyphHeight >= TYPE_SIZE_RATIO * typeSize &&
+                box.top >= highest - TITLE_REACH * box.glyphHeight
+        }
+        .maxByOrNull { it.box!!.glyphHeight }
+}
+
+/** A title this many of its own character heights below the page's highest text is still at the top. */
+private const val TITLE_REACH = 2f
+/** Rows are parted by a space at least this many character heights tall: not a heading's gap. */
+private const val MIN_ROW_GAP = 1f
+/** A part that starts this many character heights higher than the one left of it is read first. */
+private const val HIGHER_START = 4f
+
+private fun readingOrder(blocks: List<PdfTextBlock>, unit: Float): List<PdfTextBlock> {
+    if (blocks.size < 2) return blocks
+    val columns = partAlong(blocks, minGap = 0f, start = { it.left }, end = { it.right })
+        ?.takeUnless { isTableRows(it.parts) }
+    // Rows from the top down: y grows upwards, so a row's start is its top, negated.
+    val rows = partAlong(
+        blocks,
+        minGap = MIN_ROW_GAP * unit,
+        start = { -it.top },
+        end = { -it.bottom }
+    )
+    val parts = when {
+        columns == null -> rows?.parts
+        rows == null || columns.widestGap >= rows.widestGap -> columnsInReadingOrder(columns.parts, unit)
+        else -> rows.parts
+    } ?: return blocks.sortedByDescending { it.box!!.top }
+    return parts.flatMap { readingOrder(it, unit) }
+}
+
+/** Columns from the left, unless one starts well above the others, as a box low on the left does. */
+private fun columnsInReadingOrder(
+    columns: List<List<PdfTextBlock>>,
+    unit: Float
+): List<List<PdfTextBlock>> {
+    val tops = columns.map { column -> column.maxOf { it.box!!.top } }
+    if (tops.max() - tops.min() <= HIGHER_START * unit) return columns
+    return columns.indices.sortedByDescending { tops[it] }.map(columns::get)
+}
+
+private class PdfParting(val parts: List<List<PdfTextBlock>>, val widestGap: Float)
+
+/**
+ * Parts the blocks in two at the widest gap along one axis that no block crosses, if it is wider
+ * than [minGap]: the part before it along the axis first. Each part keeps the blocks in the order
+ * they came in, and is parted again in its turn. Null when there is no such gap.
+ */
+private fun partAlong(
+    blocks: List<PdfTextBlock>,
+    minGap: Float,
+    start: (PdfLineBox) -> Float,
+    end: (PdfLineBox) -> Float
+): PdfParting? {
+    val sorted = blocks.indices.sortedBy { start(blocks[it].box!!) }
+    var reach = Float.NEGATIVE_INFINITY
+    var widestGap = minGap
+    var cut = -1
+    sorted.forEachIndexed { position, index ->
+        val box = blocks[index].box!!
+        val gap = start(box) - reach
+        if (position > 0 && gap > widestGap) {
+            widestGap = gap
+            cut = position
+        }
+        reach = max(reach, end(box))
+    }
+    if (cut < 0) return null
+    val parts = listOf(sorted.subList(0, cut), sorted.subList(cut, sorted.size))
+    return PdfParting(parts.map { part -> part.sorted().map(blocks::get) }, widestGap)
+}
+
+/**
+ * Columns of single lines side by side, row for row, are a table such as a fact box, "Diameter"
+ * beside "12,756 km": it reads across, a row at a time, not down each column.
+ */
+private fun isTableRows(columns: List<List<PdfTextBlock>>): Boolean {
+    if (columns.any { column -> column.any { it.lineCount > 1 } }) return false
+    val all = columns.flatten()
+    val besideAnother = all.count { block ->
+        val box = block.box!!
+        columns.any { column ->
+            block !in column && column.any { other ->
+                val otherBox = other.box!!
+                val overlap = min(box.top, otherBox.top) - max(box.bottom, otherBox.bottom)
+                overlap > TABLE_ROW_OVERLAP * min(box.height, otherBox.height)
+            }
+        }
+    }
+    return besideAnother >= TABLE_ROW_SHARE * all.size
+}
+
+/** Two single lines that share this much of their height sit on one row. */
+private const val TABLE_ROW_OVERLAP = 0.5f
+/** At least this share of single lines in columns sit on a row with another: a table. */
+private const val TABLE_ROW_SHARE = 0.8f
 
 private fun endsParagraphAfter(lines: List<PdfTextLine>, index: Int, paragraphStart: Int): Boolean {
     val line = lines[index]

@@ -3,6 +3,7 @@ package com.vangeaux.lagrange
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.ColorMatrix
@@ -45,9 +46,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.github.barteksc.pdfviewer.PDFView
 import com.github.barteksc.pdfviewer.util.FitPolicy
 import com.shockwave.pdfium.PdfiumCore
+import com.shockwave.pdfium.util.SizeF
 import java.io.File
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -199,6 +202,18 @@ internal fun pdfiumPagesAreReversed(preferences: PdfiumPreferences): Boolean =
 internal fun pdfiumMirroredPageIndex(pageIndex: Int, pageCount: Int, reversed: Boolean): Int =
     if (reversed) pageCount - 1 - pageIndex else pageIndex
 
+/** The mark over the sentence being read aloud lets the text through: about a third opaque. */
+private const val READ_ALOUD_HIGHLIGHT_ALPHA = 0x55
+
+/**
+ * The colour to paint the read aloud mark in for it to show as [color]. With `Invert PDF colors`
+ * on, the viewer's whole layer is inverted, the mark with it, so it is painted inverted.
+ */
+internal fun pdfReadAloudHighlightColor(color: Int, inverted: Boolean): Int {
+    val rgb = (if (inverted) color.inv() else color) and 0x00FFFFFF
+    return (READ_ALOUD_HIGHLIGHT_ALPHA shl 24) or rgb
+}
+
 /**
  * The typical page shape, read from a few pages of the file before the viewer has opened it.
  * Returns null when the file cannot be read this way; the loaded viewer is asked instead.
@@ -286,6 +301,9 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
     private var pdfReloadGeneration = 0
     /** Whether the document the viewer holds was loaded with its pages in reverse order. */
     private var pdfViewerPagesReversed = false
+    private var readAloudHighlight: PdfSpokenHighlight? = null
+    private var largestPageSize: Pair<Triple<Int, Int, Int>, SizeF>? = null
+    private val readAloudHighlightPaint = Paint().apply { style = Paint.Style.FILL }
     private val pdfLoadTracker = PdfViewerLoadTracker()
     private val pdfViewListener = object : PdfiumEngineProvider.Listener {
         override fun onConfigurePdfView(configurator: PDFView.Configurator) {
@@ -415,6 +433,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             title = { displayTitle },
             currentPageLocator = { pageLocators.getOrNull(currentPage) },
             onPageSpoken = ::followReadAloud,
+            onHighlightChanged = ::showReadAloudHighlight,
             onControlsVisibilityChanged = ::syncReadAloudControls,
             onBackgroundPlaybackChanged = ::onReadAloudBackgroundPlayback
         )
@@ -956,6 +975,8 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
      */
     private fun configurePdfView(configurator: PDFView.Configurator) {
         pdfLoadTracker.onLoadStarted()
+        largestPageSize = null
+        configurator.onDrawAll(::drawReadAloudHighlight)
         // Readium has just emptied the viewer and decides the page order for this load now.
         val preferences = currentPdfiumPreferences()
         pdfViewerPagesReversed = pdfiumPagesAreReversed(preferences)
@@ -1102,6 +1123,65 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             currentPage = pageIndex
             updateResult()
         }
+    }
+
+    private fun showReadAloudHighlight(highlight: PdfSpokenHighlight?) {
+        readAloudHighlight = highlight
+        (navigator?.let(::pdfDocumentView) as? PDFView)?.invalidate()
+    }
+
+    /** Marks the sentence being read aloud on its page, as the viewer draws each page. */
+    private fun drawReadAloudHighlight(
+        canvas: Canvas,
+        pageWidth: Float,
+        pageHeight: Float,
+        viewerPage: Int
+    ) {
+        val highlight = readAloudHighlight ?: return
+        val pdfView = navigator?.let(::pdfDocumentView) as? PDFView ?: return
+        val pageIndex = pdfiumMirroredPageIndex(
+            pageIndex = viewerPage,
+            pageCount = pdfView.pageCount,
+            reversed = pdfViewerPagesReversed
+        )
+        if (pageIndex != highlight.pageIndex) return
+        // The viewer centres a page narrower than the widest across the scroll, but hands this
+        // canvas over at the page's start along the scroll only.
+        var left = 0f
+        var top = 0f
+        val largest = pdfLargestPageSize(pdfView)
+        if (pdfView.isSwipeVertical) {
+            left = (pdfView.toCurrentScale(largest.width) - pageWidth) / 2
+        } else {
+            top = (pdfView.toCurrentScale(largest.height) - pageHeight) / 2
+        }
+        readAloudHighlightPaint.color = pdfReadAloudHighlightColor(
+            highlightTintForColor("yellow"),
+            inverted = readerPreferences.invertPdfColors
+        )
+        highlight.rects.forEach { rect ->
+            canvas.drawRect(
+                left + rect.left * pageWidth,
+                top + rect.top * pageHeight,
+                left + rect.right * pageWidth,
+                top + rect.bottom * pageHeight,
+                readAloudHighlightPaint
+            )
+        }
+    }
+
+    /** The widest and the tallest page as the viewer lays them out, kept for the loaded document. */
+    private fun pdfLargestPageSize(pdfView: PDFView): SizeF {
+        val key = Triple(pdfView.pageCount, pdfView.width, pdfView.height)
+        largestPageSize?.takeIf { it.first == key }?.let { return it.second }
+        var width = 0f
+        var height = 0f
+        for (page in 0 until pdfView.pageCount) {
+            val size = pdfView.getPageSize(page)
+            width = max(width, size.width)
+            height = max(height, size.height)
+        }
+        return SizeF(width, height).also { largestPageSize = key to it }
     }
 
     private fun syncReadAloudControls() {
