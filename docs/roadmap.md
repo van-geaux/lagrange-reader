@@ -19,7 +19,7 @@ This document contains current project direction only. Historical work orders an
 
 ## Active validation and follow-up
 
-- Issue [#379](https://github.com/van-geaux/lagrange-reader/issues/379): the foreground lifecycle fix registers the audiobook session explicitly, routes notification refreshes through Media3, and forwards Java listener callbacks without Kotlin default-method delegation. Focused emulator lifecycle coverage passes; affected-phone confirmation remains required before resolving the issue.
+- Issue [#379](https://github.com/van-geaux/lagrange-reader/issues/379): the foreground lifecycle fix registers the audiobook session explicitly, routes notification refreshes through Media3, and forwards Java listener callbacks without Kotlin default-method delegation. The maintainer reports the previous fix appears to work; collect broader affected-device feedback on the rebased prerelease before resolving the issue.
 
 1. [ ] Validate native AppAuth/Custom Tabs only after the upstream redirect and provider-registration prerequisites are available.
 2. [ ] Validate [#118](https://github.com/van-geaux/lagrange-reader/issues/118) PDF links and unsupported-scheme fallback on a connected device or emulator; automated verification is complete.
