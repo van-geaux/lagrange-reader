@@ -11,6 +11,31 @@ import org.junit.Test
 
 class LibrarySourceCatalogModuleTest {
     @Test
+    fun `folder-as-book library root presents books from its series`() = runBlocking {
+        val source = source("folder-root", LibrarySourceKind.WEBDAV).copy(
+            relativePath = "Selected",
+            organization = LibraryOrganization.FOLDER_AS_BOOK
+        )
+        val storage = FakeStorage()
+        storage.add(source, "Selected", folder("Test1", "Selected/Test1"))
+        storage.add(source, "Selected", folder("Test2", "Selected/Test2"))
+        storage.add(source, "Selected", file("Standalone.epub", "Selected/Standalone.epub"))
+        storage.add(source, "Selected/Test1", folder("Book A", "Selected/Test1/Book A"))
+        storage.add(source, "Selected/Test1", file("Book B.pdf", "Selected/Test1/Book B.pdf"))
+        storage.add(source, "Selected/Test1/Book A", file("Book A.epub", "Selected/Test1/Book A/Book A.epub"))
+        storage.add(source, "Selected/Test2", folder("Book C", "Selected/Test2/Book C"))
+        storage.add(source, "Selected/Test2/Book C", file("Book C.epub", "Selected/Test2/Book C/Book C.epub"))
+        val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Libraries" }
+
+        val libraryPage = module.loadBooksPage(source.id, 0)
+
+        assertTrue(libraryPage.navigationEntries.isEmpty())
+        assertEquals(listOf("Book A", "Book B", "Book C", "Standalone"), libraryPage.items.map { it.title })
+        assertEquals(listOf("Test1", "Test1", "Test2", "Standalone"), libraryPage.items.map { it.seriesName })
+        assertEquals(listOf(1.0, 2.0, 1.0, 1.0), libraryPage.items.map { it.seriesIndex })
+    }
+
+    @Test
     fun `multiple configured sources appear as independent libraries`() = runBlocking {
         val local = source("local", LibrarySourceKind.LOCAL_FOLDER)
         val remote = source("remote", LibrarySourceKind.WEBDAV)
@@ -101,8 +126,9 @@ class LibrarySourceCatalogModuleTest {
         val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Libraries" }
 
         val seriesPage = module.loadBooksPage(source.id, 0)
-        val bookPage = module.loadBooksPage(seriesPage.navigationEntries.single().targetId, 0)
+        val bookPage = seriesPage
 
+        assertTrue(seriesPage.navigationEntries.isEmpty())
         assertEquals("folder-books", bookPage.items.single().libraryId)
         assertEquals("Book One", bookPage.items.single().title)
         assertEquals("Series", bookPage.items.single().seriesName)
@@ -120,14 +146,14 @@ class LibrarySourceCatalogModuleTest {
         val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
 
         val root = module.loadBooksPage(source.id, 0)
-        val page = module.loadBooksPage(root.navigationEntries.single().targetId, 0)
+        val page = root
 
         assertEquals("Book One", page.items.single().title)
         assertEquals("Series", page.items.single().seriesName)
         assertEquals(MediaKind.EPUB, page.items.single().mediaKind)
         assertEquals("https://dav.example/library/Series/Book%20One/Book%201.epub", page.items.single().downloadUrl)
         assertEquals("https://dav.example/library/Series/Book%20One/Book%201.jpg", page.items.single().coverUrl)
-        assertEquals("Series", root.navigationEntries.single().title)
+        assertTrue(root.navigationEntries.isEmpty())
         assertTrue(page.navigationEntries.isEmpty())
     }
 
@@ -147,12 +173,12 @@ class LibrarySourceCatalogModuleTest {
         val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Libraries" }
 
         val libraryPage = module.loadBooksPage(source.id, 0)
-        val seriesPage = module.loadBooksPage(libraryPage.navigationEntries.single().targetId, 0)
+        val seriesPage = libraryPage
 
-        assertEquals(listOf("Series"), libraryPage.navigationEntries.map { it.title })
-        assertEquals("Standalone", libraryPage.items.single().title)
-        assertEquals("Standalone", libraryPage.items.single().seriesName)
-        assertEquals(1.0, libraryPage.items.single().seriesIndex)
+        assertTrue(libraryPage.navigationEntries.isEmpty())
+        assertEquals("Standalone", libraryPage.items.single { it.title == "Standalone" }.title)
+        assertEquals("Standalone", libraryPage.items.single { it.title == "Standalone" }.seriesName)
+        assertEquals(1.0, libraryPage.items.single { it.title == "Standalone" }.seriesIndex)
         val directBook = seriesPage.items.single { it.title == "01 Direct Book" }
         val folderBook = seriesPage.items.single { it.title == "02 Folder Book" }
         assertEquals("Series", directBook.seriesName)
@@ -190,7 +216,7 @@ class LibrarySourceCatalogModuleTest {
         )
 
         val root = module.loadBooksPage(source.id, 0)
-        val series = module.loadBooksPage(root.navigationEntries.single().targetId, 0)
+        val series = root
         val folderBook = series.items.single { it.title == "Folder Book" }
 
         assertEquals("Embedded Series", folderBook.seriesName)
@@ -217,7 +243,7 @@ class LibrarySourceCatalogModuleTest {
         val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
 
         val root = module.loadBooksPage(source.id, 0)
-        val page = module.loadBooksPage(root.navigationEntries.single().targetId, 0)
+        val page = root
 
         assertEquals("Book One", page.items.single().title)
         assertTrue(page.navigationEntries.isEmpty())
@@ -236,7 +262,7 @@ class LibrarySourceCatalogModuleTest {
         val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
 
         val root = module.loadBooksPage(source.id, 0)
-        val page = module.loadBooksPage(root.navigationEntries.single().targetId, 0)
+        val page = root
 
         assertEquals(2, page.items.size)
         assertEquals("https://dav.example/library/Series/Book%20One/cover.jpg", page.items.single { it.title == "Book One" }.coverUrl)
@@ -265,7 +291,8 @@ class LibrarySourceCatalogModuleTest {
         val module = LibrarySourceCatalogModule({ listOf(source) }, storage) { "Library root" }
 
         val root = module.loadBooksPage(source.id, 0)
-        val book = module.loadBooksPage(root.navigationEntries.single().targetId, 0).items.single()
+        assertTrue(root.navigationEntries.isEmpty())
+        val book = root.items.single()
         val detail = module.loadBookDetail(book)
 
         assertNotNull(detail)

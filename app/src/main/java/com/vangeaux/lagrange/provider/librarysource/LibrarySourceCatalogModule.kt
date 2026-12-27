@@ -80,7 +80,16 @@ internal class LibrarySourceCatalogModule(
         val navigation = mutableListOf<CatalogNavigationEntry>()
 
         if (atLibraryRoot) {
-            entries.filter(LibraryStorageEntry::isDirectory).forEach { navigation += it.toNavigation(source) }
+            if (source.organization == LibraryOrganization.FILE_AS_BOOK) {
+                entries.filter(LibraryStorageEntry::isDirectory).forEach { navigation += it.toNavigation(source) }
+            } else {
+                entries.filter(LibraryStorageEntry::isDirectory)
+                    .sortedWith(fileNameComparator())
+                    .forEach { seriesFolder ->
+                        val seriesEntries = storage.list(source, seriesFolder.relativePath)
+                        books += booksInSeriesFolder(source, seriesFolder.relativePath, seriesFolder.name, seriesEntries)
+                    }
+            }
             val standaloneFiles = entries.filter(::isSupportedBookFile).sortedWith(fileNameComparator())
             standaloneFiles.forEach { entry ->
                 val standaloneName = entry.name.substringBeforeLast('.', entry.name).ifBlank { entry.name }
@@ -89,23 +98,9 @@ internal class LibrarySourceCatalogModule(
                     ?.let(books::add)
             }
         } else if (atSeriesFolder) {
-            val candidates = entries.filter { entry ->
-                isSupportedBookFile(entry) ||
-                    (source.organization == LibraryOrganization.FOLDER_AS_BOOK && entry.isDirectory &&
-                        storage.list(source, entry.relativePath).any(::isSupportedBookFile))
-            }.sortedWith(compareBy<LibraryStorageEntry> { it.name.lowercase() }.thenBy { it.name })
             val seriesName = path.substringAfterLast('/').takeIf(String::isNotBlank)
-            candidates.forEachIndexed { index, entry ->
-                val seriesIndex = (index + 1).toDouble()
-                if (entry.isDirectory) {
-                    val children = storage.list(source, entry.relativePath)
-                    createBookFolder(source, entry, children, seriesFolder = path, fallbackIndex = seriesIndex)
-                        ?.let(books::add)
-                } else {
-                    entry.toBook(source, entries, seriesName, seriesIndex)
-                        ?.let { applyEmbeddedMetadata(source, entry, it) }
-                        ?.let(books::add)
-                }
+            if (seriesName != null) {
+                books += booksInSeriesFolder(source, path, seriesName, entries)
             }
         } else {
             entries.filter(LibraryStorageEntry::isDirectory).forEach { navigation += it.toNavigation(source) }
@@ -134,6 +129,32 @@ internal class LibrarySourceCatalogModule(
 
     private fun fileNameComparator(): Comparator<LibraryStorageEntry> =
         compareBy<LibraryStorageEntry> { it.name.lowercase() }.thenBy { it.name }
+
+    private suspend fun booksInSeriesFolder(
+        source: LibrarySource,
+        seriesFolderPath: String,
+        seriesName: String,
+        entries: List<LibraryStorageEntry>
+    ): List<BookSummary> {
+        val candidates = entries.filter { entry ->
+            isSupportedBookFile(entry) ||
+                (source.organization == LibraryOrganization.FOLDER_AS_BOOK && entry.isDirectory &&
+                    storage.list(source, entry.relativePath).any(::isSupportedBookFile))
+        }.sortedWith(fileNameComparator())
+        val books = mutableListOf<BookSummary>()
+        candidates.forEachIndexed { index, entry ->
+            val seriesIndex = (index + 1).toDouble()
+            if (entry.isDirectory) {
+                val children = storage.list(source, entry.relativePath)
+                createBookFolder(source, entry, children, seriesFolderPath, seriesIndex)?.let(books::add)
+            } else {
+                entry.toBook(source, entries, seriesName, seriesIndex)
+                    ?.let { applyEmbeddedMetadata(source, entry, it) }
+                    ?.let(books::add)
+            }
+        }
+        return books
+    }
 
     private fun bookFormatComparator(): Comparator<LibraryStorageEntry> =
         compareBy<LibraryStorageEntry> { formatRank(it.name.substringAfterLast('.', "").lowercase()) }

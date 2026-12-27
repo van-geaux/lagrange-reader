@@ -86,8 +86,8 @@ class LibrarySourceDownloadProjectionTest {
             val detailModule = LibrarySourceModuleSet(repository).detail
 
             val libraryRoot = catalog.loadBooksPage(source.id, 0)
-            val seriesPage = catalog.loadBooksPage(libraryRoot.navigationEntries.single().targetId, 0)
-            val book = seriesPage.items.single()
+            assertTrue(libraryRoot.navigationEntries.isEmpty())
+            val book = libraryRoot.items.single()
 
             assertTrue("library card must carry completed local state", book.isDownloaded)
             assertEquals(localFile.absolutePath, book.localPath)
