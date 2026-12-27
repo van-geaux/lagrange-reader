@@ -712,40 +712,27 @@ class AndroidAutoMediaLibraryTest {
     }
 
     @Test
-    fun authorDisplayNameFormatsLastFirstAndPreservesEdgeCases() {
-        assertEquals("Dinniman, Matt", androidAutoAuthorDisplayName("Matt Dinniman"))
-        assertEquals("Tolkien, J.R.R.", androidAutoAuthorDisplayName("J.R.R. Tolkien"))
-        assertEquals("Miller, Walter M. Jr.", androidAutoAuthorDisplayName("Walter M. Miller Jr."))
-        assertEquals("Miller, Walter M. Jr.", androidAutoAuthorDisplayName("Walter M. Miller, Jr."))
-        assertEquals("Dinniman, Matt", androidAutoAuthorDisplayName("Dinniman, Matt"))
-        assertEquals("Homer", androidAutoAuthorDisplayName("Homer"))
-        assertEquals(
-            "Neil Gaiman & Terry Pratchett",
-            androidAutoAuthorDisplayName("Neil Gaiman & Terry Pratchett")
-        )
-        assertEquals(
-            "Larry Niven and Jerry Pournelle",
-            androidAutoAuthorDisplayName("Larry Niven and Jerry Pournelle")
-        )
-    }
-
-    @Test
-    fun authorFoldersDisplayAndSortLastFirstWhilePreservingRawAuthorMediaId() {
+    fun authorFoldersDisplayRawNamesSortedAlphabetically() {
         val books = listOf(
             audioBook(id = "1", title = "Dungeon Crawler Carl", author = "Matt Dinniman"),
             audioBook(id = "2", title = "Dune", author = "Frank Herbert"),
             audioBook(id = "3", title = "Dune Messiah", author = "Frank Herbert"),
-            audioBook(id = "4", title = "The Hobbit", author = "J.R.R. Tolkien"),
+            audioBook(id = "4", title = "The Last Wish", author = "Andrzej Sapkowski, Danusia Stok (translator)"),
             audioBook(id = "5", title = "Foundation", author = "Isaac Asimov")
         )
 
         val folders = buildAndroidAutoAuthorFolderSpecs(catalogBooks = books, localBooks = emptyList())
         assertEquals(
-            listOf("Asimov, Isaac", "Dinniman, Matt", "Herbert, Frank", "Tolkien, J.R.R."),
+            listOf(
+                "Andrzej Sapkowski, Danusia Stok (translator)",
+                "Frank Herbert",
+                "Isaac Asimov",
+                "Matt Dinniman"
+            ),
             folders.map { it.title }
         )
 
-        val herbertFolder = folders.first { it.title == "Herbert, Frank" }
+        val herbertFolder = folders.first { it.title == "Frank Herbert" }
         assertEquals(
             AndroidAutoMediaId.Author("Frank Herbert"),
             AndroidAutoMediaId.parse(herbertFolder.mediaId)

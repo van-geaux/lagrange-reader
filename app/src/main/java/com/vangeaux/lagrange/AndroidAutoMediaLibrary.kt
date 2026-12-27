@@ -766,52 +766,6 @@ internal fun buildAndroidAutoSeriesBookSpecs(
         )
         .map { bookToAndroidAutoNodeSpec(it) }
 
-private val AUTHOR_NAME_SUFFIXES = setOf("jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "v", "phd", "ph.d.", "md", "m.d.")
-private val MULTI_AUTHOR_REGEX = Regex("(?i)(?:[&;/]|\\band\\b)")
-
-internal fun androidAutoAuthorDisplayName(authorName: String): String {
-    val trimmed = authorName.trim()
-    if (trimmed.isEmpty()) return ""
-    if (MULTI_AUTHOR_REGEX.containsMatchIn(trimmed)) return trimmed
-
-    val baseName: String
-    val explicitSuffix: String?
-    if (',' in trimmed) {
-        val beforeComma = trimmed.substringBefore(',').trim()
-        val afterComma = trimmed.substringAfter(',').trim()
-        if (afterComma.lowercase() in AUTHOR_NAME_SUFFIXES && beforeComma.isNotEmpty()) {
-            baseName = beforeComma
-            explicitSuffix = afterComma
-        } else {
-            return trimmed
-        }
-    } else {
-        baseName = trimmed
-        explicitSuffix = null
-    }
-
-    val tokens = baseName.split(Regex("\\s+")).filter { it.isNotBlank() }
-    if (tokens.size <= 1) return trimmed
-
-    val trailingSuffix = if (explicitSuffix == null && tokens.size > 2 && tokens.last().lowercase() in AUTHOR_NAME_SUFFIXES) {
-        tokens.last()
-    } else {
-        null
-    }
-    val nameTokens = if (trailingSuffix != null) tokens.dropLast(1) else tokens
-    val suffix = explicitSuffix ?: trailingSuffix
-    val lastName = nameTokens.last()
-    val givenNames = nameTokens.dropLast(1).joinToString(" ")
-    return if (suffix != null) {
-        "$lastName, $givenNames $suffix"
-    } else {
-        "$lastName, $givenNames"
-    }
-}
-
-internal fun androidAutoAuthorSortKey(authorName: String): String =
-    androidAutoAuthorDisplayName(authorName).lowercase()
-
 internal fun buildAndroidAutoAuthorFolderSpecs(
     catalogBooks: List<BookSummary>,
     localBooks: List<BookSummary>
@@ -825,8 +779,7 @@ internal fun buildAndroidAutoAuthorFolderSpecs(
 
     return grouped.values
         .mapNotNull { entries ->
-            val rawAuthor = entries.firstOrNull()?.first ?: return@mapNotNull null
-            val formattedName = androidAutoAuthorDisplayName(rawAuthor)
+            val displayName = entries.firstOrNull()?.first ?: return@mapNotNull null
             val books = entries.map { it.second }
             val representative = books.sortedWith(
                 compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
@@ -838,11 +791,11 @@ internal fun buildAndroidAutoAuthorFolderSpecs(
                 "$count audiobooks",
                 count
             )
-            formattedName to AndroidAutoNodeSpec(
-                mediaId = AndroidAutoMediaId.Author(rawAuthor).encode(),
-                title = formattedName,
+            AndroidAutoNodeSpec(
+                mediaId = AndroidAutoMediaId.Author(displayName).encode(),
+                title = displayName,
                 subtitle = countLabel,
-                artist = formattedName,
+                artist = displayName,
                 isBrowsable = true,
                 isPlayable = false,
                 mediaType = MediaMetadata.MEDIA_TYPE_ARTIST,
@@ -851,12 +804,7 @@ internal fun buildAndroidAutoAuthorFolderSpecs(
                 playableContentStyle = AndroidAutoContentStyle.LIST
             )
         }
-        .sortedWith(
-            compareBy<Pair<String, AndroidAutoNodeSpec>, String>(String.CASE_INSENSITIVE_ORDER) {
-                it.first
-            }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.second.mediaId }
-        )
-        .map { it.second }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
 }
 
 internal fun buildAndroidAutoAuthorBookSpecs(
