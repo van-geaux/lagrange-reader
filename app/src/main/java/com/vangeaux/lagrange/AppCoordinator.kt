@@ -1108,6 +1108,12 @@ class AppCoordinator internal constructor(
         switchToServerProfile(profile.id)
     }
 
+    fun cancelServerSetup(profileId: String) {
+        if (serverProfileStore?.readAll()?.any { it.id == profileId } == true) {
+            switchToServerProfile(profileId)
+        }
+    }
+
     fun switchToServerProfile(profileId: String) {
         val profile = serverProfileStore?.readAll()?.firstOrNull { it.id == profileId } ?: return
         changeServer(profile.serverUrl, profile.providerId, profile.displayName, profile.id)
@@ -1592,9 +1598,12 @@ class AppCoordinator internal constructor(
                     makeActive = true
                 )
             }
+            val returnProfileId = serverProfileStore?.readAll()
+                ?.firstOrNull { serverUrlsMatch(it.serverUrl, oldServerUrl) }
+                ?.id
             sessionHistoryStore?.clearServer(oldServerUrl)
             serverSelectionModule()?.clearServer() ?: repository.clearServer()
-            _screen.value = AppScreen.ServerSetup()
+            _screen.value = AppScreen.ServerSetup(returnProfileId = returnProfileId)
         }
     }
 

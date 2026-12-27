@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -17,14 +18,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -73,13 +77,19 @@ internal fun ServerSetupScreen(
     message: String?,
     onSwitchServer: (String) -> Unit,
     onContinue: (String, String, String) -> Unit,
-    onAddLibrarySource: (LibrarySource, String?, String?) -> Unit
+    onAddLibrarySource: (LibrarySource, String?, String?) -> Unit,
+    onCancel: (() -> Unit)? = null,
+    onRemoveServer: ((String) -> Unit)? = null,
+    returnProfileId: String? = null
 ) {
     var server by remember(initialServerUrl) { mutableStateOf(initialServerUrl) }
     var serverName by remember(initialServerUrl, initialServerName) { mutableStateOf(initialServerName) }
     var providerId by remember(initialServerUrl, initialProviderId) { mutableStateOf(initialProviderId) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
+    var profilePendingRemoval by remember { mutableStateOf<ServerProfile?>(null) }
+    var removedProfileIds by remember { mutableStateOf(emptySet<String>()) }
+    val activeCancel = onCancel?.takeUnless { returnProfileId in removedProfileIds }
     var sourceEditorKind by rememberSaveable(initialServerUrl, initialProviderId) {
         mutableStateOf<LibrarySourceKind?>(null)
     }
@@ -107,14 +117,14 @@ internal fun ServerSetupScreen(
     }
     val providerButtonLabel = providerId.takeIf { it.isNotBlank() }
         ?.let(::serverProviderDisplayName)
-        ?: stringResource(R.string.setup_select_server_type)
+        ?: stringResource(R.string.setup_select_connection_type)
     val serverUrlDescription = stringResource(
         R.string.setup_server_url_description,
         serverProviderDisplayName(providerId)
     )
     val submit = {
         if (providerId.isBlank()) {
-            errorRes = R.string.setup_select_server_type_error
+            errorRes = R.string.setup_select_connection_type_error
         } else {
             val normalized = if (providerId == PROVIDER_OPDS) {
                 normalizeOpdsFeedUrl(server)
@@ -128,9 +138,18 @@ internal fun ServerSetupScreen(
             }
         }
     }
+    BackHandler(enabled = activeCancel != null) { activeCancel?.invoke() }
 
     Scaffold(
-        topBar = { BookOrbitTopBar(title = stringResource(R.string.setup_title_connect)) },
+        topBar = {
+            BookOrbitTopBar(title = stringResource(R.string.setup_title_connect)) {
+                activeCancel?.let { cancel ->
+                    TextButton(onClick = cancel) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                }
+            }
+        },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Box(
@@ -155,48 +174,113 @@ internal fun ServerSetupScreen(
                 if (!message.isNullOrBlank()) {
                     OrbitMessage(message, tone = OrbitMessageTone.ERROR)
                 }
-                Text(stringResource(R.string.setup_server_type_title), style = MaterialTheme.typography.titleMedium)
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { providerMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            providerButtonLabel,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = providerMenuExpanded,
+                Text(stringResource(R.string.setup_connection_type_title), style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(
+                    onClick = { providerMenuExpanded = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                ) {
+                    Text(
+                        providerButtonLabel,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text("⌄", style = MaterialTheme.typography.titleMedium)
+                }
+                if (providerMenuExpanded) {
+                    ModalBottomSheet(
                         onDismissRequest = { providerMenuExpanded = false },
-                        modifier = Modifier.fillMaxWidth()
+                        containerColor = MaterialTheme.colorScheme.surface
                     ) {
-                        listOf(
-                            PROVIDER_BOOKORBIT, PROVIDER_KOMGA, PROVIDER_KAVITA, PROVIDER_GRIMMORY,
-                            PROVIDER_AUDIOBOOKSHELF, PROVIDER_OPDS, PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV
-                        ).forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(serverProviderDisplayName(option)) },
-                                onClick = {
-                                    if (option == PROVIDER_LIBRARY_SOURCE || option == PROVIDER_WEBDAV) {
-                                        sourceEditorKind = if (option == PROVIDER_WEBDAV) {
-                                            LibrarySourceKind.WEBDAV
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.84f)
+                                    .widthIn(max = 480.dp)
+                                    .padding(bottom = 24.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    stringResource(R.string.setup_choose_connection_type),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                                listOf(
+                                    PROVIDER_BOOKORBIT, PROVIDER_KOMGA, PROVIDER_KAVITA, PROVIDER_GRIMMORY,
+                                    PROVIDER_AUDIOBOOKSHELF, PROVIDER_OPDS, PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV
+                                ).forEach { option ->
+                                    val selected = option == providerId
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("server-setup-provider-option-$option")
+                                            .clickable {
+                                                if (option == PROVIDER_LIBRARY_SOURCE || option == PROVIDER_WEBDAV) {
+                                                    sourceEditorKind = if (option == PROVIDER_WEBDAV) {
+                                                        LibrarySourceKind.WEBDAV
+                                                    } else {
+                                                        LibrarySourceKind.LOCAL_FOLDER
+                                                    }
+                                                } else {
+                                                    providerId = option
+                                                }
+                                                providerMenuExpanded = false
+                                                errorRes = null
+                                            },
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.secondaryContainer
                                         } else {
-                                            LibrarySourceKind.LOCAL_FOLDER
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                                         }
-                                    } else {
-                                        providerId = option
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                serverProviderDisplayName(option),
+                                                modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
+                                            if (option == PROVIDER_OPDS ||
+                                                option == PROVIDER_LIBRARY_SOURCE ||
+                                                option == PROVIDER_WEBDAV
+                                            ) {
+                                                Surface(
+                                                    shape = MaterialTheme.shapes.small,
+                                                    color = MaterialTheme.colorScheme.surface
+                                                ) {
+                                                    Text(
+                                                        stringResource(R.string.setup_no_progress_sync),
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            if (selected) {
+                                                Text(
+                                                    "✓",
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    style = MaterialTheme.typography.titleMedium
+                                                )
+                                            }
+                                        }
                                     }
-                                    providerMenuExpanded = false
-                                    errorRes = null
                                 }
-                            )
+                            }
                         }
                     }
                 }
-                if (providerId.isBlank() && errorRes == R.string.setup_select_server_type_error) {
+                if (providerId.isBlank() && errorRes == R.string.setup_select_connection_type_error) {
                     Text(
-                        text = stringResource(R.string.setup_select_server_type_error),
+                        text = stringResource(R.string.setup_select_connection_type_error),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -254,18 +338,45 @@ internal fun ServerSetupScreen(
                         Text(stringResource(R.string.common_retry))
                     }
                 }
-                if (configuredServerProfiles.isNotEmpty()) {
+                val visibleProfiles = configuredServerProfiles.filterNot { it.id in removedProfileIds }
+                if (visibleProfiles.isNotEmpty()) {
                     Text(stringResource(R.string.setup_configured_servers), style = MaterialTheme.typography.titleMedium)
-                    configuredServerProfiles.forEach { profile ->
+                    visibleProfiles.forEach { profile ->
+                        val isCurrent = profile.id == returnProfileId ||
+                            serverUrlsMatch(profile.serverUrl, initialServerUrl)
                         ConfiguredServerCard(
                             profile = profile,
-                            isCurrent = serverUrlsMatch(profile.serverUrl, initialServerUrl),
+                            isCurrent = isCurrent,
                             onClick = { onSwitchServer(profile.id) },
+                            onRemove = onRemoveServer?.let { { profilePendingRemoval = profile } }
                         )
                     }
                 }
             }
         }
+    }
+    profilePendingRemoval?.let { profile ->
+        AlertDialog(
+            onDismissRequest = { profilePendingRemoval = null },
+            title = { Text(stringResource(R.string.setup_remove_server_title)) },
+            text = { Text(stringResource(R.string.setup_remove_server_message, profile.displayName)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        profilePendingRemoval = null
+                        onRemoveServer?.invoke(profile.id)
+                        removedProfileIds = removedProfileIds + profile.id
+                    }
+                ) {
+                    Text(stringResource(R.string.setup_remove))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { profilePendingRemoval = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
     }
 }
 
@@ -278,6 +389,10 @@ internal fun ConfiguredServerCard(
     onClick: () -> Unit,
     onRemove: (() -> Unit)? = null
 ) {
+    val removeDescription = stringResource(
+        R.string.setup_remove_server_content_description,
+        profile.displayName
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -332,8 +447,27 @@ internal fun ConfiguredServerCard(
             }
         }
         onRemove?.let { remove ->
-            TextButton(onClick = remove) {
-                Text(if (isCurrent) stringResource(R.string.setup_current) else stringResource(R.string.setup_remove))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isCurrent) {
+                    Text(
+                        stringResource(R.string.setup_current),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(
+                    onClick = remove,
+                    modifier = Modifier.semantics {
+                        contentDescription = removeDescription
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
