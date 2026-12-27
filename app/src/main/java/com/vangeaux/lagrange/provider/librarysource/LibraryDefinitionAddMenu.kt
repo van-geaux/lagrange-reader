@@ -110,7 +110,7 @@ internal fun LibraryDefinitionAddMenu(
                         Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
                             entries.orEmpty().filter(LibraryStorageEntry::isDirectory).forEach { folder ->
                                 Text(
-                                    text = "📁 ${folder.name}",
+                                    text = stringResource(R.string.library_source_folder_entry, folder.name),
                                     modifier = Modifier.fillMaxWidth().clickable { path = folder.relativePath }.padding(10.dp)
                                 )
                             }

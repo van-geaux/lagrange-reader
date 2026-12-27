@@ -169,6 +169,7 @@
     <string name="library_source_library_path">Library folder: %1$s</string>
     <string name="library_source_path_hint">Choose a folder inside the root. You can create multiple libraries from the same root.</string>
     <string name="library_source_path_up">Parent folder</string>
+    <string name="library_source_folder_entry">📁 %1$s</string>
     <string name="library_source_no_roots">Add a local folder or WebDAV root before creating a library.</string>
     <string name="library_source_library_organization">How should books be organized?</string>
     <string name="library_source_file_as_book">File as book</string>
