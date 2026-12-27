@@ -1,5 +1,8 @@
 package com.vangeaux.lagrange
 
+import kotlin.math.max
+import kotlin.math.min
+
 /*
  * A PDF stores a page as lines of text with no word about paragraphs, sentences that run on to the
  * next page, or which lines are the book title and page number repeated on every page. Read aloud
@@ -76,6 +79,112 @@ internal fun pdfHasLetterOrDigit(text: CharSequence): Boolean {
         index += Character.charCount(codePoint)
     }
     return false
+}
+
+/** How many letters and digits, in any script, are in the text between [start] and [end]. */
+internal fun pdfLetterOrDigitCount(
+    text: CharSequence,
+    start: Int = 0,
+    end: Int = text.length
+): Int {
+    var count = 0
+    var index = start
+    while (index < end) {
+        val codePoint = Character.codePointAt(text, index)
+        if (Character.isLetterOrDigit(codePoint)) count++
+        index += Character.charCount(codePoint)
+    }
+    return count
+}
+
+/**
+ * A paragraph to speak. [glyphs] says where its letters and digits are drawn on its page, the
+ * first glyph for the first letter or digit: it may stop short of the text's end, as where the
+ * paragraph finishes a sentence on the next page, and is empty when that is not known.
+ */
+internal class PdfSpokenParagraph(val text: String, val glyphs: List<PdfGlyph> = emptyList()) {
+    /** The paragraph from [start] on, as text cut from its front. */
+    fun from(start: Int): PdfSpokenParagraph {
+        val rest = text.substring(start).trim()
+        val dropped = pdfLetterOrDigitCount(text) - pdfLetterOrDigitCount(rest)
+        return PdfSpokenParagraph(rest, glyphs.drop(dropped))
+    }
+
+    fun followedBy(more: String) = PdfSpokenParagraph("$text $more", glyphs)
+
+    /** The paragraph cut into pieces short enough to speak: see [pdfSpeakablePieces]. */
+    fun pieces(): List<PdfSpokenParagraph> {
+        val texts = pdfSpeakablePieces(text)
+        if (texts.size == 1) return listOf(PdfSpokenParagraph(texts[0], glyphs))
+        var offset = 0
+        return texts.map { piece ->
+            val count = pdfLetterOrDigitCount(piece)
+            val own = if (offset < glyphs.size) {
+                glyphs.subList(offset, min(glyphs.size, offset + count))
+            } else {
+                emptyList()
+            }
+            offset += count
+            PdfSpokenParagraph(piece, own)
+        }
+    }
+}
+
+/** A run of text on one line of a page, in page points with y growing upwards. */
+internal data class PdfTextRect(val left: Float, val right: Float, val bottom: Float, val top: Float)
+
+/**
+ * Where [sentence] is drawn, a rectangle for each line it is on, or an empty list when that is not
+ * known. [sentence] is a piece of the paragraph's text and [before] the text just ahead of it, as
+ * much as there is to tell where it is when the paragraph says the same words twice.
+ */
+internal fun pdfSentenceRects(
+    paragraph: PdfSpokenParagraph,
+    sentence: String,
+    before: String?
+): List<PdfTextRect> {
+    if (paragraph.glyphs.isEmpty() || sentence.isBlank()) return emptyList()
+    val text = paragraph.text
+    val start = before?.takeIf { it.isNotEmpty() }
+        ?.let { text.indexOf(it + sentence).takeIf { at -> at >= 0 }?.plus(it.length) }
+        ?: text.indexOf(sentence).takeIf { it >= 0 }
+        ?: return emptyList()
+    val first = pdfLetterOrDigitCount(text, 0, start)
+    val last = min(paragraph.glyphs.size, first + pdfLetterOrDigitCount(sentence))
+    if (first >= last) return emptyList()
+    return pdfGlyphRects(paragraph.glyphs.subList(first, last))
+}
+
+/**
+ * The glyphs as rectangles, one for each run of them along a line. A glyph on another line, or
+ * further down or back along the same one, as where PDFium ran two printed lines together, starts
+ * a new run.
+ */
+internal fun pdfGlyphRects(glyphs: List<PdfGlyph>): List<PdfTextRect> {
+    val rects = mutableListOf<PdfTextRect>()
+    var run: PdfTextRect? = null
+    var runLine = -1
+    for (glyph in glyphs) {
+        val current = run
+        val height = current?.let { it.top - it.bottom } ?: 0f
+        val continues = current != null && glyph.line == runLine &&
+            glyph.bottom < current.top && glyph.top > current.bottom &&
+            glyph.left >= current.left - height
+        run = if (continues) {
+            PdfTextRect(
+                min(current!!.left, glyph.left),
+                max(current.right, glyph.right),
+                min(current.bottom, glyph.bottom),
+                max(current.top, glyph.top)
+            )
+        } else {
+            current?.let(rects::add)
+            runLine = glyph.line
+            PdfTextRect(glyph.left, glyph.right, glyph.bottom, glyph.top)
+        }
+    }
+    run?.let(rects::add)
+    return rects
 }
 
 /**
@@ -158,8 +267,17 @@ internal fun pdfParagraphs(lines: List<String>): List<String> {
 internal fun pdfJoinLines(
     lines: List<String>,
     endsParagraphAfter: (index: Int, paragraphStart: Int) -> Boolean
-): List<String> {
-    val paragraphs = mutableListOf<String>()
+): List<String> = pdfJoinLineRanges(lines, endsParagraphAfter).map(PdfJoinedLines::text)
+
+/** A paragraph [pdfJoinLineRanges] made, and the first and last of the lines it was made from. */
+internal class PdfJoinedLines(val text: String, val firstLine: Int, val lastLine: Int)
+
+/** [pdfJoinLines], saying which lines each paragraph was made from. */
+internal fun pdfJoinLineRanges(
+    lines: List<String>,
+    endsParagraphAfter: (index: Int, paragraphStart: Int) -> Boolean
+): List<PdfJoinedLines> {
+    val paragraphs = mutableListOf<PdfJoinedLines>()
     val current = StringBuilder()
     var joinNextDirectly = false
     var paragraphStart = 0
@@ -171,7 +289,9 @@ internal fun pdfJoinLines(
             .replace(whitespaceRun, " ")
             .trim()
             .replace(leadingMarks, "")
-        if (pdfHasLetterOrDigit(text)) paragraphs += text
+        if (pdfHasLetterOrDigit(text)) {
+            paragraphs += PdfJoinedLines(text, paragraphStart, nextStart - 1)
+        }
         current.clear()
         joinNextDirectly = false
         paragraphStart = nextStart
@@ -255,32 +375,38 @@ internal class PdfSpeechPages private constructor(
     }
 
     private val lines = PageCache<List<PdfTextLine>>()
-    private val bodies = PageCache<List<String>>()
+    private val bodies = PageCache<List<PdfSpokenParagraph>>()
 
     /**
      * Empty for a page with nothing to speak, such as a scan or a blank page. [startPage] is the
      * page reading aloud was started on. It keeps its first sentence even when that looks like
      * the end of one from the page before: the listener asked for this page from the top.
      */
-    fun paragraphs(pageIndex: Int, startPage: Int? = null): List<String> {
+    fun paragraphs(pageIndex: Int, startPage: Int? = null): List<String> =
+        spokenParagraphs(pageIndex, startPage).map(PdfSpokenParagraph::text)
+
+    /** [paragraphs] with where each one's letters and digits are drawn on the page. */
+    fun spokenParagraphs(pageIndex: Int, startPage: Int? = null): List<PdfSpokenParagraph> {
         if (pageIndex !in 0 until pageCount) return emptyList()
         val own = ownParagraphs(pageIndex, startPage)
         val carriedIn = carriedBack(pageIndex + 1, startPage)
         val paragraphs = when {
             carriedIn.isEmpty() -> own
-            own.isEmpty() -> listOf(carriedIn)
-            else -> own.dropLast(1) + "${own.last()} $carriedIn"
+            own.isEmpty() -> listOf(PdfSpokenParagraph(carriedIn))
+            else -> own.dropLast(1) + own.last().followedBy(carriedIn)
         }
-        return paragraphs.flatMap(::pdfSpeakablePieces)
+        return paragraphs.flatMap(PdfSpokenParagraph::pieces)
     }
 
     /** The page's paragraphs without the sentence end that belongs to the page before. */
-    private fun ownParagraphs(pageIndex: Int, startPage: Int?): List<String> {
+    private fun ownParagraphs(pageIndex: Int, startPage: Int?): List<PdfSpokenParagraph> {
         val body = body(pageIndex)
         val carried = carriedBack(pageIndex, startPage)
         if (carried.isEmpty()) return body
-        val rest = pdfLeadingSentenceEnd(body.first()).second
-        return if (rest.isEmpty()) body.drop(1) else listOf(rest) + body.drop(1)
+        val first = body.first()
+        val rest = pdfLeadingSentenceEnd(first.text).second
+        if (rest.isEmpty()) return body.drop(1)
+        return listOf(first.from(first.text.length - rest.length)) + body.drop(1)
     }
 
     /** What the start of this page gives back to the page before to finish its last sentence. */
@@ -288,20 +414,20 @@ internal class PdfSpeechPages private constructor(
         if (pageIndex == startPage) return ""
         if (pageIndex !in 1 until pageCount) return ""
         val previous = body(pageIndex - 1).lastOrNull() ?: return ""
-        if (!pdfEndsMidSentence(previous)) return ""
+        if (!pdfEndsMidSentence(previous.text)) return ""
         val first = body(pageIndex).firstOrNull() ?: return ""
-        return pdfLeadingSentenceEnd(first).first
+        return pdfLeadingSentenceEnd(first.text).first
     }
 
-    private fun body(pageIndex: Int): List<String> = bodies.get(pageIndex) {
+    private fun body(pageIndex: Int): List<PdfSpokenParagraph> = bodies.get(pageIndex) {
         val neighbours = (pageIndex - 2..pageIndex + 2)
             .filter { it != pageIndex && it in 0 until pageCount }
             .map(::lines)
         val body = pdfBodyLines(lines(pageIndex), neighbours, PdfTextLine::text)
         if (body.all { line -> line.text.isEmpty() || line.box != null }) {
-            pdfLaidOutParagraphs(body)
+            pdfLaidOutSpokenParagraphs(body)
         } else {
-            pdfParagraphs(body.map(PdfTextLine::text))
+            pdfParagraphs(body.map(PdfTextLine::text)).map { PdfSpokenParagraph(it) }
         }
     }
 

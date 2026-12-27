@@ -12,6 +12,40 @@ import org.readium.r2.shared.publication.services.content.ContentService
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.mediatype.MediaType
 
+/** A rectangle on a drawn page, as fractions of its width from the left and height from the top. */
+internal data class PdfViewRect(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+/** Where the sentence being read aloud is drawn: on page [pageIndex], counted from zero. */
+internal data class PdfSpokenHighlight(val pageIndex: Int, val rects: List<PdfViewRect>)
+
+/**
+ * [rect] on the drawn page, with a little room around the letters so that the mark covers
+ * capitals and descenders alike.
+ */
+internal fun pdfViewRect(rect: PdfTextRect, toView: PdfPageToView): PdfViewRect {
+    val pad = (rect.top - rect.bottom) * HIGHLIGHT_PADDING
+    val left = rect.left - pad
+    val right = rect.right + pad
+    val bottom = rect.bottom - pad
+    val top = rect.top + pad
+    val xs = floatArrayOf(
+        toView.across(left, bottom),
+        toView.across(right, top),
+        toView.across(left, top),
+        toView.across(right, bottom)
+    )
+    val ys = floatArrayOf(
+        toView.down(left, bottom),
+        toView.down(right, top),
+        toView.down(left, top),
+        toView.down(right, bottom)
+    )
+    return PdfViewRect(xs.min(), ys.min(), xs.max(), ys.max())
+}
+
+/** Room around a highlighted run, as a share of its height. */
+private const val HIGHLIGHT_PADDING = 0.15f
+
 /** A paragraph of a PDF, counted from the first paragraph of its page. */
 internal data class PdfSpeechPosition(val pageIndex: Int, val paragraphIndex: Int)
 
@@ -146,6 +180,42 @@ internal class PdfTextContentService(
     fun startAt(locator: Locator?): Int =
         pdfSpeechStartPage(locator?.locations?.position, locator?.locations?.progression, pageCount)
             .also { startPage = it }
+
+    private val pagesToView = object : LinkedHashMap<Int, PdfPageToView?>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, PdfPageToView?>?) =
+            size > 8
+    }
+
+    /**
+     * Where the sentence being spoken is drawn on its page, for the reader to mark: [locator] is a
+     * read aloud locator of this document, with the sentence as its highlight. Null when that is
+     * not known. Reads the file: not for the main thread.
+     */
+    fun spokenHighlight(locator: Locator): PdfSpokenHighlight? {
+        val pageIndex = locator.locations.position?.minus(1)?.takeIf { it in 0 until pageCount }
+            ?: return null
+        val sentence = locator.text.highlight ?: return null
+        val paragraphs = speech.spokenParagraphs(pageIndex, startPage)
+        if (paragraphs.isEmpty()) return null
+        val paragraph = paragraphs[
+            pdfSpeechStartParagraph(
+                locator.locations.progression,
+                pageIndex,
+                pageCount,
+                paragraphs.size
+            )
+        ]
+        val rects = pdfSentenceRects(paragraph, sentence, locator.text.before)
+        if (rects.isEmpty()) return null
+        val toView = synchronized(pagesToView) {
+            if (pageIndex in pagesToView) {
+                pagesToView[pageIndex]
+            } else {
+                textSource.pageToView(pageIndex).also { pagesToView[pageIndex] = it }
+            }
+        } ?: return null
+        return PdfSpokenHighlight(pageIndex, rects.map { pdfViewRect(it, toView) })
+    }
 
     /**
      * The first page from [fromPageIndex] on with something to speak, or null when there is none,

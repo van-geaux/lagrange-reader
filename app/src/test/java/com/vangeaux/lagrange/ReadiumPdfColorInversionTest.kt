@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ReadiumPdfColorInversionTest {
@@ -30,5 +31,13 @@ class ReadiumPdfColorInversionTest {
             pdfColorMatrix(inverted = false),
             0f
         )
+    }
+
+    @Test
+    fun `the read aloud mark is painted inverted so inverted colors still show it yellow`() {
+        val yellow = 0xFFFFEB3B.toInt()
+
+        assertEquals(0x55FFEB3B, pdfReadAloudHighlightColor(yellow, inverted = false))
+        assertEquals(0x550014C4, pdfReadAloudHighlightColor(yellow, inverted = true))
     }
 }

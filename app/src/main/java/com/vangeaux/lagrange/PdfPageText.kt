@@ -23,6 +23,12 @@ internal interface PdfPageTextSource {
     fun pageLines(pageIndex: Int): List<PdfTextLine>? = pageText(pageIndex)?.let(::pdfTextLines)
 
     /**
+     * How the page's points map to the page as the viewer draws it, or null when that cannot be
+     * read. Reads the file: not for the main thread.
+     */
+    fun pageToView(pageIndex: Int): PdfPageToView? = null
+
+    /**
      * The first page from [fromPageIndex] on that has any words in it, or null when none does, as
      * in a scanned book. Gives up with null once [isActive] says the answer is no longer wanted.
      */
@@ -38,6 +44,26 @@ internal interface PdfPageTextSource {
 
 internal fun pdfTextHasWords(pageText: String?): Boolean =
     pageText != null && pdfHasLetterOrDigit(pageText)
+
+/**
+ * Maps a point in page points, y growing upwards, to where the viewer draws it: as fractions of
+ * the drawn page's width from its left edge and of its height from its top.
+ */
+internal class PdfPageToView(private val values: FloatArray) {
+    init {
+        require(values.size == 6)
+    }
+
+    fun across(x: Float, y: Float): Float = values[0] * x + values[1] * y + values[2]
+
+    fun down(x: Float, y: Float): Float = values[3] * x + values[4] * y + values[5]
+
+    companion object {
+        /** A page of [width] by [height] points with no crop box offset or rotation. */
+        fun plain(width: Float, height: Float) =
+            PdfPageToView(floatArrayOf(1f / width, 0f, 0f, 0f, -1f / height, 1f))
+    }
+}
 
 /**
  * The PDFium wrapper serialises all of its calls on one private lock. PDFium is not thread-safe,
@@ -66,11 +92,18 @@ internal object PdfiumPageTextNative {
     /** The page's characters with their boxes, as [pdfLinesFromChars] reads them, or null. */
     fun pageChars(pagePointer: Long): FloatArray? = if (loaded) nativePageChars(pagePointer) else null
 
+    /** How the page's points map to the drawn page, or null. */
+    fun pageToView(pagePointer: Long): PdfPageToView? =
+        if (loaded) nativePageToView(pagePointer)?.let(::PdfPageToView) else null
+
     @JvmStatic
     private external fun nativePageText(pagePointer: Long): String?
 
     @JvmStatic
     private external fun nativePageChars(pagePointer: Long): FloatArray?
+
+    @JvmStatic
+    private external fun nativePageToView(pagePointer: Long): FloatArray?
 }
 
 /**
@@ -106,6 +139,14 @@ internal class PdfiumPageTextSource(
             val page = core.openPage(document, pageIndex)
             PdfiumPageTextNative.pageChars(page)?.let(::pdfLinesFromChars)
                 ?: PdfiumPageTextNative.pageText(page)?.let(::pdfTextLines)
+        }
+    }
+
+    override fun pageToView(pageIndex: Int): PdfPageToView? = withDocument { core, document ->
+        if (pageIndex !in 0 until core.getPageCount(document)) {
+            null
+        } else {
+            PdfiumPageTextNative.pageToView(core.openPage(document, pageIndex))
         }
     }
 

@@ -96,12 +96,13 @@ class PdfTextLayoutTest {
             line("space contains a few hydrogen atoms.", 480f, 660f, 488f)
         )
 
+        // The captions' column starts well above the text on the left, so it is read first.
         assertEquals(
             listOf(
-                "He or she would be unable to breathe, but would still have time to reach " +
-                    "safety before losing consciousness",
                 "THE ATMOSPHERE protects Earth from harmful radiation and the full heat of the Sun.",
-                "OUTER SPACE Even in places far from stars, space contains a few hydrogen atoms."
+                "OUTER SPACE Even in places far from stars, space contains a few hydrogen atoms.",
+                "He or she would be unable to breathe, but would still have time to reach " +
+                    "safety before losing consciousness"
             ),
             pdfLaidOutParagraphs(lines)
         )
@@ -250,6 +251,184 @@ class PdfTextLayoutTest {
 
         val textOnly = PdfSpeechPages.laidOut(1) { pdfTextLines("A short caption\nover two lines") }
         assertEquals(listOf("A short caption over two lines"), textOnly.paragraphs(0))
+    }
+
+    @Test
+    fun `columns under a title are read one after the other`() {
+        val lines = listOf(
+            // Drawn right column first, as an illustrated page often is.
+            line("The right column has its own text in it.", 320f, 560f, 600f),
+            line("", 0f, 0f, 0f),
+            line("The left column starts here and", 40f, 280f, 600f),
+            line("goes on for a second line.", 40f, 270f, 588f),
+            line("", 0f, 0f, 0f),
+            line("Space", 40f, 300f, 700f, glyph = 30f),
+            line("", 0f, 0f, 0f),
+            line("Its second paragraph is lower down.", 40f, 280f, 560f)
+        )
+
+        assertEquals(
+            listOf(
+                "Space",
+                "The left column starts here and goes on for a second line.",
+                "Its second paragraph is lower down.",
+                "The right column has its own text in it."
+            ),
+            pdfLaidOutParagraphs(lines)
+        )
+    }
+
+    @Test
+    fun `headings side by side each go with the text under them`() {
+        val lines = listOf(
+            line("EARTH AND MOON", 60f, 190f, 173f),
+            line("THE SOLAR SYSTEM", 286f, 420f, 173f),
+            line("Earth's nearest neighbor is the Moon, our", 60f, 250f, 160f),
+            line("planet's only natural satellite.", 60f, 240f, 148f),
+            line("Earth is one of many objects that orbit the", 286f, 560f, 160f),
+            line("star we call the Sun.", 286f, 500f, 148f)
+        )
+
+        assertEquals(
+            listOf(
+                "EARTH AND MOON",
+                "Earth's nearest neighbor is the Moon, our planet's only natural satellite.",
+                "THE SOLAR SYSTEM",
+                "Earth is one of many objects that orbit the star we call the Sun."
+            ),
+            pdfLaidOutParagraphs(lines)
+        )
+    }
+
+    @Test
+    fun `a box low on the left is read after the text higher up`() {
+        val lines = listOf(
+            line("ESCAPING GRAVITY", 35f, 92f, 140f),
+            line("", 0f, 0f, 0f),
+            line("IN A VACUUM", 120f, 210f, 728f),
+            line("A place without any air is a vacuum.", 120f, 350f, 712f)
+        )
+
+        assertEquals(
+            listOf("IN A VACUUM", "A place without any air is a vacuum.", "ESCAPING GRAVITY"),
+            pdfLaidOutParagraphs(lines)
+        )
+    }
+
+    @Test
+    fun `a table of single lines reads a row at a time`() {
+        val lines = listOf(
+            line("Diameter", 40f, 90f, 500f),
+            line("", 0f, 0f, 0f),
+            line("12,756 km", 200f, 250f, 500f),
+            line("", 0f, 0f, 0f),
+            line("Moons", 40f, 80f, 485f),
+            line("", 0f, 0f, 0f),
+            line("1", 200f, 205f, 485f)
+        )
+
+        assertEquals(listOf("Diameter", "12,756 km", "Moons", "1"), pdfLaidOutParagraphs(lines))
+    }
+
+    @Test
+    fun `blocks that overlap are read from the top down`() {
+        val lines = listOf(
+            // Reaching up beside the paragraph's last line.
+            line("PYRAMID This temple has 365 steps.", 180f, 400f, 145f),
+            line("", 0f, 0f, 0f),
+            line("Ancient peoples watched the sky with care", 40f, 240f, 160f),
+            line("and kept calendars by what they saw.", 40f, 230f, 148f)
+        )
+
+        assertEquals(
+            listOf(
+                "Ancient peoples watched the sky with care and kept calendars by what they saw.",
+                "PYRAMID This temple has 365 steps."
+            ),
+            pdfLaidOutParagraphs(lines)
+        )
+    }
+
+    @Test
+    fun `each letter and digit keeps where it is drawn`() {
+        val chars = Chars()
+            .text("Hi", left = 10f, bottom = 100f, height = 8f)
+            .generated(' ')
+            .text("you2", left = 30f, bottom = 99f, height = 9f)
+            .build()
+
+        val glyphs = pdfLinesFromChars(chars).single().glyphs
+
+        assertEquals(6, glyphs.size)
+        assertEquals(30f, glyphs[2].left)
+        assertEquals(30f + CHAR_WIDTH, glyphs[2].right)
+        assertEquals(99f, glyphs[5].bottom)
+    }
+
+    @Test
+    fun `the sentence being read is found on each line it is on`() {
+        val chars = Chars()
+            .text("The Sun is a star. It", left = 10f, bottom = 100f, height = 8f)
+            .lineBreak()
+            .text("shines. The end.", left = 10f, bottom = 88f, height = 8f)
+            .build()
+        val paragraph = PdfSpeechPages.laidOut(1) { pdfLinesFromChars(chars) }
+            .spokenParagraphs(0)
+            .single()
+
+        val rects = pdfSentenceRects(paragraph, "It shines.", before = "The Sun is a star. ")
+
+        assertEquals(
+            listOf(
+                PdfTextRect(10f + 19 * CHAR_WIDTH, 10f + 21 * CHAR_WIDTH, 100f, 108f),
+                PdfTextRect(10f, 10f + 6 * CHAR_WIDTH, 88f, 96f)
+            ),
+            rects
+        )
+    }
+
+    @Test
+    fun `a sentence said twice is told apart by the text before it`() {
+        val chars = Chars().text("Go on. Go on. Stop.", left = 10f, bottom = 100f, height = 8f).build()
+        val paragraph = PdfSpeechPages.laidOut(1) { pdfLinesFromChars(chars) }
+            .spokenParagraphs(0)
+            .single()
+
+        val second = pdfSentenceRects(paragraph, "Go on.", before = "Go on. ")
+        val unknown = pdfSentenceRects(paragraph, "Not here.", before = null)
+
+        assertEquals(listOf(PdfTextRect(10f + 7 * CHAR_WIDTH, 10f + 12 * CHAR_WIDTH, 100f, 108f)), second)
+        assertTrue(unknown.isEmpty())
+    }
+
+    @Test
+    fun `glyphs follow a sentence finished on the next page`() {
+        val pages = listOf(
+            Chars().text("It ran over", left = 10f, bottom = 100f, height = 8f).build(),
+            Chars().text("the page. Next one.", left = 10f, bottom = 700f, height = 8f).build()
+        )
+        val speech = PdfSpeechPages.laidOut(2) { index -> pdfLinesFromChars(pages[index]) }
+
+        val first = speech.spokenParagraphs(0).single()
+        val second = speech.spokenParagraphs(1).single()
+
+        assertEquals("It ran over the page.", first.text)
+        // Only "It ran over" is on the first page.
+        assertEquals(9, first.glyphs.size)
+        assertEquals("Next one.", second.text)
+        assertEquals(10f + 10 * CHAR_WIDTH, second.glyphs.first().left)
+    }
+
+    @Test
+    fun `page points map to the drawn page with room around the letters`() {
+        val toView = PdfPageToView.plain(width = 600f, height = 800f)
+
+        val rect = pdfViewRect(PdfTextRect(60f, 300f, 700f, 720f), toView)
+
+        assertEquals(0.095f, rect.left, 0.0001f)
+        assertEquals(0.505f, rect.right, 0.0001f)
+        assertEquals(1f - 723f / 800f, rect.top, 0.0001f)
+        assertEquals(1f - 697f / 800f, rect.bottom, 0.0001f)
     }
 
     private fun line(

@@ -136,6 +136,8 @@ internal data class EpubTtsServiceState(
     val title: String? = null,
     val locator: Locator? = null,
     val utterance: String? = null,
+    /** Where the sentence being spoken is drawn, when reading a PDF and that is known. */
+    val pdfHighlight: PdfSpokenHighlight? = null,
     val isPreparing: Boolean = false,
     val isPlaying: Boolean = false,
     val voiceCompatibilityConfirmationRequired: Boolean = false,
@@ -766,6 +768,18 @@ class EpubTtsPlaybackService : Service() {
 
     private class PdfForSpeech(val publication: Publication, val pageLocators: List<Locator>)
 
+    /** Where the PDF sentence at [locator] is drawn, read off the main thread; null when unknown. */
+    private suspend fun pdfSpokenHighlight(
+        publication: Publication,
+        locator: Locator
+    ): PdfSpokenHighlight? {
+        val text = publication.findService(ContentService::class) as? PdfTextContentService
+            ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching { text.spokenHighlight(locator) }.getOrNull()
+        }
+    }
+
     /**
      * Opens a PDF to read aloud from the page in [spec]. Returns null after failing the session:
      * the file would not open, or has no text from that page on, as a scanned book has none.
@@ -944,15 +958,22 @@ class EpubTtsPlaybackService : Service() {
                         closeStaleSession(spec)
                         return@collect
                     }
-                    if (spec.mediaKind == MediaKind.PDF) {
+                    val pdfHighlight = if (spec.mediaKind == MediaKind.PDF) {
                         savePdfSpeechPage(spec, locator)
+                        pdfSpokenHighlight(openedPublication, locator)
                     } else {
                         ReadiumEpubTtsPositionStore(applicationContext).save(spec.readerKey, locator)
                         ReadiumEpubLocatorStore(applicationContext).save(spec.readerKey, locator)
+                        null
                     }
+                    if (navigator !== active || generation != requestGeneration) return@collect
                     if (binder.state.value.isPlaying) updatePlaybackWakeLock(isPlaying = true)
                     binder.publish {
-                        it.copy(locator = locator, utterance = location.utterance)
+                        it.copy(
+                            locator = locator,
+                            utterance = location.utterance,
+                            pdfHighlight = pdfHighlight
+                        )
                     }
                     publishNavigatorCapabilities()
                     queueServerProgress(spec, openedPublication, locator)

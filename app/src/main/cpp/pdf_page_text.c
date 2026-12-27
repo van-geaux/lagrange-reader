@@ -26,6 +26,12 @@ typedef double (*TextGetFontSize)(FPDF_TEXTPAGE text_page, int index);
 typedef float (*TextGetCharAngle)(FPDF_TEXTPAGE text_page, int index);
 typedef int (*TextIsGenerated)(FPDF_TEXTPAGE text_page, int index);
 typedef int (*TextIsHyphen)(FPDF_TEXTPAGE text_page, int index);
+typedef int (*PageToDevice)(FPDF_PAGE page, int start_x, int start_y, int size_x, int size_y,
+                            int rotate, double page_x, double page_y, int *device_x,
+                            int *device_y);
+
+/* The rendered size page_to_view maps to: large, so that rounding to whole pixels costs nothing. */
+#define VIEW_SCALE (1 << 20)
 
 /* Far more than a page of prose; bounds the buffer for a damaged or hostile file. */
 #define MAX_PAGE_CHARS (1 << 20)
@@ -49,6 +55,8 @@ static TextGetFontSize text_get_font_size;
 static TextGetCharAngle text_get_char_angle;
 static TextIsGenerated text_is_generated;
 static TextIsHyphen text_is_hyphen;
+/* Optional: without it read aloud shows no highlight on the page. */
+static PageToDevice page_to_device;
 
 static int resolve_pdfium(void) {
     if (resolved) return text_load_page != NULL;
@@ -72,6 +80,7 @@ static int resolve_pdfium(void) {
     text_get_char_angle = (TextGetCharAngle) dlsym(library, "FPDFText_GetCharAngle");
     text_is_generated = (TextIsGenerated) dlsym(library, "FPDFText_IsGenerated");
     text_is_hyphen = (TextIsHyphen) dlsym(library, "FPDFText_IsHyphen");
+    page_to_device = (PageToDevice) dlsym(library, "FPDF_PageToDevice");
     text_load_page = load_page;
     return 1;
 }
@@ -129,6 +138,38 @@ Java_com_vangeaux_lagrange_PdfiumPageTextNative_nativePageChars(JNIEnv *env, jcl
         }
     }
     text_close_page(text_page);
+    return result;
+}
+
+/*
+ * Returns how page points map to the page as the viewer draws it, or null when that cannot be
+ * read. Six values a to f: a point x, y in page points is drawn at a * x + b * y + c across the
+ * page and d * x + e * y + f down it, both as fractions of the drawn page. The page's own crop box
+ * and rotation are taken into account, as they are when the page is rendered.
+ */
+JNIEXPORT jfloatArray JNICALL
+Java_com_vangeaux_lagrange_PdfiumPageTextNative_nativePageToView(JNIEnv *env, jclass clazz,
+                                                                 jlong page_pointer) {
+    (void) clazz;
+    if (page_pointer == 0 || !resolve_pdfium() || page_to_device == NULL) return NULL;
+    FPDF_PAGE page = (FPDF_PAGE) (intptr_t) page_pointer;
+    const double step = 100.0;
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    if (!page_to_device(page, 0, 0, VIEW_SCALE, VIEW_SCALE, 0, 0.0, 0.0, &x0, &y0) ||
+        !page_to_device(page, 0, 0, VIEW_SCALE, VIEW_SCALE, 0, step, 0.0, &x1, &y1) ||
+        !page_to_device(page, 0, 0, VIEW_SCALE, VIEW_SCALE, 0, 0.0, step, &x2, &y2)) {
+        return NULL;
+    }
+    float values[6] = {
+        (float) ((x1 - x0) / step / VIEW_SCALE),
+        (float) ((x2 - x0) / step / VIEW_SCALE),
+        (float) ((double) x0 / VIEW_SCALE),
+        (float) ((y1 - y0) / step / VIEW_SCALE),
+        (float) ((y2 - y0) / step / VIEW_SCALE),
+        (float) ((double) y0 / VIEW_SCALE)
+    };
+    jfloatArray result = (*env)->NewFloatArray(env, 6);
+    if (result != NULL) (*env)->SetFloatArrayRegion(env, result, 0, 6, values);
     return result;
 }
 
