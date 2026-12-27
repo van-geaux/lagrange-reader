@@ -60,6 +60,7 @@ import com.vangeaux.lagrange.provider.librarysource.LibrarySourceCredentialsStor
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceKind
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceStore
 import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
+import com.vangeaux.lagrange.provider.librarysource.LIBRARY_SOURCES_ROOT_TARGET
 import com.vangeaux.lagrange.provider.librarysource.librarySourceServerProfile
 import com.vangeaux.lagrange.provider.librarysource.librarySourceWebDavServerProfile
 import com.vangeaux.lagrange.epubtts.EpubTtsModuleImpl
@@ -478,7 +479,13 @@ class AppCoordinator internal constructor(
         val rootTargetId = current.catalogRootTargetId ?: libraryId
         val targetId = target?.targetId ?: rootTargetId
         val title = target?.title ?: if (targetId == rootTargetId) "Root" else current.libraries.firstOrNull { it.id == libraryId }?.name.orEmpty()
-        loadCatalogFeed(current, targetId, title, path)
+        loadCatalogFeed(
+            current,
+            targetId,
+            title,
+            path,
+            keepRootActive = path.isEmpty() && rootTargetId == LIBRARY_SOURCES_ROOT_TARGET
+        )
     }
 
     fun openCatalogFeed(targetId: String, title: String) {
@@ -500,14 +507,21 @@ class AppCoordinator internal constructor(
         val rootId = current.catalogRootTargetId ?: current.selectedLibraryId ?: return
         val targetId = parent?.targetId ?: rootId
         val title = parent?.title ?: "Root"
-        loadCatalogFeed(current, targetId, title, stack)
+        loadCatalogFeed(
+            current,
+            targetId,
+            title,
+            stack,
+            keepRootActive = stack.isEmpty() && rootId == LIBRARY_SOURCES_ROOT_TARGET
+        )
     }
 
     private fun loadCatalogFeed(
         current: BrowserState,
         targetId: String,
         title: String,
-        stack: List<CatalogNavigationTarget>
+        stack: List<CatalogNavigationTarget>,
+        keepRootActive: Boolean = false
     ) {
         val libraryId = current.selectedLibraryId ?: return
         catalogLoadJob?.cancel()
@@ -528,7 +542,12 @@ class AppCoordinator internal constructor(
                         isCatalogSyncing = false,
                         catalogRefreshedAtMillis = page.refreshedAtMillis,
                         libraryJumpBuckets = page.jumpBuckets,
-                        activeCatalogTargetId = targetId.takeUnless { stack.isEmpty() },
+                        activeCatalogTargetId = when {
+                            stack.isNotEmpty() -> targetId
+                            targetId == current.catalogRootTargetId &&
+                                (keepRootActive || current.activeCatalogTargetId == targetId) -> targetId
+                            else -> null
+                        },
                         catalogNavigationStack = stack,
                         catalogNavigationEntries = if (stack.isEmpty()) page.navigationEntries else current.catalogNavigationEntries,
                         catalogNavigationEntriesByTargetId = if (stack.isEmpty()) emptyMap() else current.catalogNavigationEntriesByTargetId + (targetId to page.navigationEntries),
