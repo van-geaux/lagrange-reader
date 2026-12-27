@@ -36,9 +36,11 @@
     <string name="setup_server_url_label">URL сервера</string>
     <string name="setup_opds_feed_url_hint">Вставьте точный URL-адрес ленты OPDS 1. Если для доступа требуется аутентификация HTTP Basic, Lagrange предложит ввести учетные данные учетной записи OPDS.</string>
     <string name="setup_server_url_description">URL сервера %1$s</string>
-    <string name="setup_server_type_title">Тип сервера</string>
-    <string name="setup_select_server_type">Выберите тип группы</string>
-    <string name="setup_select_server_type_error">Выберите тип сервера.</string>
+    <string name="setup_connection_type_title">Тип подключения</string>
+    <string name="setup_select_connection_type">Выберите тип подключения</string>
+    <string name="setup_select_connection_type_error">Выберите тип подключения.</string>
+    <string name="setup_choose_connection_type">Выберите тип подключения</string>
+    <string name="setup_local_only_progress">Прогресс хранится только локально</string>
     <string name="setup_configured_servers">Настроенные серверы</string>
     <string name="setup_current">Сейчас открыто</string>
     <string name="setup_remove">Удалить</string>

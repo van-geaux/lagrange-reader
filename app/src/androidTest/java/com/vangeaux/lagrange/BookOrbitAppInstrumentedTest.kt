@@ -41,6 +41,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -72,6 +73,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -745,7 +747,7 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithText("Server URL").performTextInput("httpx://books.example.test")
-        composeRule.onNodeWithText("Select server type").performClick()
+        composeRule.onNodeWithText("Select connection type").performClick()
         composeRule.onNodeWithText("BookOrbit").performClick()
         composeRule.onNodeWithText("Continue").performClick()
 
@@ -765,7 +767,7 @@ class BookOrbitAppInstrumentedTest {
         }
 
         composeRule.onNodeWithText("Server URL").performTextInput("http://books.example.test:8080")
-        composeRule.onNodeWithText("Select server type").performClick()
+        composeRule.onNodeWithText("Select connection type").performClick()
         composeRule.onNodeWithText("BookOrbit").performClick()
         composeRule.onNodeWithText("Continue").performClick()
 
@@ -787,12 +789,12 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Server URL").performTextInput("https://books.example.test")
         composeRule.onNodeWithText("Continue").performClick()
 
-        composeRule.onNodeWithText("Select a server type.").assertIsDisplayed()
+        composeRule.onNodeWithText("Select a connection type.").assertIsDisplayed()
         composeRule.runOnIdle { assertTrue(dataSource.savedServerUrls.isEmpty()) }
     }
 
     @Test
-    fun serverSetupDropdownShowsAndSelectsProviders() {
+    fun serverSetupProviderSheetShowsAndSelectsProviders() {
         composeRule.setContent {
             BookOrbitTheme {
                 BookOrbitApp(
@@ -802,9 +804,88 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Select server type").performClick()
+        composeRule.onNodeWithText("Select connection type").performClick()
+        composeRule.onNodeWithText("Choose a connection type").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Local-only progress").assertCountEquals(3)
+        composeRule.onNodeWithTag("connection-type-options-list")
+            .performScrollToNode(hasText("WebDAV"))
+        composeRule.onNodeWithText("WebDAV").assertIsDisplayed()
+        val chooserWidth = composeRule
+            .onNodeWithTag("server-setup-provider-option-$PROVIDER_KOMGA")
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .width
+        val rootWidth = composeRule
+            .onNode(isRoot())
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .width
+        assertTrue("Provider options should not span the full sheet width", chooserWidth < rootWidth * 0.9f)
         composeRule.onNodeWithText("Komga").performClick()
         composeRule.onNodeWithText("Komga").assertIsDisplayed()
+    }
+
+    @Test
+    fun serverSetupCancelReturnsToExistingProvider() {
+        var cancelled = false
+        composeRule.setContent {
+            BookOrbitTheme {
+                ServerSetupScreen(
+                    initialServerUrl = "",
+                    initialServerName = "",
+                    initialProviderId = "",
+                    configuredServerProfiles = emptyList(),
+                    message = null,
+                    onSwitchServer = {},
+                    onContinue = { _, _, _ -> },
+                    onAddLibrarySource = { _, _, _ -> },
+                    onCancel = { cancelled = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.runOnIdle { assertTrue(cancelled) }
+    }
+
+    @Test
+    fun serverSetupConfirmsBeforeRemovingConfiguredProvider() {
+        var removedProfileId: String? = null
+        var cancelled = false
+        composeRule.setContent {
+            BookOrbitTheme {
+                ServerSetupScreen(
+                    initialServerUrl = "",
+                    initialServerName = "",
+                    initialProviderId = "",
+                    configuredServerProfiles = listOf(
+                        ServerProfile(
+                            id = "saved-komga",
+                            serverUrl = "https://books.example.test",
+                            providerId = PROVIDER_KOMGA,
+                            displayName = "My Komga"
+                        )
+                    ),
+                    message = null,
+                    onSwitchServer = {},
+                    onContinue = { _, _, _ -> },
+                    onAddLibrarySource = { _, _, _ -> },
+                    onRemoveServer = { removedProfileId = it },
+                    onCancel = { cancelled = true },
+                    returnProfileId = "saved-komga"
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Remove My Komga").performClick()
+        composeRule.onNodeWithText("Remove server?").assertIsDisplayed()
+        composeRule.runOnIdle { assertNull(removedProfileId) }
+        composeRule.onNodeWithText("Remove").performClick()
+        composeRule.runOnIdle {
+            assertEquals("saved-komga", removedProfileId)
+            assertTrue(!cancelled)
+        }
+        composeRule.onAllNodesWithText("Cancel").assertCountEquals(0)
     }
 
     @Test
@@ -818,7 +899,7 @@ class BookOrbitAppInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Select server type").performClick()
+        composeRule.onNodeWithText("Select connection type").performClick()
         composeRule.onNodeWithText("OPDS").performClick()
         composeRule.onNodeWithText("Paste the exact OPDS 1 feed URL. If it requires HTTP Basic authentication, Lagrange will prompt for the OPDS account credentials.")
             .assertIsDisplayed()
