@@ -4,6 +4,7 @@ import com.vangeaux.lagrange.core.ProviderModules
 import com.vangeaux.lagrange.core.ProviderFeatureAvailability
 import com.vangeaux.lagrange.core.HomeShelfModule
 import com.vangeaux.lagrange.provider.kavita.kavitaFeatureAvailability
+import com.vangeaux.lagrange.provider.librarysource.LIBRARY_SOURCES_ROOT_TARGET
 import com.vangeaux.lagrange.provider.opds.opdsFeatureAvailability
 import com.vangeaux.lagrange.provider.opds.opdsUsesLocalBooksAsHome
 import com.vangeaux.lagrange.navigation.DownloadsDestination
@@ -110,5 +111,103 @@ class ProviderModuleContractTest {
 
         assertTrue(availability.libraryBookCatalog)
         assertTrue(availability.seriesCatalog)
+    }
+
+    @Test
+    fun localAndWebDavRootNavigationOpensTheFirstConfiguredLibrary() {
+        val state = BrowserState(
+            serverUrl = "library-source://local",
+            libraries = listOf(
+                LibrarySummary(id = "first", name = "First"),
+                LibrarySummary(id = "second", name = "Second")
+            ),
+            selectedLibraryId = null,
+            books = emptyList(),
+            catalogRootTargetId = LIBRARY_SOURCES_ROOT_TARGET
+        )
+
+        assertEquals("first", libraryIdToOpenOnLibraryScreen(state))
+    }
+
+    @Test
+    fun openingTheLibraryDestinationSelectsTheFirstConfiguredLibrary() {
+        val state = BrowserState(
+            serverUrl = "library-source://local",
+            libraries = listOf(
+                LibrarySummary(id = "first", name = "First"),
+                LibrarySummary(id = "second", name = "Second")
+            ),
+            selectedLibraryId = null,
+            books = emptyList(),
+            catalogRootTargetId = LIBRARY_SOURCES_ROOT_TARGET
+        )
+        val startupDestination = initialNavigationFor(DefaultOpeningScreen.LIBRARY).currentEntry.destination
+        val homeDestination = initialNavigationFor(DefaultOpeningScreen.HOME).currentEntry.destination
+
+        assertEquals("first", libraryIdToOpenForDestination(startupDestination, state))
+        assertEquals("second", libraryIdToOpenForDestination(startupDestination, state, "second"))
+        assertEquals(null, libraryIdToOpenForDestination(homeDestination, state))
+    }
+
+    @Test
+    fun libraryTitlePickerStaysVisibleInsideFileProviderLibraryPath() {
+        val fileProviderState = BrowserState(
+            serverUrl = "library-source://local",
+            libraries = listOf(LibrarySummary(id = "first", name = "First")),
+            selectedLibraryId = "first",
+            books = emptyList(),
+            catalogRootTargetId = LIBRARY_SOURCES_ROOT_TARGET,
+            activeCatalogTargetId = "first",
+            catalogNavigationStack = listOf(CatalogNavigationTarget("first", "First"))
+        )
+        val otherProviderState = fileProviderState.copy(catalogRootTargetId = "opds-root")
+
+        val libraryDestination = initialNavigationFor(DefaultOpeningScreen.LIBRARY).currentEntry.destination
+        val homeDestination = initialNavigationFor(DefaultOpeningScreen.HOME).currentEntry.destination
+
+        assertTrue(libraryTitlePickerVisible(libraryDestination, fileProviderState))
+        assertFalse(libraryTitlePickerVisible(libraryDestination, otherProviderState))
+        assertFalse(libraryTitlePickerVisible(homeDestination, fileProviderState))
+
+        val backAction = {}
+        assertTrue(usesInContentFileLibraryNavigation(libraryDestination, fileProviderState))
+        assertEquals(null, fileLibraryTopBarBackAction(libraryDestination, fileProviderState, backAction))
+        assertEquals(null, fileLibraryTopBarBreadcrumb(libraryDestination, fileProviderState, "Library › First"))
+        assertTrue(fileLibraryTopBarBackAction(libraryDestination, otherProviderState, backAction) === backAction)
+        assertEquals(
+            "Library › First",
+            fileLibraryTopBarBreadcrumb(libraryDestination, otherProviderState, "Library › First")
+        )
+        assertFalse(usesInContentFileLibraryNavigation(homeDestination, fileProviderState))
+    }
+
+    @Test
+    fun libraryScreenOpensConfiguredLibraryFromRootAndKeepsEmptyRoot() {
+        val selected = BrowserState(
+            serverUrl = "library-source://local",
+            libraries = listOf(LibrarySummary(id = "first", name = "First")),
+            selectedLibraryId = "first",
+            books = emptyList(),
+            catalogRootTargetId = LIBRARY_SOURCES_ROOT_TARGET
+        )
+        val activeLibrary = selected.copy(
+            activeCatalogTargetId = "first",
+            catalogNavigationStack = listOf(CatalogNavigationTarget("first", "First"))
+        )
+        val emptyRoot = selected.copy(libraries = emptyList(), selectedLibraryId = null)
+        val otherProviderRoot = selected.copy(
+            selectedLibraryId = null,
+            catalogRootTargetId = "opds-root"
+        )
+
+        assertEquals("first", libraryIdToOpenOnLibraryScreen(selected))
+        assertEquals(null, libraryIdToOpenOnLibraryScreen(activeLibrary))
+        assertEquals(null, libraryIdToOpenOnLibraryScreen(emptyRoot))
+        assertEquals(null, libraryIdToOpenOnLibraryScreen(otherProviderRoot))
+        val libraryDestination = initialNavigationFor(DefaultOpeningScreen.LIBRARY).currentEntry.destination
+        assertEquals("first", libraryIdToOpenForDestination(libraryDestination, selected))
+        assertEquals(null, libraryIdToOpenForDestination(libraryDestination, activeLibrary))
+        assertEquals(null, libraryIdToOpenForDestination(libraryDestination, emptyRoot))
+        assertEquals(null, libraryIdToOpenForDestination(libraryDestination, otherProviderRoot))
     }
 }

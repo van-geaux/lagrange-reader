@@ -47,7 +47,9 @@ class LibrarySourceUrlScopeTest {
         val nested = source.copy(
             id = "nested",
             name = "Nested",
-            root = "https://dav.example/remote.php/dav/files/alice/Books/"
+            kind = LibrarySourceKind.WEBDAV,
+            root = "https://dav.example/remote.php/dav/files/alice/Books/",
+            rootId = "nested"
         )
         val url = "https://dav.example/remote.php/dav/files/alice/Books/a.epub"
 

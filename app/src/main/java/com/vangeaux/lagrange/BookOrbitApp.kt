@@ -500,6 +500,7 @@ private fun BookOrbitDestination(
             onSwitchServer = coordinator::switchToServerProfile,
             onRemoveServer = coordinator::removeServerProfile,
             onLibrarySelected = coordinator::selectLibrary,
+            onRemoveLibrary = coordinator::removeLibraryDefinition,
             searchBooks = coordinator::searchBooks,
             localBooksLoader = coordinator::loadLocalBooksForUi,
             libraryBooksPageLoader = coordinator::loadLibraryBooksPage,
@@ -588,6 +589,9 @@ private fun BookOrbitDestination(
             onClearOfflineCache = coordinator::clearOfflineCache,
             onForgetSavedLoginCredentials = coordinator::forgetSavedLoginCredentials,
             onAddLibrarySource = coordinator::addLibrarySource,
+            librarySourceRoots = coordinator.configuredLibrarySourceRoots(),
+            libraryDefinitions = coordinator.configuredLibraryDefinitions(),
+            onCreateLibraryDefinition = coordinator::addLibraryDefinition,
             bookDetailRequest = audioPlaybackController?.bookDetailRequest?.collectAsState()?.value,
             onBookDetailRequestConsumed = { sequence ->
                 audioPlaybackController?.consumeBookDetailRequest(sequence)

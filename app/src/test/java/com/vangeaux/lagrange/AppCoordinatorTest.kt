@@ -10,6 +10,7 @@ import com.vangeaux.lagrange.core.ReaderModule
 import com.vangeaux.lagrange.provider.resolveProviderHomeShelfModule
 import com.vangeaux.lagrange.provider.grimmory.GrimmoryRepository
 import com.vangeaux.lagrange.provider.audiobookshelf.AudiobookshelfRepository
+import com.vangeaux.lagrange.provider.librarysource.LIBRARY_SOURCES_ROOT_TARGET
 import com.vangeaux.lagrange.provider.kavita.KavitaRepository
 import com.vangeaux.lagrange.provider.komga.KomgaRepository
 
@@ -6795,6 +6796,81 @@ class AppCoordinatorTest {
         assertNull(state.activeCatalogTargetId)
         assertEquals(listOf(rootTarget, recentTarget), state.catalogNavigationEntries)
         assertEquals(root to 0, module.requests.last())
+    }
+
+    @Test
+    fun `provider root is loaded when no library definition is selected`() = runTest {
+        val rootTarget = "file-library-sources-root"
+        val rootEntry = CatalogNavigationEntry("source-root", "Registered root", "source-root")
+        val module = NavigationCatalogModule(
+            pages = mapOf(rootTarget to listOf(LibraryBooksPage(page = 0, isComplete = true, navigationEntries = listOf(rootEntry)))),
+            catalogRootTargetId = rootTarget
+        )
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = "library-source://local",
+            loadLibrariesResult = emptyList()
+        )
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+
+        val state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(rootTarget to 0, module.requests.single())
+        assertEquals(rootTarget, state.catalogRootTargetId)
+        assertEquals(listOf(rootEntry), state.catalogNavigationEntries)
+        assertNull(state.selectedLibraryId)
+    }
+
+    @Test
+    fun `opening the file library root explicitly keeps the directory tree selected`() = runTest {
+        val rootTarget = LIBRARY_SOURCES_ROOT_TARGET
+        val libraryId = "library-test2"
+        val rootEntry = CatalogNavigationEntry("test2", "test2", libraryId)
+        val module = NavigationCatalogModule(
+            pages = mapOf(
+                rootTarget to listOf(
+                    LibraryBooksPage(page = 0, isComplete = true, navigationEntries = listOf(rootEntry))
+                ),
+                libraryId to listOf(LibraryBooksPage(page = 0, isComplete = true, title = "test2"))
+            ),
+            catalogRootTargetId = rootTarget
+        )
+        val repository = FakeBookOrbitDataSource(
+            serverUrl = "library-source://local",
+            loadLibrariesResult = listOf(LibrarySummary(id = libraryId, name = "test2"))
+        )
+        val coordinator = AppCoordinator(
+            repository = repository,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            bookCatalogModuleResolver = { module }
+        )
+
+        coordinator.loadBrowser()
+        advanceUntilIdle()
+        coordinator.openCatalogFeedPath(emptyList())
+        advanceUntilIdle()
+
+        val state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(rootTarget to 0, module.requests.last())
+        assertEquals(rootTarget, state.activeCatalogTargetId)
+        assertNull(libraryIdToOpenOnLibraryScreen(state))
+        assertTrue(state.catalogNavigationStack.isEmpty())
+        assertEquals(listOf(rootEntry), state.catalogNavigationEntries)
+
+        coordinator.openCatalogFeedPath(listOf(CatalogNavigationTarget(libraryId, "test2")))
+        advanceUntilIdle()
+        coordinator.navigateBackCatalogFeed()
+        advanceUntilIdle()
+
+        val backAtRoot = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertEquals(rootTarget to 0, module.requests.last())
+        assertEquals(rootTarget, backAtRoot.activeCatalogTargetId)
+        assertNull(libraryIdToOpenOnLibraryScreen(backAtRoot))
     }
 
     @Test

@@ -30,12 +30,19 @@ internal fun interface LibrarySourceDirectoryAccess {
     suspend fun list(source: LibrarySource, relativePath: String): List<LibraryStorageEntry>
 }
 
+internal data class EmbeddedLibraryMetadata(
+    val seriesName: String? = null,
+    val seriesIndex: Double? = null
+)
+
 internal class LibrarySourceCatalogModule(
     private val sources: () -> List<LibrarySource>,
     private val storage: LibrarySourceDirectoryAccess,
     private val projectDownloadedState: suspend (List<BookSummary>) -> List<BookSummary> = { it },
+    private val embeddedMetadata: suspend (LibrarySource, LibraryStorageEntry) -> EmbeddedLibraryMetadata? = { _, _ -> null },
     private val rootTitle: () -> String
 ) : LibraryModule, BookCatalogModule, BookDetailModule {
+    private val embeddedMetadataCache = mutableMapOf<String, EmbeddedLibraryMetadata?>()
     private val coverImageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
     private val coverImageExtensionOrder = listOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
     private val genericCoverNames = setOf("cover", "folder", "front")
@@ -66,57 +73,154 @@ internal class LibrarySourceCatalogModule(
         }
         val (source, path) = resolveTarget(allSources, libraryId)
         val entries = storage.list(source, path)
+        val libraryDepth = pathWithinLibrary(source, path).split('/').count { it.isNotBlank() }
+        val atLibraryRoot = libraryDepth == 0
+        val atSeriesFolder = libraryDepth == 1
         val books = mutableListOf<BookSummary>()
-        val directBookIndexes = mutableListOf<Int>()
         val navigation = mutableListOf<CatalogNavigationEntry>()
-        for (entry in entries) {
-            if (!entry.isDirectory) {
-                entry.toBook(source, entries)?.let { book ->
-                    directBookIndexes += books.size
-                    books += book
-                }
-                continue
+
+        if (atLibraryRoot) {
+            if (source.organization == LibraryOrganization.FILE_AS_BOOK) {
+                entries.filter(LibraryStorageEntry::isDirectory).forEach { navigation += it.toNavigation(source) }
+            } else {
+                entries.filter(LibraryStorageEntry::isDirectory)
+                    .sortedWith(fileNameComparator())
+                    .forEach { seriesFolder ->
+                        val seriesEntries = storage.list(source, seriesFolder.relativePath)
+                        books += booksInSeriesFolder(source, seriesFolder.relativePath, seriesFolder.name, seriesEntries)
+                    }
             }
-            val children = storage.list(source, entry.relativePath)
-            val rawFiles = children.mapNotNull { child ->
-                if (child.isDirectory) null else child.toBook(source, children)
+            val standaloneFiles = entries.filter(::isSupportedBookFile).sortedWith(fileNameComparator())
+            standaloneFiles.forEach { entry ->
+                val standaloneName = entry.name.substringBeforeLast('.', entry.name).ifBlank { entry.name }
+                entry.toBook(source, entries, standaloneName, 1.0)
+                    ?.let { applyEmbeddedMetadata(source, entry, it) }
+                    ?.let(books::add)
             }
-            val files = projectDownloadedState(rawFiles)
-            if (files.isNotEmpty()) {
-                val seriesPath = entry.relativePath.substringBeforeLast('/', "")
-                val seriesName = seriesPath.substringAfterLast('/').takeIf(String::isNotBlank)
-                books += files.first().copy(
-                    id = bookFolderId(source, entry.relativePath),
-                    title = entry.name,
-                    filename = entry.name,
-                    seriesId = seriesName?.let { "${source.id}:series:$seriesPath" },
-                    seriesName = seriesName,
-                    availableFormats = files.flatMap { book ->
-                        normalizedAvailableFormats(listOf(book.format to book.mediaKind))
-                    }.distinct(),
-                    downloadedFormats = files.flatMap(BookSummary::downloadedFormats).distinct(),
-                    offlineSizeBytes = files.mapNotNull(BookSummary::offlineSizeBytes)
-                        .sumOf(Long::toLong)
-                        .takeIf { it > 0L }
-                )
-            } else if (children.any { it.isDirectory }) {
-                navigation += entry.toNavigation(source)
+        } else if (atSeriesFolder) {
+            val seriesName = path.substringAfterLast('/').takeIf(String::isNotBlank)
+            if (seriesName != null) {
+                books += booksInSeriesFolder(source, path, seriesName, entries)
             }
-        }
-        if (directBookIndexes.isNotEmpty()) {
-            val projectedDirectBooks = projectDownloadedState(directBookIndexes.map(books::get))
-            directBookIndexes.zip(projectedDirectBooks).forEach { (index, projectedBook) ->
-                books[index] = projectedBook
+        } else {
+            entries.filter(LibraryStorageEntry::isDirectory).forEach { navigation += it.toNavigation(source) }
+            val directFiles = entries.filter(::isSupportedBookFile).sortedWith(fileNameComparator())
+            directFiles.forEach { entry ->
+                entry.toBook(source, entries, path.substringAfterLast('/'), null)
+                    ?.let { applyEmbeddedMetadata(source, entry, it) }
+                    ?.let(books::add)
             }
         }
+
+        val projectedBooks = projectDownloadedState(books)
         return LibraryBooksPage(
-            items = books,
-            total = books.size,
+            items = projectedBooks,
+            total = projectedBooks.size,
             page = 0,
-            size = books.size,
+            size = projectedBooks.size,
             isComplete = true,
             title = path.substringAfterLast('/').ifBlank { source.name },
             navigationEntries = navigation
+        )
+    }
+
+    private fun isSupportedBookFile(entry: LibraryStorageEntry): Boolean =
+        !entry.isDirectory && mediaKindFor(entry.name.substringAfterLast('.', "").lowercase()) != null
+
+    private fun fileNameComparator(): Comparator<LibraryStorageEntry> =
+        compareBy<LibraryStorageEntry> { it.name.lowercase() }.thenBy { it.name }
+
+    private suspend fun booksInSeriesFolder(
+        source: LibrarySource,
+        seriesFolderPath: String,
+        seriesName: String,
+        entries: List<LibraryStorageEntry>
+    ): List<BookSummary> {
+        val candidates = entries.filter { entry ->
+            isSupportedBookFile(entry) ||
+                (source.organization == LibraryOrganization.FOLDER_AS_BOOK && entry.isDirectory &&
+                    storage.list(source, entry.relativePath).any(::isSupportedBookFile))
+        }.sortedWith(fileNameComparator())
+        val books = mutableListOf<BookSummary>()
+        candidates.forEachIndexed { index, entry ->
+            val seriesIndex = (index + 1).toDouble()
+            if (entry.isDirectory) {
+                val children = storage.list(source, entry.relativePath)
+                createBookFolder(source, entry, children, seriesFolderPath, seriesIndex)?.let(books::add)
+            } else {
+                entry.toBook(source, entries, seriesName, seriesIndex)
+                    ?.let { applyEmbeddedMetadata(source, entry, it) }
+                    ?.let(books::add)
+            }
+        }
+        return books
+    }
+
+    private fun bookFormatComparator(): Comparator<LibraryStorageEntry> =
+        compareBy<LibraryStorageEntry> { formatRank(it.name.substringAfterLast('.', "").lowercase()) }
+            .thenBy { it.name.lowercase() }
+            .thenBy { it.name }
+
+    private fun formatRank(extension: String): Int = when (mediaKindFor(extension)) {
+        MediaKind.EPUB -> 0
+        MediaKind.AUDIO -> 1
+        MediaKind.COMIC -> 2
+        MediaKind.PDF -> 3
+        else -> 4
+    }
+
+    private suspend fun createBookFolder(
+        source: LibrarySource,
+        folder: LibraryStorageEntry,
+        childEntries: List<LibraryStorageEntry>,
+        seriesFolder: String,
+        fallbackIndex: Double
+    ): BookSummary? {
+        val fileEntries = childEntries.filter(::isSupportedBookFile).sortedWith(bookFormatComparator())
+        if (fileEntries.isEmpty()) return null
+        val rawFiles = fileEntries.mapNotNull { it.toBook(source, childEntries, null, null) }
+        if (rawFiles.isEmpty()) return null
+        val projectedFiles = projectDownloadedState(rawFiles)
+        val best = projectedFiles.firstOrNull() ?: return null
+        val seriesName = seriesFolder.substringAfterLast('/').takeIf(String::isNotBlank)
+        val seriesPath = listOf(source.relativePath, seriesFolder.removePrefix(source.relativePath).trim('/'))
+            .filter(String::isNotBlank).joinToString("/")
+        val base = best.copy(
+            id = bookFolderId(source, folder.relativePath),
+            title = folder.name,
+            filename = folder.name,
+            seriesId = seriesName?.let { "${source.id}:series:$seriesPath" },
+            seriesName = seriesName,
+            seriesIndex = fallbackIndex,
+            availableFormats = projectedFiles.flatMap { file ->
+                normalizedAvailableFormats(listOf(file.format to file.mediaKind))
+            }.distinct(),
+            downloadedFormats = projectedFiles.flatMap(BookSummary::downloadedFormats).distinct(),
+            offlineSizeBytes = projectedFiles.mapNotNull(BookSummary::offlineSizeBytes)
+                .sumOf(Long::toLong)
+                .takeIf { it > 0L }
+        )
+        return applyEmbeddedMetadata(source, fileEntries.first(), base)
+    }
+
+    private suspend fun applyEmbeddedMetadata(
+        source: LibrarySource,
+        entry: LibraryStorageEntry,
+        book: BookSummary
+    ): BookSummary {
+        if (source.kind != LibrarySourceKind.LOCAL_FOLDER) return book
+        val key = "${source.id}\\u0000${entry.locator}\\u0000${entry.sizeBytes ?: 0L}\\u0000${entry.modifiedAtMillis ?: 0L}"
+        val metadata = if (embeddedMetadataCache.containsKey(key)) {
+            embeddedMetadataCache[key]
+        } else {
+            embeddedMetadata(source, entry).also { embeddedMetadataCache[key] = it }
+        } ?: return book
+        return book.copy(
+            seriesId = metadata.seriesName?.takeIf(String::isNotBlank)?.let { seriesName ->
+                "${source.id}:series:metadata:${seriesName.trim().lowercase(java.util.Locale.ROOT)}"
+            } ?: book.seriesId,
+            seriesName = metadata.seriesName?.takeIf(String::isNotBlank) ?: book.seriesName,
+            seriesIndex = metadata.seriesIndex?.takeIf { it.isFinite() && it > 0.0 } ?: book.seriesIndex
         )
     }
 
@@ -138,8 +242,20 @@ internal class LibrarySourceCatalogModule(
         val folderPath = bookFolderPath(source, book.id)
         val entries = folderPath?.let { storage.list(source, it) }
             ?: findEntries(source, book)
-        val rawFiles = entries.mapNotNull { entry ->
-            if (entry.isDirectory) null else entry.toBook(source, entries)?.let { fileBook ->
+        val bookEntries = if (source.organization == LibraryOrganization.FILE_AS_BOOK) {
+            entries.filter { entry ->
+                !entry.isDirectory && "${source.id}:file:${entry.relativePath}" == book.fileId
+            }
+        } else {
+            entries
+        }
+        val rawFiles = bookEntries.sortedWith(bookFormatComparator()).mapNotNull { entry ->
+            if (entry.isDirectory) null else entry.toBook(
+                source = source,
+                siblings = entries,
+                fallbackSeriesName = book.seriesName,
+                fallbackSeriesIndex = book.seriesIndex
+            )?.let { fileBook ->
                 BookFileOption(
                     book = fileBook.copy(
                         id = book.id,
@@ -182,33 +298,43 @@ internal class LibrarySourceCatalogModule(
 
     private fun resolveTarget(known: List<LibrarySource>, targetId: String): Pair<LibrarySource, String> {
         val source = known.firstOrNull { targetId == it.id || targetId.startsWith("${it.id}::") }
-            ?: throw IllegalArgumentException("The local library no longer exists.")
-        val path = targetId.removePrefix(source.id).removePrefix("::").trim('/')
+            ?: throw IllegalArgumentException("The library no longer exists.")
+        val pathWithinLibrary = targetId.removePrefix(source.id).removePrefix("::").trim('/')
+        val path = listOf(source.relativePath, pathWithinLibrary).filter(String::isNotBlank).joinToString("/")
         return source to path
     }
 
     private fun LibraryStorageEntry.toNavigation(source: LibrarySource): CatalogNavigationEntry {
-        val target = targetId(source, relativePath)
+        val pathWithinLibrary = pathWithinLibrary(source, relativePath)
+        val target = targetId(source, pathWithinLibrary)
         return CatalogNavigationEntry(target, name, target)
     }
 
     private fun LibraryStorageEntry.toBook(
         source: LibrarySource,
-        siblings: List<LibraryStorageEntry>
+        siblings: List<LibraryStorageEntry>,
+        fallbackSeriesName: String?,
+        fallbackSeriesIndex: Double?
     ): BookSummary? {
         val extension = name.substringAfterLast('.', "").lowercase()
         val mediaKind = mediaKindFor(extension) ?: return null
         val fileId = "${source.id}:file:$relativePath"
-        val containingFolder = relativePath.substringBeforeLast('/', "")
-        val isBookFolderContent = containingFolder.isNotBlank()
-        val bookId = if (isBookFolderContent) bookFolderId(source, containingFolder) else fileId
-        val seriesPath = if (isBookFolderContent) containingFolder.substringBeforeLast('/', "") else containingFolder
-        val seriesName = seriesPath.substringAfterLast('/').takeIf(String::isNotBlank)
         val remoteUrl = locator.takeIf { source.kind == LibrarySourceKind.WEBDAV }
         val coverUrl = siblingCoverFor(this, siblings)?.locator
+        val standaloneSeriesName = fallbackSeriesName
+            ?: name.substringBeforeLast('.', name).ifBlank { name }
+        val parentPath = relativePath.substringBeforeLast('/', "")
+        val parentWithinLibrary = pathWithinLibrary(source, parentPath)
+        val seriesId = if (fallbackSeriesName != null && parentWithinLibrary.isNotBlank() &&
+            parentWithinLibrary.substringAfterLast('/') == fallbackSeriesName
+        ) {
+            "${source.id}:series:$parentPath"
+        } else {
+            "${source.id}:series:standalone:$fileId"
+        }
         return BookSummary(
             libraryId = source.id,
-            id = bookId,
+            id = fileId,
             fileId = fileId,
             title = name.substringBeforeLast('.', name).ifBlank { name },
             filename = name,
@@ -219,8 +345,9 @@ internal class LibrarySourceCatalogModule(
             coverUrl = coverUrl,
             localPath = locator.takeIf { source.kind == LibrarySourceKind.LOCAL_FOLDER },
             updatedAtMillis = modifiedAtMillis,
-            seriesId = seriesName?.let { "${source.id}:series:$seriesPath" },
-            seriesName = seriesName,
+            seriesId = seriesId,
+            seriesName = standaloneSeriesName.takeIf(String::isNotBlank),
+            seriesIndex = fallbackSeriesIndex,
             availableFormats = normalizedAvailableFormats(listOf(extension to mediaKind))
         )
     }
@@ -254,6 +381,16 @@ internal class LibrarySourceCatalogModule(
 
     private fun bookFolderPath(source: LibrarySource, bookId: String): String? =
         bookId.removePrefix("${source.id}:book:").takeIf { it != bookId }
+
+    private fun pathWithinLibrary(source: LibrarySource, path: String): String {
+        val normalizedPath = path.trim('/')
+        val normalizedRoot = source.relativePath.trim('/')
+        if (normalizedRoot.isBlank()) return normalizedPath
+        require(normalizedPath == normalizedRoot || normalizedPath.startsWith("$normalizedRoot/")) {
+            "Library source path escaped its configured library root."
+        }
+        return normalizedPath.removePrefix(normalizedRoot).trim('/')
+    }
 
     private fun targetId(source: LibrarySource, path: String): String =
         if (path.isBlank()) source.id else "${source.id}::${path.trim('/')}"

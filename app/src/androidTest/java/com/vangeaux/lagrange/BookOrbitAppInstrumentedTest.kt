@@ -531,6 +531,29 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun topBarShowsLibrarySelectorAlongsideNestedPathBackArrow() {
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitTopBar(
+                    title = "Library",
+                    backAction = {},
+                    breadcrumb = "Library › test",
+                    titleContent = {
+                        Text(
+                            "Library test",
+                            modifier = Modifier.testTag("library-title-picker-test-content")
+                        )
+                    }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").assertIsDisplayed()
+        composeRule.onNodeWithTag("library-title-picker-test-content").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb").assertIsDisplayed()
+    }
+
+    @Test
     fun topBarBackArrowReplacesTitleAtTheSameHorizontalPosition() {
         val showBack = mutableStateOf(false)
         val showBreadcrumb = mutableStateOf(false)

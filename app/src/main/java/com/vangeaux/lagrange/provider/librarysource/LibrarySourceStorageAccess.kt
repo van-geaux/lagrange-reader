@@ -49,7 +49,7 @@ internal class LibrarySourceStorageAccess(
     private suspend fun listWebDav(source: LibrarySource, relativePath: String): List<LibraryStorageEntry> {
         val safePath = safeLibraryRelativeSegments(relativePath).joinToString("/")
         val folderUrl = WebDavPaths.url(source.root, safePath, folder = true)
-        val authorization = authorizationFor(source.id)?.takeIf { isSecureWebDavRoot(source.root) }
+        val authorization = authorizationFor(source.rootId)?.takeIf { isSecureWebDavRoot(source.root) }
         return webDavClient.list(folderUrl, authorization, source.root).mapNotNull { entry ->
             if (!librarySourceContainsUrl(source, entry.url)) return@mapNotNull null
             val path = WebDavPaths.join(safePath, entry.name)
@@ -80,7 +80,7 @@ internal fun librarySourceAuthorizationHeaders(
     val mostSpecific = matchingSources.filter { URI(it.root).path.orEmpty().trimEnd('/').length == mostSpecificRootLength }
     if (mostSpecific.size != 1) return emptyMap()
     val source = mostSpecific.single()
-    val authorization = authorizationFor(source.id)?.takeIf { isSecureWebDavRoot(source.root) }
+    val authorization = authorizationFor(source.rootId)?.takeIf { isSecureWebDavRoot(source.root) }
         ?: return emptyMap()
     return mapOf("Authorization" to authorization)
 }

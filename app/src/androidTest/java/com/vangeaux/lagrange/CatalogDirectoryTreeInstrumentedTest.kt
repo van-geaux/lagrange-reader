@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.vangeaux.lagrange.provider.librarysource.LIBRARY_SOURCES_ROOT_TARGET
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -66,6 +68,39 @@ class CatalogDirectoryTreeInstrumentedTest {
         composeRule.runOnIdle { assertTrue(path.value == listOf(libraries)) }
         composeRule.onNodeWithTag("opds-catalog-breadcrumb-root").performClick()
         composeRule.runOnIdle { assertTrue(path.value.isEmpty()) }
+        composeRule.onNodeWithTag("opds-catalog-node-libraries").assertIsDisplayed()
+    }
+
+    @Test
+    fun fileProviderLibraryTopBarOmitsBackAndDuplicateBreadcrumb() {
+        val rootState = BrowserState(
+            serverUrl = "library-source://local",
+            libraries = listOf(LibrarySummary("library", "Test")),
+            selectedLibraryId = "library",
+            books = emptyList(),
+            catalogRootTargetId = LIBRARY_SOURCES_ROOT_TARGET,
+            activeCatalogTargetId = "library",
+            catalogNavigationStack = listOf(CatalogNavigationTarget("library", "Test"))
+        )
+        val libraryDestination = initialNavigationFor(DefaultOpeningScreen.LIBRARY).currentEntry.destination
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitTopBar(
+                    title = "Library",
+                    backAction = fileLibraryTopBarBackAction(libraryDestination, rootState, {}),
+                    breadcrumb = fileLibraryTopBarBreadcrumb(libraryDestination, rootState, "Library › Test"),
+                    titleContent = {
+                        Text("Library Test", modifier = Modifier.testTag("file-library-title-picker"))
+                    },
+                    actions = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("file-library-title-picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("book_orbit_top_bar_back").assertDoesNotExist()
+        composeRule.onNodeWithTag("book_orbit_top_bar_breadcrumb").assertDoesNotExist()
     }
 
     @Test
