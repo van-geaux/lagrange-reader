@@ -4,7 +4,7 @@ This issue build retains behavior-neutral diagnostics and fixes the Media3 foreg
 
 ## Gate and output
 
-Diagnostics are enabled only when `BuildConfig.BUILD_TYPE` is `debug` or `perfR8`; `perfControl` and `release` are silent. Android log lines use tag `Issue379Audio` and are JSON Lines. The durable copy is written under the app external-files directory:
+Diagnostics are enabled only when `BuildConfig.BUILD_TYPE` is `debug` or `perfR8`; `perfControl` and `release` do not schedule the heartbeat, collect player snapshots, resolve a diagnostic output directory, or emit diagnostic output. Android log lines use tag `Issue379Audio` and are JSON Lines. The durable copy is written under the app external-files directory:
 
 `<app external files>/issue379-diagnostics/diagnostics-0.jsonl`
 

@@ -68,7 +68,7 @@ internal object AudiobookPlaybackDiagnostics {
 
     class Sink(context: Context) {
         private val enabled = isEnabled(BuildConfig.BUILD_TYPE)
-        private val directory = context.getExternalFilesDir("issue379-diagnostics")
+        private val directory = if (enabled) context.getExternalFilesDir("issue379-diagnostics") else null
         private val policy = RetentionPolicy()
         private val lock = Any()
 

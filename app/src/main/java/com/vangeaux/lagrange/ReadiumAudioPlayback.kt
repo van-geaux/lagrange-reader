@@ -1732,6 +1732,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
 
     private fun startDiagnosticsHeartbeat() {
         diagnosticsHeartbeatJob?.cancel()
+        if (!AudiobookPlaybackDiagnostics.isEnabled(BuildConfig.BUILD_TYPE)) return
         diagnosticsHeartbeatJob = libraryScope.launch {
             while (isActive) {
                 binder.session.value?.let { session ->
@@ -1743,6 +1744,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
     }
 
     private fun logDiagnosticsSnapshot(event: String, player: Player, reason: Int? = null, errorCode: Int? = null) {
+        if (!AudiobookPlaybackDiagnostics.isEnabled(BuildConfig.BUILD_TYPE)) return
         val state = player.playbackState
         diagnostics.write(diagnosticsSessionGeneration, event, mapOf(
             "engineKind" to "media3",
