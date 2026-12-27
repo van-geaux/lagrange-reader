@@ -28,6 +28,8 @@ This is the active completion and validation checklist. Historical work orders a
 
 ## Active validation
 
+- [ ] Validate issue [#379](https://github.com/van-geaux/lagrange-reader/issues/379) on affected phones after the Media3 lifecycle fix: explicit library-session registration, supported notification refresh entry point, and complete forwarding of Java player-listener callbacks. Four focused lifecycle instrumentation cases passed on API 35; affected-phone pause confirmation remains pending. See [`docs/issue-379-playback-diagnostics.md`](docs/issue-379-playback-diagnostics.md).
+
 - [ ] Validate native AppAuth/Custom Tabs only after deployed BookOrbit mobile-redirect support and provider registration are available. Do not describe the existing WebView flow as native AppAuth.
 - [ ] Validate issue [#118](https://github.com/van-geaux/lagrange-reader/issues/118) PDF internal navigation, HTTP/HTTPS and `mailto:` external-handler opening, and unsupported-scheme fallback on a connected device or emulator. Automated verification is complete; device execution remains unverified.
 - [ ] Re-run the applicable provider checklist when a provider-specific implementation or server contract changes. Keep automated evidence separate from user/device confirmation.

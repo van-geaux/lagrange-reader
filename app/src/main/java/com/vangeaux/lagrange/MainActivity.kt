@@ -57,6 +57,7 @@ internal fun preferencesForOrientationLockChange(
 }
 
 class MainActivity : ComponentActivity() {
+    private val playbackDiagnostics by lazy { AudiobookPlaybackDiagnostics.Sink(this) }
     private lateinit var preferencesStore: AppPreferencesStore
     private lateinit var appCoordinator: AppCoordinator
     private val appPreferencesState = mutableStateOf(AppPreferences())
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        playbackDiagnostics.write(0L, "activity_resume")
         if (::preferencesStore.isInitialized) {
             appPreferencesState.value = preferencesStore.read()
         }
@@ -171,6 +173,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        playbackDiagnostics.write(0L, "activity_create")
         ReleaseApkCache.cleanupInstalledOrOlder(cacheDir, BuildConfig.VERSION_NAME)
 
         val graph = MainActivityGraphProvider.create(this)
@@ -283,6 +286,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onPause() {
+        playbackDiagnostics.write(0L, "activity_pause")
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        playbackDiagnostics.write(0L, "activity_destroy")
+        super.onDestroy()
     }
 }
 

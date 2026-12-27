@@ -17,6 +17,8 @@ val releaseKeystoreProperties = Properties().apply {
     }
 }
 
+val issue379EmulatorAbi = providers.gradleProperty("issue379EmulatorAbi").orNull
+
 android {
     namespace = "com.vangeaux.lagrange"
     compileSdk = 37
@@ -47,7 +49,8 @@ android {
     buildTypes {
         getByName("debug") {
             ndk {
-                abiFilters += "arm64-v8a"
+                abiFilters.clear()
+                abiFilters += issue379EmulatorAbi ?: "arm64-v8a"
             }
         }
         getByName("release") {
@@ -64,7 +67,10 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
-            ndk { abiFilters += "arm64-v8a" }
+            ndk {
+                abiFilters.clear()
+                abiFilters += issue379EmulatorAbi ?: "arm64-v8a"
+            }
         }
         create("perfR8") {
             initWith(getByName("perfControl"))
