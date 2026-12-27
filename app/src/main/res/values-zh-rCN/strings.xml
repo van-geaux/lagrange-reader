@@ -46,7 +46,7 @@
     <string name="setup_select_connection_type">选择连接方式</string>
     <string name="setup_select_connection_type_error">请选择连接方式。</string>
     <string name="setup_choose_connection_type">选择连接方式</string>
-    <string name="setup_no_progress_sync">不支持进度同步</string>
+    <string name="setup_local_only_progress">进度仅保存在本地</string>
     <string name="setup_configured_servers">已配置的服务器</string>
     <string name="setup_current">当前</string>
     <string name="setup_remove">移除</string>

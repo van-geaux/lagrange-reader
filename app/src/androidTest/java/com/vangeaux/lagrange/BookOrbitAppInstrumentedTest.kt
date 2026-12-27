@@ -789,7 +789,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Server URL").performTextInput("https://books.example.test")
         composeRule.onNodeWithText("Continue").performClick()
 
-        composeRule.onNodeWithText("Select a server type.").assertIsDisplayed()
+        composeRule.onNodeWithText("Select a connection type.").assertIsDisplayed()
         composeRule.runOnIdle { assertTrue(dataSource.savedServerUrls.isEmpty()) }
     }
 
@@ -806,7 +806,10 @@ class BookOrbitAppInstrumentedTest {
 
         composeRule.onNodeWithText("Select connection type").performClick()
         composeRule.onNodeWithText("Choose a connection type").assertIsDisplayed()
-        composeRule.onAllNodesWithText("No progress sync").assertCountEquals(3)
+        composeRule.onAllNodesWithText("Local-only progress").assertCountEquals(3)
+        composeRule.onNodeWithTag("connection-type-options-list")
+            .performScrollToNode(hasText("WebDAV"))
+        composeRule.onNodeWithText("WebDAV").assertIsDisplayed()
         val chooserWidth = composeRule
             .onNodeWithTag("server-setup-provider-option-$PROVIDER_KOMGA")
             .fetchSemanticsNode()

@@ -47,7 +47,7 @@
     <string name="setup_select_connection_type">Select connection type</string>
     <string name="setup_select_connection_type_error">Select a connection type.</string>
     <string name="setup_choose_connection_type">Choose a connection type</string>
-    <string name="setup_no_progress_sync">No progress sync</string>
+    <string name="setup_local_only_progress">Local-only progress</string>
     <string name="setup_configured_servers">Configured servers</string>
     <string name="setup_current">Current</string>
     <string name="setup_remove">Remove</string>

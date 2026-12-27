@@ -6,6 +6,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -191,85 +194,96 @@ internal fun ServerSetupScreen(
                         onDismissRequest = { providerMenuExpanded = false },
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
-                        Box(
+                        BoxWithConstraints(
                             modifier = Modifier.fillMaxWidth(),
                             contentAlignment = Alignment.TopCenter
                         ) {
+                            val optionsMaxHeight = maxHeight * 0.72f
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth(0.84f)
                                     .widthIn(max = 480.dp)
                                     .padding(bottom = 24.dp)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     stringResource(R.string.setup_choose_connection_type),
                                     style = MaterialTheme.typography.titleLarge,
-                                    modifier = Modifier.padding(bottom = 4.dp)
+                                    modifier = Modifier.padding(bottom = 12.dp)
                                 )
-                                listOf(
-                                    PROVIDER_BOOKORBIT, PROVIDER_KOMGA, PROVIDER_KAVITA, PROVIDER_GRIMMORY,
-                                    PROVIDER_AUDIOBOOKSHELF, PROVIDER_OPDS, PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV
-                                ).forEach { option ->
-                                    val selected = option == providerId
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("server-setup-provider-option-$option")
-                                            .clickable {
-                                                if (option == PROVIDER_LIBRARY_SOURCE || option == PROVIDER_WEBDAV) {
-                                                    sourceEditorKind = if (option == PROVIDER_WEBDAV) {
-                                                        LibrarySourceKind.WEBDAV
-                                                    } else {
-                                                        LibrarySourceKind.LOCAL_FOLDER
-                                                    }
-                                                } else {
-                                                    providerId = option
-                                                }
-                                                providerMenuExpanded = false
-                                                errorRes = null
-                                            },
-                                        shape = MaterialTheme.shapes.medium,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.secondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                        }
-                                    ) {
-                                        Row(
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = optionsMaxHeight)
+                                        .testTag("connection-type-options-list"),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(
+                                        listOf(
+                                            PROVIDER_BOOKORBIT, PROVIDER_KOMGA, PROVIDER_KAVITA,
+                                            PROVIDER_GRIMMORY, PROVIDER_AUDIOBOOKSHELF, PROVIDER_OPDS,
+                                            PROVIDER_LIBRARY_SOURCE, PROVIDER_WEBDAV
+                                        ),
+                                        key = { it }
+                                    ) { option ->
+                                        val selected = option == providerId
+                                        Surface(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                serverProviderDisplayName(option),
-                                                modifier = Modifier.weight(1f),
-                                                style = MaterialTheme.typography.titleMedium
-                                            )
-                                            if (option == PROVIDER_OPDS ||
-                                                option == PROVIDER_LIBRARY_SOURCE ||
-                                                option == PROVIDER_WEBDAV
-                                            ) {
-                                                Surface(
-                                                    shape = MaterialTheme.shapes.small,
-                                                    color = MaterialTheme.colorScheme.surface
-                                                ) {
-                                                    Text(
-                                                        stringResource(R.string.setup_no_progress_sync),
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
+                                                .testTag("server-setup-provider-option-$option")
+                                                .clickable {
+                                                    if (option == PROVIDER_LIBRARY_SOURCE || option == PROVIDER_WEBDAV) {
+                                                        sourceEditorKind = if (option == PROVIDER_WEBDAV) {
+                                                            LibrarySourceKind.WEBDAV
+                                                        } else {
+                                                            LibrarySourceKind.LOCAL_FOLDER
+                                                        }
+                                                    } else {
+                                                        providerId = option
+                                                    }
+                                                    providerMenuExpanded = false
+                                                    errorRes = null
+                                                },
+                                            shape = MaterialTheme.shapes.medium,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                                             }
-                                            if (selected) {
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
                                                 Text(
-                                                    "✓",
-                                                    color = MaterialTheme.colorScheme.primary,
+                                                    serverProviderDisplayName(option),
+                                                    modifier = Modifier.weight(1f),
                                                     style = MaterialTheme.typography.titleMedium
                                                 )
+                                                if (option == PROVIDER_OPDS ||
+                                                    option == PROVIDER_LIBRARY_SOURCE ||
+                                                    option == PROVIDER_WEBDAV
+                                                ) {
+                                                    Surface(
+                                                        shape = MaterialTheme.shapes.small,
+                                                        color = MaterialTheme.colorScheme.surface
+                                                    ) {
+                                                        Text(
+                                                            stringResource(R.string.setup_local_only_progress),
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                                if (selected) {
+                                                    Text(
+                                                        "✓",
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        style = MaterialTheme.typography.titleMedium
+                                                    )
+                                                }
                                             }
                                         }
                                     }

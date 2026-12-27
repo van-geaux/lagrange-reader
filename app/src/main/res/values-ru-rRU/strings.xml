@@ -40,7 +40,7 @@
     <string name="setup_select_connection_type">Выберите тип подключения</string>
     <string name="setup_select_connection_type_error">Выберите тип подключения.</string>
     <string name="setup_choose_connection_type">Выберите тип подключения</string>
-    <string name="setup_no_progress_sync">Без синхронизации прогресса</string>
+    <string name="setup_local_only_progress">Прогресс хранится только локально</string>
     <string name="setup_configured_servers">Настроенные серверы</string>
     <string name="setup_current">Сейчас открыто</string>
     <string name="setup_remove">Удалить</string>
