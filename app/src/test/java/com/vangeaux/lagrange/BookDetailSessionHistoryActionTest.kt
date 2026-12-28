@@ -6,20 +6,18 @@ import org.junit.Test
 
 class BookDetailSessionHistoryActionTest {
     @Test
-    fun `history button is shown only for audiobook currently-reading statuses`() {
-        assertTrue(showAudiobookSessionHistoryButton(book(BookReadStatus.READING)))
-        assertTrue(showAudiobookSessionHistoryButton(book(BookReadStatus.REREADING)))
-        assertFalse(showAudiobookSessionHistoryButton(book(BookReadStatus.UNREAD)))
-        assertFalse(showAudiobookSessionHistoryButton(book(BookReadStatus.READ)))
+    fun `history button is shown for supported book kinds with currently-reading statuses`() {
+        listOf(MediaKind.AUDIO, MediaKind.EPUB, MediaKind.PDF, MediaKind.COMIC).forEach { kind ->
+            assertTrue(showBookDetailSessionHistoryButton(book(BookReadStatus.READING, kind)))
+            assertTrue(showBookDetailSessionHistoryButton(book(BookReadStatus.REREADING, kind)))
+            assertFalse(showBookDetailSessionHistoryButton(book(BookReadStatus.UNREAD, kind)))
+            assertFalse(showBookDetailSessionHistoryButton(book(BookReadStatus.READ, kind)))
+        }
     }
 
     @Test
-    fun `history button is hidden for non-audiobook currently-reading books`() {
-        assertFalse(
-            showAudiobookSessionHistoryButton(
-                book(BookReadStatus.READING).copy(mediaKind = MediaKind.EPUB)
-            )
-        )
+    fun `history button is hidden for unsupported and unknown media kinds`() {
+        assertFalse(showBookDetailSessionHistoryButton(book(BookReadStatus.READING, MediaKind.UNKNOWN)))
     }
 
     @Test
@@ -49,12 +47,12 @@ class BookDetailSessionHistoryActionTest {
         assertTrue(withHistory.showMore)
     }
 
-    private fun book(status: BookReadStatus) = BookSummary(
+    private fun book(status: BookReadStatus, kind: MediaKind) = BookSummary(
         libraryId = "library-1",
         id = "book-1",
         fileId = "file-1",
-        title = "Audiobook",
-        mediaKind = MediaKind.AUDIO,
+        title = "Book",
+        mediaKind = kind,
         readStatus = status
     )
 }

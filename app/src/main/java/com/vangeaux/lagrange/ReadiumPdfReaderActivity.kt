@@ -416,7 +416,11 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         readingSessionReporter = ViewModelProvider(this)[ReadingSessionReporterViewModel::class.java].reporter(
             context = this,
             fileId = intent.getStringExtra(EXTRA_FILE_ID),
-            enabled = !isPreview
+            enabled = !isPreview,
+            bookId = intent.getStringExtra(EXTRA_BOOK_ID),
+            title = displayTitle,
+            serverUrl = ServerProfileStore(this).active()?.serverUrl,
+            recordLocalHistory = true
         )
         // The token stays with the intent, so a recreated reader finds its read-aloud session.
         val readAloudOwnerToken = intent.getStringExtra(EXTRA_READ_ALOUD_OWNER_TOKEN)
@@ -1449,6 +1453,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         private const val EXTRA_READER_KEY = "readium_pdf_reader_key"
         private const val EXTRA_LIBRARY_ID = "readium_pdf_library_id"
         private const val EXTRA_FILE_ID = "readium_pdf_file_id"
+        private const val EXTRA_BOOK_ID = "readium_pdf_book_id"
         private const val EXTRA_IS_PREVIEW = "readium_pdf_is_preview"
         private const val EXTRA_INITIAL_PAGE = "readium_pdf_initial_page"
         private const val EXTRA_FOLLOW_INITIAL_PAGE = "readium_pdf_follow_initial_page"
@@ -1463,6 +1468,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
             context: Context,
             file: File,
             fileId: String? = null,
+            bookId: String? = null,
             title: String,
             author: String? = null,
             readerKey: String,
@@ -1473,6 +1479,7 @@ class ReadiumPdfReaderActivity : FragmentActivity() {
         ): Intent = Intent(context, ReadiumPdfReaderActivity::class.java)
             .putExtra(EXTRA_FILE_PATH, file.absolutePath)
             .putExtra(EXTRA_FILE_ID, fileId)
+            .putExtra(EXTRA_BOOK_ID, bookId)
             .putExtra(EXTRA_TITLE, title)
             .putExtra(EXTRA_AUTHOR, author)
             .putExtra(EXTRA_READER_KEY, readerKey)

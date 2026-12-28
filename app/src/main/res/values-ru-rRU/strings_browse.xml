@@ -166,7 +166,7 @@
     <string name="browse_files">Файлы</string>
     <string name="browse_available">Доступно</string>
     <string name="browse_preview">Предпросмотр</string>
-    <string name="browse_cd_audiobook_history">Открыть историю прослушивания аудиокниги</string>
+    <string name="browse_cd_session_history">Открыть историю сеансов</string>
     <string name="browse_more_book_actions">Другие действия с книгой</string>
     <string name="browse_downloading_ellipsis">Загрузка…</string>
     <string name="browse_synopsis">Описание</string>
@@ -184,8 +184,11 @@
     <string name="browse_session_history">История сеансов</string>
     <string name="browse_close_session_history">Закрыть историю сеансов</string>
     <string name="browse_no_local_history">На этом устройстве ещё нет истории прослушивания.</string>
+    <string name="browse_local_reading_history">Локальная история чтения</string>
+    <string name="browse_no_local_reading_history">Локальных сеансов чтения пока нет.</string>
+    <string name="browse_local_reading_history_summary">Завершённые сеансы чтения, записанные на этом устройстве.</string>
     <string name="browse_loading_server_history">Загрузка истории с сервера…</string>
-    <string name="browse_server_history_unsupported">Этот сервер BookOrbit не предоставляет историю чтения.</string>
+    <string name="browse_server_history_unsupported">Этот сервер не предоставляет историю чтения.</string>
     <string name="browse_server_history_failed">Не удалось загрузить историю чтения с сервера.</string>
     <string name="browse_no_server_history">На сервере нет записей о чтении.</string>
     <string name="browse_skimmed">Просмотрено бегло</string>
@@ -367,5 +370,5 @@
     <string name="browse_server_reading_history">История чтения на сервере</string>
     <string name="browse_collapse_server_history">Свернуть историю чтения на сервере</string>
     <string name="browse_expand_server_history">Развернуть историю чтения на сервере</string>
-    <string name="browse_server_history_summary">В истории с сервера видны сведения о чтении и статистика. Точных позиций в аудиокниге в ней нет.</string>
+    <string name="browse_server_history_summary">В истории с сервера видны сведения о чтении и статистика. Точных позиций для продолжения чтения в ней нет.</string>
 </resources>

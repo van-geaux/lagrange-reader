@@ -111,6 +111,7 @@ class AppGraph private constructor(
                 else -> BookOrbitRepository(context)
             }
             val sessionHistoryStore = AudiobookSessionHistoryStore(context)
+            val localReadingSessionHistoryStore = LocalReadingSessionHistoryStore(context)
             val preferencesStore = AppPreferencesStore(context)
             val repositoryResolver = ProviderRepositoryResolver(context)
             val coordinator = AppCoordinator(
@@ -169,6 +170,7 @@ class AppGraph private constructor(
                 }
             ).also {
                 it.setSessionHistoryStore(sessionHistoryStore)
+                it.setLocalReadingSessionHistoryStore(localReadingSessionHistoryStore)
                 it.setEpubTtsPlaybackCloser {
                     EpubTtsModuleImpl.stopAndAwait(context)
                 }

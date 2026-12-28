@@ -15,7 +15,11 @@ internal class ReadingSessionReporter(
     context: Context,
     fileId: String?,
     enabled: Boolean,
-    private val tracker: ReadingSessionTracker = ReadingSessionTracker()
+    private val tracker: ReadingSessionTracker = ReadingSessionTracker(),
+    private val localHistoryStore: LocalReadingSessionHistoryStore? = null,
+    private val localHistoryServerUrl: String? = null,
+    private val localHistoryBookId: String? = null,
+    private val localHistoryTitle: String? = null
 ) {
     private val fileId = fileId?.trim().orEmpty()
     private var enabled = enabled && this.fileId.isNotBlank()
@@ -69,6 +73,17 @@ internal class ReadingSessionReporter(
 
     private fun enqueue(payload: ReadingSessionPayload) {
         scope.launch {
+            if (localHistoryStore != null) {
+                runCatching {
+                    localHistoryStore.record(
+                        serverUrl = localHistoryServerUrl.orEmpty(),
+                        bookId = localHistoryBookId.orEmpty(),
+                        fileId = fileId,
+                        title = localHistoryTitle.orEmpty(),
+                        payload = payload
+                    )
+                }.onFailure { error -> Log.w("ReadingSession", "Unable to store local reading history", error) }
+            }
             runCatching {
                 readingSessionModule.queueReadingSession(payload.copy(fileId = fileId))
             }.onFailure { error ->
@@ -84,10 +99,27 @@ internal class ReadingSessionReporterViewModel : ViewModel() {
     private var reporter: ReadingSessionReporter? = null
     private var reporterKey: String? = null
 
-    fun reporter(context: Context, fileId: String?, enabled: Boolean): ReadingSessionReporter {
-        val key = "${fileId.orEmpty()}|$enabled"
+    fun reporter(
+        context: Context,
+        fileId: String?,
+        enabled: Boolean,
+        bookId: String? = null,
+        title: String? = null,
+        serverUrl: String? = null,
+        recordLocalHistory: Boolean = false
+    ): ReadingSessionReporter {
+        val key = "${fileId.orEmpty()}|$enabled|${bookId.orEmpty()}|${serverUrl.orEmpty()}|$recordLocalHistory"
         reporter?.takeIf { reporterKey == key }?.let { return it }
-        return ReadingSessionReporter(context.applicationContext, fileId, enabled).also {
+        val localStore = if (recordLocalHistory) LocalReadingSessionHistoryStore(context.applicationContext) else null
+        return ReadingSessionReporter(
+            context.applicationContext,
+            fileId,
+            enabled,
+            localHistoryStore = localStore,
+            localHistoryServerUrl = serverUrl,
+            localHistoryBookId = bookId,
+            localHistoryTitle = title
+        ).also {
             reporter = it
             reporterKey = key
         }
