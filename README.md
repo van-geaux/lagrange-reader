@@ -32,7 +32,6 @@ Contributions are welcome. Start with an issue or feature discussion, then follo
 The following screenshots show the main reading and library experience.
 
 ![Home, library, and audiobook player](screenshots/combined-image.jpg)
-![Android Auto Player](screenshots/aa_now_playing.png)
 <details>
 <summary>More screenshots</summary>
 
@@ -43,6 +42,7 @@ The following screenshots show the main reading and library experience.
 ![Android Audio home tab](screenshots/aa_home_tab.png)
 ![Android Audio Library browsing](screenshots/aa_library_tab.png)
 ![Android Audio Library author browsing](screenshots/aa_library_tab_authors.png)
+![Android Auto Player](screenshots/aa_now_playing.png)
 
 </details>
 
