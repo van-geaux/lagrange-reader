@@ -1,6 +1,7 @@
 package com.vangeaux.lagrange.provider.bookorbit
 
 import com.vangeaux.lagrange.HttpRequestException
+import com.vangeaux.lagrange.ReadingDayDetailStatus
 import com.vangeaux.lagrange.UserStatisticsStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -96,6 +97,40 @@ class BookOrbitStatisticsModuleTest {
             ),
             transport.paths
         )
+    }
+
+    @Test
+    fun `reading day returns detailed sessions from the current endpoint`() = runBlocking {
+        val transport = RecordingStatisticsTransport { path ->
+            assertEquals("/api/v1/user-statistics/reading-day/2026-12-26", path)
+            """{"day":"2026-12-26","timezone":"Asia/Jakarta","readingSeconds":1200,"listeningSeconds":600,"sessionsCount":2,"sessions":[{"id":9,"bookId":41,"bookTitle":"Example title","hasCover":true,"coverVersion":3,"format":"EPUB","medium":"reading","device":"phone","startedAt":"2026-12-26T10:00:00.000Z","endedAt":"2026-12-26T10:20:00.000Z","secondsOnDay":1200,"progressDelta":1.5},{"id":10,"bookId":42,"bookTitle":null,"hasCover":false,"coverVersion":null,"format":null,"medium":"listening","device":"unknown","startedAt":"2026-12-26T11:00:00.000Z","endedAt":"2026-12-26T11:10:00.000Z","secondsOnDay":600,"progressDelta":null}]}"""
+        }
+
+        val result = BookOrbitStatisticsModule(transport).loadReadingDay("2026-12-26")
+
+        assertEquals(ReadingDayDetailStatus.AVAILABLE, result.status)
+        assertEquals("Asia/Jakarta", result.timezone)
+        assertEquals(2, result.sessions.size)
+        assertEquals("Example title", result.sessions.first().bookTitle)
+        assertEquals(41L, result.sessions.first().bookId)
+        assertEquals(1200L, result.sessions.first().secondsOnDay)
+        assertEquals(1.5, result.sessions.first().progressDelta!!, 0.001)
+        assertNull(result.sessions.last().bookTitle)
+        assertNull(result.sessions.last().progressDelta)
+        assertEquals(listOf("/api/v1/user-statistics/reading-day/2026-12-26"), transport.paths)
+    }
+
+    @Test
+    fun `reading day maps missing route to unavailable and server failure to retryable`() = runBlocking {
+        val missing = BookOrbitStatisticsModule(RecordingStatisticsTransport {
+            throw HttpRequestException(404, "load reading day")
+        }).loadReadingDay("2026-12-26")
+        val failed = BookOrbitStatisticsModule(RecordingStatisticsTransport {
+            throw HttpRequestException(503, "load reading day")
+        }).loadReadingDay("2026-12-26")
+
+        assertEquals(ReadingDayDetailStatus.UNSUPPORTED, missing.status)
+        assertEquals(ReadingDayDetailStatus.ERROR, failed.status)
     }
 
     @Test

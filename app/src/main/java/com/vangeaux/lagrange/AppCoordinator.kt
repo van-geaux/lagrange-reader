@@ -921,6 +921,13 @@ class AppCoordinator internal constructor(
         statisticsModule()?.loadUserStatistics() ?: repository.loadUserStatistics()
     }
 
+    suspend fun loadReadingDayDetail(day: String): UserReadingDayDetail = loadWithSessionRecovery(
+        UserReadingDayDetail(day, null, 0L, 0L, emptyList(), ReadingDayDetailStatus.ERROR)
+    ) {
+        statisticsModule()?.loadReadingDay(day)
+            ?: UserReadingDayDetail(day, null, 0L, 0L, emptyList(), ReadingDayDetailStatus.UNSUPPORTED)
+    }
+
     suspend fun loadBookReadingSessions(bookId: String): BookReadingSessionsResult = loadWithSessionRecovery(
         BookReadingSessionsResult(status = ServerReadingHistoryStatus.ERROR)
     ) {

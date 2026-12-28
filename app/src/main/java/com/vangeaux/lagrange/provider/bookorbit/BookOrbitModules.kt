@@ -132,6 +132,9 @@ class BookOrbitModuleSet(private val source: BookOrbitDataSource) {
 
             override suspend fun loadUserStatistics() =
                 adapter?.loadUserStatistics() ?: source.loadUserStatistics()
+
+            override suspend fun loadReadingDay(day: String) = adapter?.loadReadingDay(day)
+                ?: UserReadingDayDetail(day, null, 0L, 0L, emptyList(), ReadingDayDetailStatus.UNSUPPORTED)
         },
         cache = object : CacheModule {
             override val offlineCacheAvailable: Boolean = true

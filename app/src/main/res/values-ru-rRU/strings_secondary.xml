@@ -31,6 +31,17 @@
     <string name="secondary_statistics_reading_events">Событий чтения: %1$d</string>
     <string name="secondary_statistics_duration_hours">%1$d ч %2$d мин</string>
     <string name="secondary_statistics_duration_minutes">%1$d мин</string>
+    <string name="secondary_statistics_day_detail_unavailable">Подробности сеансов недоступны в этой версии сервера.</string>
+    <string name="secondary_statistics_day_detail_error">Не удалось загрузить подробности сеансов.</string>
+    <string name="secondary_statistics_day_detail_empty">За этот день сеансы не записаны.</string>
+    <string name="secondary_statistics_unknown_book">Неизвестная книга</string>
+    <string name="secondary_statistics_unknown_format">Неизвестный формат</string>
+    <string name="secondary_statistics_session_reading">Чтение · %1$s</string>
+    <string name="secondary_statistics_session_listening">Прослушивание · %1$s</string>
+    <string name="secondary_statistics_session_time">%1$s – %2$s</string>
+    <string name="secondary_statistics_session_duration">Время за этот день: %1$s</string>
+    <string name="secondary_statistics_session_progress">Изменение прогресса: %1$s</string>
+    <string name="secondary_statistics_session_device">Устройство: %1$s</string>
     <!-- Achievements -->
     <string name="secondary_achievements_loading">Загрузка достижений…</string>
     <string name="secondary_achievements_unavailable">В этой версии сервера достижения недоступны.</string>

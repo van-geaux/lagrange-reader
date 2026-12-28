@@ -2,7 +2,10 @@ package com.vangeaux.lagrange.provider.bookorbit
 
 import com.vangeaux.lagrange.BookOrbitPayloadParser
 import com.vangeaux.lagrange.HttpRequestException
+import com.vangeaux.lagrange.ReadingDayDetailStatus
 import com.vangeaux.lagrange.UserDailyReadingStat
+import com.vangeaux.lagrange.UserReadingDayDetail
+import com.vangeaux.lagrange.UserReadingSessionDetail
 import com.vangeaux.lagrange.UserReadingYearStats
 import com.vangeaux.lagrange.UserStatistics
 import com.vangeaux.lagrange.UserStatisticsStatus
@@ -64,6 +67,66 @@ internal class BookOrbitStatisticsModule(
         }
     }
 
+    override suspend fun loadReadingDay(day: String): UserReadingDayDetail = withContext(Dispatchers.IO) {
+        val executor = requestExecutor
+            ?: return@withContext unavailableReadingDay(day, ReadingDayDetailStatus.ERROR)
+        if (!day.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+            return@withContext unavailableReadingDay(day, ReadingDayDetailStatus.ERROR)
+        }
+        try {
+            parseReadingDay(
+                executor.executeAuthenticatedJsonRequest("$READING_DAY_PATH_PREFIX$day", "GET", null)
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: HttpRequestException) {
+            unavailableReadingDay(
+                day,
+                if (error.code == 404) ReadingDayDetailStatus.UNSUPPORTED else ReadingDayDetailStatus.ERROR
+            )
+        } catch (_: Exception) {
+            unavailableReadingDay(day, ReadingDayDetailStatus.ERROR)
+        }
+    }
+
+    private fun parseReadingDay(payload: String): UserReadingDayDetail {
+        val root = JSONObject(payload)
+        val sessions = root.optJSONArray("sessions") ?: JSONArray()
+        return UserReadingDayDetail(
+            day = root.nullableString("day") ?: "",
+            timezone = root.nullableString("timezone"),
+            readingSeconds = root.optLong("readingSeconds").coerceAtLeast(0L),
+            listeningSeconds = root.optLong("listeningSeconds").coerceAtLeast(0L),
+            sessions = buildList {
+                for (index in 0 until sessions.length()) {
+                    val session = sessions.optJSONObject(index) ?: continue
+                    add(
+                        UserReadingSessionDetail(
+                            id = session.optLong("id"),
+                            bookId = session.optLong("bookId"),
+                            bookTitle = session.nullableString("bookTitle"),
+                            hasCover = session.optBoolean("hasCover"),
+                            coverVersion = session.nullableInt("coverVersion"),
+                            format = session.nullableString("format"),
+                            medium = session.optString("medium", "unknown"),
+                            device = session.optString("device", "unknown"),
+                            startedAt = session.optString("startedAt"),
+                            endedAt = session.optString("endedAt"),
+                            secondsOnDay = session.optLong("secondsOnDay").coerceAtLeast(0L),
+                            progressDelta = session.nullableDouble("progressDelta")
+                        )
+                    )
+                }
+            }
+        )
+    }
+
+    private fun unavailableReadingDay(day: String, status: ReadingDayDetailStatus) =
+        UserReadingDayDetail(day, null, 0L, 0L, emptyList(), status)
+
+    private fun JSONObject.nullableDouble(name: String): Double? =
+        if (!has(name) || isNull(name)) null else optDouble(name)
+
     private fun parseReadingYear(payload: String): UserReadingYearStats {
         val root = JSONObject(payload)
         return UserReadingYearStats(
@@ -107,5 +170,6 @@ internal class BookOrbitStatisticsModule(
         const val LEGACY_DAILY_READING_PATH = "/api/v1/user-statistics/daily-reading?days=30"
         const val READING_YEAR_PATH = "/api/v1/user-statistics/reading-year?period=last-12-months"
         const val READING_CALENDAR_PATH = "/api/v1/user-statistics/reading-calendar?period=last-12-months"
+        const val READING_DAY_PATH_PREFIX = "/api/v1/user-statistics/reading-day/"
     }
 }

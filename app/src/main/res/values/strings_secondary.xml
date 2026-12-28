@@ -32,6 +32,17 @@
     <string name="secondary_statistics_reading_events">%1$d reading events</string>
     <string name="secondary_statistics_duration_hours">%1$dh %2$dm</string>
     <string name="secondary_statistics_duration_minutes">%1$dm</string>
+    <string name="secondary_statistics_day_detail_unavailable">Session details aren\'t available on this server version.</string>
+    <string name="secondary_statistics_day_detail_error">Couldn\'t load session details.</string>
+    <string name="secondary_statistics_day_detail_empty">No sessions were recorded for this day.</string>
+    <string name="secondary_statistics_unknown_book">Unknown book</string>
+    <string name="secondary_statistics_unknown_format">Unknown format</string>
+    <string name="secondary_statistics_session_reading">Reading · %1$s</string>
+    <string name="secondary_statistics_session_listening">Listening · %1$s</string>
+    <string name="secondary_statistics_session_time">%1$s – %2$s</string>
+    <string name="secondary_statistics_session_duration">Time on this day: %1$s</string>
+    <string name="secondary_statistics_session_progress">Progress change: %1$s</string>
+    <string name="secondary_statistics_session_device">Device: %1$s</string>
 
     <!-- Achievements -->
     <string name="secondary_achievements_loading">Loading achievements…</string>

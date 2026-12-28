@@ -59,7 +59,7 @@ A provider-exclusive function is a real capability supplied by one provider but 
 | Annotations | BookOrbit, where enabled | Reader annotation actions and annotation lists | Do not render annotation actions for providers without an Annotation module. |
 | EPUB bookmarks | BookOrbit, Kavita | EPUB reader bookmark list and actions | Hide bookmark actions or report unavailable for providers without an EPUB bookmark module. |
 | Achievements | BookOrbit | Achievements destination and progress cards | Hide the destination for unsupported providers. |
-| Statistics | BookOrbit, where enabled | Statistics destination, refresh, legacy daily endpoint, and newer reading-year/calendar fallback | Hide the destination for unsupported providers. |
+| Statistics | BookOrbit, where enabled | Statistics destination, refresh, legacy daily endpoint, newer reading-year/calendar fallback, and lazy expanded daily session details | Hide the destination for unsupported providers; older servers may show an explicit unavailable state in expanded day cards. |
 | Provider read-status mutations | BookOrbit, Komga, Grimmory (mapped subset) | Mark as menu, read-status filters, status cards | Expose only provider-advertised statuses; hide the action when no status options are available. |
 | Provider progress synchronization | BookOrbit, where enabled | Reader/player resume, sync indicators, progress filters | Do not display sync controls or claim synchronization for unsupported providers. |
 

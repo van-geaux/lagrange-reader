@@ -829,6 +829,32 @@ data class UserStatistics(
     val status: UserStatisticsStatus = UserStatisticsStatus.AVAILABLE
 )
 
+enum class ReadingDayDetailStatus { AVAILABLE, UNSUPPORTED, ERROR }
+
+data class UserReadingSessionDetail(
+    val id: Long,
+    val bookId: Long,
+    val bookTitle: String?,
+    val hasCover: Boolean,
+    val coverVersion: Int?,
+    val format: String?,
+    val medium: String,
+    val device: String,
+    val startedAt: String,
+    val endedAt: String,
+    val secondsOnDay: Long,
+    val progressDelta: Double?
+)
+
+data class UserReadingDayDetail(
+    val day: String,
+    val timezone: String?,
+    val readingSeconds: Long,
+    val listeningSeconds: Long,
+    val sessions: List<UserReadingSessionDetail>,
+    val status: ReadingDayDetailStatus = ReadingDayDetailStatus.AVAILABLE
+)
+
 data class LibraryJumpBucket(
     val key: String,
     val label: String,

@@ -557,6 +557,7 @@ private fun BookOrbitDestination(
             achievementsLoader = coordinator::loadAchievements,
             achievementsAvailable = coordinator.achievementsAvailable(),
             statisticsLoader = coordinator::loadUserStatistics,
+            readingDayDetailLoader = coordinator::loadReadingDayDetail,
             statisticsAvailable = coordinator.statisticsAvailable(),
             catalogImageLoader = coordinator::loadCatalogImage,
             onBookOpen = { book ->

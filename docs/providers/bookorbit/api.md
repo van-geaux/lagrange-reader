@@ -515,11 +515,12 @@ GET /api/v1/user-statistics/summary
 GET /api/v1/user-statistics/daily-reading?days=30           (legacy compatibility)
 GET /api/v1/user-statistics/reading-year?period=last-12-months
 GET /api/v1/user-statistics/reading-calendar?period=last-12-months
+GET /api/v1/user-statistics/reading-day/{YYYY-MM-DD}         (expanded daily-card detail)
 ```
 
 The summary contains `trackedBooks`, `startedBooks`, `inProgressBooks`, `completedBooks`, and `meanProgressPercent`. The year response supplies `totalSeconds`, `previousTotalSeconds`, `finishedCount`, optional `goalBooks` and `goalReachedOn`, `currentStreak`, `longestStreak`, and `daysRead`. The calendar response has `days[]` entries containing `day`, `readingSeconds`, `listeningSeconds`, and `sessionsCount`. Current BookOrbit `totalSeconds` is reading time only, so listening time is shown separately from daily calendar entries. Calendar data has no `progressDelta`; the client leaves that field absent rather than inventing progress. Older daily responses continue to map `progressDelta` and `eventsCount` when supplied. Partial or empty response fields remain valid and do not prevent the rest of the screen from loading.
 
-The screen presents the summary, last-12-month reading metrics when available, and up to 30 daily calendar entries. The current year/calendar endpoints are newer than the legacy daily endpoint; deployed-server availability should still be confirmed through device testing.
+The `reading-day/{day}` payload contains `day`, `timezone`, `readingSeconds`, `listeningSeconds`, `sessionsCount`, and `sessions[]`. Each session carries `id`, `bookId`, nullable `bookTitle`, `hasCover`, nullable `coverVersion`/`format`, `medium`, `device`, `startedAt`, `endedAt`, `secondsOnDay`, and nullable `progressDelta`. Session details are fetched only after the corresponding day card is expanded; an older server's 404 affects that expanded card only, not the Statistics screen.
 
 ## Open items
 

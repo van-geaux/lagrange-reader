@@ -59,6 +59,7 @@ internal suspend fun preloadStatisticsScreenCache(
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun StatisticsScreen(
     loader: suspend () -> UserStatistics,
+    dayDetailLoader: suspend (String) -> UserReadingDayDetail,
     modifier: Modifier = Modifier,
     cacheKey: String = "default",
     cacheRevision: Long = 0L,
@@ -139,15 +140,24 @@ internal fun StatisticsScreen(
                     )
                     Button(onClick = onRefresh) { Text(stringResource(R.string.secondary_try_again)) }
                 }
-                UserStatisticsStatus.AVAILABLE -> StatisticsContent(loaded, Modifier.fillMaxSize())
+                UserStatisticsStatus.AVAILABLE -> StatisticsContent(
+                    loaded,
+                    dayDetailLoader,
+                    Modifier.fillMaxSize()
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StatisticsContent(statistics: UserStatistics, modifier: Modifier) {
+private fun StatisticsContent(
+    statistics: UserStatistics,
+    dayDetailLoader: suspend (String) -> UserReadingDayDetail,
+    modifier: Modifier
+) {
     val summary = statistics.summary
+    var expandedDay by remember { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -234,39 +244,148 @@ private fun StatisticsContent(statistics: UserStatistics, modifier: Modifier) {
             item { Text(stringResource(R.string.secondary_statistics_no_daily_reading)) }
         } else {
             items(statistics.dailyReading.takeLast(30), key = { it.day }) { day ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                DailyReadingCard(
+                    day = day,
+                    detailLoader = dayDetailLoader,
+                    expanded = expandedDay == day.day,
+                    onToggle = { expandedDay = if (expandedDay == day.day) null else day.day }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyReadingCard(
+    day: UserDailyReadingStat,
+    detailLoader: suspend (String) -> UserReadingDayDetail,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    var retryKey by remember(day.day) { mutableIntStateOf(0) }
+    val detail by produceState<UserReadingDayDetail?>(null, day.day, expanded, retryKey) {
+        if (!expanded) {
+            value = null
+            return@produceState
+        }
+        value = try {
+            detailLoader(day.day)
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            UserReadingDayDetail(day.day, null, 0L, 0L, emptyList(), ReadingDayDetailStatus.ERROR)
+        }
+    }
+
+    Card(
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth().testTag("statistics_day_${day.day}")
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(day.day, style = MaterialTheme.typography.bodyLarge)
+                    if (day.sessionsCount != null) {
+                        Text(
+                            pluralStringResource(R.plurals.secondary_statistics_sessions_count, day.sessionsCount, day.sessionsCount),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        Text(
+                            stringResource(R.string.secondary_statistics_reading_events, day.eventsCount),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(statisticDurationLabel(day.readingSeconds))
+                    day.listeningSeconds?.takeIf { it > 0 }?.let { listeningSeconds ->
+                        Text(
+                            stringResource(
+                                R.string.secondary_statistics_listening_duration,
+                                statisticDurationLabel(listeningSeconds)
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+            if (expanded) {
+                when (detail?.status) {
+                    null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    ReadingDayDetailStatus.UNSUPPORTED -> Text(stringResource(R.string.secondary_statistics_day_detail_unavailable))
+                    ReadingDayDetailStatus.ERROR -> Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(day.day, style = MaterialTheme.typography.bodyLarge)
-                            if (day.sessionsCount != null) {
-                                Text(
-                                    pluralStringResource(R.plurals.secondary_statistics_sessions_count, day.sessionsCount, day.sessionsCount),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            } else {
-                                Text(
-                                    stringResource(R.string.secondary_statistics_reading_events, day.eventsCount),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                        Text(stringResource(R.string.secondary_statistics_day_detail_error))
+                        Button(onClick = { retryKey++ }) {
+                            Text(stringResource(R.string.secondary_try_again))
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(statisticDurationLabel(day.readingSeconds))
-                            day.listeningSeconds?.takeIf { it > 0 }?.let { listeningSeconds ->
-                                Text(
-                                    stringResource(
-                                        R.string.secondary_statistics_listening_duration,
-                                        statisticDurationLabel(listeningSeconds)
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
+                    }
+                    ReadingDayDetailStatus.AVAILABLE -> {
+                        val loaded = detail
+                        if (loaded == null || loaded.sessions.isEmpty()) {
+                            Text(stringResource(R.string.secondary_statistics_day_detail_empty))
+                        } else {
+                            loaded.sessions.forEach { session ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        session.bookTitle ?: stringResource(R.string.secondary_statistics_unknown_book),
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        stringResource(
+                                            if (session.medium.equals("listening", ignoreCase = true)) {
+                                                R.string.secondary_statistics_session_listening
+                                            } else {
+                                                R.string.secondary_statistics_session_reading
+                                            },
+                                            session.format ?: stringResource(R.string.secondary_statistics_unknown_format)
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        stringResource(
+                                            R.string.secondary_statistics_session_time,
+                                            session.startedAt,
+                                            session.endedAt
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        stringResource(
+                                            R.string.secondary_statistics_session_duration,
+                                            statisticDurationLabel(session.secondsOnDay)
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        stringResource(
+                                            R.string.secondary_statistics_session_device,
+                                            session.device
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    session.progressDelta?.let { delta ->
+                                        Text(
+                                            stringResource(R.string.secondary_statistics_session_progress, formatReadingProgressDelta(delta)),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -314,3 +433,6 @@ private fun statisticDurationLabel(seconds: Long): String {
 
 private fun formatStatisticPercent(value: Double): String =
     "${String.format(Locale.US, "%.1f", value.coerceIn(0.0, 100.0))}%"
+
+private fun formatReadingProgressDelta(value: Double): String =
+    "${String.format(Locale.US, "%+.1f", value)}%"

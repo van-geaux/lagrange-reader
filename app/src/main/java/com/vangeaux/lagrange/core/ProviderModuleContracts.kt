@@ -212,7 +212,17 @@ interface EpubBookmarkModule {
 }
 
 interface AchievementModule { suspend fun loadAchievements(): AchievementCatalogue }
-interface StatisticsModule { suspend fun loadUserStatistics(): UserStatistics }
+interface StatisticsModule {
+    suspend fun loadUserStatistics(): UserStatistics
+    suspend fun loadReadingDay(day: String): UserReadingDayDetail = UserReadingDayDetail(
+        day = day,
+        timezone = null,
+        readingSeconds = 0L,
+        listeningSeconds = 0L,
+        sessions = emptyList(),
+        status = ReadingDayDetailStatus.UNSUPPORTED
+    )
+}
 interface CacheModule {
     val offlineCacheAvailable: Boolean get() = true
     suspend fun loadCachedBrowserState(): BrowserState? = null
