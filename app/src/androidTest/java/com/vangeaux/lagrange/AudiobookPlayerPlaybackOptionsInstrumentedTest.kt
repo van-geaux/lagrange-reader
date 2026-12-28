@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -63,6 +64,8 @@ class AudiobookPlayerPlaybackOptionsInstrumentedTest {
     @Test
     fun lockingDisablesBookAndChapterSeekBarsAndUnlockingRestoresThem() {
         var playerLocked by mutableStateOf(false)
+        var bookPosition by mutableStateOf(1_000f)
+        var chapterPosition by mutableStateOf(500f)
         val bookTag = "audiobook-player-book-seek-test"
         val chapterTag = "audiobook-player-chapter-seek-test"
 
@@ -70,9 +73,9 @@ class AudiobookPlayerPlaybackOptionsInstrumentedTest {
             BookOrbitTheme {
                 androidx.compose.foundation.layout.Column {
                     AudioSeekBar(
-                        positionMs = 1_000f,
+                        positionMs = bookPosition,
                         durationMs = 10_000L,
-                        onSeeking = {},
+                        onSeeking = { bookPosition = it },
                         onSeekFinished = {},
                         leading = "0:01",
                         trailing = "−0:09",
@@ -83,9 +86,9 @@ class AudiobookPlayerPlaybackOptionsInstrumentedTest {
                         testTag = bookTag
                     )
                     AudioSeekBar(
-                        positionMs = 500f,
+                        positionMs = chapterPosition,
                         durationMs = 5_000L,
-                        onSeeking = {},
+                        onSeeking = { chapterPosition = it },
                         onSeekFinished = {},
                         leading = "0:00",
                         trailing = "−0:04",
@@ -107,6 +110,18 @@ class AudiobookPlayerPlaybackOptionsInstrumentedTest {
         compose.onNodeWithText("Toggle lock").performClick()
         compose.onNodeWithTag(bookTag).assertIsNotEnabled()
         compose.onNodeWithTag(chapterTag).assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(1_000f, bookPosition)
+            assertEquals(500f, chapterPosition)
+            assertEquals(
+                1_000f,
+                compose.onNodeWithTag(bookTag).fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+            )
+            assertEquals(
+                500f,
+                compose.onNodeWithTag(chapterTag).fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+            )
+        }
         compose.onNodeWithText("Toggle lock").performClick()
         compose.onNodeWithTag(bookTag).assertIsEnabled()
         compose.onNodeWithTag(chapterTag).assertIsEnabled()

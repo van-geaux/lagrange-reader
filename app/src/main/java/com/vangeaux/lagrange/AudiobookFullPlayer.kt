@@ -1601,7 +1601,7 @@ internal fun AudioSeekBar(
             )
         }
         Slider(
-            value = if (enabled) positionMs.coerceIn(0f, safeDurationMs.toFloat()) else 0f,
+            value = positionMs.coerceIn(0f, safeDurationMs.toFloat()),
             onValueChange = onSeeking,
             onValueChangeFinished = onSeekFinished,
             valueRange = 0f..safeDurationMs.toFloat(),
@@ -1609,7 +1609,10 @@ internal fun AudioSeekBar(
             colors = SliderDefaults.colors(
                 activeTrackColor = MaterialTheme.colorScheme.primary,
                 inactiveTrackColor = palette.inactiveTrack,
-                thumbColor = MaterialTheme.colorScheme.primary
+                thumbColor = MaterialTheme.colorScheme.primary,
+                disabledActiveTrackColor = MaterialTheme.colorScheme.primary,
+                disabledInactiveTrackColor = palette.inactiveTrack,
+                disabledThumbColor = MaterialTheme.colorScheme.primary
             ),
             modifier = Modifier
                 .fillMaxWidth()
