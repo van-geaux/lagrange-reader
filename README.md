@@ -39,10 +39,10 @@ The following screenshots show the main reading and library experience.
 
 ![Profile, EPUB reading, and reader controls](screenshots/combined-image-2.jpg)
 
+![Android Auto Player](screenshots/aa_now_playing.png)
 ![Android Audio home tab](screenshots/aa_home_tab.png)
 ![Android Audio Library browsing](screenshots/aa_library_tab.png)
 ![Android Audio Library author browsing](screenshots/aa_library_tab_authors.png)
-![Android Auto Player](screenshots/aa_now_playing.png)
 
 </details>
 
