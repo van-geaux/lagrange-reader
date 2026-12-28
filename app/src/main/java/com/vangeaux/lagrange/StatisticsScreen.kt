@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -191,6 +192,41 @@ private fun StatisticsContent(statistics: UserStatistics, modifier: Modifier) {
                 }
             }
         }
+        statistics.readingYear?.let { year ->
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.secondary_statistics_last_12_months),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        StatisticRow(
+                            stringResource(R.string.secondary_statistics_reading_time),
+                            statisticDurationLabel(year.totalSeconds)
+                        )
+                        StatisticRow(
+                            stringResource(R.string.secondary_statistics_finished_books),
+                            year.finishedCount.toString()
+                        )
+                        StatisticRow(
+                            stringResource(R.string.secondary_statistics_days_read),
+                            year.daysRead.toString()
+                        )
+                        StatisticRow(
+                            stringResource(R.string.secondary_statistics_current_streak),
+                            pluralStringResource(R.plurals.secondary_statistics_days_count, year.currentStreak, year.currentStreak)
+                        )
+                        StatisticRow(
+                            stringResource(R.string.secondary_statistics_longest_streak),
+                            pluralStringResource(R.plurals.secondary_statistics_days_count, year.longestStreak, year.longestStreak)
+                        )
+                    }
+                }
+            }
+        }
         item {
             Text(stringResource(R.string.secondary_statistics_daily_reading), style = MaterialTheme.typography.titleMedium)
         }
@@ -206,13 +242,33 @@ private fun StatisticsContent(statistics: UserStatistics, modifier: Modifier) {
                     ) {
                         Column {
                             Text(day.day, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                stringResource(R.string.secondary_statistics_reading_events, day.eventsCount),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            if (day.sessionsCount != null) {
+                                Text(
+                                    pluralStringResource(R.plurals.secondary_statistics_sessions_count, day.sessionsCount, day.sessionsCount),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            } else {
+                                Text(
+                                    stringResource(R.string.secondary_statistics_reading_events, day.eventsCount),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
-                        Text(statisticDurationLabel(day.readingSeconds))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(statisticDurationLabel(day.readingSeconds))
+                            day.listeningSeconds?.takeIf { it > 0 }?.let { listeningSeconds ->
+                                Text(
+                                    stringResource(
+                                        R.string.secondary_statistics_listening_duration,
+                                        statisticDurationLabel(listeningSeconds)
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
                     }
                 }
             }

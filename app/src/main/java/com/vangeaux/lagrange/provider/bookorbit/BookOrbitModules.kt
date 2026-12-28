@@ -126,7 +126,13 @@ class BookOrbitModuleSet(private val source: BookOrbitDataSource) {
         },
         epubBookmarks = BookOrbitEpubBookmarkModule(source as? BookOrbitAuthenticatedJsonRequestExecutor),
         achievements = object : AchievementModule { override suspend fun loadAchievements() = source.loadAchievements() },
-        statistics = object : StatisticsModule { override suspend fun loadUserStatistics() = source.loadUserStatistics() },
+        statistics = object : StatisticsModule {
+            private val adapter = (source as? BookOrbitAuthenticatedJsonRequestExecutor)
+                ?.let(::BookOrbitStatisticsModule)
+
+            override suspend fun loadUserStatistics() =
+                adapter?.loadUserStatistics() ?: source.loadUserStatistics()
+        },
         cache = object : CacheModule {
             override val offlineCacheAvailable: Boolean = true
             override suspend fun loadStorageUsage() = source.loadStorageUsage()

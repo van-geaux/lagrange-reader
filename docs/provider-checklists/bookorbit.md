@@ -342,6 +342,7 @@ These checks were derived from repository issues and should be applied when the 
 - [x] Refresh preserves the intended filter, sort, and scroll state.
 - [x] Repeated refresh gestures do not create concurrent duplicate requests.
 - [x] Refresh error/offline behavior retains the last usable data and remains recoverable.
+- [x] BookOrbit Statistics opens and loads after the statistics endpoint compatibility fix. (Van Geaux user-confirmed after the issue #584 APK handoff; exact installed build, device, and server were not supplied. This confirms the reported screen works, not each metric or endpoint independently.)
 - [x] Smart Scopes are available under the Series menu when supported.
 - [x] Smart Scope selection, filtering, empty states, and navigation work correctly.
 - [x] Shelves are available when supported by the provider.

@@ -805,13 +805,27 @@ data class UserStatisticsSummary(
 data class UserDailyReadingStat(
     val day: String,
     val readingSeconds: Long = 0L,
-    val progressDelta: Double = 0.0,
-    val eventsCount: Int = 0
+    val progressDelta: Double? = null,
+    val eventsCount: Int = 0,
+    val listeningSeconds: Long? = null,
+    val sessionsCount: Int? = null
+)
+
+data class UserReadingYearStats(
+    val totalSeconds: Long = 0L,
+    val previousTotalSeconds: Long = 0L,
+    val finishedCount: Int = 0,
+    val goalBooks: Int? = null,
+    val goalReachedOn: String? = null,
+    val currentStreak: Int = 0,
+    val longestStreak: Int = 0,
+    val daysRead: Int = 0
 )
 
 data class UserStatistics(
     val summary: UserStatisticsSummary? = null,
     val dailyReading: List<UserDailyReadingStat> = emptyList(),
+    val readingYear: UserReadingYearStats? = null,
     val status: UserStatisticsStatus = UserStatisticsStatus.AVAILABLE
 )
 

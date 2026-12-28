@@ -20,6 +20,13 @@
     <string name="secondary_statistics_completed">Завершено</string>
     <string name="secondary_statistics_mean_progress">Средний прогресс · %1$s</string>
     <string name="secondary_statistics_daily_reading">Чтение по дням</string>
+    <string name="secondary_statistics_last_12_months">За последние 12 месяцев</string>
+    <string name="secondary_statistics_reading_time">Время чтения</string>
+    <string name="secondary_statistics_finished_books">Прочитано книг</string>
+    <string name="secondary_statistics_days_read">Дней с чтением</string>
+    <string name="secondary_statistics_current_streak">Текущая серия</string>
+    <string name="secondary_statistics_longest_streak">Самая длинная серия</string>
+    <string name="secondary_statistics_listening_duration">Прослушано: %1$s</string>
     <string name="secondary_statistics_no_daily_reading">Данных о чтении по дням пока нет.</string>
     <string name="secondary_statistics_reading_events">Событий чтения: %1$d</string>
     <string name="secondary_statistics_duration_hours">%1$d ч %2$d мин</string>
@@ -73,4 +80,16 @@
     <string name="secondary_annotations_move_to_trash">Переместить в корзину</string>
     <string name="secondary_annotations_restore">Восстановить</string>
     <string name="secondary_annotations_delete_permanently">Удалить безвозвратно</string>
+    <plurals name="secondary_statistics_days_count">
+        <item quantity="one">%1$d день</item>
+        <item quantity="few">%1$d дня</item>
+        <item quantity="many">%1$d дней</item>
+        <item quantity="other">%1$d дня</item>
+    </plurals>
+    <plurals name="secondary_statistics_sessions_count">
+        <item quantity="one">%1$d сеанс</item>
+        <item quantity="few">%1$d сеанса</item>
+        <item quantity="many">%1$d сеансов</item>
+        <item quantity="other">%1$d сеанса</item>
+    </plurals>
 </resources>

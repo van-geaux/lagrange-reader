@@ -506,27 +506,20 @@ The POST is authenticated and file-scoped. Android queues sessions durably and r
 
 `GET /sessions` returns analytics sessions for the book with `startedAt`, `endedAt`, `durationSeconds`, `progressDelta`, `endProgress`, `format`, `source`, and `stats`. `reading-attempts` returns date-level attempts with `outcome`, `totalSessions`, and `totalSeconds`. Neither response carries an exact audio position or file ID; both endpoints are analytics-level summaries, not exact playback state. Lagrange's audiobook-only Server reading history section (Book Detail) is authenticated and consumes both endpoints with loading/unsupported/error/empty states. Server session/attempt data is never treated as an exact audio position; the local Room `AudiobookSessionHistoryStore` remains authoritative for seeking, as it retains exact play/pause position and seek behavior. See `docs/architecture.md` for the separation of concerns between the two history sources.
 
-## User statistics (integrated — 2026-07-26)
+## User statistics (integrated, legacy and current endpoints)
 
-Verified endpoint family under `/api/v1/user-statistics/`. Lagrange currently consumes the summary and daily-reading endpoints in the lazy-loaded profile-menu Statistics destination; the remaining metrics are available for future expansion:
+The Statistics destination is lazy-loaded from the profile menu. The client first requests the summary and legacy daily-reading routes for compatibility. If the legacy daily route returns 404, it falls back to the current `reading-year` and `reading-calendar` routes for the last 12 months. A missing summary still marks statistics unsupported; other HTTP failures remain retryable.
 
 ```text
 GET /api/v1/user-statistics/summary
-GET /api/v1/user-statistics/reading-heatmap
-GET /api/v1/user-statistics/reading-source-distribution
-GET /api/v1/user-statistics/peak-hours
-GET /api/v1/user-statistics/favorite-days
-GET /api/v1/user-statistics/session-timeline
-GET /api/v1/user-statistics/completion-timeline
-GET /api/v1/user-statistics/goal-trajectory
-GET /api/v1/user-statistics/progress-funnel
-GET /api/v1/user-statistics/completion-latency
-GET /api/v1/user-statistics/genre-reading-time
-GET /api/v1/user-statistics/reading-pace
-GET /api/v1/user-statistics/session-archetypes
+GET /api/v1/user-statistics/daily-reading?days=30           (legacy compatibility)
+GET /api/v1/user-statistics/reading-year?period=last-12-months
+GET /api/v1/user-statistics/reading-calendar?period=last-12-months
 ```
 
-The Android client parses `summary` fields `trackedBooks`, `startedBooks`, `inProgressBooks`, `completedBooks`, and `meanProgressPercent`, plus daily-reading fields `day`, `readingSeconds`, `progressDelta`, and `eventsCount`. A 404 is treated as an unsupported older server; other request failures produce a retryable error state. Missing or empty fields are tolerated and shown as partial/empty data rather than preventing the screen from loading.
+The summary contains `trackedBooks`, `startedBooks`, `inProgressBooks`, `completedBooks`, and `meanProgressPercent`. The year response supplies `totalSeconds`, `previousTotalSeconds`, `finishedCount`, optional `goalBooks` and `goalReachedOn`, `currentStreak`, `longestStreak`, and `daysRead`. The calendar response has `days[]` entries containing `day`, `readingSeconds`, `listeningSeconds`, and `sessionsCount`. Current BookOrbit `totalSeconds` is reading time only, so listening time is shown separately from daily calendar entries. Calendar data has no `progressDelta`; the client leaves that field absent rather than inventing progress. Older daily responses continue to map `progressDelta` and `eventsCount` when supplied. Partial or empty response fields remain valid and do not prevent the rest of the screen from loading.
+
+The screen presents the summary, last-12-month reading metrics when available, and up to 30 daily calendar entries. The current year/calendar endpoints are newer than the legacy daily endpoint; deployed-server availability should still be confirmed through device testing.
 
 ## Open items
 
