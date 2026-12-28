@@ -49,7 +49,7 @@ Trade-offs:
 
 ### Phase 2 — explicit BookOrbit OIDC WebView (implemented)
 
-The explicit SSO entry point discovers enabled providers through `GET /api/v1/app-settings/oidc/providers/public`. After the user selects a provider, Lagrange requests server-issued state from `POST /api/v1/auth/oidc/{slug}/state`, generates a nonce and PKCE S256 verifier/challenge, and builds the authorization URL with the server HTTPS callback `${server}/oauth2-callback` and `offline_access` scope.
+The explicit SSO entry point discovers enabled providers through `GET /api/v1/app-settings/oidc/providers/public`. After the user selects a provider, Lagrange requests server-issued state from `POST /api/v1/auth/oidc/{slug}/state`, generates a nonce and PKCE S256 verifier/challenge, and builds the authorization URL with the server HTTPS callback `${server}/oauth2-callback` and the provider's configured scopes (falling back to `openid profile email`).
 
 The WebView intercepts only the exact configured server callback origin, port, and `/oauth2-callback` path. Lagrange validates the returned authorization code and state, submits `code`, `codeVerifier`, `redirectUri`, `nonce`, and `state` to `POST /api/v1/auth/oidc/callback`, stores any returned access token through the existing session store, and verifies `GET /api/v1/auth/me` before resuming the pending destination.
 

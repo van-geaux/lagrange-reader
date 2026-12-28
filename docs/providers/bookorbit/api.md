@@ -61,7 +61,7 @@ POST /api/v1/auth/oidc/callback
 
 The callback request contains `code`, `codeVerifier`, `redirectUri`, `nonce`, and `state`. A successful login returns the normal BookOrbit access-token/user response and sets the normal access and refresh cookies, so the client can reuse its existing authenticated-request, refresh, `/auth/me`, and pending-destination recovery paths.
 
-The explicit client requests `offline_access`, generates PKCE S256 and nonce values, validates the exact server HTTPS callback `${APP_URL}/oauth2-callback` and server-issued state, then posts the callback fields above. Native AppAuth is separate and requires the deployed server's exact native redirect configuration and provider registration.
+The explicit client uses the provider's configured scopes (falling back to `openid profile email`), generates PKCE S256 and nonce values, validates the exact server HTTPS callback `${APP_URL}/oauth2-callback` and server-issued state, then posts the callback fields above. Native AppAuth is separate and requires the deployed server's exact native redirect configuration and provider registration.
 
 ### App Attest compatibility
 

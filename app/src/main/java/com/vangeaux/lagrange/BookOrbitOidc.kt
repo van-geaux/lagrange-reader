@@ -186,11 +186,7 @@ internal object BookOrbitOidc {
             .map(String::trim)
             .filter(String::isNotBlank)
             .distinct()
-            .toMutableList()
-        if (parts.none { it.equals("offline_access", ignoreCase = true) }) {
-            parts += "offline_access"
-        }
-        return parts.joinToString(" ").ifBlank { "$DEFAULT_SCOPES offline_access" }
+        return parts.joinToString(" ").ifBlank { DEFAULT_SCOPES }
     }
 
     private fun randomUrlSafe(byteCount: Int): String {
