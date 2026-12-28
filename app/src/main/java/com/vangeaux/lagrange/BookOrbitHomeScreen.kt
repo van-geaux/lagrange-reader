@@ -64,6 +64,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -2905,6 +2907,13 @@ internal fun NativeLibraryBrowserScreen(
 
                     SearchDestination -> {
                         var query by rememberSaveable(entry.id.value) { mutableStateOf("") }
+                        val persistRecentSearch: (String) -> Unit = { submittedQuery ->
+                            val updatedSearches = recordRecentSearch(appPreferences.recentSearches, submittedQuery)
+                            if (updatedSearches != appPreferences.recentSearches) {
+                                onAppPreferencesChange(appPreferences.copy(recentSearches = updatedSearches))
+                            }
+                        }
+                        val onSearchCompleted by rememberUpdatedState(persistRecentSearch)
                         val remoteSearchResults by produceState<List<BookSummary>?>(
                             initialValue = null,
                             query
@@ -2912,12 +2921,30 @@ internal fun NativeLibraryBrowserScreen(
                             value = null
                             if (query.isNotBlank()) {
                                 delay(300)
-                                value = searchBooks(query)
+                                val completedResults = searchBooks(query)
+                                value = completedResults
+                                onSearchCompleted(query)
                             }
                         }
                         SearchLayerContent(
                             query = query,
                             onQueryChange = { query = it },
+                            recentSearches = appPreferences.recentSearches,
+                            onRecentSearchSelected = { search ->
+                                persistRecentSearch(search)
+                                query = search
+                            },
+                            onSearchSubmitted = persistRecentSearch,
+                            onRecentSearchRemoved = { search ->
+                                onAppPreferencesChange(
+                                    appPreferences.copy(
+                                        recentSearches = removeRecentSearch(appPreferences.recentSearches, search)
+                                    )
+                                )
+                            },
+                            onClearRecentSearches = {
+                                onAppPreferencesChange(appPreferences.copy(recentSearches = emptyList()))
+                            },
                             books = remoteSearchResults.orEmpty(),
                             isSearching = query.isNotBlank() && remoteSearchResults == null,
                             state = state,
@@ -4385,9 +4412,14 @@ private fun MyPageScreen(
 }
 
 @Composable
-private fun SearchLayerContent(
+internal fun SearchLayerContent(
     query: String,
     onQueryChange: (String) -> Unit,
+    recentSearches: List<String> = emptyList(),
+    onRecentSearchSelected: (String) -> Unit = onQueryChange,
+    onSearchSubmitted: (String) -> Unit = {},
+    onRecentSearchRemoved: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
     books: List<BookSummary>,
     isSearching: Boolean,
     state: BrowserState,
@@ -4418,14 +4450,26 @@ private fun SearchLayerContent(
                 }
             } else null,
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSearchSubmitted(query) }),
             shape = MaterialTheme.shapes.extraLarge
         )
         if (query.isBlank()) {
-            Text(
-                stringResource(R.string.browse_search_summary),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (recentSearches.isEmpty()) {
+                Text(
+                    stringResource(R.string.browse_search_summary),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                RecentSearchesContent(
+                    searches = recentSearches,
+                    modifier = Modifier.weight(1f),
+                    onSearchSelected = onRecentSearchSelected,
+                    onSearchRemoved = onRecentSearchRemoved,
+                    onClear = onClearRecentSearches
+                )
+            }
         } else {
             SearchResults(
                 books = books,
@@ -4442,6 +4486,67 @@ private fun SearchLayerContent(
                 onMarkAsStatus = onMarkAsStatus,
                 onClearFailedDownload = onClearFailedDownload
             )
+        }
+    }
+}
+
+@Composable
+private fun RecentSearchesContent(
+    searches: List<String>,
+    modifier: Modifier = Modifier,
+    onSearchSelected: (String) -> Unit,
+    onSearchRemoved: (String) -> Unit,
+    onClear: () -> Unit
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                stringResource(R.string.browse_recent_searches),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            TextButton(onClick = onClear, modifier = Modifier.testTag("clear-recent-searches")) {
+                Text(stringResource(R.string.browse_clear_recent_searches))
+            }
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(searches, key = { "recent-search-$it" }) { search ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).clickable { onSearchSelected(search) }
+                            .padding(start = 20.dp, top = 4.dp, bottom = 4.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.History,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            search,
+                            modifier = Modifier.weight(1f).padding(start = 16.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = { onSearchRemoved(search) },
+                        modifier = Modifier.testTag("remove-recent-search-$search")
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.browse_remove_recent_search, search)
+                        )
+                    }
+                }
+            }
         }
     }
 }

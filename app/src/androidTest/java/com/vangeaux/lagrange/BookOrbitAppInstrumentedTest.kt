@@ -54,6 +54,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -307,6 +308,69 @@ class BookOrbitAppInstrumentedTest {
     fun forgetLastLocalBooksShelf() {
         // The shelf cache lives for the whole process, and several tests use the same account.
         localBooksShelfCache.clear()
+    }
+
+    @Test
+    fun searchShowsRecentHistoryOnlyForBlankQueryAndSupportsActions() {
+        val query = mutableStateOf("")
+        val searches = mutableStateOf(listOf("Dune", "Foundation"))
+        val selected = mutableStateOf<String?>(null)
+        val submitted = mutableStateOf<String?>(null)
+        composeRule.setContent {
+            BookOrbitTheme {
+                SearchLayerContent(
+                    query = query.value,
+                    onQueryChange = { query.value = it },
+                    recentSearches = searches.value,
+                    onRecentSearchSelected = {
+                        selected.value = it
+                        submitted.value = it
+                        query.value = it
+                    },
+                    onSearchSubmitted = { submitted.value = it },
+                    onRecentSearchRemoved = { searches.value = removeRecentSearch(searches.value, it) },
+                    onClearRecentSearches = { searches.value = emptyList() },
+                    books = emptyList(),
+                    isSearching = false,
+                    state = BrowserState(
+                        serverUrl = "https://books.example.test",
+                        libraries = emptyList(),
+                        selectedLibraryId = null,
+                        books = emptyList()
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                    coverLoader = { null },
+                    onBookSelected = {},
+                    onDownload = {},
+                    onCancelDownload = {},
+                    onDeleteLocalCopy = {},
+                    onMarkAsRead = {},
+                    onMarkAsUnread = {},
+                    onMarkAsStatus = null
+                )
+            }
+        }
+        composeRule.onNodeWithText("Recent searches").assertIsDisplayed()
+        composeRule.onNodeWithText("Dune").assertIsDisplayed()
+        composeRule.onNodeWithText("Foundation").assertIsDisplayed()
+        composeRule.onNodeWithTag("remove-recent-search-Dune").performClick()
+        composeRule.onAllNodesWithText("Dune").assertCountEquals(0)
+        composeRule.onNodeWithText("Foundation").assertIsDisplayed()
+        composeRule.onNodeWithText("Foundation").performClick()
+        assertEquals("Foundation", selected.value)
+        composeRule.onNodeWithText("Search results").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Recent searches").assertCountEquals(0)
+
+        composeRule.runOnIdle {
+            query.value = ""
+            searches.value = listOf("Foundation")
+        }
+        composeRule.onNodeWithTag("clear-recent-searches").performClick()
+        composeRule.onAllNodesWithText("Recent searches").assertCountEquals(0)
+        composeRule.onNodeWithText("Search across all accessible books.").assertIsDisplayed()
+        composeRule.onNodeWithTag("catalog-search-field").performTextInput("Earthsea")
+        composeRule.onNodeWithTag("catalog-search-field").performImeAction()
+        assertEquals("Earthsea", submitted.value)
     }
 
     private fun openMyPage() {
@@ -4183,6 +4247,35 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun completedSearchWithNoMatchesIsAddedToRecentHistory() {
+        val dataSource = InstrumentedFakeDataSource()
+        val preferences = mutableStateOf(AppPreferences())
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = emptyList()
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main),
+                    appPreferences = preferences.value,
+                    onAppPreferencesChange = { preferences.value = it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("browser_navigation_search").performClick()
+        composeRule.onNodeWithText("Search your library").performTextInput("No matching books")
+        composeRule.waitUntil { dataSource.searchQueries == listOf("No matching books") }
+        composeRule.waitUntil { preferences.value.recentSearches == listOf("No matching books") }
+        composeRule.onNodeWithText("Search results").assertIsDisplayed()
+    }
+
+    @Test
     fun searchResultListRowExposesBookActionsFromOverflowAndLongPress() {
         val searchBook = BookSummary(
             libraryId = "lib-1",
@@ -4194,6 +4287,7 @@ class BookOrbitAppInstrumentedTest {
         val dataSource = InstrumentedFakeDataSource().apply {
             searchBooksResult = listOf(searchBook)
         }
+        val preferences = mutableStateOf(AppPreferences())
 
         composeRule.setContent {
             BookOrbitTheme {
@@ -4206,7 +4300,9 @@ class BookOrbitAppInstrumentedTest {
                             books = emptyList()
                         )
                     ),
-                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main),
+                    appPreferences = preferences.value,
+                    onAppPreferencesChange = { preferences.value = it }
                 )
             }
         }
@@ -4214,6 +4310,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("browser_navigation_search").performClick()
         composeRule.onNodeWithText("Search your library").performTextInput("Search Result")
         composeRule.waitUntil { dataSource.searchQueries == listOf("Search Result") }
+        composeRule.waitUntil { preferences.value.recentSearches == listOf("Search Result") }
 
         composeRule.onNodeWithText("Search Result Book").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("More options for Search Result Book").performClick()

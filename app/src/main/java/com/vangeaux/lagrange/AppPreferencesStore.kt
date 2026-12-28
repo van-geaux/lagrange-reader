@@ -2,6 +2,7 @@ package com.vangeaux.lagrange
 
 import android.content.Context
 import androidx.annotation.StringRes
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.roundToInt
@@ -116,7 +117,8 @@ data class AppPreferences(
     val showDetailedBookCards: Boolean = true,
     val libraryReaderPreferences: Map<String, LibraryReaderPreferences> = emptyMap(),
     val lockedBookFilters: Map<String, String> = emptyMap(),
-    val lockedSeriesFilters: Map<String, String> = emptyMap()
+    val lockedSeriesFilters: Map<String, String> = emptyMap(),
+    val recentSearches: List<String> = emptyList()
 )
 
 internal class AppPreferencesStore(context: Context) {
@@ -215,7 +217,8 @@ internal class AppPreferencesStore(context: Context) {
             tabletLayoutEnabled = tabletLayoutEnabled
         ),
         lockedBookFilters = stringMapFromStorage(preferences.getString(LOCKED_BOOK_FILTERS_KEY, null)),
-        lockedSeriesFilters = stringMapFromStorage(preferences.getString(LOCKED_SERIES_FILTERS_KEY, null))
+        lockedSeriesFilters = stringMapFromStorage(preferences.getString(LOCKED_SERIES_FILTERS_KEY, null)),
+        recentSearches = recentSearchesFromStorage(preferences.getString(RECENT_SEARCHES_KEY, null))
         ).let(::migrateConfiguredReaderPreferences)
     }
 
@@ -345,6 +348,7 @@ internal class AppPreferencesStore(context: Context) {
             )
             .putString(LOCKED_BOOK_FILTERS_KEY, stringMapStorageValue(value.lockedBookFilters))
             .putString(LOCKED_SERIES_FILTERS_KEY, stringMapStorageValue(value.lockedSeriesFilters))
+            .putString(RECENT_SEARCHES_KEY, recentSearchesStorageValue(value.recentSearches))
             .apply()
     }
 
@@ -541,6 +545,7 @@ internal class AppPreferencesStore(context: Context) {
         const val LEGACY_READER_MIGRATION_BLOCKED_KEY = "legacy_reader_migration_blocked"
         const val LOCKED_BOOK_FILTERS_KEY = "locked_book_filters"
         const val LOCKED_SERIES_FILTERS_KEY = "locked_series_filters"
+        const val RECENT_SEARCHES_KEY = "recent_searches"
         const val AUDIO_PLAYBACK_SPEED_KEY = "audio_playback_speed"
         const val EPUB_TTS_PLAYBACK_SPEED_KEY = "epub_tts_playback_speed"
         const val EPUB_TTS_PITCH_KEY = "epub_tts_pitch"
@@ -639,6 +644,19 @@ internal fun normalizeEpubImageMinimumDimensionPx(value: Int): Int {
     )
     return ((clamped + EPUB_IMAGE_MINIMUM_DIMENSION_STEP_PX / 2) /
         EPUB_IMAGE_MINIMUM_DIMENSION_STEP_PX) * EPUB_IMAGE_MINIMUM_DIMENSION_STEP_PX
+}
+
+internal fun recentSearchesStorageValue(searches: List<String>): String =
+    JSONArray(normalizeRecentSearches(searches)).toString()
+
+internal fun recentSearchesFromStorage(value: String?): List<String> {
+    if (value.isNullOrBlank()) return emptyList()
+    return runCatching {
+        val storage = JSONArray(value)
+        buildList {
+            for (index in 0 until storage.length()) add(storage.optString(index))
+        }.let(::normalizeRecentSearches)
+    }.getOrDefault(emptyList())
 }
 
 internal fun normalizeAudioSkipSeconds(value: Int): Int =
