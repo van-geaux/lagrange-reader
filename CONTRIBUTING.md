@@ -3,6 +3,7 @@
 ## Contribution workflow
 
 1. Search existing issues before opening a new one. For a new feature or fix, describe the problem, expected behavior, affected provider or format, and any reproduction details.
+   Open issues with no activity for 90 days are labeled `stale` by the scheduled GitHub Actions workflow. Activity removes the label, and the bot does not close issues.
 2. Start from the latest `origin/main` and use a dedicated branch, such as `feat/issue-123-short-description` or `fix/issue-123-short-description`. Do not work directly on `main`.
 3. Keep provider-specific HTTP, authentication, endpoint, payload, and mapping behavior under `app/src/main/java/com/vangeaux/lagrange/provider/`. Keep reader, UI, local media, orchestration, persistence coordination, and provider-neutral contracts in core.
 4. Keep the change limited to the issue scope. Preserve unrelated worktree changes and do not commit credentials, cookies, API keys, private server URLs, generated local data, or signing material.
