@@ -163,7 +163,7 @@
     <string name="browse_files">文件</string>
     <string name="browse_available">可用</string>
     <string name="browse_preview">预览</string>
-    <string name="browse_cd_audiobook_history">打开有声书会话历史</string>
+    <string name="browse_cd_session_history">打开会话历史</string>
     <string name="browse_more_book_actions">更多图书操作</string>
     <string name="browse_downloading_ellipsis">正在下载…</string>
     <string name="browse_synopsis">简介</string>
@@ -181,8 +181,11 @@
     <string name="browse_session_history">会话历史</string>
     <string name="browse_close_session_history">关闭会话历史</string>
     <string name="browse_no_local_history">暂无本地收听记录。</string>
+    <string name="browse_local_reading_history">本地阅读历史</string>
+    <string name="browse_no_local_reading_history">暂无本地阅读会话。</string>
+    <string name="browse_local_reading_history_summary">此设备记录的已完成阅读会话。</string>
     <string name="browse_loading_server_history">正在加载服务器历史…</string>
-    <string name="browse_server_history_unsupported">此 BookOrbit 服务器不提供阅读历史。</string>
+    <string name="browse_server_history_unsupported">此服务器不提供阅读历史。</string>
     <string name="browse_server_history_failed">无法加载服务器阅读历史。</string>
     <string name="browse_no_server_history">暂无服务器阅读记录。</string>
     <string name="browse_skimmed">已略读</string>
@@ -364,5 +367,5 @@
     <string name="browse_server_reading_history">服务器阅读历史</string>
     <string name="browse_collapse_server_history">收起服务器阅读历史</string>
     <string name="browse_expand_server_history">展开服务器阅读历史</string>
-    <string name="browse_server_history_summary">服务器历史显示阅读活动和统计信息，但不包含精确的音频位置。</string>
+    <string name="browse_server_history_summary">服务器历史显示阅读活动和统计信息，但不包含精确的续读位置。</string>
 </resources>

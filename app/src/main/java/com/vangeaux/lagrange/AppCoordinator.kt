@@ -630,6 +630,11 @@ class AppCoordinator internal constructor(
     suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? =
         bookDetailModule()?.loadCachedBookDetail(book) ?: repository.loadCachedBookDetail(book)
 
+    internal suspend fun loadLocalReadingSessionHistory(book: BookSummary): List<LocalReadingSessionEvent> {
+        val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
+        return localReadingSessionHistoryStore?.read(serverUrl, book).orEmpty()
+    }
+
     internal suspend fun loadAudiobookSessionHistory(book: BookSummary): List<AudiobookSessionEvent> {
         val serverUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
         return if (book.fileId == null) {
@@ -1015,6 +1020,11 @@ class AppCoordinator internal constructor(
     private var releaseCheckInFlight = false
     private var dismissedReleaseTag: String? = null
     private var sessionHistoryStore: AudiobookSessionHistoryStore? = null
+    private var localReadingSessionHistoryStore: LocalReadingSessionHistoryStore? = null
+
+    internal fun setLocalReadingSessionHistoryStore(store: LocalReadingSessionHistoryStore) {
+        localReadingSessionHistoryStore = store
+    }
 
     internal fun configuredLibrarySourceRoots(): List<LibrarySource> =
         uiContext?.let { LibrarySourceStore(it).readAll() }.orEmpty()
@@ -1520,6 +1530,7 @@ class AppCoordinator internal constructor(
             resetTransientState(clearBrowserState = true)
             allowCachedLoginFallback = false
             sessionHistoryStore?.clearServer(oldServerUrl)
+            localReadingSessionHistoryStore?.clearServer(oldServerUrl)
             serverSelectionModule()?.clearServer() ?: repository.clearServer()
             repository = targetRepository
             targetRepository.setServerUrl(serverUrl)
@@ -1609,6 +1620,7 @@ class AppCoordinator internal constructor(
                 ?.firstOrNull { serverUrlsMatch(it.serverUrl, oldServerUrl) }
                 ?.id
             sessionHistoryStore?.clearServer(oldServerUrl)
+            localReadingSessionHistoryStore?.clearServer(oldServerUrl)
             serverSelectionModule()?.clearServer() ?: repository.clearServer()
             _screen.value = AppScreen.ServerSetup(returnProfileId = returnProfileId)
         }
@@ -2105,6 +2117,7 @@ class AppCoordinator internal constructor(
             _fullAudioPlayerBook.value = null
             closeAccountBoundPlayback()
             sessionHistoryStore?.clearServer(serverUrl)
+            localReadingSessionHistoryStore?.clearServer(serverUrl)
             resetTransientState(clearBrowserState = true)
             allowCachedLoginFallback = false
             loginModule()?.clearSession() ?: repository.clearSession()
@@ -3986,6 +3999,7 @@ class AppCoordinator internal constructor(
         _fullAudioPlayerBook.value = null
         closeAccountBoundPlayback()
         sessionHistoryStore?.clearServer(serverUrl)
+        localReadingSessionHistoryStore?.clearServer(serverUrl)
         lastBrowserState = null
         // Screens keyed on the session generation drop what they cached for the previous account.
         localBooksRevisions.nextSessionGeneration()

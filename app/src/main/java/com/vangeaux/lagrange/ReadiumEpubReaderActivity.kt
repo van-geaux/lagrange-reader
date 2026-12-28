@@ -3291,7 +3291,11 @@ open class ReadiumEpubReaderActivity : FragmentActivity() {
         readingSessionReporter = ViewModelProvider(this)[ReadingSessionReporterViewModel::class.java].reporter(
             context = this,
             fileId = intent.getStringExtra(EXTRA_FILE_ID),
-            enabled = !isPreview
+            enabled = !isPreview,
+            bookId = intent.getStringExtra(EXTRA_BOOK_ID),
+            title = intent.getStringExtra(EXTRA_TITLE),
+            serverUrl = ServerProfileStore(this).active()?.serverUrl,
+            recordLocalHistory = true
         )
         val appPreferences = appPreferencesStore.read()
         showTapZoneTutorialAfterChanges = appPreferences.showEpubTapZoneTutorialAfterChanges

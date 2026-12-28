@@ -24,6 +24,7 @@ internal fun shouldUseReadiumPdfReader(mediaKind: MediaKind, file: File?): Boole
 internal fun ReadiumPdfReaderLauncher(
     file: File,
     fileId: String? = null,
+    bookId: String? = null,
     title: String,
     author: String? = null,
     readerKey: String,
@@ -61,6 +62,7 @@ internal fun ReadiumPdfReaderLauncher(
                     context = context,
                     file = file,
                     fileId = fileId,
+                    bookId = bookId,
                     title = title,
                     author = author,
                     readerKey = readerKey,

@@ -393,7 +393,8 @@ class BookOrbitAppInstrumentedTest {
         book: BookSummary,
         cachedDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
         detailLoader: suspend (BookSummary) -> BookDetailInfo?,
-        activeDownloadProgress: Float? = null
+        activeDownloadProgress: Float? = null,
+        localReadingHistoryLoader: suspend (BookSummary) -> List<LocalReadingSessionEvent> = { emptyList() }
     ) {
         composeRule.setContent {
             BookOrbitTheme {
@@ -427,6 +428,7 @@ class BookOrbitAppInstrumentedTest {
                     onSessionHistoryEntryClick = { _, _ -> },
                     onClearSessionHistory = {},
                     serverReadingSessionsLoader = { BookReadingSessionsResult() },
+                    localReadingSessionHistoryLoader = localReadingHistoryLoader,
                     serverReadingAttemptsLoader = { ReadingAttemptsResult() },
                     onBookUserRatingChange = { _, _ -> null },
                     seriesDetailLoader = { null },
@@ -2579,14 +2581,42 @@ class BookOrbitAppInstrumentedTest {
         )
 
         composeRule.onNodeWithTag("book-detail-session-history").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Open audiobook session history").assertIsDisplayed()
-        composeRule.onNodeWithText("Open audiobook session history").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Open session history").assertIsDisplayed()
+        composeRule.onNodeWithText("Open session history").assertDoesNotExist()
         composeRule.onAllNodesWithTag("book-detail-more").assertCountEquals(0)
         val actionRowBounds = composeRule.onNodeWithTag("book-detail-action-row")
             .fetchSemanticsNode().boundsInRoot
         val historyBounds = composeRule.onNodeWithTag("book-detail-session-history")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(historyBounds.top >= actionRowBounds.top && historyBounds.bottom <= actionRowBounds.bottom)
+    }
+
+    @Test
+    fun epubSessionHistoryOpensLocalAndServerSections() {
+        val book = BookSummary(
+            libraryId = "library",
+            id = "reading-history-book",
+            fileId = "reading-history-file",
+            title = "Reading history book",
+            format = "epub",
+            mediaKind = MediaKind.EPUB,
+            readStatus = BookReadStatus.READING
+        )
+        val detail = BookDetailInfo(book)
+
+        setBookDetailsContent(
+            book = book,
+            cachedDetailLoader = { detail },
+            detailLoader = { detail }
+        )
+
+        composeRule.onNodeWithTag("book-detail-session-history").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("book-reading-session-history").assertIsDisplayed()
+        composeRule.onNodeWithTag("local-reading-history").assertIsDisplayed()
+        composeRule.onNodeWithTag("server-reading-history").assertIsDisplayed()
+        composeRule.onNodeWithText("No local reading sessions recorded.").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-reading-session-history-close").performClick()
+        composeRule.onNodeWithTag("book-detail-session-history").assertIsDisplayed()
     }
 
     @Test

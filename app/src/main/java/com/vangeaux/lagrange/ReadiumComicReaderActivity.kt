@@ -493,7 +493,11 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         readingSessionReporter = ViewModelProvider(this)[ReadingSessionReporterViewModel::class.java].reporter(
             context = this,
             fileId = restoredInitialSourceDescriptor?.fileId ?: intent.getStringExtra(EXTRA_FILE_ID),
-            enabled = !isPreview
+            enabled = !isPreview,
+            bookId = readerKey.substringBefore('|').takeIf(String::isNotBlank),
+            title = displayTitle,
+            serverUrl = ServerProfileStore(this).active()?.serverUrl,
+            recordLocalHistory = true
         )
         windowTracker.start()
         windowTracker.observeSpreadChanges(::computeComicSpread) {
@@ -1637,7 +1641,16 @@ class ReadiumComicReaderActivity : FragmentActivity() {
         source.locatorFromLink(link)?.let { locator ->
             if (!isPreview) locatorStore.save(key, locator)
             val reporter = continuousSessionReporters.getOrPut(key) {
-                ReadingSessionReporter(this, page.fileId, !isPreview).also { it.start(pagePercent) }
+                val serverUrl = ServerProfileStore(this).active()?.serverUrl
+                ReadingSessionReporter(
+                    this,
+                    page.fileId,
+                    !isPreview,
+                    localHistoryStore = if (isPreview) null else LocalReadingSessionHistoryStore(this),
+                    localHistoryServerUrl = serverUrl,
+                    localHistoryBookId = page.bookId,
+                    localHistoryTitle = displayTitle
+                ).also { it.start(pagePercent) }
             }
             if (switchedSource && continuousSessionProgress.containsKey(key)) {
                 reporter.start(pagePercent)
