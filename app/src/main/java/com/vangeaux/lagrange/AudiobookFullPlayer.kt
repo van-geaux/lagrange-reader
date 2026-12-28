@@ -417,7 +417,8 @@ internal fun ReadiumFullAudioPlayer(
                             )
                         },
                     coverHeight = null,
-                    onClick = { showCoverViewer = true }
+                    onClick = { showCoverViewer = true },
+                    enabled = fullPlayerActionEnabled(playerLocked)
                 )
                 pendingSeek?.let { transaction ->
                     AudiobookSeekConfirmationOverlay(
@@ -441,7 +442,7 @@ internal fun ReadiumFullAudioPlayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .basicMarquee(iterations = Int.MAX_VALUE)
-                    .clickable { onBookDetails(current.book) },
+                    .clickable(enabled = fullPlayerActionEnabled(playerLocked)) { onBookDetails(current.book) },
                 style = titleStyle,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -458,7 +459,7 @@ internal fun ReadiumFullAudioPlayer(
                     .orEmpty(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !current.book.seriesName.isNullOrBlank()) {
+                    .clickable(enabled = fullPlayerActionEnabled(playerLocked, !current.book.seriesName.isNullOrBlank())) {
                         onBookDetails(current.book)
                     },
                 style = MaterialTheme.typography.bodyLarge.copy(
@@ -1169,7 +1170,8 @@ private fun FullPlayerLandscape(
                             )
                         },
                     coverHeight = null,
-                    onClick = { showCoverViewer = true }
+                    onClick = { showCoverViewer = true },
+                    enabled = fullPlayerActionEnabled(playerLocked)
                 )
                 pendingSeek?.let { transaction ->
                     AudiobookSeekConfirmationOverlay(
@@ -1205,7 +1207,7 @@ private fun FullPlayerLandscape(
                     modifier = Modifier
                         .fillMaxWidth()
                         .basicMarquee(iterations = Int.MAX_VALUE)
-                        .clickable { onBookDetails(current.book) },
+                        .clickable(enabled = fullPlayerActionEnabled(playerLocked)) { onBookDetails(current.book) },
                     style = titleStyle,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1221,7 +1223,7 @@ private fun FullPlayerLandscape(
                         .orEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = !current.book.seriesName.isNullOrBlank()) {
+                        .clickable(enabled = fullPlayerActionEnabled(playerLocked, !current.book.seriesName.isNullOrBlank())) {
                             onBookDetails(current.book)
                         },
                     style = MaterialTheme.typography.bodyLarge.copy(

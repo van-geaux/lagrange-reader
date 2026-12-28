@@ -20,6 +20,8 @@ class AudiobookFullPlayerThemeTest {
         assertEquals(false, fullPlayerSeekEnabled(playerLocked = false, seekAvailable = false))
         assertEquals(true, fullPlayerSeekEnabled(playerLocked = false, seekAvailable = true))
         assertEquals(false, fullPlayerActionEnabled(playerLocked = true))
+        assertEquals(false, fullPlayerActionEnabled(playerLocked = true, actionAvailable = false))
+        assertEquals(false, fullPlayerActionEnabled(playerLocked = false, actionAvailable = false))
         assertEquals(true, fullPlayerActionEnabled(playerLocked = false))
     }
 

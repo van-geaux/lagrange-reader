@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -138,7 +139,10 @@ class AudiobookPlayerPlaybackOptionsInstrumentedTest {
             "lock-test-chapter",
             "lock-test-history",
             "lock-test-settings",
-            "lock-test-sleep"
+            "lock-test-sleep",
+            "lock-test-cover",
+            "lock-test-title",
+            "lock-test-series"
         )
 
         compose.setContent {
@@ -166,6 +170,13 @@ class AudiobookPlayerPlaybackOptionsInstrumentedTest {
                         ) {
                             androidx.compose.material3.Text(name)
                         }
+                    }
+                    listOf("cover", "title", "series").forEach { name ->
+                        Box(
+                            modifier = Modifier
+                                .testTag("lock-test-$name")
+                                .clickable(enabled = fullPlayerActionEnabled(playerLocked)) {}
+                        )
                     }
                     androidx.compose.material3.TextButton(
                         onClick = {},
