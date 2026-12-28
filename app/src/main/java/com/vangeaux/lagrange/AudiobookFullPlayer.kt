@@ -134,6 +134,12 @@ internal fun fullPlayerPalette(colorScheme: ColorScheme): FullPlayerPalette = Fu
 internal fun fullPlayerLockIcon(playerLocked: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
     if (playerLocked) Icons.Default.Lock else Icons.Default.LockOpen
 
+internal fun fullPlayerSeekEnabled(playerLocked: Boolean, seekAvailable: Boolean): Boolean =
+    !playerLocked && seekAvailable
+
+internal fun fullPlayerActionEnabled(playerLocked: Boolean, actionAvailable: Boolean = true): Boolean =
+    !playerLocked && actionAvailable
+
 @Composable
 internal fun FullPlayerHeader(
     status: String,
@@ -411,7 +417,8 @@ internal fun ReadiumFullAudioPlayer(
                             )
                         },
                     coverHeight = null,
-                    onClick = { showCoverViewer = true }
+                    onClick = { showCoverViewer = true },
+                    enabled = fullPlayerActionEnabled(playerLocked)
                 )
                 pendingSeek?.let { transaction ->
                     AudiobookSeekConfirmationOverlay(
@@ -435,7 +442,7 @@ internal fun ReadiumFullAudioPlayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .basicMarquee(iterations = Int.MAX_VALUE)
-                    .clickable { onBookDetails(current.book) },
+                    .clickable(enabled = fullPlayerActionEnabled(playerLocked)) { onBookDetails(current.book) },
                 style = titleStyle,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -452,7 +459,7 @@ internal fun ReadiumFullAudioPlayer(
                     .orEmpty(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !current.book.seriesName.isNullOrBlank()) {
+                    .clickable(enabled = fullPlayerActionEnabled(playerLocked, !current.book.seriesName.isNullOrBlank())) {
                         onBookDetails(current.book)
                     },
                 style = MaterialTheme.typography.bodyLarge.copy(
@@ -499,7 +506,8 @@ internal fun ReadiumFullAudioPlayer(
                         ),
                         layoutScale = groupScale,
                         description = stringResource(R.string.audio_seek_audiobook),
-                        enabled = playback.durationMs > 0L
+                        enabled = fullPlayerSeekEnabled(playerLocked, playback.durationMs > 0L),
+                        testTag = "audiobook-player-portrait-book-seek"
                     )
                     AudioSeekBar(
                         positionMs = chapterSeekPosition,
@@ -520,7 +528,8 @@ internal fun ReadiumFullAudioPlayer(
                         ),
                         layoutScale = groupScale,
                         description = stringResource(R.string.audio_seek_chapter),
-                        enabled = bounds != null
+                        enabled = fullPlayerSeekEnabled(playerLocked, bounds != null),
+                        testTag = "audiobook-player-portrait-chapter-seek"
                     )
                 }
             }
@@ -530,17 +539,21 @@ internal fun ReadiumFullAudioPlayer(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (!playerLocked) FullPlayerIconButton(
+                FullPlayerIconButton(
                     icon = Icons.Default.SkipPrevious,
                     description = stringResource(R.string.audio_previous_chapter),
+                    enabled = fullPlayerActionEnabled(playerLocked),
+                    testTag = "audiobook-player-portrait-previous-chapter",
                     onClick = {
                         val previous = chapters.getOrNull(activeChapterIndex - 1)?.startMs
                         if (previous != null) current.seekToAbsolutePosition(previous) else current.seekToAbsolutePosition(chapterStartMs)
                     }
                 )
-                if (!playerLocked) FullPlayerIconButton(
+                FullPlayerIconButton(
                     icon = Icons.Default.Replay10,
                     description = stringResource(R.string.audio_skip_back_seconds, skipBackSeconds),
+                    enabled = fullPlayerActionEnabled(playerLocked),
+                    testTag = "audiobook-player-portrait-rewind",
                     onClick = {
                         current.seekToAbsolutePosition((current.absolutePositionMs() - skipBackSeconds * 1000L).coerceAtLeast(0L))
                     },
@@ -555,9 +568,11 @@ internal fun ReadiumFullAudioPlayer(
                     buttonSize = primaryControlSize,
                     modifier = Modifier.size(primaryControlSize)
                 )
-                if (!playerLocked) FullPlayerIconButton(
+                FullPlayerIconButton(
                     icon = Icons.Default.Forward30,
                     description = stringResource(R.string.audio_skip_forward_seconds, skipForwardSeconds),
+                    enabled = fullPlayerActionEnabled(playerLocked),
+                    testTag = "audiobook-player-portrait-forward",
                     onClick = {
                         current.seekToAbsolutePosition(
                             (current.absolutePositionMs() + skipForwardSeconds * 1000L)
@@ -566,9 +581,11 @@ internal fun ReadiumFullAudioPlayer(
                     },
                     onLongClick = { intervalDirection = SkipDirection.FORWARD }
                 )
-                if (!playerLocked) FullPlayerIconButton(
+                FullPlayerIconButton(
                     icon = Icons.Default.SkipNext,
                     description = stringResource(R.string.audio_next_chapter),
+                    enabled = fullPlayerActionEnabled(playerLocked),
+                    testTag = "audiobook-player-portrait-next-chapter",
                     onClick = {
                         chapters.getOrNull(activeChapterIndex + 1)?.startMs?.let(current::seekToAbsolutePosition)
                     }
@@ -579,8 +596,8 @@ internal fun ReadiumFullAudioPlayer(
                 Box(Modifier.weight(1f)) {
                     IconButton(
                         onClick = { showChapterList = true },
-                        enabled = chapters.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        enabled = fullPlayerActionEnabled(playerLocked, chapters.isNotEmpty()),
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize).testTag("audiobook-player-portrait-chapter-button")
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.List,
@@ -591,7 +608,8 @@ internal fun ReadiumFullAudioPlayer(
                 Box(Modifier.weight(1f)) {
                     IconButton(
                         onClick = { showSessionHistory = true },
-                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        enabled = fullPlayerActionEnabled(playerLocked),
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize).testTag("audiobook-player-portrait-history-button")
                     ) {
                         Icon(Icons.Default.History, contentDescription = stringResource(R.string.audio_session_history))
                     }
@@ -617,7 +635,8 @@ internal fun ReadiumFullAudioPlayer(
                 Box(Modifier.weight(1f)) {
                     IconButton(
                         onClick = { sleepMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                        enabled = fullPlayerActionEnabled(playerLocked),
+                        modifier = Modifier.fillMaxWidth().height(secondaryControlSize).testTag("audiobook-player-portrait-sleep-button")
                     ) {
                         Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.audio_sleep))
                     }
@@ -642,10 +661,11 @@ internal fun ReadiumFullAudioPlayer(
                 Box(Modifier.weight(1f)) {
                     IconButton(
                         onClick = { showPlaybackOptions = true },
+                        enabled = fullPlayerActionEnabled(playerLocked),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(secondaryControlSize)
-                            .testTag("audiobook-player-playback-options-button")
+                            .testTag("audiobook-player-portrait-playback-options-button")
                     ) {
                         Icon(
                             Icons.Default.Settings,
@@ -1150,7 +1170,8 @@ private fun FullPlayerLandscape(
                             )
                         },
                     coverHeight = null,
-                    onClick = { showCoverViewer = true }
+                    onClick = { showCoverViewer = true },
+                    enabled = fullPlayerActionEnabled(playerLocked)
                 )
                 pendingSeek?.let { transaction ->
                     AudiobookSeekConfirmationOverlay(
@@ -1186,7 +1207,7 @@ private fun FullPlayerLandscape(
                     modifier = Modifier
                         .fillMaxWidth()
                         .basicMarquee(iterations = Int.MAX_VALUE)
-                        .clickable { onBookDetails(current.book) },
+                        .clickable(enabled = fullPlayerActionEnabled(playerLocked)) { onBookDetails(current.book) },
                     style = titleStyle,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -1202,7 +1223,7 @@ private fun FullPlayerLandscape(
                         .orEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = !current.book.seriesName.isNullOrBlank()) {
+                        .clickable(enabled = fullPlayerActionEnabled(playerLocked, !current.book.seriesName.isNullOrBlank())) {
                             onBookDetails(current.book)
                         },
                     style = MaterialTheme.typography.bodyLarge.copy(
@@ -1248,7 +1269,8 @@ private fun FullPlayerLandscape(
                             ),
                             layoutScale = groupScale,
                             description = stringResource(R.string.audio_seek_audiobook),
-                            enabled = playback.durationMs > 0L
+                            enabled = fullPlayerSeekEnabled(playerLocked, playback.durationMs > 0L),
+                            testTag = "audiobook-player-landscape-book-seek"
                         )
                         AudioSeekBar(
                             positionMs = chapterPosition,
@@ -1269,7 +1291,8 @@ private fun FullPlayerLandscape(
                             ),
                             layoutScale = groupScale,
                             description = stringResource(R.string.audio_seek_chapter),
-                            enabled = chapterBoundsAvailable
+                            enabled = fullPlayerSeekEnabled(playerLocked, chapterBoundsAvailable),
+                            testTag = "audiobook-player-landscape-chapter-seek"
                         )
                     }
                 }
@@ -1278,16 +1301,20 @@ private fun FullPlayerLandscape(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (!playerLocked) FullPlayerIconButton(
+                    FullPlayerIconButton(
                         icon = Icons.Default.SkipPrevious,
                         description = stringResource(R.string.audio_previous_chapter),
+                        enabled = fullPlayerActionEnabled(playerLocked),
+                        testTag = "audiobook-player-landscape-previous-chapter",
                         onClick = {
                             chapters.getOrNull(activeChapterIndex - 1)?.startMs?.let(current::seekToAbsolutePosition)
                         }
                     )
-                    if (!playerLocked) FullPlayerIconButton(
+                    FullPlayerIconButton(
                         icon = Icons.Default.Replay10,
                         description = stringResource(R.string.audio_skip_back_seconds, skipBackSeconds),
+                        enabled = fullPlayerActionEnabled(playerLocked),
+                        testTag = "audiobook-player-landscape-rewind",
                         onClick = {
                             current.seekToAbsolutePosition((current.absolutePositionMs() - skipBackSeconds * 1000L).coerceAtLeast(0L))
                         },
@@ -1302,17 +1329,21 @@ private fun FullPlayerLandscape(
                         buttonSize = primaryControlSize,
                         modifier = Modifier.size(primaryControlSize)
                     )
-                    if (!playerLocked) FullPlayerIconButton(
+                    FullPlayerIconButton(
                         icon = Icons.Default.Forward30,
                         description = stringResource(R.string.audio_skip_forward_seconds, skipForwardSeconds),
+                        enabled = fullPlayerActionEnabled(playerLocked),
+                        testTag = "audiobook-player-landscape-forward",
                         onClick = {
                             current.seekToAbsolutePosition((current.absolutePositionMs() + skipForwardSeconds * 1000L).coerceAtMost(playback.durationMs))
                         },
                         onLongClick = { intervalDirection = SkipDirection.FORWARD }
                     )
-                    if (!playerLocked) FullPlayerIconButton(
+                    FullPlayerIconButton(
                         icon = Icons.Default.SkipNext,
                         description = stringResource(R.string.audio_next_chapter),
+                        enabled = fullPlayerActionEnabled(playerLocked),
+                        testTag = "audiobook-player-landscape-next-chapter",
                         onClick = { chapters.getOrNull(activeChapterIndex + 1)?.startMs?.let(current::seekToAbsolutePosition) }
                     )
                 }
@@ -1320,8 +1351,8 @@ private fun FullPlayerLandscape(
                     Box(Modifier.weight(1f)) {
                         IconButton(
                             onClick = { showChapterList = true },
-                            enabled = chapters.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                            enabled = fullPlayerActionEnabled(playerLocked, chapters.isNotEmpty()),
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize).testTag("audiobook-player-landscape-chapter-button")
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.List,
@@ -1332,7 +1363,8 @@ private fun FullPlayerLandscape(
                     Box(Modifier.weight(1f)) {
                         IconButton(
                             onClick = { showSessionHistory = true },
-                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                            enabled = fullPlayerActionEnabled(playerLocked),
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize).testTag("audiobook-player-landscape-history-button")
                         ) {
                             Icon(Icons.Default.History, contentDescription = stringResource(R.string.audio_session_history))
                         }
@@ -1358,7 +1390,8 @@ private fun FullPlayerLandscape(
                     Box(Modifier.weight(1f)) {
                         IconButton(
                             onClick = { sleepMenuExpanded = true },
-                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize)
+                            enabled = fullPlayerActionEnabled(playerLocked),
+                            modifier = Modifier.fillMaxWidth().height(secondaryControlSize).testTag("audiobook-player-landscape-sleep-button")
                         ) {
                             Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.audio_sleep))
                         }
@@ -1374,10 +1407,11 @@ private fun FullPlayerLandscape(
                     Box(Modifier.weight(1f)) {
                         IconButton(
                             onClick = onShowPlaybackOptions,
+                            enabled = fullPlayerActionEnabled(playerLocked),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(secondaryControlSize)
-                                .testTag("audiobook-player-playback-options-button")
+                                .testTag("audiobook-player-landscape-playback-options-button")
                         ) {
                             Icon(
                                 Icons.Default.Settings,
@@ -1491,27 +1525,35 @@ internal fun formatFullPlayerProgressLabel(label: String, percent: Float?): Stri
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FullPlayerIconButton(
+internal fun FullPlayerIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     description: String,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    testTag: String? = null
 ) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier
             .size(52.dp)
             .then(
                 if (onLongClick != null) {
-                    Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    Modifier.combinedClickable(
+                        enabled = enabled,
+                        onClick = onClick,
+                        onLongClick = onLongClick
+                    )
                 } else {
-                    Modifier.clickable(onClick = onClick)
+                    Modifier.clickable(enabled = enabled, onClick = onClick)
                 }
             )
+            .then(testTag?.let { Modifier.testTag(it) } ?: Modifier)
             .semantics { contentDescription = description },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        tonalElevation = 1.dp
+        color = if (enabled) scheme.secondaryContainer else scheme.onSurface.copy(alpha = 0.12f),
+        contentColor = if (enabled) scheme.onSecondaryContainer else scheme.onSurface.copy(alpha = 0.38f),
+        tonalElevation = if (enabled) 1.dp else 0.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
@@ -1520,7 +1562,7 @@ private fun FullPlayerIconButton(
 }
 
 @Composable
-private fun AudioSeekBar(
+internal fun AudioSeekBar(
     positionMs: Float,
     durationMs: Long,
     onSeeking: (Float) -> Unit,
@@ -1530,7 +1572,8 @@ private fun AudioSeekBar(
     label: String,
     layoutScale: Float,
     description: String,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    testTag: String? = null
 ) {
     val palette = fullPlayerPalette(MaterialTheme.colorScheme)
     val safeDurationMs = durationMs.coerceAtLeast(1L)
@@ -1560,7 +1603,7 @@ private fun AudioSeekBar(
             )
         }
         Slider(
-            value = if (enabled) positionMs.coerceIn(0f, safeDurationMs.toFloat()) else 0f,
+            value = positionMs.coerceIn(0f, safeDurationMs.toFloat()),
             onValueChange = onSeeking,
             onValueChangeFinished = onSeekFinished,
             valueRange = 0f..safeDurationMs.toFloat(),
@@ -1568,9 +1611,15 @@ private fun AudioSeekBar(
             colors = SliderDefaults.colors(
                 activeTrackColor = MaterialTheme.colorScheme.primary,
                 inactiveTrackColor = palette.inactiveTrack,
-                thumbColor = MaterialTheme.colorScheme.primary
+                thumbColor = MaterialTheme.colorScheme.primary,
+                disabledActiveTrackColor = MaterialTheme.colorScheme.primary,
+                disabledInactiveTrackColor = palette.inactiveTrack,
+                disabledThumbColor = MaterialTheme.colorScheme.primary
             ),
-            modifier = Modifier.fillMaxWidth().height((32f * layoutScale).coerceAtLeast(24f).dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height((32f * layoutScale).coerceAtLeast(24f).dp)
+                .then(testTag?.let { Modifier.testTag(it) } ?: Modifier)
         )
     }
 }

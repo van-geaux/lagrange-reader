@@ -620,6 +620,7 @@ internal fun CompactAudiobookCover(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onClick: () -> Unit = {},
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
     coverHeight: androidx.compose.ui.unit.Dp? = 72.dp
 ) {
@@ -638,7 +639,7 @@ internal fun CompactAudiobookCover(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 shape = RoundedCornerShape(8.dp)
             )
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = detailsDescription },
         contentAlignment = Alignment.Center
     ) {
