@@ -152,6 +152,10 @@ internal fun StatisticsScreen(
     }
 }
 
+internal fun recentDailyReadingDescending(
+    dailyReading: List<UserDailyReadingStat>
+): List<UserDailyReadingStat> = dailyReading.sortedByDescending { it.day }.take(30)
+
 @Composable
 private fun StatisticsContent(
     statistics: UserStatistics,
@@ -159,11 +163,14 @@ private fun StatisticsContent(
     modifier: Modifier
 ) {
     val summary = statistics.summary
+    val displayedDailyReading = remember(statistics.dailyReading) {
+        recentDailyReadingDescending(statistics.dailyReading)
+    }
     var expandedDay by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     LaunchedEffect(expandedDay) {
         val day = expandedDay ?: return@LaunchedEffect
-        val dayPosition = statistics.dailyReading.takeLast(30).indexOfFirst { it.day == day }
+        val dayPosition = displayedDailyReading.indexOfFirst { it.day == day }
         if (dayPosition >= 0) {
             val itemIndex = 3 + (if (statistics.readingYear != null) 1 else 0) + dayPosition
             listState.animateScrollToItem(itemIndex)
@@ -255,7 +262,7 @@ private fun StatisticsContent(
         if (statistics.dailyReading.isEmpty()) {
             item { Text(stringResource(R.string.secondary_statistics_no_daily_reading)) }
         } else {
-            items(statistics.dailyReading.takeLast(30), key = { it.day }) { day ->
+            items(displayedDailyReading, key = { it.day }) { day ->
                 DailyReadingCard(
                     day = day,
                     detailLoader = dayDetailLoader,
