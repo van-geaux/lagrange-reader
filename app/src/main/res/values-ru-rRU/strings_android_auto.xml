@@ -30,6 +30,13 @@
         <item quantity="many">%1$d серий аудиокниг</item>
         <item quantity="other">%1$d серии аудиокниг</item>
     </plurals>
+    <string name="auto_authors_title">Авторы</string>
+    <plurals name="auto_authors_count">
+        <item quantity="one">%1$d автор</item>
+        <item quantity="few">%1$d автора</item>
+        <item quantity="many">%1$d авторов</item>
+        <item quantity="other">%1$d автора</item>
+    </plurals>
     <string name="auto_library_fallback">Библиотека</string>
     <plurals name="auto_audiobook_count">
         <item quantity="one">%1$d аудиокнига</item>

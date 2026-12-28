@@ -26,6 +26,11 @@
         <item quantity="one">%1$d audiobook series</item>
         <item quantity="other">%1$d audiobook series</item>
     </plurals>
+    <string name="auto_authors_title">Authors</string>
+    <plurals name="auto_authors_count">
+        <item quantity="one">%1$d author</item>
+        <item quantity="other">%1$d authors</item>
+    </plurals>
     <string name="auto_library_fallback">Library</string>
     <plurals name="auto_audiobook_count">
         <item quantity="one">%1$d audiobook</item>

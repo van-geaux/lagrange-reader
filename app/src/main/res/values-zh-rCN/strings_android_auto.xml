@@ -24,6 +24,10 @@
     <plurals name="auto_series_count">
         <item quantity="other">%1$d 个有声书系列</item>
     </plurals>
+    <string name="auto_authors_title">作者</string>
+    <plurals name="auto_authors_count">
+        <item quantity="other">%1$d 位作者</item>
+    </plurals>
     <string name="auto_library_fallback">书库</string>
     <plurals name="auto_audiobook_count">
         <item quantity="other">%1$d 本有声书</item>

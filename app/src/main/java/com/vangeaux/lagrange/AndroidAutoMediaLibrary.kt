@@ -72,6 +72,7 @@ internal const val ANDROID_AUTO_TAB_RECENT_ID = "auto:tab:recent"
 internal const val ANDROID_AUTO_TAB_LIBRARIES_ID = "auto:tab:libraries"
 internal const val ANDROID_AUTO_ACTIVE_CHAPTERS_ID = "auto:active_chapters"
 internal const val ANDROID_AUTO_SERIES_ROOT_ID = "auto:series_root"
+internal const val ANDROID_AUTO_AUTHORS_ROOT_ID = "auto:authors_root"
 
 internal const val AUDIO_PREVIOUS_CHAPTER_SESSION_ACTION =
     "com.vangeaux.lagrange.AUDIO_PREVIOUS_CHAPTER"
@@ -151,6 +152,14 @@ internal sealed interface AndroidAutoMediaId {
         override fun encode(): String = ANDROID_AUTO_SERIES_ROOT_ID
     }
 
+    data object AuthorsRoot : AndroidAutoMediaId {
+        override fun encode(): String = ANDROID_AUTO_AUTHORS_ROOT_ID
+    }
+
+    data class Author(val authorName: String) : AndroidAutoMediaId {
+        override fun encode(): String = "auto:author:${urlEncode(authorName)}"
+    }
+
     data class Library(val libraryId: String) : AndroidAutoMediaId {
         override fun encode(): String = "auto:library:${urlEncode(libraryId)}"
     }
@@ -197,6 +206,7 @@ internal sealed interface AndroidAutoMediaId {
                 ANDROID_AUTO_TAB_LIBRARIES_ID -> TabLibraries
                 ANDROID_AUTO_ACTIVE_CHAPTERS_ID -> ActiveChapters
                 ANDROID_AUTO_SERIES_ROOT_ID -> SeriesRoot
+                ANDROID_AUTO_AUTHORS_ROOT_ID -> AuthorsRoot
                 else -> {
                     val parts = cleaned.split(':')
                     if (parts.size < 3 || parts[0] != "auto") return null
@@ -210,6 +220,11 @@ internal sealed interface AndroidAutoMediaId {
                             val seriesId = urlDecode(parts.subList(2, parts.size).joinToString(":"))
                                 .takeIf { it.isNotBlank() } ?: return null
                             Series(seriesId)
+                        }
+                        "author" -> {
+                            val authorName = urlDecode(parts.subList(2, parts.size).joinToString(":"))
+                                .takeIf { it.isNotBlank() } ?: return null
+                            Author(authorName)
                         }
                         "book_chapters" -> {
                             val bookId = urlDecode(parts.getOrNull(2).orEmpty())
@@ -642,6 +657,27 @@ internal fun buildAndroidAutoLibrariesRootSpecs(
         )
     }
 
+    val authorCount = allAudiobooks
+        .mapNotNull { it.author?.trim()?.takeIf(String::isNotBlank) }
+        .distinctBy { it.lowercase() }
+        .size
+    if (authorCount > 0) {
+        nodes += AndroidAutoNodeSpec(
+            mediaId = ANDROID_AUTO_AUTHORS_ROOT_ID,
+            title = AndroidAutoStrings.get(R.string.auto_authors_title, "Authors"),
+            subtitle = AndroidAutoStrings.quantity(
+                R.plurals.auto_authors_count,
+                authorCount,
+                "$authorCount authors",
+                authorCount
+            ),
+            isBrowsable = true,
+            isPlayable = false,
+            mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS,
+            browsableContentStyle = AndroidAutoContentStyle.LIST
+        )
+    }
+
     val librariesWithAudio = libraries.filter { (countByLibrary[it.id] ?: 0) > 0 }
     val displayedLibraries = librariesWithAudio.ifEmpty { libraries }
     displayedLibraries.forEach { library ->
@@ -744,6 +780,65 @@ internal fun buildAndroidAutoSeriesBookSpecs(
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
         )
         .map { bookToAndroidAutoNodeSpec(it) }
+
+internal fun buildAndroidAutoAuthorFolderSpecs(
+    catalogBooks: List<BookSummary>,
+    localBooks: List<BookSummary>
+): List<AndroidAutoNodeSpec> {
+    val grouped = mergeAndDeduplicateAudiobooks(catalogBooks, localBooks)
+        .mapNotNull { book ->
+            val author = book.author?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            author to book
+        }
+        .groupBy({ it.first.lowercase() }, { it })
+
+    return grouped.values
+        .mapNotNull { entries ->
+            val displayName = entries.firstOrNull()?.first ?: return@mapNotNull null
+            val books = entries.map { it.second }
+            val representative = books.sortedWith(
+                compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            ).firstOrNull() ?: return@mapNotNull null
+            val count = books.size
+            val countLabel = AndroidAutoStrings.quantity(
+                R.plurals.auto_audiobook_count,
+                count,
+                "$count audiobooks",
+                count
+            )
+            AndroidAutoNodeSpec(
+                mediaId = AndroidAutoMediaId.Author(displayName).encode(),
+                title = displayName,
+                subtitle = countLabel,
+                artist = displayName,
+                isBrowsable = true,
+                isPlayable = false,
+                mediaType = MediaMetadata.MEDIA_TYPE_ARTIST,
+                bookId = representative.id,
+                libraryId = representative.libraryId,
+                playableContentStyle = AndroidAutoContentStyle.LIST
+            )
+        }
+        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+}
+
+internal fun buildAndroidAutoAuthorBookSpecs(
+    authorName: String,
+    catalogBooks: List<BookSummary>,
+    localBooks: List<BookSummary>
+): List<AndroidAutoNodeSpec> {
+    val target = authorName.trim()
+    return mergeAndDeduplicateAudiobooks(catalogBooks, localBooks)
+        .filter { it.author?.trim().equals(target, ignoreCase = true) }
+        .sortedWith(
+            compareBy<BookSummary, String?>(nullsLast(String.CASE_INSENSITIVE_ORDER)) {
+                it.seriesName?.takeIf(String::isNotBlank)
+            }
+                .thenBy { it.seriesIndex ?: Double.MAX_VALUE }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        )
+        .map { bookToAndroidAutoNodeSpec(it) }
+}
 
 internal fun scaleAudioTimeMs(
     rawMs: Long,
@@ -1371,6 +1466,10 @@ internal class AndroidAutoCatalogBridge private constructor(
                     catalogBooks = snapshot.catalogBooks,
                     localBooks = snapshot.localBooks
                 )
+                AndroidAutoMediaId.AuthorsRoot -> buildAndroidAutoAuthorFolderSpecs(
+                    catalogBooks = snapshot.catalogBooks,
+                    localBooks = snapshot.localBooks
+                )
                 is AndroidAutoMediaId.Library -> buildAndroidAutoLibraryBookSpecs(
                     libraryId = parsed.libraryId,
                     catalogBooks = snapshot.catalogBooks,
@@ -1378,6 +1477,11 @@ internal class AndroidAutoCatalogBridge private constructor(
                 )
                 is AndroidAutoMediaId.Series -> buildAndroidAutoSeriesBookSpecs(
                     seriesId = parsed.seriesId,
+                    catalogBooks = snapshot.catalogBooks,
+                    localBooks = snapshot.localBooks
+                )
+                is AndroidAutoMediaId.Author -> buildAndroidAutoAuthorBookSpecs(
+                    authorName = parsed.authorName,
                     catalogBooks = snapshot.catalogBooks,
                     localBooks = snapshot.localBooks
                 )
@@ -1467,6 +1571,12 @@ internal class AndroidAutoCatalogBridge private constructor(
                     snapshot.catalogBooks,
                     snapshot.localBooks
                 ).firstOrNull { it.mediaId == ANDROID_AUTO_SERIES_ROOT_ID }
+            AndroidAutoMediaId.AuthorsRoot ->
+                buildAndroidAutoLibrariesRootSpecs(
+                    snapshot.libraries,
+                    snapshot.catalogBooks,
+                    snapshot.localBooks
+                ).firstOrNull { it.mediaId == ANDROID_AUTO_AUTHORS_ROOT_ID }
             is AndroidAutoMediaId.Library ->
                 buildAndroidAutoLibrariesRootSpecs(
                     snapshot.libraries,
@@ -1475,6 +1585,11 @@ internal class AndroidAutoCatalogBridge private constructor(
                 ).firstOrNull { it.mediaId == mediaId }
             is AndroidAutoMediaId.Series ->
                 buildAndroidAutoSeriesFolderSpecs(
+                    snapshot.catalogBooks,
+                    snapshot.localBooks
+                ).firstOrNull { it.mediaId == mediaId }
+            is AndroidAutoMediaId.Author ->
+                buildAndroidAutoAuthorFolderSpecs(
                     snapshot.catalogBooks,
                     snapshot.localBooks
                 ).firstOrNull { it.mediaId == mediaId }

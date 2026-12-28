@@ -710,4 +710,39 @@ class AndroidAutoMediaLibraryTest {
         wrapper.seekToPrevious()
         assertEquals(1, currentTrackIdx)
     }
+
+    @Test
+    fun authorFoldersDisplayRawNamesSortedAlphabetically() {
+        val books = listOf(
+            audioBook(id = "1", title = "Dungeon Crawler Carl", author = "Matt Dinniman"),
+            audioBook(id = "2", title = "Dune", author = "Frank Herbert"),
+            audioBook(id = "3", title = "Dune Messiah", author = "Frank Herbert"),
+            audioBook(id = "4", title = "The Last Wish", author = "Andrzej Sapkowski, Danusia Stok (translator)"),
+            audioBook(id = "5", title = "Foundation", author = "Isaac Asimov")
+        )
+
+        val folders = buildAndroidAutoAuthorFolderSpecs(catalogBooks = books, localBooks = emptyList())
+        assertEquals(
+            listOf(
+                "Andrzej Sapkowski, Danusia Stok (translator)",
+                "Frank Herbert",
+                "Isaac Asimov",
+                "Matt Dinniman"
+            ),
+            folders.map { it.title }
+        )
+
+        val herbertFolder = folders.first { it.title == "Frank Herbert" }
+        assertEquals(
+            AndroidAutoMediaId.Author("Frank Herbert"),
+            AndroidAutoMediaId.parse(herbertFolder.mediaId)
+        )
+
+        val herbertBooks = buildAndroidAutoAuthorBookSpecs(
+            authorName = "Frank Herbert",
+            catalogBooks = books,
+            localBooks = emptyList()
+        )
+        assertEquals(listOf("Dune", "Dune Messiah"), herbertBooks.map { it.title })
+    }
 }
