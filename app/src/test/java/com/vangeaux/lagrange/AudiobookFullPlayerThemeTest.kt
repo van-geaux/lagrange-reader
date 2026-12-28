@@ -15,6 +15,15 @@ class AudiobookFullPlayerThemeTest {
     }
 
     @Test
+    fun `locked player disables both available seeks and unavailable chapter stays disabled`() {
+        assertEquals(false, fullPlayerSeekEnabled(playerLocked = true, seekAvailable = true))
+        assertEquals(false, fullPlayerSeekEnabled(playerLocked = false, seekAvailable = false))
+        assertEquals(true, fullPlayerSeekEnabled(playerLocked = false, seekAvailable = true))
+        assertEquals(false, fullPlayerActionEnabled(playerLocked = true))
+        assertEquals(true, fullPlayerActionEnabled(playerLocked = false))
+    }
+
+    @Test
     fun fullPlayerProgressLabelsUseWholePercentages() {
         assertEquals("Book progress · 42%", formatFullPlayerProgressLabel("Book progress", 42.4f))
         assertEquals("Chapter progress · 100%", formatFullPlayerProgressLabel("Chapter progress", 125f))
