@@ -20,10 +20,28 @@
     <string name="secondary_statistics_completed">已完成</string>
     <string name="secondary_statistics_mean_progress">平均进度 · %1$s</string>
     <string name="secondary_statistics_daily_reading">每日阅读</string>
+    <string name="secondary_statistics_last_12_months">过去 12 个月</string>
+    <string name="secondary_statistics_reading_time">阅读时长</string>
+    <string name="secondary_statistics_finished_books">已读完书籍</string>
+    <string name="secondary_statistics_days_read">阅读天数</string>
+    <string name="secondary_statistics_current_streak">当前连续天数</string>
+    <string name="secondary_statistics_longest_streak">最长连续天数</string>
+    <string name="secondary_statistics_listening_duration">听书：%1$s</string>
     <string name="secondary_statistics_no_daily_reading">暂无每日阅读活动。</string>
     <string name="secondary_statistics_reading_events">%1$d 次阅读</string>
     <string name="secondary_statistics_duration_hours">%1$d 小时 %2$d 分钟</string>
     <string name="secondary_statistics_duration_minutes">%1$d 分钟</string>
+    <string name="secondary_statistics_day_detail_unavailable">此服务器版本不支持会话详情。</string>
+    <string name="secondary_statistics_day_detail_error">无法加载会话详情。</string>
+    <string name="secondary_statistics_day_detail_empty">这一天没有记录的会话。</string>
+    <string name="secondary_statistics_unknown_book">未知书籍</string>
+    <string name="secondary_statistics_unknown_format">未知格式</string>
+    <string name="secondary_statistics_session_reading">阅读 · %1$s</string>
+    <string name="secondary_statistics_session_listening">听书 · %1$s</string>
+    <string name="secondary_statistics_session_time">%1$s – %2$s</string>
+    <string name="secondary_statistics_session_duration">当天时长：%1$s</string>
+    <string name="secondary_statistics_session_progress">进度变化：%1$s</string>
+    <string name="secondary_statistics_session_device">设备：%1$s</string>
     <!-- Achievements -->
     <string name="secondary_achievements_loading">正在加载成就…</string>
     <string name="secondary_achievements_unavailable">此服务器版本不支持成就功能。</string>
@@ -73,4 +91,10 @@
     <string name="secondary_annotations_move_to_trash">移到回收站</string>
     <string name="secondary_annotations_restore">恢复</string>
     <string name="secondary_annotations_delete_permanently">永久删除</string>
+    <plurals name="secondary_statistics_days_count">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="secondary_statistics_sessions_count">
+        <item quantity="other">%1$d 次</item>
+    </plurals>
 </resources>

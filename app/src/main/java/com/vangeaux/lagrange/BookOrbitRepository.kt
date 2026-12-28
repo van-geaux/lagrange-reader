@@ -16,6 +16,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import com.vangeaux.lagrange.core.ActiveReaderSession
 import com.vangeaux.lagrange.core.ComicReaderSourcePreferenceModule
 import com.vangeaux.lagrange.provider.bookorbit.BookOrbitAuthenticatedJsonRequestExecutor
+import com.vangeaux.lagrange.provider.bookorbit.BookOrbitStatisticsModule
 import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -1386,29 +1387,8 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         }
     }
 
-    override suspend fun loadUserStatistics(): UserStatistics = withContext(Dispatchers.IO) {
-        try {
-            coroutineScope {
-                val summary = async {
-                    BookOrbitPayloadParser.parseUserStatisticsSummary(
-                        request("/api/v1/user-statistics/summary", "GET", null)
-                    )
-                }
-                val dailyReading = async {
-                    BookOrbitPayloadParser.parseUserDailyReading(
-                        request("/api/v1/user-statistics/daily-reading?days=30", "GET", null)
-                    )
-                }
-                UserStatistics(
-                    summary = summary.await(),
-                    dailyReading = dailyReading.await()
-                )
-            }
-        } catch (error: HttpRequestException) {
-            if (error.code == 404) UserStatistics(status = UserStatisticsStatus.UNSUPPORTED)
-            else UserStatistics(status = UserStatisticsStatus.ERROR)
-        }
-    }
+    override suspend fun loadUserStatistics(): UserStatistics =
+        BookOrbitStatisticsModule(this).loadUserStatistics()
 
     override suspend fun loadBookReadingSessions(
         bookId: String,

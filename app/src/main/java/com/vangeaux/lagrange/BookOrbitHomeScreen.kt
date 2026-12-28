@@ -1794,6 +1794,9 @@ internal fun NativeLibraryBrowserScreen(
     achievementsLoader: suspend () -> AchievementCatalogue,
     achievementsAvailable: Boolean = true,
     statisticsLoader: suspend () -> UserStatistics,
+    readingDayDetailLoader: suspend (String) -> UserReadingDayDetail = { day ->
+        UserReadingDayDetail(day, null, 0L, 0L, emptyList(), ReadingDayDetailStatus.UNSUPPORTED)
+    },
     statisticsAvailable: Boolean = true,
     catalogImageLoader: suspend (String) -> ByteArray?,
     onBookOpen: (BookSummary) -> Unit,
@@ -3347,6 +3350,7 @@ internal fun NativeLibraryBrowserScreen(
 
                     StatisticsDestination -> StatisticsScreen(
                         loader = statisticsLoader,
+                        dayDetailLoader = readingDayDetailLoader,
                         modifier = Modifier.padding(contentPadding),
                         cacheKey = cacheWarmupScope,
                         cacheRevision = state.catalogRefreshedAtMillis ?: 0L,

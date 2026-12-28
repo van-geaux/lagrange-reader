@@ -805,14 +805,54 @@ data class UserStatisticsSummary(
 data class UserDailyReadingStat(
     val day: String,
     val readingSeconds: Long = 0L,
-    val progressDelta: Double = 0.0,
-    val eventsCount: Int = 0
+    val progressDelta: Double? = null,
+    val eventsCount: Int = 0,
+    val listeningSeconds: Long? = null,
+    val sessionsCount: Int? = null
+)
+
+data class UserReadingYearStats(
+    val totalSeconds: Long = 0L,
+    val previousTotalSeconds: Long = 0L,
+    val finishedCount: Int = 0,
+    val goalBooks: Int? = null,
+    val goalReachedOn: String? = null,
+    val currentStreak: Int = 0,
+    val longestStreak: Int = 0,
+    val daysRead: Int = 0
 )
 
 data class UserStatistics(
     val summary: UserStatisticsSummary? = null,
     val dailyReading: List<UserDailyReadingStat> = emptyList(),
+    val readingYear: UserReadingYearStats? = null,
     val status: UserStatisticsStatus = UserStatisticsStatus.AVAILABLE
+)
+
+enum class ReadingDayDetailStatus { AVAILABLE, UNSUPPORTED, ERROR }
+
+data class UserReadingSessionDetail(
+    val id: Long,
+    val bookId: Long,
+    val bookTitle: String?,
+    val hasCover: Boolean,
+    val coverVersion: Int?,
+    val format: String?,
+    val medium: String,
+    val device: String,
+    val startedAt: String,
+    val endedAt: String,
+    val secondsOnDay: Long,
+    val progressDelta: Double?
+)
+
+data class UserReadingDayDetail(
+    val day: String,
+    val timezone: String?,
+    val readingSeconds: Long,
+    val listeningSeconds: Long,
+    val sessions: List<UserReadingSessionDetail>,
+    val status: ReadingDayDetailStatus = ReadingDayDetailStatus.AVAILABLE
 )
 
 data class LibraryJumpBucket(
