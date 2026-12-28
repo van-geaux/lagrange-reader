@@ -71,6 +71,9 @@
     <string name="browse_cd_libraries">Libraries icon</string>
     <string name="browse_search_placeholder">Search your library</string>
     <string name="browse_search_summary">Search across all accessible books.</string>
+    <string name="browse_recent_searches">Recent searches</string>
+    <string name="browse_clear_recent_searches">Clear</string>
+    <string name="browse_remove_recent_search">Remove %1$s from recent searches</string>
     <string name="browse_choose_library">Choose a library</string>
     <string name="browse_choose_library_summary">Select which library to browse.</string>
     <string name="browse_loading_libraries">Loading libraries...</string>

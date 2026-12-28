@@ -50,6 +50,7 @@ class AppPreferencesStoreInstrumentedTest {
             epubImageMinimumDimensionPx = 525,
             seriesGroupingMode = SeriesGroupingMode.FORMAT,
             showDetailedBookCards = false,
+            recentSearches = listOf("The Hobbit", "Dune"),
             libraryReaderPreferences = mapOf(
                 "manga" to LibraryReaderPreferences(
                     readingDirection = LibraryReadingDirection.RIGHT_TO_LEFT,
