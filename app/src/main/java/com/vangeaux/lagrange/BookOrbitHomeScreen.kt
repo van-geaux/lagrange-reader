@@ -1746,6 +1746,7 @@ internal fun NativeLibraryBrowserScreen(
         { _, _ -> EpubImageLibrarySourceResult.Unavailable("") },
     onDownloadForEpubImageLibrary: (BookSummary, (BookSummary) -> Unit) -> Unit = { _, _ -> },
     sessionHistoryLoader: suspend (BookSummary) -> List<AudiobookSessionEvent> = { emptyList() },
+    localReadingSessionHistoryLoader: suspend (BookSummary) -> List<LocalReadingSessionEvent> = { emptyList() },
     onSessionHistoryEntryClick: (BookSummary, Long) -> Unit = { _, _ -> },
     onClearSessionHistory: (BookSummary) -> Unit = {},
     serverReadingSessionsLoader: suspend (String) -> BookReadingSessionsResult = {
@@ -3123,6 +3124,7 @@ internal fun NativeLibraryBrowserScreen(
                                 onDownloadForEpubImageLibrary = onDownloadForEpubImageLibrary,
                                 appPreferences = appPreferences,
                                 sessionHistoryLoader = sessionHistoryLoader,
+                                localReadingSessionHistoryLoader = localReadingSessionHistoryLoader,
                                 onSessionHistoryEntryClick = onSessionHistoryEntryClick,
                                 onClearSessionHistory = onClearSessionHistory,
                                 serverReadingSessionsLoader = serverReadingSessionsLoader,
@@ -14961,6 +14963,7 @@ internal fun BookDetails(
     onDownloadForEpubImageLibrary: (BookSummary, (BookSummary) -> Unit) -> Unit,
     appPreferences: AppPreferences,
     sessionHistoryLoader: suspend (BookSummary) -> List<AudiobookSessionEvent>,
+    localReadingSessionHistoryLoader: suspend (BookSummary) -> List<LocalReadingSessionEvent> = { emptyList() },
     onSessionHistoryEntryClick: (BookSummary, Long) -> Unit,
     onClearSessionHistory: (BookSummary) -> Unit,
     serverReadingSessionsLoader: suspend (String) -> BookReadingSessionsResult,
@@ -15208,12 +15211,27 @@ internal fun BookDetails(
             }
         }
     }
-    val showSessionHistoryButton = showAudiobookSessionHistoryButton(displayBook)
+    val showSessionHistoryButton = showBookDetailSessionHistoryButton(displayBook)
     var showSessionHistory by remember(displayBook.id, displayBook.fileId, openSessionHistory) {
         mutableStateOf(openSessionHistory)
     }
     var sessionHistory by remember(displayBook.id, displayBook.fileId) {
         mutableStateOf<List<AudiobookSessionEvent>>(emptyList())
+    }
+    var localReadingSessions by remember(displayBook.id, displayBook.fileId) {
+        mutableStateOf<List<LocalReadingSessionEvent>>(emptyList())
+    }
+    LaunchedEffect(state.serverUrl, displayBook.id, displayBook.fileId, displayBook.mediaKind) {
+        if (displayBook.mediaKind != MediaKind.AUDIO) {
+            localReadingSessions = localReadingSessionHistoryLoader(displayBook)
+        } else {
+            localReadingSessions = emptyList()
+        }
+    }
+    LaunchedEffect(showSessionHistory, state.serverUrl, displayBook.id, displayBook.fileId, displayBook.mediaKind) {
+        if (showSessionHistory && displayBook.mediaKind != MediaKind.AUDIO) {
+            localReadingSessions = localReadingSessionHistoryLoader(displayBook)
+        }
     }
     var showClearSessionHistory by remember(displayBook.id, displayBook.fileId) {
         mutableStateOf(false)
@@ -15232,8 +15250,8 @@ internal fun BookDetails(
         mutableStateOf<ReadingAttemptsResult?>(null)
     }
     var isLoadingServerReadingHistory by remember(displayBook.id) { mutableStateOf(false) }
-    LaunchedEffect(state.serverUrl, displayBook.id, displayBook.mediaKind, state.isOfflineSnapshot) {
-        if (displayBook.mediaKind == MediaKind.AUDIO && !state.isOfflineSnapshot) {
+    LaunchedEffect(state.serverUrl, displayBook.id, displayBook.mediaKind, displayBook.readStatus, state.isOfflineSnapshot) {
+        if (showSessionHistoryButton && !state.isOfflineSnapshot) {
             isLoadingServerReadingHistory = true
             try {
                 serverReadingSessions = serverReadingSessionsLoader(displayBook.id)
@@ -15608,7 +15626,7 @@ internal fun BookDetails(
                         ) {
                             Icon(
                                 Icons.Default.History,
-                                contentDescription = stringResource(R.string.browse_cd_audiobook_history)
+                                contentDescription = stringResource(R.string.browse_cd_session_history)
                             )
                         }
                     }
@@ -15840,19 +15858,30 @@ internal fun BookDetails(
                     .widthIn(max = 560.dp)
                     .heightIn(max = 680.dp)
             ) {
-                AudiobookSessionHistory(
-                    bookTitle = displayBook.title,
-                    events = sessionHistory,
-                    isLoadingServerReadingHistory = isLoadingServerReadingHistory,
-                    serverReadingSessions = serverReadingSessions,
-                    serverReadingAttempts = serverReadingAttempts,
-                    onEventClick = { event ->
-                        showSessionHistory = false
-                        onSessionHistoryEntryClick(displayBook.copy(fileId = event.fileId), event.positionMs)
-                    },
-                    onClearClick = { showClearSessionHistory = true },
-                    onCloseClick = { showSessionHistory = false }
-                )
+                if (displayBook.mediaKind == MediaKind.AUDIO) {
+                    AudiobookSessionHistory(
+                        bookTitle = displayBook.title,
+                        events = sessionHistory,
+                        isLoadingServerReadingHistory = isLoadingServerReadingHistory,
+                        serverReadingSessions = serverReadingSessions,
+                        serverReadingAttempts = serverReadingAttempts,
+                        onEventClick = { event ->
+                            showSessionHistory = false
+                            onSessionHistoryEntryClick(displayBook.copy(fileId = event.fileId), event.positionMs)
+                        },
+                        onClearClick = { showClearSessionHistory = true },
+                        onCloseClick = { showSessionHistory = false }
+                    )
+                } else {
+                    BookReadingSessionHistory(
+                        bookTitle = displayBook.title,
+                        events = localReadingSessions,
+                        isLoadingServerReadingHistory = isLoadingServerReadingHistory,
+                        serverReadingSessions = serverReadingSessions,
+                        serverReadingAttempts = serverReadingAttempts,
+                        onCloseClick = { showSessionHistory = false }
+                    )
+                }
             }
         }
     }
@@ -15878,6 +15907,71 @@ internal fun BookDetails(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun BookReadingSessionHistory(
+    bookTitle: String,
+    events: List<LocalReadingSessionEvent>,
+    isLoadingServerReadingHistory: Boolean,
+    serverReadingSessions: BookReadingSessionsResult?,
+    serverReadingAttempts: ReadingAttemptsResult?,
+    onCloseClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("book-reading-session-history"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(20.dp, 20.dp, 20.dp, 0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.browse_session_history), style = MaterialTheme.typography.titleLarge)
+                Text(bookTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton(onClick = onCloseClick, modifier = Modifier.testTag("book-reading-session-history-close")) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.browse_close_session_history))
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp, 8.dp, 20.dp, 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Card(modifier = Modifier.fillMaxWidth().testTag("local-reading-history")) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.browse_local_reading_history), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.browse_local_reading_history_summary), style = MaterialTheme.typography.bodySmall)
+                    if (events.isEmpty()) {
+                        Text(stringResource(R.string.browse_no_local_reading_history))
+                    } else {
+                        events.forEachIndexed { index, event ->
+                            ListItem(
+                                modifier = Modifier.testTag("local-reading-history-event-$index"),
+                                headlineContent = {
+                                    Text(stringResource(R.string.browse_reading_session, formatServerReadingDuration(event.durationSeconds)))
+                                },
+                                supportingContent = {
+                                    Text(
+                                        listOfNotNull(
+                                            "${formatSessionHistoryTimestamp(event.startedAtMillis)} – ${formatSessionHistoryTimestamp(event.endedAtMillis)}",
+                                            event.progressDelta?.let { stringResource(R.string.browse_progress_change, formatServerProgress(it)) },
+                                            event.endProgress?.let { stringResource(R.string.browse_ended_at, formatServerProgress(it)) }
+                                        ).joinToString(" · ")
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            ServerReadingHistorySection(
+                isLoading = isLoadingServerReadingHistory,
+                sessions = serverReadingSessions,
+                attempts = serverReadingAttempts
+            )
+        }
     }
 }
 
@@ -16970,8 +17064,8 @@ private fun BookDetailDownloadProgress(
     }
 }
 
-internal fun showAudiobookSessionHistoryButton(book: BookSummary): Boolean =
-    book.mediaKind == MediaKind.AUDIO &&
+internal fun showBookDetailSessionHistoryButton(book: BookSummary): Boolean =
+    book.mediaKind in setOf(MediaKind.AUDIO, MediaKind.EPUB, MediaKind.PDF, MediaKind.COMIC) &&
         (book.readStatus == BookReadStatus.READING || book.readStatus == BookReadStatus.REREADING)
 
 internal fun bookDetailPrimaryActionLabel(book: BookSummary): String =
