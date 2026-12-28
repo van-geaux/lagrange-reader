@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,8 +14,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -46,14 +50,23 @@ class StatisticsDailyCardInstrumentedTest {
         waitForCard(firstDay)
         composeRule.onNodeWithTag(firstDay).performScrollTo().performClick()
         composeRule.onNodeWithText("Book for $firstDayKey").assertIsDisplayed()
+        assertCardAnchoredToViewportInset(firstDay)
         assertEquals(listOf(firstDayKey), requestedDays.toList())
 
         composeRule.onNodeWithTag(secondDay).performScrollTo().performClick()
         composeRule.onNodeWithText("Book for $secondDayKey").assertIsDisplayed()
+        assertCardAnchoredToViewportInset(secondDay)
         composeRule.onAllNodesWithText("Book for $firstDayKey").assertCountEquals(0)
         assertEquals(listOf(firstDayKey, secondDayKey), requestedDays.toList())
+        val expectedTop = with(composeRule.density) { 16.dp.toPx() }
+        composeRule.onNodeWithTag("statistics_list").performTouchInput { swipeUp() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            runCatching {
+                composeRule.onNodeWithTag(secondDay).fetchSemanticsNode().boundsInRoot.top < expectedTop - 5f
+            }.getOrDefault(false)
+        }
 
-        composeRule.onNodeWithTag(secondDay).performClick()
+        composeRule.onNodeWithTag(secondDay).performScrollTo().performClick()
         composeRule.onAllNodesWithText("Book for $secondDayKey").assertCountEquals(0)
         assertEquals(listOf(firstDayKey, secondDayKey), requestedDays.toList())
     }
@@ -84,6 +97,15 @@ class StatisticsDailyCardInstrumentedTest {
         composeRule.onNodeWithText("Try again").performClick()
         composeRule.onNodeWithText("Recovered title").assertIsDisplayed()
         assertEquals(2, requests.get())
+    }
+
+    private fun assertCardAnchoredToViewportInset(tag: String) {
+        val expectedTop = with(composeRule.density) { 16.dp.toPx() }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            runCatching {
+                abs(composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.top - expectedTop) <= 2f
+            }.getOrDefault(false)
+        }
     }
 
     private fun waitForCard(tag: String) {
@@ -121,10 +143,13 @@ class StatisticsDailyCardInstrumentedTest {
         const val firstDayKey = "2026-12-26"
         const val secondDayKey = "2026-12-25"
         val statisticsForDays = UserStatistics(
-            dailyReading = listOf(
-                UserDailyReadingStat(firstDayKey, readingSeconds = 60L, sessionsCount = 1),
-                UserDailyReadingStat(secondDayKey, readingSeconds = 120L, sessionsCount = 1)
-            )
+            dailyReading = (0..7).map { offset ->
+                UserDailyReadingStat(
+                    day = "2026-12-${26 - offset}",
+                    readingSeconds = 60L + offset,
+                    sessionsCount = 1
+                )
+            }
         )
     }
 }

@@ -343,7 +343,7 @@ These checks were derived from repository issues and should be applied when the 
 - [x] Repeated refresh gestures do not create concurrent duplicate requests.
 - [x] Refresh error/offline behavior retains the last usable data and remains recoverable.
 - [x] BookOrbit Statistics opens and loads after the statistics endpoint compatibility fix. (Van Geaux user-confirmed after the issue #584 APK handoff; exact installed build, device, and server were not supplied. This confirms the reported screen works, not each metric or endpoint independently.)
-- [ ] Tap a daily Statistics card on a BookOrbit v3.13+ server and verify inline session detail, collapse/reopen, retry/error behavior, and unavailable-detail fallback on an older server; automated adapter tests and APK compilation do not replace this device validation.
+- [ ] Tap daily Statistics cards on a BookOrbit v3.13+ server and verify inline session detail, collapse/reopen, retry/error behavior, and unavailable-detail fallback on an older server. When switching from one expanded day to another, verify the new card aligns once at the list's top content inset and that subsequent manual scrolling remains free; automated tests and APK compilation do not replace this device validation.
 - [x] Smart Scopes are available under the Series menu when supported.
 - [x] Smart Scope selection, filtering, empty states, and navigation work correctly.
 - [x] Shelves are available when supported by the provider.
