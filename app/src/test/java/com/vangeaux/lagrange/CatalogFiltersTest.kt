@@ -88,6 +88,24 @@ class CatalogFiltersTest {
     }
 
     @Test
+    fun `multi-select filter values round trip and all is exclusive`() {
+        val filter = BookBrowseFilter(
+            readStatuses = setOf(BookReadFilter.UNREAD, BookReadFilter.IN_PROGRESS),
+            formats = setOf(BookFormatFilter.EPUB, BookFormatFilter.PDF)
+        )
+
+        assertEquals(filter, bookBrowseFilterFromStorage(filter.toStorageValue()))
+        assertEquals(
+            setOf(BookReadFilter.ALL),
+            toggleExclusiveFilterSelection(filter.effectiveReadStatuses, BookReadFilter.ALL, BookReadFilter.ALL)
+        )
+        assertEquals(
+            setOf(BookFormatFilter.EPUB),
+            toggleExclusiveFilterSelection(setOf(BookFormatFilter.ALL), BookFormatFilter.EPUB, BookFormatFilter.ALL)
+        )
+    }
+
+    @Test
     fun `book filter produces server group rules and official sort fields`() {
         val filter = BookBrowseFilter(
             title = "Dune",
@@ -109,6 +127,23 @@ class CatalogFiltersTest {
         assertEquals("lastReadAt", BookSortOption.LAST_READ.serverField)
         assertEquals("desc", SortDirection.DESCENDING.serverValue)
         assertTrue("cb7" in BookFormatFilter.COMIC.serverValues)
+    }
+
+    @Test
+    fun `multiple reading statuses become an OR subgroup and formats stay includesAny`() {
+        val rules = BookBrowseFilter(
+            readStatuses = setOf(BookReadFilter.UNREAD, BookReadFilter.FINISHED),
+            formats = setOf(BookFormatFilter.EPUB, BookFormatFilter.PDF)
+        ).toServerFilter()?.getJSONArray("rules") ?: error("expected rules")
+
+        val statusGroup = rules.getJSONObject(0)
+        assertEquals("OR", statusGroup.getString("join"))
+        assertEquals(2, statusGroup.getJSONArray("rules").length())
+        val formatRule = rules.getJSONObject(1)
+        assertEquals("includesAny", formatRule.getString("operator"))
+        assertEquals(setOf("epub", "pdf"), formatRule.getJSONArray("value").let { values ->
+            buildSet { repeat(values.length()) { add(values.getString(it)) } }
+        })
     }
 
     @Test
@@ -196,6 +231,24 @@ class CatalogFiltersTest {
                 BookBrowseFilter(genre = "fant", sort = BookSortOption.LAST_READ, direction = SortDirection.DESCENDING)
             ).map { it.id }
         )
+    }
+
+    @Test
+    fun `local books match any selected reading status and format`() {
+        val books = listOf(
+            BookSummary("library", "unread", null, "Unread", mediaKind = MediaKind.EPUB),
+            BookSummary("library", "reading", null, "Reading", mediaKind = MediaKind.PDF, progressPercent = 40f),
+            BookSummary("library", "finished", null, "Finished", mediaKind = MediaKind.AUDIO, isRead = true)
+        )
+
+        val result = filterAndSortLocalBooks(
+            books,
+            BookBrowseFilter(
+                readStatuses = setOf(BookReadFilter.UNREAD, BookReadFilter.FINISHED),
+                formats = setOf(BookFormatFilter.EPUB, BookFormatFilter.AUDIO)
+            )
+        )
+        assertEquals(listOf("unread", "finished"), result.map { it.id })
     }
 
     @Test
