@@ -131,7 +131,6 @@
     <string name="browse_no_books_in_library">No books found in this library.</string>
     <string name="browse_see_all">See all</string>
     <string name="browse_remove_from_currently_reading">Remove from Currently reading</string>
-    <string name="browse_unread_book">Unread book</string>
     <string name="browse_missing">Missing!</string>
     <string name="browse_search_results">Search results</string>
     <string name="browse_select_library_downloads">Select library downloads</string>

@@ -121,7 +121,6 @@
     <string name="browse_no_books_in_library">此书库中没有图书。</string>
     <string name="browse_see_all">查看全部</string>
     <string name="browse_remove_from_currently_reading">从“正在阅读”中移除</string>
-    <string name="browse_unread_book">未读图书</string>
     <string name="browse_missing">缺失！</string>
     <string name="browse_search_results">搜索结果</string>
     <string name="browse_select_library_downloads">选择书库下载</string>
