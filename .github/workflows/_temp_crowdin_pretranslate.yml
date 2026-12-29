@@ -21,7 +21,7 @@ jobs:
           project = os.environ['CROWDIN_PROJECT_ID']; token = os.environ['CROWDIN_PERSONAL_TOKEN']
           base = f'https://api.crowdin.com/api/v2/projects/{project}'
           file_ids = [12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,52,54]
-          payload = {'languageIds':['ru','zh-CN'],'fileIds':file_ids,'method':'tm','scope':'untranslated','autoApproveOption':'none','translateUntranslatedOnly':True,'skipApprovedTranslations':True}
+          payload = {'languageIds':['ru','zh-CN'],'fileIds':file_ids,'method':'tm','scope':'untranslated','autoApproveOption':'none','skipApprovedTranslations':True}
           def request(method, url, body=None):
               data = None if body is None else json.dumps(body).encode()
               req=urllib.request.Request(url,data=data,method=method,headers={'Authorization':f'Bearer {token}','Content-Type':'application/json'})
