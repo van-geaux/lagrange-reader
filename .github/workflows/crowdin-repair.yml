@@ -17,7 +17,7 @@ jobs:
           CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
         run: |
           python3 - <<'PY'
-          import json, os, urllib.request, urllib.parse
+          import json, os, urllib.request, urllib.parse, urllib.error
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
@@ -36,9 +36,13 @@ jobs:
                   data = json.dumps(body).encode() if body is not None else None
               url = ('https://api.crowdin.com/api/v2' + path) if path == '/storages' else (api_base + path)
               req = urllib.request.Request(url, data=data, headers=headers, method=method)
-              with urllib.request.urlopen(req) as response:
-                  payload = response.read()
-                  return json.loads(payload) if payload else {}
+              try:
+                  with urllib.request.urlopen(req) as response:
+                      payload = response.read()
+                      return json.loads(payload) if payload else {}
+              except urllib.error.HTTPError as error:
+                  print(f'Crowdin API error {error.code} for {method} {url}: {error.read().decode()}')
+                  raise
 
           source_path = Path('app/src/main/res/values/strings.xml')
           current_ru_path = Path('app/src/main/res/values-ru-rRU/strings.xml')
