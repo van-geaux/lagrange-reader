@@ -1243,8 +1243,10 @@ private fun SeriesFileSelectionDialog(
         candidates.filter(::seriesFileIsSelectable).mapNotNull { it.fileId }.toSet()
     }
     val selectedCount = selectedFileIds.intersect(selectableIds).size
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
         modifier = Modifier.testTag("bulk-download-selection-sheet")
     ) {
         Column(
@@ -5181,7 +5183,8 @@ private fun BookFilterSheet(
         SortDirection.entries.toList(),
         SortDirection::labelRes
     )
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .navigationBarsPadding()
@@ -5356,7 +5359,8 @@ private fun SeriesFilterSheet(
         SortDirection::labelRes
     )
     val allLibrariesLabel = stringResource(R.string.browse_all_libraries)
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .navigationBarsPadding()
