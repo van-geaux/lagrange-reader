@@ -65,8 +65,33 @@ jobs:
                   'only_file_52': sorted(by_file[52] - by_file[50]),
                   'overlap': len(by_file[50] & by_file[52]),
               }
+          source_maps = {}
+          for file_id in (50, 52):
+              source_map, offset = {}, 0
+              while True:
+                  page = get('/strings', fileId=file_id, limit=100, offset=offset)
+                  batch = page.get('data', [])
+                  for item in batch:
+                      data = item.get('data', {})
+                      source_map[data.get('id')] = data.get('identifier')
+                  if len(batch) < 100: break
+                  offset += len(batch)
+              source_maps[file_id] = source_map
+          translation_identifier_comparison = {}
+          for language in ('ru', 'zh-CN'):
+              translated = {}
+              for file_id in (50, 52):
+                  page = get(f'/languages/{language}/translations', fileId=file_id, limit=100, offset=0)
+                  translated[file_id] = {source_maps[file_id].get(x.get('data', {}).get('stringId')) for x in page.get('data', [])}
+              translation_identifier_comparison[language] = {
+                  'file_50_count': len(translated[50]),
+                  'file_52_count': len(translated[52]),
+                  'only_file_50': sorted(x for x in translated[50] - translated[52] if x),
+                  'only_file_52': sorted(x for x in translated[52] - translated[50] if x),
+                  'overlap': len(translated[50] & translated[52]),
+              }
           pdata = project.get('data', {})
-          report = {'project': {k:pdata.get(k) for k in ('id','name','identifier','sourceLanguage','targetLanguages')}, 'files':details, 'duplicate_comparison':comparisons, 'translation_comparison':translation_comparison}
+          report = {'project': {k:pdata.get(k) for k in ('id','name','identifier','sourceLanguage','targetLanguages')}, 'files':details, 'duplicate_comparison':comparisons, 'translation_comparison':translation_comparison, 'translation_identifier_comparison':translation_identifier_comparison}
           with open('crowdin-api-audit.json','w',encoding='utf-8') as f:
               json.dump(report,f,indent=2,ensure_ascii=False)
           print(json.dumps({'project_id':pdata.get('id'),'project_name':pdata.get('name'),'target_languages':[x.get('id') for x in pdata.get('targetLanguages',[])],'file_count':len(details),'duplicate_comparison':comparisons,'files':[{'id':x.get('id'),'path':x.get('path'),'export_pattern':(x.get('exportOptions') or {}).get('exportPattern')} for x in details]},indent=2,ensure_ascii=False))
