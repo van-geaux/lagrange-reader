@@ -5219,7 +5219,9 @@ private fun BookFilterSheet(
                             series = null,
                             genre = null,
                             readStatus = BookReadFilter.ALL,
-                            format = BookFormatFilter.ALL
+                            format = BookFormatFilter.ALL,
+                            readStatuses = emptySet(),
+                            formats = emptySet()
                         )
                     }
                 }) { Text(stringResource(R.string.browse_reset)) }
