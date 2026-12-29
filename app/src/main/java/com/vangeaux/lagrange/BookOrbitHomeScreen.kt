@@ -2480,7 +2480,11 @@ internal fun NativeLibraryBrowserScreen(
                                     showChangeServerEditor = false
                                     onSwitchServer(profile.id)
                                 },
-                                onRemove = if (isCurrent) null else { { pendingServerRemoval = profile } }
+                                onRemove = if (canRemoveConfiguredLibraryProfile(profile, isCurrent)) {
+                                    { pendingServerRemoval = profile }
+                                } else {
+                                    null
+                                }
                             )
                         }
                     }

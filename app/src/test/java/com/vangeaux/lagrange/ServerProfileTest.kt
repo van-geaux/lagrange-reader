@@ -1,7 +1,9 @@
 package com.vangeaux.lagrange
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
 import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
@@ -14,6 +16,18 @@ class ServerProfileTest {
         assertEquals("local", serverProviderBadgeLabel(PROVIDER_LIBRARY_SOURCE))
         assertEquals("webdav", serverProviderBadgeLabel(PROVIDER_WEBDAV))
         assertEquals("library-source", PROVIDER_LIBRARY_SOURCE)
+    }
+
+    @Test
+    fun onlyLocalAndWebDavProfilesCanBeRemovedFromLibraryBrowser() {
+        val local = ServerProfile("local", "library-source://local", PROVIDER_LIBRARY_SOURCE)
+        val webDav = ServerProfile("webdav", "https://dav.example/books", PROVIDER_WEBDAV)
+        val bookOrbit = ServerProfile("bookorbit", "https://books.example", PROVIDER_BOOKORBIT)
+
+        assertTrue(canRemoveConfiguredLibraryProfile(local, isCurrent = false))
+        assertTrue(canRemoveConfiguredLibraryProfile(webDav, isCurrent = false))
+        assertFalse(canRemoveConfiguredLibraryProfile(bookOrbit, isCurrent = false))
+        assertFalse(canRemoveConfiguredLibraryProfile(local, isCurrent = true))
     }
 
     @Test
