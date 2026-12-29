@@ -1,0 +1,45 @@
+name: Temporary Crowdin Recommended Pretranslation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pretranslate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apply Crowdin TM recommendations
+        env:
+          CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
+          CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error, pathlib
+          project = os.environ['CROWDIN_PROJECT_ID']; token = os.environ['CROWDIN_PERSONAL_TOKEN']
+          base = f'https://api.crowdin.com/api/v2/projects/{project}'
+          file_ids = [12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,52,54]
+          payload = {'languageIds':['ru','zh-CN'],'fileIds':file_ids,'method':'tm','scope':'untranslated','autoApproveOption':'none','translateUntranslatedOnly':True,'skipApprovedTranslations':True}
+          def request(method, url, body=None):
+              data = None if body is None else json.dumps(body).encode()
+              req=urllib.request.Request(url,data=data,method=method,headers={'Authorization':f'Bearer {token}','Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(req) as r: return json.load(r)
+              except urllib.error.HTTPError as e: raise RuntimeError(f'{method} {url} -> HTTP {e.code}: {e.read().decode("utf-8","replace")}')
+          started=request('POST',f'{base}/pre-translations',payload); identifier=started.get('data',{}).get('identifier') or started.get('data',{}).get('id')
+          if not identifier: raise RuntimeError('No identifier: '+json.dumps(started))
+          status=None
+          for _ in range(90):
+              status=request('GET',f'{base}/pre-translations/{identifier}'); state=status.get('data',{}).get('status')
+              if state in ('finished','failed','canceled'): break
+              time.sleep(10)
+          report=request('GET',f'{base}/pre-translations/{identifier}/report') if status.get('data',{}).get('status')=='finished' else None
+          pathlib.Path('crowdin-pretranslation-report.json').write_text(json.dumps({'request':{'project_id':project,'language_ids':['ru','zh-CN'],'file_ids':file_ids,'method':'tm','scope':'untranslated','auto_approve':'none'},'started':started,'status':status,'report':report},indent=2)+'\n')
+          if status.get('data',{}).get('status')!='finished': raise RuntimeError('Not finished: '+json.dumps(status))
+          print(json.dumps({'identifier':identifier,'status':status.get('data',{}).get('status')}))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crowdin-pretranslation-report
+          path: crowdin-pretranslation-report.json
