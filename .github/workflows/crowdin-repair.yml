@@ -1,0 +1,95 @@
+name: Crowdin repair
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repair Crowdin source mapping and preserve Russian translations
+        env:
+          CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
+          CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.parse
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          project_id = os.environ['CROWDIN_PROJECT_ID']
+          token = os.environ['CROWDIN_PERSONAL_TOKEN']
+          api_base = f'https://api.crowdin.com/api/v2/projects/{project_id}'
+
+          def request(method, path, body=None, raw=None, filename=None):
+              headers = {'Accept': 'application/json', 'Authorization': f'Bearer {token}'}
+              if raw is not None:
+                  headers['Content-Type'] = 'application/octet-stream'
+                  headers['Crowdin-API-FileName'] = urllib.parse.quote(filename or 'upload.xml')
+                  data = raw
+              else:
+                  headers['Content-Type'] = 'application/json'
+                  data = json.dumps(body).encode() if body is not None else None
+              req = urllib.request.Request(api_base + path, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(req) as response:
+                  payload = response.read()
+                  return json.loads(payload) if payload else {}
+
+          source_path = Path('app/src/main/res/values/strings.xml')
+          current_ru_path = Path('app/src/main/res/values-ru-rRU/strings.xml')
+          root_ru_url = 'https://raw.githubusercontent.com/van-geaux/lagrange-reader/l10n_crowdin_translations/app/src/main/res/values-ru-rRU/strings.xml'
+          root_ru = ET.fromstring(urllib.request.urlopen(root_ru_url).read())
+          source = ET.parse(source_path).getroot()
+          current_ru = ET.parse(current_ru_path).getroot()
+          source_keys = {(e.tag, e.attrib.get('name')) for e in source if e.attrib.get('name')}
+          merged = ET.Element('resources')
+          current_by_key = {(e.tag, e.attrib.get('name')): e for e in current_ru if e.attrib.get('name')}
+          root_by_key = {(e.tag, e.attrib.get('name')): e for e in root_ru if e.attrib.get('name')}
+          for key, element in current_by_key.items():
+              if key in source_keys:
+                  merged.append(root_by_key.get(key, element))
+          for key, element in root_by_key.items():
+              if key in source_keys and key not in current_by_key:
+                  merged.append(element)
+          ET.indent(merged, space='    ')
+          merged_xml = ET.tostring(merged, encoding='utf-8', xml_declaration=True)
+
+          source_storage = request('POST', '/storages', raw=source_path.read_bytes(), filename='strings.xml')
+          request('PUT', '/files/52', body={
+              'storageId': source_storage['data']['id'],
+              'updateOption': 'keep_translations_and_approvals',
+          })
+
+          translation_storage = request('POST', '/storages', raw=merged_xml, filename='strings.xml')
+          imported = request('POST', '/translations', body={
+              'storageId': translation_storage['data']['id'],
+              'fileId': 52,
+              'languageId': 'ru',
+              'autoApproveImported': False,
+              'translateHidden': False,
+              'addToTm': False,
+          })
+
+          request('DELETE', '/files/50')
+          remaining = request('GET', '/files', limit=100, offset=0, recursion='true').get('data', [])
+          report = {
+              'updated_canonical_file': 52,
+              'deleted_duplicate_file': 50,
+              'source_key_count': len(source_keys),
+              'merged_russian_key_count': len({(e.tag, e.attrib.get('name')) for e in merged if e.attrib.get('name')}),
+              'translation_import': imported.get('data', {}).get('info', imported.get('data', {})),
+              'remaining_file_paths': [x.get('data', {}).get('path') for x in remaining],
+          }
+          print(json.dumps(report, indent=2, ensure_ascii=False))
+          with open('crowdin-repair-report.json', 'w', encoding='utf-8') as handle:
+              json.dump(report, handle, indent=2, ensure_ascii=False)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crowdin-repair-report
+          path: crowdin-repair-report.json
+          if-no-files-found: error
