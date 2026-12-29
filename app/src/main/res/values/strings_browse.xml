@@ -243,6 +243,7 @@
     <string name="browse_genre_no_books">No books found in %1$s.</string>
     <string name="browse_jump_to">Jump to %1$s</string>
     <string name="browse_jump_unavailable">%1$s unavailable</string>
+    <string name="browse_current_jump_position">Current position: %1$s</string>
     <string name="browse_download_files_message">This will download %1$d files to this device. This may use a significant amount of storage and data.</string>
     <string name="browse_delete_local_copies_title">Delete %1$d local copies?</string>
     <string name="browse_cover_export_permission">Storage permission is required to save the cover</string>

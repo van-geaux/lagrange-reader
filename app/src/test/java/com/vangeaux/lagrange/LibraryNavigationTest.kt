@@ -83,6 +83,32 @@ class LibraryNavigationTest {
     }
 
     @Test
+    fun `active jump rail label follows the last target at or before the first visible item`() {
+        val targets = listOf('#' to 0, 'A' to 3, 'M' to 40, 'Z' to 99)
+
+        assertEquals(null, activeCatalogJumpLabel(0, emptyList()))
+        assertEquals('#', activeCatalogJumpLabel(0, targets))
+        assertEquals('A', activeCatalogJumpLabel(39, targets))
+        assertEquals('M', activeCatalogJumpLabel(40, targets))
+        assertEquals('Z', activeCatalogJumpLabel(120, targets))
+    }
+
+    @Test
+    fun `active jump rail label works with descending target order`() {
+        val targets = listOf('Z' to 0, 'M' to 40, 'A' to 99, '#' to 120)
+
+        assertEquals('Z', activeCatalogJumpLabel(20, targets))
+        assertEquals('M', activeCatalogJumpLabel(80, targets))
+        assertEquals('#', activeCatalogJumpLabel(120, targets))
+    }
+
+    @Test
+    fun `active jump rail label defaults to the first represented target before its index`() {
+        assertEquals('A', activeCatalogJumpLabel(-1, listOf('A' to 3, 'M' to 40)))
+        assertEquals(null, activeCatalogJumpLabel(-1, emptyList()))
+    }
+
+    @Test
     fun `server jump buckets keep only exact represented labels and absolute indexes`() {
         val rail = buildServerLibraryJumpTargets(
             buckets = listOf(
