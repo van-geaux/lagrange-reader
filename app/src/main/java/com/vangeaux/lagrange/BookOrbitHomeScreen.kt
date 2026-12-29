@@ -1013,6 +1013,14 @@ internal fun catalogJumpRailLabels(direction: SortDirection): List<Char> =
         LIBRARY_JUMP_LABELS
     }
 
+internal fun activeCatalogJumpLabel(
+    firstVisibleItemIndex: Int,
+    targets: List<Pair<Char, Int>>
+): Char? = targets
+    .lastOrNull { (_, index) -> index <= firstVisibleItemIndex }
+    ?.first
+    ?: targets.firstOrNull()?.first
+
 internal fun buildServerLibraryJumpTargets(
     buckets: List<LibraryJumpBucket>,
     itemCount: Int
@@ -5106,6 +5114,7 @@ private fun SeriesCatalogScreen(
         LibraryJumpRail(
             targets = jumpTargets,
             direction = filter.direction,
+            activeLabel = activeCatalogJumpLabel(gridState.firstVisibleItemIndex, jumpTargets),
             enabledLabels = if (!loadAllPages && !hasProviderJumpIndex) {
                 catalogJumpRailLabels(filter.direction).toSet()
             } else {
@@ -5704,6 +5713,7 @@ private fun AuthorsCatalogScreen(
         LibraryJumpRail(
             targets = jumpTargets,
             direction = SortDirection.ASCENDING,
+            activeLabel = activeCatalogJumpLabel(gridState.firstVisibleItemIndex, jumpTargets),
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, bottom = 12.dp),
@@ -13923,6 +13933,7 @@ private fun LibraryBooks(
             LibraryJumpRail(
                 targets = jumpTargets,
                 direction = filter?.direction ?: SortDirection.ASCENDING,
+                activeLabel = activeCatalogJumpLabel(gridState.firstVisibleItemIndex, jumpTargets),
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, bottom = 12.dp),
@@ -14434,6 +14445,7 @@ private fun LibraryBooksFilterAndCollapse(
 private fun LibraryJumpRail(
     targets: List<Pair<Char, Int>>,
     direction: SortDirection,
+    activeLabel: Char?,
     modifier: Modifier,
     enabledLabels: Set<Char>? = null,
     onJump: (Int) -> Unit,
@@ -14448,26 +14460,47 @@ private fun LibraryJumpRail(
             .heightIn(max = 560.dp)
             .verticalScroll(rememberScrollState())
             .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         catalogJumpRailLabels(direction).forEach { label ->
             val index = targetsByLabel[label]
             val canLoad = index == null && enabledLabels?.contains(label) == true && onUnavailableJump != null
+            val isActive = label == activeLabel
             val jumpDescription = stringResource(R.string.browse_jump_to, label.toString())
+            val currentPositionDescription = stringResource(
+                R.string.browse_current_jump_position,
+                label.toString()
+            )
             val unavailableDescription = stringResource(
                 R.string.browse_jump_unavailable,
                 label.toString()
             )
             Box(
-                modifier = Modifier.size(20.dp).then(
+                modifier = Modifier
+                    .size(if (isActive) 24.dp else 20.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .then(
+                    if (isActive) {
+                        Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                    } else {
+                        Modifier
+                    }
+                ).then(
                     if (index != null) {
                         Modifier
                             .clickable { onJump(index) }
-                            .semantics { contentDescription = jumpDescription }
+                            .semantics {
+                                contentDescription = jumpDescription
+                                if (isActive) stateDescription = currentPositionDescription
+                            }
                     } else if (canLoad) {
                         Modifier
                             .clickable { onUnavailableJump?.invoke(label) }
-                            .semantics { contentDescription = jumpDescription }
+                            .semantics {
+                                contentDescription = jumpDescription
+                                if (isActive) stateDescription = currentPositionDescription
+                            }
                     } else {
                         Modifier.semantics {
                             contentDescription = unavailableDescription
@@ -14479,8 +14512,14 @@ private fun LibraryJumpRail(
             ) {
                 Text(
                     text = label.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (index != null || canLoad) {
+                    style = if (isActive) {
+                        MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                    } else {
+                        MaterialTheme.typography.labelSmall
+                    },
+                    color = if (isActive) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else if (index != null || canLoad) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
