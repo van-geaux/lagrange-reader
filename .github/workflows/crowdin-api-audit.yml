@@ -52,8 +52,21 @@ jobs:
                   page = get(f'/languages/{language}/translations', fileId=file_id, limit=100, offset=0)
                   language_counts[language] = len(page.get('data', []))
               comparisons.append({'file_id': file_id, 'source_string_count': len(source_strings), 'translation_counts': language_counts, 'sample_keys': [x.get('data', {}).get('identifier') for x in source_strings[:10]]})
+          translation_comparison = {}
+          for language in ('ru', 'zh-CN'):
+              by_file = {}
+              for file_id in (50, 52):
+                  page = get(f'/languages/{language}/translations', fileId=file_id, limit=100, offset=0)
+                  by_file[file_id] = {x.get('data', {}).get('stringId') for x in page.get('data', [])}
+              translation_comparison[language] = {
+                  'file_50_count': len(by_file[50]),
+                  'file_52_count': len(by_file[52]),
+                  'only_file_50': sorted(by_file[50] - by_file[52]),
+                  'only_file_52': sorted(by_file[52] - by_file[50]),
+                  'overlap': len(by_file[50] & by_file[52]),
+              }
           pdata = project.get('data', {})
-          report = {'project': {k:pdata.get(k) for k in ('id','name','identifier','sourceLanguage','targetLanguages')}, 'files':details, 'duplicate_comparison':comparisons}
+          report = {'project': {k:pdata.get(k) for k in ('id','name','identifier','sourceLanguage','targetLanguages')}, 'files':details, 'duplicate_comparison':comparisons, 'translation_comparison':translation_comparison}
           with open('crowdin-api-audit.json','w',encoding='utf-8') as f:
               json.dump(report,f,indent=2,ensure_ascii=False)
           print(json.dumps({'project_id':pdata.get('id'),'project_name':pdata.get('name'),'target_languages':[x.get('id') for x in pdata.get('targetLanguages',[])],'file_count':len(details),'duplicate_comparison':comparisons,'files':[{'id':x.get('id'),'path':x.get('path'),'export_pattern':(x.get('exportOptions') or {}).get('exportPattern')} for x in details]},indent=2,ensure_ascii=False))
