@@ -66,6 +66,11 @@ class CoverAspectLayoutTest {
             } else {
                 assertEquals(unselectedCardBounds, cardBounds)
                 assertEquals(unselectedCoverBounds, coverBounds)
+                val selectedPixels = selectedCard.captureToImage().toPixelMap()
+                assertTrue(
+                    "Unread marker must be clipped to the selected card shape",
+                    selectedPixels[selectedPixels.width - 1, 1].toArgb() != Color(0xFFFFC107).toArgb()
+                )
             }
             for ((index, book) in listOf(plain, grid).withIndex()) {
                 val cover = composeRule.onNodeWithTag("book-cover-${book.id}", useUnmergedTree = true).getUnclippedBoundsInRoot()

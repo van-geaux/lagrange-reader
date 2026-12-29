@@ -6173,24 +6173,26 @@ internal fun BookPosterCard(
                 selectedStateDescription?.let { stateDescription = it }
             }
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Box {
-                BookCardCoverSlot(
-                    book,
-                    coverLoader,
-                    targetWidth = cardWidth,
-                    useBookAspectRatioForSlot = useBookAspectRatioForSlot
+        Box(modifier = Modifier.clip(CardDefaults.shape)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Box {
+                    BookCardCoverSlot(
+                        book,
+                        coverLoader,
+                        targetWidth = cardWidth,
+                        useBookAspectRatioForSlot = useBookAspectRatioForSlot
+                    )
+                    Box(Modifier.align(Alignment.BottomEnd)) { actions() }
+                }
+                CombinedBookPosterText(
+                    book = book,
+                    displayTitle = displayTitle,
+                    seriesMetadata = secondaryMetadata,
+                    statusText = statusText
                 )
-                Box(Modifier.align(Alignment.BottomEnd)) { actions() }
             }
-            CombinedBookPosterText(
-                book = book,
-                displayTitle = displayTitle,
-                seriesMetadata = secondaryMetadata,
-                statusText = statusText
-            )
         }
         if (isSelected) {
             val selectionColor = MaterialTheme.colorScheme.primary
