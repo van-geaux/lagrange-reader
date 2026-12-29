@@ -4411,12 +4411,13 @@ private fun MyPageSectionTiles(
     section: MyPageSection,
     modifier: Modifier = Modifier
 ) {
-    val minTileWidth = 160.dp
-    val tileSpacing = 8.dp
+    val minTileWidth = 104.dp
+    val tileSpacing = 4.dp
+    val sectionSpacing = 16.dp
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(tileSpacing)
+        verticalArrangement = Arrangement.spacedBy(sectionSpacing)
     ) {
         Text(
             text = section.title,
@@ -4441,7 +4442,7 @@ private fun MyPageSectionTiles(
                             Surface(
                                 modifier = Modifier
                                     .width(tileWidth)
-                                    .heightIn(min = 88.dp)
+                                    .heightIn(min = 72.dp)
                                     .testTag(entry.testTag)
                                     .clickable(role = Role.Button, onClick = entry.onClick),
                                 shape = MaterialTheme.shapes.medium,
@@ -4450,7 +4451,7 @@ private fun MyPageSectionTiles(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(8.dp),
+                                        .padding(4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {

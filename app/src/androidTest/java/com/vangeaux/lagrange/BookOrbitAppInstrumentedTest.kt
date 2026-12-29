@@ -1570,7 +1570,7 @@ class BookOrbitAppInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot
         assertEquals(downloadsBounds.top, collectionsBounds.top, 1f)
         assertEquals(downloadsBounds.width, collectionsBounds.width, 1f)
-        assertTrue(downloadsBounds.width >= 160f)
+        assertTrue(downloadsBounds.width >= 104f)
         assertTrue(
             downloadsBounds.right <
                 composeRule.onNodeWithTag("my-page-section-content")
