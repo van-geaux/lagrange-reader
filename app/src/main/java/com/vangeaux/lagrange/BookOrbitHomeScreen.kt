@@ -1212,6 +1212,10 @@ internal enum class PendingCellularDownloadScope {
     SINGLE_FILE
 }
 
+internal fun bulkDownloadDisplayFilename(book: BookSummary, format: String): String =
+    book.filename?.takeIf(String::isNotBlank)
+        ?: "${book.title}.$format"
+
 internal fun selectedBulkDownloadCandidates(
     candidates: List<BookSummary>,
     selectedBooks: List<BookSummary>
@@ -1372,15 +1376,15 @@ private fun SeriesFileSelectionDialog(
                             book.fileId?.let(resolvedFileSizes::get)
                         }
                         val size = knownSizes.takeIf { it.size == formatOption.files.size }?.sumOf { it }
-                        val filenames = formatOption.files.mapNotNull { it.filename?.takeIf(String::isNotBlank) }
+                        val filenames = formatOption.files.map {
+                            bulkDownloadDisplayFilename(it, formatOption.label)
+                        }
                         ListItem(
                             headlineContent = {
                                 Text(
-                                    if (size != null) {
-                                        "${formatOption.label} · ${formatByteSize(size)}"
-                                    } else {
-                                        formatOption.label
-                                    }
+                                    "${formatOption.label} · " +
+                                        (size?.let(::formatByteSize)
+                                            ?: stringResource(R.string.browse_file_size_unavailable))
                                 )
                             },
                             supportingContent = filenames.takeIf { it.isNotEmpty() }?.let { names ->
