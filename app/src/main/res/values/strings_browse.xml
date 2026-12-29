@@ -325,6 +325,10 @@
     <string name="browse_no_raster_images">No raster images meet the current minimum size of %1$d x %2$d pixels.</string>
     <string name="browse_open_fullscreen_cover">Open full-screen cover for %1$s</string>
     <string name="browse_fullscreen_cover_description">Full-screen cover for %1$s. Pinch or double-tap to zoom. Tap the cover to reset zoom. Tap outside the cover or use back to close. Long-press the cover for options</string>
+    <string name="browse_cover_option_book">Book</string>
+    <string name="browse_cover_option_audiobook">Audiobook</string>
+    <string name="browse_cover_option_description">Show %1$s cover for %2$s</string>
+    <string name="browse_cover_option_selected">Selected cover</string>
     <string name="browse_open_series">Open series %1$s</string>
     <string name="browse_open_author">Open author %1$s</string>
     <string name="browse_image_library_consent_message">The selected EPUB is not downloaded. Continuing will download the selected file to this device for offline use and may use network data.</string>
