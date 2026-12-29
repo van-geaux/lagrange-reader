@@ -1280,6 +1280,9 @@ internal inline fun closeReaderResourceBeforeLeaseWake(
 @OptIn(ExperimentalReadiumApi::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class ReadiumAudioPlaybackService : MediaLibraryService() {
+    private val diagnostics by lazy { AudiobookPlaybackDiagnostics.Sink(this) }
+    private var diagnosticsSessionGeneration = 0L
+    private var diagnosticsHeartbeatJob: Job? = null
     internal data class Session(
         val book: BookSummary,
         val launchMode: ReaderLaunchMode,
@@ -1384,6 +1387,15 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
             .build()
             .also { created ->
                 mediaLibrarySession = created
+                addSession(created)
+                diagnostics.write(
+                    diagnosticsSessionGeneration,
+                    "library_session_registered",
+                    mapOf(
+                        "isSessionAdded" to isSessionAdded(created),
+                        "sessionCount" to getSessions().size
+                    )
+                )
             }
     }
 
@@ -1438,11 +1450,21 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
                 )
                 wrappedPlayer.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        this@ReadiumAudioPlaybackService.onUpdateNotification(librarySession, true)
+                        logDiagnosticsSnapshot("is_playing_changed", wrappedPlayer)
+                        this@ReadiumAudioPlaybackService.triggerNotificationUpdate()
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        this@ReadiumAudioPlaybackService.onUpdateNotification(librarySession, true)
+                        logDiagnosticsSnapshot("playback_state_changed", wrappedPlayer)
+                        this@ReadiumAudioPlaybackService.triggerNotificationUpdate()
+                    }
+
+                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                        logDiagnosticsSnapshot("play_when_ready_changed", wrappedPlayer, reason)
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        logDiagnosticsSnapshot("player_error", wrappedPlayer, errorCode = error.errorCode)
                     }
 
                     override fun onPlaybackParametersChanged(
@@ -1461,6 +1483,9 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
                     aggregateDurationMs
                 )
                 mutableSession.value = session
+                diagnosticsSessionGeneration += 1L
+                logDiagnosticsSnapshot("session_open", wrappedPlayer)
+                startDiagnosticsHeartbeat()
                 librarySessionPlayer = wrappedPlayer
                 librarySession.setPlayer(wrappedPlayer)
                 wrappedPlayer.notifyTimelineAndMetadataChanged()
@@ -1476,7 +1501,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
                     libraryScope.launch {
                         delay(500)
                         if (mutableSession.value === session) {
-                            onUpdateNotification(session.mediaSession, true)
+                            triggerNotificationUpdate()
                         }
                     }
                     preloadSessionCoverBytes(this@ReadiumAudioPlaybackService, session) {
@@ -1502,6 +1527,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
 
         fun closeSession() {
             mutableSession.value?.let { current ->
+                diagnostics.write(diagnosticsSessionGeneration, "session_close")
                 idlePlayer?.let { fallback ->
                     fallback.clearMediaItems()
                     val wrappedFallback = LagrangeLibrarySessionPlayer(
@@ -1581,6 +1607,13 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
 
         fun activeMediaSession(): MediaSession? = mediaOverlaySession ?: mutableSession.value?.mediaSession
 
+        internal fun librarySessionIsRegistered(): Boolean =
+            mediaLibrarySession?.let(::isSessionAdded) == true
+
+        internal fun serviceSessionCount(): Int = getSessions().size
+
+        internal fun servicePlaybackOngoing(): Boolean = isPlaybackOngoing
+
         fun mediaOverlayPlayer(): Player? = mediaOverlaySession?.player
 
         fun promotePreviewSession(): Session? {
@@ -1606,6 +1639,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        diagnostics.write(diagnosticsSessionGeneration, "service_create")
         // Android Auto custom-layout buttons are built while the library session is created below.
         // Attach the localized context before that, otherwise "Previous chapter", "Next chapter"
         // and "Playback speed (...)" are created with the English fallbacks.
@@ -1616,6 +1650,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
 
     override fun onBind(intent: Intent?): IBinder? =
         if (intent?.action == SERVICE_INTERFACE) {
+            diagnostics.write(diagnosticsSessionGeneration, "binder_connected")
             super.onBind(intent)
             binder
         } else {
@@ -1630,6 +1665,10 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
         session: MediaSession,
         startInForegroundRequired: Boolean
     ) {
+        diagnostics.write(diagnosticsSessionGeneration, "notification_entry", mapOf(
+            "startInForegroundRequired" to startInForegroundRequired,
+            "isPlaybackOngoing" to isPlaybackOngoing
+        ))
         super.onUpdateNotification(session, startInForegroundRequired)
         if (
             session.id == LIBRARY_SESSION_ID &&
@@ -1640,6 +1679,9 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
     }
 
     private fun publishAudiobookNotification(session: MediaSession) {
+        diagnostics.write(diagnosticsSessionGeneration, "notification_publish", mapOf(
+            "isPlaybackOngoing" to isPlaybackOngoing
+        ))
         val metadata = session.player.mediaMetadata
         val notification = NotificationCompat.Builder(
             this,
@@ -1666,20 +1708,62 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        diagnostics.write(diagnosticsSessionGeneration, "service_task_removed")
         super.onTaskRemoved(rootIntent)
         binder.stop()
     }
 
     override fun onDestroy() {
+        diagnostics.write(diagnosticsSessionGeneration, "service_destroy")
+        diagnosticsHeartbeatJob?.cancel()
         binder.closeSession()
         binder.closeMediaOverlaySession()
-        mediaLibrarySession?.release()
+        mediaLibrarySession?.let { session ->
+            removeSession(session)
+            session.release()
+        }
         mediaLibrarySession = null
         librarySessionPlayer = null
         idlePlayer?.release()
         idlePlayer = null
         libraryScope.cancel()
         super.onDestroy()
+    }
+
+    private fun startDiagnosticsHeartbeat() {
+        diagnosticsHeartbeatJob?.cancel()
+        if (!AudiobookPlaybackDiagnostics.isEnabled(BuildConfig.BUILD_TYPE)) return
+        diagnosticsHeartbeatJob = libraryScope.launch {
+            while (isActive) {
+                binder.session.value?.let { session ->
+                    logDiagnosticsSnapshot("heartbeat", session.player)
+                }
+                delay(15_000L)
+            }
+        }
+    }
+
+    private fun logDiagnosticsSnapshot(event: String, player: Player, reason: Int? = null, errorCode: Int? = null) {
+        if (!AudiobookPlaybackDiagnostics.isEnabled(BuildConfig.BUILD_TYPE)) return
+        val state = player.playbackState
+        diagnostics.write(diagnosticsSessionGeneration, event, mapOf(
+            "engineKind" to "media3",
+            "positionMs" to player.currentPosition.coerceAtLeast(0L),
+            "bufferedPositionMs" to player.bufferedPosition.coerceAtLeast(0L),
+            "playbackState" to state,
+            "playWhenReady" to player.playWhenReady,
+            "playWhenReadyReason" to reason,
+            "isPlaying" to player.isPlaying,
+            "suppressionReason" to player.playbackSuppressionReason,
+            "speed" to player.playbackParameters.speed,
+            "playerErrorClass" to player.playerError?.javaClass?.simpleName,
+            "playerErrorCode" to (errorCode ?: player.playerError?.errorCode),
+            "outputDeviceType" to player.deviceInfo.playbackType,
+            "isPlaybackOngoing" to isPlaybackOngoing,
+            "isSessionAdded" to mediaLibrarySession?.let(::isSessionAdded),
+            "sessionCount" to getSessions().size,
+            "foreground" to isPlaybackOngoing
+        ))
     }
 
     companion object {
@@ -1696,12 +1780,16 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
 
         internal suspend fun bind(application: Application): Binder {
             val result = CompletableDeferred<Binder>()
+            val diagnostics = AudiobookPlaybackDiagnostics.Sink(application)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, service: IBinder) {
+                    diagnostics.write(0L, "binder_connected_callback")
                     result.complete(service as Binder)
                 }
 
-                override fun onServiceDisconnected(name: ComponentName?) = Unit
+                override fun onServiceDisconnected(name: ComponentName?) {
+                    diagnostics.write(0L, "binder_disconnected_callback")
+                }
 
                 override fun onNullBinding(name: ComponentName?) {
                     if (!result.isCompleted) {
@@ -1738,6 +1826,7 @@ class ReadiumAudioPlaybackService : MediaLibraryService() {
 class ReadiumAudioPlaybackController internal constructor(
     private val application: Application
 ) {
+    private val diagnostics by lazy { AudiobookPlaybackDiagnostics.Sink(application) }
     private val preferencesStore = AppPreferencesStore(application)
     private val binderDeferred = CompletableDeferred<ReadiumAudioPlaybackService.Binder>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -1888,6 +1977,7 @@ class ReadiumAudioPlaybackController internal constructor(
                 mutableSleepTimer.value = AudioSleepTimerState(option, remainingMs)
             }
             if (isActive) {
+                diagnostics.write(openGeneration, "sleep_timer_expiry")
                 binder().session.value?.player?.pause()
                 mutableSleepTimer.value = AudioSleepTimerState()
             }
@@ -1916,6 +2006,7 @@ class ReadiumAudioPlaybackController internal constructor(
 
     internal fun pause() {
         scope.launch {
+            diagnostics.write(openGeneration, "explicit_controller_pause")
             binder().session.value?.player?.pause()
         }
     }

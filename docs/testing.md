@@ -74,6 +74,22 @@ For PDF read aloud on a device, open a PDF with a text layer and choose `Listen`
 
 The verified issue #411 handoff used `app/build/outputs/apk/debug/Lagrange-debug-202611111842.apk` with SHA-256 `9d41c90b6517d945eee66ec14e0dc7854fe78d4bf71ac7dc921f5af5f4475120`; the user confirmed it worked on Samsung SM-S931B.
 
+## Issue #379 background playback and foreground-service lifecycle
+
+Compile and execute `AudiobookForegroundLifecycleInstrumentedTest` on an explicitly selected emulator. Push a real authorized audiobook to `/sdcard/Android/data/com.vangeaux.lagrange/files/readium-audio-sample.m4b` before running the fixture-dependent cases; an assumption skip is not playback validation. The registration case must not depend on an external MediaController. Exercise initial playback, close/reopen in the same service, failed preparation, and subsequent successful playback. Wait for asynchronous foreground transitions instead of asserting immediately after a command.
+
+For the installed R8 handoff, verify the platform invariant as well as audible/position progression:
+
+1. Record the installed APK hash, Android API/ABI, and source worktree. Preserve previous runs separately.
+2. Start a sufficiently long real audiobook, set the requested speed, and verify advancing position. For a three-hour run at 1.20x, leave more than 3 hours 36 minutes of audio.
+3. Navigate Home -> another app, without dismissing Lagrange from Recents. Confirm that `dumpsys activity activities` names the other app as `topResumedActivity`, Recents retains Lagrange, and its process remains alive.
+4. Require `isForeground=true` in the playback service record, media playback foreground-service type, the notification's `FOREGROUND_SERVICE` flag, and foreground-service process importance. A media notification or `Player.isPlaying=true` alone is insufficient.
+5. Record service, notification, process/cached/frozen state, and diagnostic heartbeats before and after a close/reopen and any tested recovery path. A preparation error may preserve the previous playable session; do not mistake session reuse for a failed replacement.
+6. Repeat the approved background duration with hourly checks. Capture any unexpected pause, error, missing heartbeat, or loss of foreground protection immediately. Shut down the emulator after the final check when requested.
+7. Report actual executed cases separately from compilation, JVM tests, and the affected phone's still-pending confirmation. Prior API 35 soak runs without a pause did not establish correct foreground-service protection.
+
+Do not work around the lifecycle by disabling audio focus, acquiring unrelated wake locks, or repeatedly calling `startForeground` from custom notification refreshes. Media3 must own the registered-session foreground lifecycle.
+
 ## Debug APK handoff
 
 1. Run `assemblePerfR8` from the final worktree; do not hand off the unminified `assembleDebug` artifact.

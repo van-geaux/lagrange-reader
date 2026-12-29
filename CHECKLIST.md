@@ -28,6 +28,8 @@ This is the active completion and validation checklist. Historical work orders a
 
 ## Active validation
 
+- [ ] Collect broader affected-device confirmation for issue [#379](https://github.com/van-geaux/lagrange-reader/issues/379). The maintainer reported the previous fix "seems to work" on 2026-12-27, without device/build identifiers. Rebased prerelease validation is tracked separately in [`docs/issue-379-playback-diagnostics.md`](docs/issue-379-playback-diagnostics.md).
+
 - [ ] Validate native AppAuth/Custom Tabs only after deployed BookOrbit mobile-redirect support and provider registration are available. Do not describe the existing WebView flow as native AppAuth.
 - [ ] Validate issue [#118](https://github.com/van-geaux/lagrange-reader/issues/118) PDF internal navigation, HTTP/HTTPS and `mailto:` external-handler opening, and unsupported-scheme fallback on a connected device or emulator. Automated verification is complete; device execution remains unverified.
 - [ ] Re-run the applicable provider checklist when a provider-specific implementation or server contract changes. Keep automated evidence separate from user/device confirmation.
