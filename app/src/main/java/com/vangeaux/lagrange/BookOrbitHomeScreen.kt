@@ -1212,6 +1212,14 @@ internal enum class PendingCellularDownloadScope {
     SINGLE_FILE
 }
 
+internal fun selectedBulkDownloadCandidates(
+    candidates: List<BookSummary>,
+    selectedBooks: List<BookSummary>
+): List<BookSummary> {
+    val selectedBookIds = selectedBooks.mapTo(mutableSetOf()) { it.id }
+    return candidates.filter { it.id in selectedBookIds }
+}
+
 internal data class PendingCellularDownload(
     val book: BookSummary,
     val scope: PendingCellularDownloadScope
@@ -12280,6 +12288,10 @@ private fun LibraryContentScreen(
         booksDownloadableForLibrary(state.books, state.selectedLibraryId)
     }
     var showLibraryFileSelection by remember(state.selectedLibraryId) { mutableStateOf(false) }
+    var libraryFileSelectionCandidates by remember(state.selectedLibraryId) {
+        mutableStateOf<List<BookSummary>?>(null)
+    }
+    val activeLibraryFileSelectionCandidates = libraryFileSelectionCandidates ?: libraryDownloadCandidates
     val selectedLibraryName = state.libraries
         .firstOrNull { it.id == state.selectedLibraryId }
         ?.name
@@ -12314,13 +12326,20 @@ private fun LibraryContentScreen(
         SeriesFileSelectionDialog(
             title = stringResource(R.string.browse_select_library_downloads),
             confirmLabel = R.string.browse_download_library,
-            candidates = libraryDownloadCandidates,
+            candidates = activeLibraryFileSelectionCandidates,
             selectedFileIds = librarySelectedFileIds,
             onSelectedFileIdsChange = { librarySelectedFileIds = it },
-            onDismissRequest = { showLibraryFileSelection = false },
-            onConfirm = {
-                libraryFrozenSelection = selectedSeriesFiles(libraryDownloadCandidates, librarySelectedFileIds)
+            onDismissRequest = {
                 showLibraryFileSelection = false
+                libraryFileSelectionCandidates = null
+            },
+            onConfirm = {
+                libraryFrozenSelection = selectedSeriesFiles(
+                    activeLibraryFileSelectionCandidates,
+                    librarySelectedFileIds
+                )
+                showLibraryFileSelection = false
+                libraryFileSelectionCandidates = null
                 if (libraryFrozenSelection.isNotEmpty()) libraryDownloadConfirmStep = 1
             }
         )
@@ -12455,7 +12474,12 @@ private fun LibraryContentScreen(
                         onDownload = onDownload,
                         onDownloadSelected = onBulkDownload?.let {
                             { books ->
-                                librarySelectedFileIds = books.mapNotNull { it.fileId }.toSet()
+                                val candidates = selectedBulkDownloadCandidates(
+                                    libraryDownloadCandidates,
+                                    books
+                                )
+                                libraryFileSelectionCandidates = candidates
+                                librarySelectedFileIds = defaultSeriesFileSelection(candidates)
                                 showLibraryFileSelection = true
                             }
                         },
@@ -12471,6 +12495,7 @@ private fun LibraryContentScreen(
                         browseLibraryName = selectedLibraryName,
                         onDownloadLibrary = onBulkDownload?.let {
                             {
+                                libraryFileSelectionCandidates = null
                                 librarySelectedFileIds =
                                     defaultSeriesFileSelection(libraryDownloadCandidates)
                                 showLibraryFileSelection = true

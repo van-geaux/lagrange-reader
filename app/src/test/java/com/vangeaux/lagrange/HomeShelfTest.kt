@@ -1428,6 +1428,21 @@ class HomeShelfTest {
     }
 
     @Test
+    fun `selected bulk download candidates exclude unselected books`() {
+        val first = seriesBook("first", index = 1.0)
+        val second = seriesBook("second", index = 2.0)
+        val secondFormat = second.copy(fileId = "file-second-pdf", format = "pdf")
+
+        assertEquals(
+            listOf("second", "second"),
+            selectedBulkDownloadCandidates(
+                listOf(first, second, secondFormat),
+                listOf(second)
+            ).map { it.id }
+        )
+    }
+
+    @Test
     fun `series bulk downloads dispatch in ascending index order`() {
         val third = seriesBook("third", index = 3.0)
         val secondB = seriesBook("second-b", index = 2.0).copy(title = "Beta")
