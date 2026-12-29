@@ -1978,6 +1978,12 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Orbit Saga").assertIsDisplayed()
         composeRule.onNodeWithText("Orbit Rising").assertIsDisplayed()
         composeRule.onNodeWithText("Orbit Falling").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("book_card_book-series")[0]
+            .performTouchInput { longClick() }
+        composeRule.onNodeWithTag("series_selection_toolbar").assertIsDisplayed()
+        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("book_card_book-series-second")[0].performClick()
+        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
         composeRule.onNodeWithTag("browser_bottom_navigation").assertIsDisplayed()
         composeRule.onNodeWithText("Home").assertIsDisplayed()
         composeRule.onNodeWithText("Libraries").assertIsDisplayed()
@@ -3075,6 +3081,58 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Mark as...").assertIsDisplayed()
         composeRule.onAllNodesWithText("Mark as read").assertCountEquals(0)
 
+    }
+
+    @Test
+    fun librarySelectionModeUsesNormalTapToAddAndRemoveBooks() {
+        val first = BookSummary(
+            libraryId = "lib-1",
+            id = "selection-first",
+            fileId = "file-selection-first",
+            title = "Selection First",
+            mediaKind = MediaKind.EPUB
+        )
+        val second = first.copy(
+            id = "selection-second",
+            fileId = "file-selection-second",
+            title = "Selection Second"
+        )
+        val dataSource = InstrumentedFakeDataSource()
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                BookOrbitApp(
+                    screen = AppScreen.Browser(
+                        BrowserState(
+                            serverUrl = "https://books.example.test",
+                            libraries = listOf(LibrarySummary(id = "lib-1", name = "Main")),
+                            selectedLibraryId = "lib-1",
+                            books = listOf(first, second),
+                            booksTotal = 2,
+                            isCatalogComplete = true
+                        )
+                    ),
+                    coordinator = AppCoordinator(dataSource, Dispatchers.Main)
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Libraries").performClick()
+        composeRule.onNodeWithText("Main").performClick()
+        composeRule.onNodeWithText("Browse").performClick()
+
+        val firstCard = composeRule.onNode(
+            hasTestTag("book_card_${first.id}") and hasAnyAncestor(hasTestTag("library_page_browse"))
+        )
+        val secondCard = composeRule.onNode(
+            hasTestTag("book_card_${second.id}") and hasAnyAncestor(hasTestTag("library_page_browse"))
+        )
+        firstCard.performTouchInput { longClick() }
+        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        secondCard.performClick()
+        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+        secondCard.performClick()
+        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
     }
 
     @Test
