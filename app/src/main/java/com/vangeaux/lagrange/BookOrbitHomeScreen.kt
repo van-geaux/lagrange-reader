@@ -1388,7 +1388,7 @@ private fun SeriesFileSelectionDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("${formatOption.label} ·")
+                                    Text(stringResource(R.string.browse_format_label, formatOption.label))
                                     if (size != null) {
                                         Text(formatByteSize(size))
                                     } else if (detailLoading) {
