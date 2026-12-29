@@ -1172,11 +1172,35 @@ internal fun collectionDownloadProgress(
     )
 }
 
-private data class BulkDownloadGroup(
-    val key: String,
+internal data class BulkDownloadFormat(
     val label: String,
-    val books: List<BookSummary>
+    val files: List<BookSummary>
 )
+
+internal data class BulkDownloadBook(
+    val key: String,
+    val title: String,
+    val formats: List<BulkDownloadFormat>
+)
+
+internal fun bulkDownloadBooks(candidates: List<BookSummary>): List<BulkDownloadBook> =
+    candidates
+        .groupBy { it.id }
+        .map { (key, books) ->
+            BulkDownloadBook(
+                key = key,
+                title = books.first().title,
+                formats = books
+                    .groupBy {
+                        it.format?.trim()?.trimStart('.')
+                            ?.takeIf(String::isNotBlank)
+                            ?: it.mediaKind.name.lowercase().replaceFirstChar { char -> char.uppercase() }
+                    }
+                    .map { (label, files) -> BulkDownloadFormat(label, files) }
+                    .sortedBy { it.label.lowercase() }
+            )
+        }
+        .sortedBy { it.title.lowercase() }
 
 private data class PendingBulkDownload(
     val scopeLabel: String,
@@ -1224,9 +1248,6 @@ internal fun bulkDownloadGroupKeys(
 @Composable
 private fun SeriesFileSelectionDialog(
     candidates: List<BookSummary>,
-    libraries: List<LibrarySummary>,
-    groupingMode: SeriesGroupingMode,
-    onGroupingModeChange: (SeriesGroupingMode) -> Unit,
     selectedFileIds: Set<String>,
     fileSizes: Map<String, Long?> = emptyMap(),
     fileSizesLoading: Boolean = false,
@@ -1236,18 +1257,7 @@ private fun SeriesFileSelectionDialog(
     title: String? = null,
     confirmLabel: Int = R.string.common_continue
 ) {
-    val libraryNames = remember(libraries) { libraries.associate { it.id to it.name } }
-    val groups = remember(candidates, libraryNames) {
-        candidates
-            .groupBy { book ->
-                val library = libraryNames[book.libraryId] ?: book.libraryId
-                val format = book.format?.takeIf { it.isNotBlank() }
-                    ?: book.mediaKind.name.lowercase().replaceFirstChar { it.uppercase() }
-                "$library · $format"
-            }
-            .map { (key, books) -> BulkDownloadGroup(key, key, books) }
-            .sortedBy { it.label.lowercase() }
-    }
+    val groups = remember(candidates) { bulkDownloadBooks(candidates) }
     val selectableIds = remember(candidates) {
         candidates.filter(::seriesFileIsSelectable).mapNotNull { it.fileId }.toSet()
     }
@@ -1306,40 +1316,33 @@ private fun SeriesFileSelectionDialog(
                     modifier = Modifier.testTag("bulk-download-clear-all")
                 ) { Text(stringResource(R.string.browse_clear_all)) }
             }
-            if (groupingMode != SeriesGroupingMode.NONE) {
-                SeriesGroupingControls(groupingMode, onGroupingModeChange)
-            }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 groups.forEach { group ->
-                    item(key = "bulk-group-${group.key}") {
+                    item(key = "bulk-book-${group.key}") {
                         Text(
-                            group.label,
+                            group.title,
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
                         )
                     }
-                    items(group.books, key = { "bulk-file-${it.fileId}" }) { book ->
-                        val fileId = book.fileId ?: return@items
-                        val selectable = seriesFileIsSelectable(book)
-                        val checked = !selectable || selectedFileIds.contains(fileId)
+                    items(group.formats, key = { "bulk-format-${group.key}-${it.label}" }) { formatOption ->
+                        val fileIds = formatOption.files.mapNotNull { it.fileId }
+                        val selectable = formatOption.files.any(::seriesFileIsSelectable)
+                        val checked = !selectable || fileIds.all(selectedFileIds::contains)
+                        val knownSizes = formatOption.files.mapNotNull { book ->
+                            book.fileId?.let(fileSizes::get)
+                        }
+                        val size = knownSizes.takeIf { it.size == formatOption.files.size }?.sumOf { it }
                         ListItem(
                             headlineContent = {
                                 Text(
-                                    buildString {
-                                        book.seriesIndex?.let { append("#${formatSeriesIndex(it)} · ") }
-                                        append(book.title)
-                                    }
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    if (selectable) {
-                                        group.label
+                                    if (size != null) {
+                                        "${formatOption.label} · ${formatByteSize(size)}"
                                     } else {
-                                        stringResource(R.string.browse_downloaded)
+                                        formatOption.label
                                     }
                                 )
                             },
@@ -1349,12 +1352,15 @@ private fun SeriesFileSelectionDialog(
                                     enabled = selectable,
                                     onCheckedChange = { value ->
                                         onSelectedFileIdsChange(
-                                            if (value) selectedFileIds + fileId else selectedFileIds - fileId
+                                            if (value) selectedFileIds + fileIds
+                                            else selectedFileIds - fileIds.toSet()
                                         )
                                     }
                                 )
                             },
-                            modifier = Modifier.testTag("bulk-download-file-$fileId")
+                            modifier = Modifier
+                                .padding(start = 12.dp)
+                                .testTag("bulk-download-format-${group.key}-${formatOption.label}")
                         )
                     }
                 }
@@ -12309,9 +12315,6 @@ private fun LibraryContentScreen(
             title = stringResource(R.string.browse_select_library_downloads),
             confirmLabel = R.string.browse_download_library,
             candidates = libraryDownloadCandidates,
-            libraries = state.libraries,
-            groupingMode = SeriesGroupingMode.NONE,
-            onGroupingModeChange = {},
             selectedFileIds = librarySelectedFileIds,
             onSelectedFileIdsChange = { librarySelectedFileIds = it },
             onDismissRequest = { showLibraryFileSelection = false },
@@ -18378,9 +18381,6 @@ private fun SeriesDetails(
     if (showSeriesFileSelection) {
         SeriesFileSelectionDialog(
             candidates = seriesDownloadCandidates,
-            libraries = libraries,
-            groupingMode = groupingMode,
-            onGroupingModeChange = onGroupingModeChange,
             selectedFileIds = seriesSelectedFileIds,
             fileSizes = seriesFileSizes,
             fileSizesLoading = seriesFileSizesLoading,
