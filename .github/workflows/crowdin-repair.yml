@@ -74,9 +74,6 @@ jobs:
               'storageId': translation_storage['data']['id'],
               'fileId': 52,
               'languageId': 'ru',
-              'autoApproveImported': False,
-              'translateHidden': False,
-              'addToTm': False,
           })
 
           request('DELETE', '/files/50')
