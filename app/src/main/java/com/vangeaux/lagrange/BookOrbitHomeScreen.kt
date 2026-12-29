@@ -5153,7 +5153,7 @@ private fun BookFilterSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val wideEnoughForColumns = maxWidth >= 520.dp
+                val wideEnoughForColumns = maxWidth >= 300.dp
                 val readingStatusGroup: @Composable () -> Unit = {
                     Column {
                         Text(stringResource(R.string.browse_reading_status), style = MaterialTheme.typography.titleMedium)
