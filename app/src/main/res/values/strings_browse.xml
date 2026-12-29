@@ -2,6 +2,7 @@
 <resources>
     <string name="browse_select_downloads">Select downloads</string>
     <string name="browse_select_all">Select all</string>
+    <string name="browse_reverse_selection">Reverse selection</string>
     <string name="browse_clear_all">Clear all</string>
     <string name="browse_downloaded">Downloaded</string>
     <string name="browse_log_out">Log out</string>
