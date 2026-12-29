@@ -160,6 +160,7 @@
     <string name="browse_pages">页数</string>
     <string name="browse_duration">时长</string>
     <string name="browse_file_size">文件大小</string>
+    <string name="browse_format_label">%1$s ·</string>
     <string name="browse_files">文件</string>
     <string name="browse_available">可用</string>
     <string name="browse_preview">预览</string>

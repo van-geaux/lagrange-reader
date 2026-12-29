@@ -163,6 +163,7 @@
     <string name="browse_pages">Страницы</string>
     <string name="browse_duration">Длительность</string>
     <string name="browse_file_size">Размер файла</string>
+    <string name="browse_format_label">%1$s ·</string>
     <string name="browse_files">Файлы</string>
     <string name="browse_available">Доступно</string>
     <string name="browse_preview">Предпросмотр</string>
