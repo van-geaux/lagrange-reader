@@ -25,7 +25,7 @@ jobs:
           token = os.environ['CROWDIN_PERSONAL_TOKEN']
           api_base = f'https://api.crowdin.com/api/v2/projects/{project_id}'
 
-          def request(method, path, body=None, raw=None, filename=None):
+          def request(method, path, body=None, raw=None, filename=None, params=None):
               headers = {'Accept': 'application/json', 'Authorization': f'Bearer {token}'}
               if raw is not None:
                   headers['Content-Type'] = 'application/octet-stream'
@@ -35,6 +35,8 @@ jobs:
                   headers['Content-Type'] = 'application/json'
                   data = json.dumps(body).encode() if body is not None else None
               url = ('https://api.crowdin.com/api/v2' + path) if path == '/storages' else (api_base + path)
+              if params:
+                  url += '?' + urllib.parse.urlencode(params)
               req = urllib.request.Request(url, data=data, headers=headers, method=method)
               try:
                   with urllib.request.urlopen(req) as response:
@@ -76,8 +78,10 @@ jobs:
               'languageId': 'ru',
           })
 
-          request('DELETE', '/files/50')
-          remaining = request('GET', '/files', limit=100, offset=0, recursion='true').get('data', [])
+          current_files = request('GET', '/files', params={'limit': 100, 'offset': 0, 'recursion': 'true'}).get('data', [])
+          if any(x.get('data', {}).get('id') == 50 for x in current_files):
+              request('DELETE', '/files/50')
+          remaining = request('GET', '/files', params={'limit': 100, 'offset': 0, 'recursion': 'true'}).get('data', [])
           report = {
               'updated_canonical_file': 52,
               'deleted_duplicate_file': 50,
