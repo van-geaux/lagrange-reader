@@ -199,6 +199,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -6150,14 +6151,12 @@ internal fun BookPosterCard(
             }
         }
     }
-    // Keep the shaped selection treatment without clipping the cover overlay.
+    // Selection is a visual treatment only. It must not add padding or change the card's measured
+    // size, and the final outline should sit above cover overlays such as the unread marker.
     Box(
         modifier = Modifier
             .then(cardWidth?.let { Modifier.width(it) } ?: Modifier.fillMaxWidth())
-            .then(if (isSelected) Modifier
-                .background(MaterialTheme.colorScheme.primaryContainer, CardDefaults.shape)
-                .border(2.dp, MaterialTheme.colorScheme.primary, CardDefaults.shape)
-            else Modifier)
+            .then(if (isSelected) Modifier.background(MaterialTheme.colorScheme.primaryContainer, CardDefaults.shape) else Modifier)
             .testTag("book_card_${book.id}")
             .combinedClickable(
                 enabled = enabled,
@@ -6175,7 +6174,6 @@ internal fun BookPosterCard(
             }
     ) {
         Column(
-            modifier = Modifier.padding(if (isSelected) 4.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box {
@@ -6192,6 +6190,24 @@ internal fun BookPosterCard(
                 displayTitle = displayTitle,
                 seriesMetadata = secondaryMetadata,
                 statusText = statusText
+            )
+        }
+        if (isSelected) {
+            val selectionColor = MaterialTheme.colorScheme.primary
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawWithContent {
+                        drawContent()
+                        drawRoundRect(
+                            color = selectionColor,
+                            style = Stroke(width = 2.dp.toPx()),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                                12.dp.toPx(),
+                                12.dp.toPx()
+                            )
+                        )
+                    }
             )
         }
     }

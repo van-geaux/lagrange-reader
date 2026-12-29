@@ -53,8 +53,20 @@ class CoverAspectLayoutTest {
         }
         val markers = composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag("unread-book-marker"), useUnmergedTree = true)
         val menu = composeRule.onNodeWithContentDescription("More options for Grid")
+        val selectedCard = composeRule.onNodeWithTag("book_card_grid", useUnmergedTree = true)
+        var unselectedCardBounds: androidx.compose.ui.unit.DpRect? = null
+        var unselectedCoverBounds: androidx.compose.ui.unit.DpRect? = null
         for (isSelected in listOf(false, true)) {
             composeRule.runOnIdle { selected.value = isSelected }
+            val cardBounds = selectedCard.getUnclippedBoundsInRoot()
+            val coverBounds = composeRule.onNodeWithTag("book-cover-grid", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            if (!isSelected) {
+                unselectedCardBounds = cardBounds
+                unselectedCoverBounds = coverBounds
+            } else {
+                assertEquals(unselectedCardBounds, cardBounds)
+                assertEquals(unselectedCoverBounds, coverBounds)
+            }
             for ((index, book) in listOf(plain, grid).withIndex()) {
                 val cover = composeRule.onNodeWithTag("book-cover-${book.id}", useUnmergedTree = true).getUnclippedBoundsInRoot()
                 val node = markers[index].assertIsDisplayed()
