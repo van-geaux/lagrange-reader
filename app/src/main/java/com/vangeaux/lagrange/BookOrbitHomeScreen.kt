@@ -18417,6 +18417,10 @@ private fun SeriesDetails(
         )
     )
     var showSeriesFileSelection by remember(seriesKey) { mutableStateOf(false) }
+    var seriesFileSelectionCandidates by remember(seriesKey) {
+        mutableStateOf<List<BookSummary>?>(null)
+    }
+    val activeSeriesFileSelectionCandidates = seriesFileSelectionCandidates ?: seriesDownloadCandidates
     var seriesSelectedFileIds by remember(seriesKey) { mutableStateOf<Set<String>>(emptySet()) }
     var seriesFrozenSelection by remember(seriesKey) { mutableStateOf<List<BookSummary>>(emptyList()) }
     var showSeriesDownloadConfirm by remember(seriesKey) { mutableStateOf(false) }
@@ -18449,17 +18453,21 @@ private fun SeriesDetails(
     }
     if (showSeriesFileSelection) {
         SeriesFileSelectionDialog(
-            candidates = seriesDownloadCandidates,
+            candidates = activeSeriesFileSelectionCandidates,
             bookDetailLoader = bookDetailLoader,
             selectedFileIds = seriesSelectedFileIds,
             fileSizes = seriesFileSizes,
             fileSizesLoading = seriesFileSizesLoading,
             confirmLabel = R.string.browse_download_series,
             onSelectedFileIdsChange = { seriesSelectedFileIds = it },
-            onDismissRequest = { showSeriesFileSelection = false },
+            onDismissRequest = {
+                showSeriesFileSelection = false
+                seriesFileSelectionCandidates = null
+            },
             onConfirm = { selection ->
                 seriesFrozenSelection = selection
                 showSeriesFileSelection = false
+                seriesFileSelectionCandidates = null
                 if (seriesFrozenSelection.isNotEmpty()) showSeriesDownloadConfirm = true
             }
         )
@@ -18576,7 +18584,8 @@ private fun SeriesDetails(
                         if (showSeriesDownload) {
                             OutlinedButton(
                                 onClick = {
-                                    seriesSelectedFileIds = defaultSeriesFileSelection(seriesDownloadCandidates)
+                                    seriesFileSelectionCandidates = null
+                                seriesSelectedFileIds = defaultSeriesFileSelection(seriesDownloadCandidates)
                                     showSeriesFileSelection = true
                                 },
                                 enabled = seriesActiveFileIds.isEmpty(),
@@ -18684,7 +18693,12 @@ private fun SeriesDetails(
                         },
                         onDownloadSelected = onBulkDownload?.let {
                             { booksToDownload ->
-                                seriesSelectedFileIds = booksToDownload.mapNotNull { it.fileId }.toSet()
+                                val candidates = selectedBulkDownloadCandidates(
+                                    seriesDownloadCandidates,
+                                    booksToDownload
+                                )
+                                seriesFileSelectionCandidates = candidates
+                                seriesSelectedFileIds = defaultSeriesFileSelection(candidates)
                                 showSeriesFileSelection = true
                             }
                         },
