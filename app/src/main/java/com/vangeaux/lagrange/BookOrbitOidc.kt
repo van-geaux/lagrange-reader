@@ -102,14 +102,15 @@ internal object BookOrbitOidc {
         serverUrl: String,
         state: BookOrbitOidcState,
         nowMillis: Long = System.currentTimeMillis(),
-        profileId: String? = null
+        profileId: String? = null,
+        requireOfflineAccess: Boolean = true
     ): BookOrbitOidcTransaction? {
         val redirectUri = callbackUri(serverUrl) ?: return null
         val authorizationEndpoint = state.authorizationEndpoint ?: provider.authorizationEndpoint ?: return null
         val nonce = randomUrlSafe(NONCE_BYTES)
         val codeVerifier = randomUrlSafe(VERIFIER_BYTES)
         val challenge = pkceChallenge(codeVerifier)
-        val scopes = normalizeScopes(provider.scopes)
+        val scopes = normalizeScopes(provider.scopes, requireOfflineAccess = requireOfflineAccess)
         val query = linkedMapOf(
             "response_type" to "code",
             "client_id" to provider.clientId,
@@ -181,16 +182,17 @@ internal object BookOrbitOidc {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
     }
 
-    fun normalizeScopes(scopes: String): String {
+    fun normalizeScopes(scopes: String, requireOfflineAccess: Boolean = true): String {
         val parts = scopes.split(Regex("\\s+"))
             .map(String::trim)
             .filter(String::isNotBlank)
             .distinct()
             .toMutableList()
-        if (parts.none { it.equals("offline_access", ignoreCase = true) }) {
+        if (requireOfflineAccess && parts.none { it.equals("offline_access", ignoreCase = true) }) {
             parts += "offline_access"
         }
-        return parts.joinToString(" ").ifBlank { "$DEFAULT_SCOPES offline_access" }
+        val fallback = if (requireOfflineAccess) "$DEFAULT_SCOPES offline_access" else DEFAULT_SCOPES
+        return parts.joinToString(" ").ifBlank { fallback }
     }
 
     private fun randomUrlSafe(byteCount: Int): String {

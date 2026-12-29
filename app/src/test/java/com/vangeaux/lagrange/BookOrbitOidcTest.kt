@@ -27,10 +27,30 @@ class BookOrbitOidcTest {
     }
 
     @Test
-    fun `scope normalization adds offline access once`() {
+    fun `scope normalization adds offline access once by default`() {
         assertEquals(
             "openid profile offline_access",
             BookOrbitOidc.normalizeScopes("openid  profile offline_access")
+        )
+        assertEquals(
+            "openid profile email offline_access",
+            BookOrbitOidc.normalizeScopes("openid  profile   email  profile")
+        )
+    }
+
+    @Test
+    fun `scope normalization preserves configured scopes when offline access is not required`() {
+        assertEquals(
+            "openid profile email",
+            BookOrbitOidc.normalizeScopes("openid  profile   email  profile", requireOfflineAccess = false)
+        )
+        assertEquals(
+            "openid profile offline_access",
+            BookOrbitOidc.normalizeScopes("openid  profile offline_access", requireOfflineAccess = false)
+        )
+        assertEquals(
+            "openid profile email",
+            BookOrbitOidc.normalizeScopes("   ", requireOfflineAccess = false)
         )
     }
 
@@ -48,7 +68,8 @@ class BookOrbitOidcTest {
             provider = provider,
             serverUrl = "https://books.example.test/bookorbit/",
             state = BookOrbitOidcState("server-state", null),
-            nowMillis = 123L
+            nowMillis = 123L,
+            requireOfflineAccess = false
         )
 
         assertNotNull(transaction)
@@ -67,7 +88,7 @@ class BookOrbitOidcTest {
         assertEquals(transaction.nonce, query["nonce"])
         assertEquals("S256", query["code_challenge_method"])
         assertEquals(BookOrbitOidc.pkceChallenge(transaction.codeVerifier), query["code_challenge"])
-        assertTrue(query["scope"].orEmpty().contains("offline_access"))
+        assertEquals("openid profile", query["scope"])
     }
 
     @Test
