@@ -195,7 +195,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -203,7 +202,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -12051,33 +12049,6 @@ internal fun BookCardCoverSlot(
                 coverLoader = coverLoader,
                 targetSize = targetSize
             )
-            if (book.isUnread() && !book.isServerMissing) {
-                val unreadMarkerDescription = stringResource(R.string.browse_unread_book)
-                Box(
-                    modifier = Modifier
-                        .align(AbsoluteAlignment.TopRight)
-                        .size(20.dp)
-                        .testTag("unread-book-marker")
-                        .semantics { contentDescription = unreadMarkerDescription }
-                ) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val fold = size.width
-                        val marker = Path().apply {
-                            moveTo(size.width, 0f)
-                            lineTo(size.width - fold, 0f)
-                            lineTo(size.width, fold)
-                            close()
-                        }
-                        drawPath(path = marker, color = Color(0xFFFFC107))
-                        drawLine(
-                            color = Color(0xFF8D6E00),
-                            start = Offset(size.width - fold, 0f),
-                            end = Offset(size.width, fold),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-                }
-            }
         }
     }
 }

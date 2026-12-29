@@ -12,11 +12,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,7 +31,7 @@ class CoverAspectLayoutTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun unreadMarkerClearsCoverCornerAndOverflow() {
+    fun bookCardCoverSlotOmitsUnreadMarkerWithoutChangingLayout() {
         val plain = BookSummary("books", "plain", "file-plain", "Plain", readStatus = BookReadStatus.UNREAD)
         val grid = plain.copy(id = "grid", title = "Grid", coverAspectRatio = CoverAspectRatio.SQUARE)
         val read = androidx.compose.runtime.mutableStateOf(false)
@@ -51,9 +47,9 @@ class CoverAspectLayoutTest {
                 }
             }
         }
-        val markers = composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag("unread-book-marker"), useUnmergedTree = true)
         val menu = composeRule.onNodeWithContentDescription("More options for Grid")
         val selectedCard = composeRule.onNodeWithTag("book_card_grid", useUnmergedTree = true)
+        val marker = composeRule.onNodeWithTag("unread-book-marker", useUnmergedTree = true)
         var unselectedCardBounds: androidx.compose.ui.unit.DpRect? = null
         var unselectedCoverBounds: androidx.compose.ui.unit.DpRect? = null
         for (isSelected in listOf(false, true)) {
@@ -66,30 +62,14 @@ class CoverAspectLayoutTest {
             } else {
                 assertEquals(unselectedCardBounds, cardBounds)
                 assertEquals(unselectedCoverBounds, coverBounds)
-                val selectedPixels = selectedCard.captureToImage().toPixelMap()
-                assertTrue(
-                    "Unread marker must be clipped to the selected card shape",
-                    selectedPixels[selectedPixels.width - 1, 1].toArgb() != Color(0xFFFFC107).toArgb()
-                )
             }
-            for ((index, book) in listOf(plain, grid).withIndex()) {
-                val cover = composeRule.onNodeWithTag("book-cover-${book.id}", useUnmergedTree = true).getUnclippedBoundsInRoot()
-                val node = markers[index].assertIsDisplayed()
-                val mark = node.getUnclippedBoundsInRoot()
-                assertEquals(cover.top.value, mark.top.value, 0.5f)
-                assertEquals(cover.right.value, mark.right.value, 0.5f)
-                assertEquals(16.8f, (mark.right - mark.left).value, 0.5f)
-                val pixels = node.captureToImage().toPixelMap()
-                assertEquals(Color(0xFFFFC107).toArgb(), pixels[pixels.width - 2, 1].toArgb())
-                if (index == 1) {
-                    menu.assertIsDisplayed()
-                }
-            }
+            marker.assertDoesNotExist()
+            menu.assertIsDisplayed()
         }
-        val unreadMenu = menu.getUnclippedBoundsInRoot()
+        val menuBounds = menu.getUnclippedBoundsInRoot()
         composeRule.runOnIdle { read.value = true }
-        markers[1].assertDoesNotExist()
-        assertEquals(unreadMenu, menu.getUnclippedBoundsInRoot())
+        marker.assertDoesNotExist()
+        assertEquals(menuBounds, menu.getUnclippedBoundsInRoot())
         menu.performClick()
         composeRule.onNodeWithText("Mark as read").assertIsDisplayed()
     }
