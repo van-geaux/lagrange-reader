@@ -17971,7 +17971,7 @@ private fun SeriesGroupingControls(
 }
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 private fun SeriesDetails(
     seriesKey: String,
     seriesNameHint: String? = null,
@@ -18192,26 +18192,6 @@ private fun SeriesDetails(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (selectedBooks.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                BookSelectionToolbar(
-                    selectedBooks = selectedBooks,
-                    onMarkAsRead = { book ->
-                        onMarkAsRead(book)
-                        selectedBookIds = selectedBookIds - book.id
-                    },
-                    onMarkAsUnread = { book ->
-                        onMarkAsUnread(book)
-                        selectedBookIds = selectedBookIds - book.id
-                    },
-                    onDeleteLocalCopies = { booksToDelete ->
-                        pendingSeriesLocalDeletes = booksToDelete
-                    },
-                    onClearSelection = { selectedBookIds = emptySet() },
-                    modifier = Modifier.testTag("series_selection_toolbar")
-                )
-            }
-        }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OrbitEyebrow(stringResource(R.string.browse_series))
@@ -18329,8 +18309,37 @@ private fun SeriesDetails(
                 }
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Text(stringResource(R.string.browse_books), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 6.dp))
+        stickyHeader(key = "series-books-header", contentType = "series-books-header") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(top = 6.dp, bottom = 8.dp)
+            ) {
+                Text(
+                    stringResource(R.string.browse_books),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.testTag("series-books-header-label")
+                )
+                if (selectedBooks.isNotEmpty()) {
+                    BookSelectionToolbar(
+                        selectedBooks = selectedBooks,
+                        onMarkAsRead = { book ->
+                            onMarkAsRead(book)
+                            selectedBookIds = selectedBookIds - book.id
+                        },
+                        onMarkAsUnread = { book ->
+                            onMarkAsUnread(book)
+                            selectedBookIds = selectedBookIds - book.id
+                        },
+                        onDeleteLocalCopies = { booksToDelete ->
+                            pendingSeriesLocalDeletes = booksToDelete
+                        },
+                        onClearSelection = { selectedBookIds = emptySet() },
+                        modifier = Modifier.testTag("series_selection_toolbar")
+                    )
+                }
+            }
         }
         bookSections.forEach { section ->
             section.title?.let { title ->

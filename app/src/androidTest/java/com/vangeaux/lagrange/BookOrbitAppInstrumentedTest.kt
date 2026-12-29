@@ -1982,8 +1982,15 @@ class BookOrbitAppInstrumentedTest {
             .performTouchInput { longClick() }
         composeRule.onNodeWithTag("series_selection_toolbar").assertIsDisplayed()
         composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        composeRule.onNodeWithTag("series-books-header-label").assertIsDisplayed()
         composeRule.onAllNodesWithTag("book_card_book-series-second")[0].performClick()
         composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+        composeRule.onNodeWithTag("series_detail_pull_to_refresh").performTouchInput {
+            swipeUp()
+            swipeUp()
+        }
+        composeRule.onNodeWithTag("series-books-header-label").assertIsDisplayed()
+        composeRule.onNodeWithTag("series_selection_toolbar").assertIsDisplayed()
         composeRule.onNodeWithTag("browser_bottom_navigation").assertIsDisplayed()
         composeRule.onNodeWithText("Home").assertIsDisplayed()
         composeRule.onNodeWithText("Libraries").assertIsDisplayed()
