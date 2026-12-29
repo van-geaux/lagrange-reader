@@ -1564,11 +1564,23 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("my-page-downloads").assertIsDisplayed()
         composeRule.onNodeWithText("Downloads").assertIsDisplayed()
         composeRule.onNodeWithTag("my-page-collections").assertIsDisplayed()
+        val downloadsBounds = composeRule.onNodeWithTag("my-page-downloads")
+            .fetchSemanticsNode().boundsInRoot
+        val collectionsBounds = composeRule.onNodeWithTag("my-page-collections")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(downloadsBounds.top, collectionsBounds.top, 1f)
+        assertEquals(downloadsBounds.width, collectionsBounds.width, 1f)
+        assertTrue(downloadsBounds.width >= 160f)
+        assertTrue(
+            downloadsBounds.right <
+                composeRule.onNodeWithTag("my-page-section-content")
+                    .fetchSemanticsNode().boundsInRoot.right
+        )
         assertTrue(
             composeRule.onNodeWithTag("my-page-downloads")
                 .fetchSemanticsNode().boundsInRoot.top <
                 composeRule.onNodeWithTag("my-page-collections")
-                    .fetchSemanticsNode().boundsInRoot.top
+                    .fetchSemanticsNode().boundsInRoot.bottom
         )
         composeRule.onNodeWithTag("my-page")
             .performScrollToNode(hasTestTag("my-page-section-app"))

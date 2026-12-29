@@ -97,6 +97,10 @@ Do not work around the lifecycle by disabling audio focus, acquiring unrelated w
 3. Copy the same verified handoff APK to the main checkout when an issue worktree is used, then compare SHA-256 hashes before reporting both paths.
 4. Use the applicable manual procedure below and distinguish user confirmation from assistant-side execution.
 
+## Me tile layout manual check
+
+On a phone portrait, open Me and verify the grouped destinations render as labeled tiles in multiple columns, with Downloads first and its active/attention status visible when applicable. Rotate to landscape and repeat; on a tablet, verify each section adds columns when width permits, tiles remain fully visible, and no horizontal scrolling is introduced. Tap Downloads, Options, an account action, and the saved-password deletion action; verify their existing destinations and confirmation dialog remain unchanged. Repeat at large font size and verify labels remain readable and actions retain at least 48 dp touch targets.
+
 ## Current validation priorities
 
 ### Provider switching and capability routing

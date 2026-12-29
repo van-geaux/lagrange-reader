@@ -4369,21 +4369,10 @@ private fun MyPageScreen(
                 )
             }
             items(sections, key = { it.testTag }) { section ->
-                SettingsGroup(
-                    title = section.title,
+                MyPageSectionTiles(
+                    section = section,
                     modifier = Modifier.testTag("my-page-section-${section.testTag}")
-                ) {
-                    section.entries.forEach { entry ->
-                        SettingsNavigationRow(
-                            title = entry.label,
-                            onClick = entry.onClick,
-                            modifier = Modifier.testTag(entry.testTag),
-                            description = entry.supportingText,
-                            icon = entry.icon,
-                            descriptionIsError = entry.supportingTextIsError
-                        )
-                    }
-                }
+                )
             }
         }
     }
@@ -4414,6 +4403,84 @@ private fun MyPageScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun MyPageSectionTiles(
+    section: MyPageSection,
+    modifier: Modifier = Modifier
+) {
+    val minTileWidth = 160.dp
+    val tileSpacing = 8.dp
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(tileSpacing)
+    ) {
+        Text(
+            text = section.title,
+            modifier = Modifier.padding(bottom = 2.dp),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.titleSmall
+        )
+        BoxWithConstraints {
+            val columnCount = maxOf(
+                1,
+                ((maxWidth + tileSpacing) / (minTileWidth + tileSpacing)).toInt()
+            )
+            val tileWidth = (maxWidth - tileSpacing * (columnCount - 1)) / columnCount
+
+            Column(verticalArrangement = Arrangement.spacedBy(tileSpacing)) {
+                section.entries.chunked(columnCount).forEach { rowEntries ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(tileSpacing)
+                    ) {
+                        rowEntries.forEach { entry ->
+                            Surface(
+                                modifier = Modifier
+                                    .width(tileWidth)
+                                    .heightIn(min = 112.dp)
+                                    .testTag(entry.testTag)
+                                    .clickable(role = Role.Button, onClick = entry.onClick),
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surface
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = entry.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(26.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Column {
+                                        Text(
+                                            text = entry.label,
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        entry.supportingText?.let { text ->
+                                            Text(
+                                                text = text,
+                                                color = if (entry.supportingTextIsError) {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
