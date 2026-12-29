@@ -5072,8 +5072,8 @@ internal fun bookFilterCriteriaActive(filter: BookBrowseFilter): Boolean =
         filter.author?.isNotBlank() == true ||
         filter.series?.isNotBlank() == true ||
         filter.genre?.isNotBlank() == true ||
-        filter.readStatus != BookReadFilter.ALL ||
-        filter.format != BookFormatFilter.ALL
+        filter.effectiveReadStatuses.any { it != BookReadFilter.ALL } ||
+        filter.effectiveFormats.any { it != BookFormatFilter.ALL }
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -5153,30 +5153,44 @@ private fun BookFilterSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             Text(stringResource(R.string.browse_reading_status), style = MaterialTheme.typography.titleMedium)
-            FilterChoiceRow(
+            CheckboxChoiceColumn(
                 options = BookReadFilter.entries,
-                selected = draft.readStatus,
+                selected = draft.effectiveReadStatuses,
                 label = { readStatusLabels.getValue(it) },
-                onSelected = { draft = draft.copy(readStatus = it) }
+                onSelected = { option ->
+                    val next = toggleExclusiveFilterSelection(draft.effectiveReadStatuses, option, BookReadFilter.ALL)
+                    draft = draft.copy(
+                        readStatus = next.singleOrNull() ?: BookReadFilter.ALL,
+                        readStatuses = next
+                    )
+                }
             )
             Text(stringResource(R.string.browse_format), style = MaterialTheme.typography.titleMedium)
-            FilterChoiceRow(
+            CheckboxChoiceColumn(
                 options = BookFormatFilter.entries,
-                selected = draft.format,
+                selected = draft.effectiveFormats,
                 label = { formatLabels.getValue(it) },
-                onSelected = { draft = draft.copy(format = it) }
+                onSelected = { option ->
+                    val next = toggleExclusiveFilterSelection(draft.effectiveFormats, option, BookFormatFilter.ALL)
+                    draft = draft.copy(
+                        format = next.singleOrNull() ?: BookFormatFilter.ALL,
+                        formats = next
+                    )
+                }
             )
             }
             if (mode == BookFilterSheetMode.SORT) {
                 Text(stringResource(R.string.browse_sort), style = MaterialTheme.typography.titleMedium)
-                FilterChoiceRow(
+                SortDropdown(
+                    testTag = "browse-sort-dropdown",
                     options = BookSortOption.entries,
                     selected = draft.sort,
                     label = { sortLabels.getValue(it) },
                     onSelected = { draft = draft.copy(sort = it) }
                 )
                 if (draft.sort != BookSortOption.SERVER_DEFAULT) {
-                    FilterChoiceRow(
+                    SortDropdown(
+                        testTag = "browse-direction-dropdown",
                         options = SortDirection.entries,
                         selected = draft.direction,
                         label = { directionLabels.getValue(it) },
@@ -5328,6 +5342,61 @@ private fun <T> FilterChoiceRow(
                 onClick = { onSelected(option) },
                 label = { Text(label(option)) }
             )
+        }
+    }
+}
+
+@Composable
+private fun <T> CheckboxChoiceColumn(
+    options: List<T>,
+    selected: Set<T>,
+    label: (T) -> String,
+    onSelected: (T) -> Unit
+) {
+    Column {
+        options.forEach { option ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelected(option) }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(checked = option in selected, onCheckedChange = { onSelected(option) })
+                Text(label(option))
+            }
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun <T> SortDropdown(
+    testTag: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelected: (T) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth().testTag(testTag)
+        ) {
+            Text(label(selected), modifier = Modifier.weight(1f))
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(label(option)) },
+                    onClick = {
+                        onSelected(option)
+                        expanded = false
+                    }
+                )
+            }
         }
     }
 }

@@ -131,19 +131,25 @@ internal fun grimmoryBookCatalogQuery(
     filter.author?.trim()?.takeIf(String::isNotBlank)?.let { put("authors", it) }
     filter.series?.trim()?.takeIf(String::isNotBlank)?.let { put("series", it) }
     filter.genre?.trim()?.takeIf(String::isNotBlank)?.let { put("category", it) }
-    when (filter.readStatus) {
-        com.vangeaux.lagrange.BookReadFilter.ALL -> Unit
-        com.vangeaux.lagrange.BookReadFilter.UNREAD -> put("status", "UNREAD")
-        com.vangeaux.lagrange.BookReadFilter.IN_PROGRESS -> put("status", "READING,RE_READING")
-        com.vangeaux.lagrange.BookReadFilter.FINISHED -> put("status", "READ")
-    }
-    when (filter.format) {
-        com.vangeaux.lagrange.BookFormatFilter.ALL -> Unit
-        com.vangeaux.lagrange.BookFormatFilter.EPUB -> put("fileType", "EPUB")
-        com.vangeaux.lagrange.BookFormatFilter.PDF -> put("fileType", "PDF")
-        com.vangeaux.lagrange.BookFormatFilter.COMIC -> put("fileType", "CBX")
-        com.vangeaux.lagrange.BookFormatFilter.AUDIO -> put("fileType", "AUDIOBOOK")
-    }
+    val statuses = filter.effectiveReadStatuses.flatMap {
+        when (it) {
+            com.vangeaux.lagrange.BookReadFilter.ALL -> emptyList()
+            com.vangeaux.lagrange.BookReadFilter.UNREAD -> listOf("UNREAD")
+            com.vangeaux.lagrange.BookReadFilter.IN_PROGRESS -> listOf("READING", "RE_READING")
+            com.vangeaux.lagrange.BookReadFilter.FINISHED -> listOf("READ")
+        }
+    }.distinct()
+    if (statuses.isNotEmpty()) put("status", statuses.joinToString(","))
+    val formats = filter.effectiveFormats.mapNotNull {
+        when (it) {
+            com.vangeaux.lagrange.BookFormatFilter.ALL -> null
+            com.vangeaux.lagrange.BookFormatFilter.EPUB -> "EPUB"
+            com.vangeaux.lagrange.BookFormatFilter.PDF -> "PDF"
+            com.vangeaux.lagrange.BookFormatFilter.COMIC -> "CBX"
+            com.vangeaux.lagrange.BookFormatFilter.AUDIO -> "AUDIOBOOK"
+        }
+    }.distinct()
+    if (formats.isNotEmpty()) put("fileType", formats.joinToString(","))
     val sort = when (filter.sort) {
         com.vangeaux.lagrange.BookSortOption.SERVER_DEFAULT -> null
         com.vangeaux.lagrange.BookSortOption.TITLE -> "title"

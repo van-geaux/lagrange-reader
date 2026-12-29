@@ -61,13 +61,28 @@ data class BookBrowseFilter(
     val readStatus: BookReadFilter = BookReadFilter.ALL,
     val format: BookFormatFilter = BookFormatFilter.ALL,
     val sort: BookSortOption = BookSortOption.SERVER_DEFAULT,
-    val direction: SortDirection = SortDirection.ASCENDING
+    val direction: SortDirection = SortDirection.ASCENDING,
+    val readStatuses: Set<BookReadFilter> = emptySet(),
+    val formats: Set<BookFormatFilter> = emptySet()
 ) {
+    val effectiveReadStatuses: Set<BookReadFilter>
+        get() = if (readStatuses.isEmpty()) setOf(readStatus) else readStatuses
+
+    val effectiveFormats: Set<BookFormatFilter>
+        get() = if (formats.isEmpty()) setOf(format) else formats
+
     val isActive: Boolean
         get() = !title.isNullOrBlank() || !author.isNullOrBlank() || !series.isNullOrBlank() || !genre.isNullOrBlank() ||
-            readStatus != BookReadFilter.ALL ||
-            format != BookFormatFilter.ALL ||
+            effectiveReadStatuses.any { it != BookReadFilter.ALL } ||
+            effectiveFormats.any { it != BookFormatFilter.ALL } ||
             sort != BookSortOption.SERVER_DEFAULT
+}
+
+internal fun <T> toggleExclusiveFilterSelection(selected: Set<T>, option: T, allOption: T): Set<T> {
+    if (option == allOption) return setOf(allOption)
+    val withoutAll = selected - allOption
+    val next = if (option in withoutAll) withoutAll - option else withoutAll + option
+    return next.ifEmpty { setOf(allOption) }
 }
 
 enum class SeriesCompletionFilter(
@@ -156,21 +171,31 @@ internal fun BookBrowseFilter.toServerFilter(): JSONObject? {
             )
         }
     }
-    readStatus.serverOperator?.let { operator ->
-        rules.put(
+    val readStatusRules = effectiveReadStatuses.mapNotNull { status ->
+        status.serverOperator?.let { operator ->
             JSONObject()
                 .put("type", "rule")
                 .put("field", "readProgress")
                 .put("operator", operator)
+        }
+    }
+    when (readStatusRules.size) {
+        1 -> rules.put(readStatusRules.single())
+        in 2..Int.MAX_VALUE -> rules.put(
+            JSONObject()
+                .put("type", "group")
+                .put("join", "OR")
+                .put("rules", JSONArray(readStatusRules))
         )
     }
-    if (format.serverValues.isNotEmpty()) {
+    val serverFormats = effectiveFormats.flatMap { it.serverValues }.distinct()
+    if (serverFormats.isNotEmpty()) {
         rules.put(
             JSONObject()
                 .put("type", "rule")
                 .put("field", "format")
                 .put("operator", "includesAny")
-                .put("value", JSONArray(format.serverValues))
+                .put("value", JSONArray(serverFormats))
         )
     }
     return if (rules.length() == 0) {
@@ -192,6 +217,8 @@ internal fun BookBrowseFilter.toStorageValue(): String = JSONObject()
     .put("format", format.name)
     .put("sort", sort.name)
     .put("direction", direction.name)
+    .put("readStatuses", JSONArray(readStatuses.map { it.name }))
+    .put("formats", JSONArray(formats.map { it.name }))
     .toString()
 
 internal fun bookBrowseFilterFromStorage(value: String?): BookBrowseFilter? = runCatching {
@@ -204,7 +231,17 @@ internal fun bookBrowseFilterFromStorage(value: String?): BookBrowseFilter? = ru
         readStatus = BookReadFilter.valueOf(json.optString("readStatus")),
         format = BookFormatFilter.valueOf(json.optString("format")),
         sort = BookSortOption.valueOf(json.optString("sort")),
-        direction = SortDirection.valueOf(json.optString("direction"))
+        direction = SortDirection.valueOf(json.optString("direction")),
+        readStatuses = json.optJSONArray("readStatuses")?.let { values ->
+            buildSet { repeat(values.length()) { add(BookReadFilter.valueOf(values.getString(it))) } }
+                .takeUnless { it.isEmpty() || BookReadFilter.ALL in it }
+                .orEmpty()
+        }.orEmpty(),
+        formats = json.optJSONArray("formats")?.let { values ->
+            buildSet { repeat(values.length()) { add(BookFormatFilter.valueOf(values.getString(it))) } }
+                .takeUnless { it.isEmpty() || BookFormatFilter.ALL in it }
+                .orEmpty()
+        }.orEmpty()
     )
 }.getOrNull()
 
@@ -219,13 +256,17 @@ internal fun filterAndSortLocalBooks(
         val genreMatches = filter.genre.isNullOrBlank() || book.genres.any {
             it.contains(filter.genre.trim(), ignoreCase = true)
         }
-        val readMatches = when (filter.readStatus) {
-            BookReadFilter.ALL -> true
-            BookReadFilter.UNREAD -> !book.hasStartedReading() && !book.isRead
-            BookReadFilter.IN_PROGRESS -> book.hasStartedReading() && !book.isRead && (book.progressPercent ?: 0f) < 99.5f
-            BookReadFilter.FINISHED -> book.isRead || (book.progressPercent ?: 0f) >= 99.5f
+        val readMatches = filter.effectiveReadStatuses.any { status ->
+            when (status) {
+                BookReadFilter.ALL -> true
+                BookReadFilter.UNREAD -> !book.hasStartedReading() && !book.isRead
+                BookReadFilter.IN_PROGRESS -> book.hasStartedReading() && !book.isRead && (book.progressPercent ?: 0f) < 99.5f
+                BookReadFilter.FINISHED -> book.isRead || (book.progressPercent ?: 0f) >= 99.5f
+            }
         }
-        val formatMatches = filter.format == BookFormatFilter.ALL || book.mediaKind in filter.format.mediaKinds
+        val formatMatches = filter.effectiveFormats.any {
+            it == BookFormatFilter.ALL || book.mediaKind in it.mediaKinds
+        }
         titleMatches && authorMatches && seriesMatches && genreMatches && readMatches && formatMatches
     }
     val comparator = when (filter.sort) {
