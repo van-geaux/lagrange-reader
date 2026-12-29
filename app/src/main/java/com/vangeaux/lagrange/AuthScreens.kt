@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -190,8 +191,11 @@ internal fun ServerSetupScreen(
                     Text("⌄", style = MaterialTheme.typography.titleMedium)
                 }
                 if (providerMenuExpanded) {
+                    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                     ModalBottomSheet(
                         onDismissRequest = { providerMenuExpanded = false },
+                        sheetState = sheetState,
+                        modifier = Modifier.testTag("connection-type-options-sheet"),
                         containerColor = MaterialTheme.colorScheme.surface
                     ) {
                         BoxWithConstraints(

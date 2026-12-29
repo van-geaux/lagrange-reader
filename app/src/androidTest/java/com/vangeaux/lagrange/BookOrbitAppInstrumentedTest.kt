@@ -873,9 +873,26 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Select connection type").performClick()
         composeRule.onNodeWithText("Choose a connection type").assertIsDisplayed()
         composeRule.onAllNodesWithText("Local-only progress").assertCountEquals(3)
+        val sheetBoundsBeforeReverseSwipe = composeRule
+            .onNodeWithTag("connection-type-options-sheet")
+            .fetchSemanticsNode()
+            .boundsInRoot
         composeRule.onNodeWithTag("connection-type-options-list")
             .performScrollToNode(hasText("WebDAV"))
         composeRule.onNodeWithText("WebDAV").assertIsDisplayed()
+        composeRule.onNodeWithTag("connection-type-options-list")
+            .performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("BookOrbit").assertIsDisplayed()
+        val sheetBoundsAfterReverseSwipe = composeRule
+            .onNodeWithTag("connection-type-options-sheet")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertEquals(
+            "Reverse list swipe must not move the bottom sheet",
+            sheetBoundsBeforeReverseSwipe.top,
+            sheetBoundsAfterReverseSwipe.top
+        )
         val chooserWidth = composeRule
             .onNodeWithTag("server-setup-provider-option-$PROVIDER_KOMGA")
             .fetchSemanticsNode()
