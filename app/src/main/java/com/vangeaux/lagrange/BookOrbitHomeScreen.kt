@@ -115,6 +115,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalLibrary
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -3020,6 +3021,7 @@ internal fun NativeLibraryBrowserScreen(
                         onDeleteLocalCopies = onDeleteLocalCopies,
                         onMarkAsRead = onMarkAsRead,
                         onMarkAsUnread = onMarkAsUnread,
+                        onMarkAsStatus = onMarkAsStatus,
                         appPreferences = appPreferences,
                         onAppPreferencesChange = onAppPreferencesChange
                     )
@@ -3248,6 +3250,7 @@ internal fun NativeLibraryBrowserScreen(
                             onClearFailedDownload = onClearFailedDownload,
                             onMarkAsRead = onMarkAsRead,
                             onMarkAsUnread = onMarkAsUnread,
+                            onMarkAsStatus = onMarkAsStatus,
                             onGenreSelected = { genre ->
                                 navigateTo(SeriesGenreListDestination(genre))
                             }
@@ -12447,11 +12450,19 @@ private fun LibraryContentScreen(
                             { seriesKey -> select(seriesKey, null) }
                         },
                         onDownload = onDownload,
+                        onDownloadSelected = onBulkDownload?.let {
+                            { books ->
+                                librarySelectedFileIds = books.mapNotNull { it.fileId }.toSet()
+                                showLibraryFileSelection = true
+                            }
+                        },
                         onCancelDownload = onCancelDownload,
                         onClearFailedDownload = onClearFailedDownload,
                         onDeleteLocalCopy = onDeleteLocalCopy,
+                        onDeleteLocalCopies = onDeleteLocalCopies,
                         onMarkAsRead = onMarkAsRead,
                         onMarkAsUnread = onMarkAsUnread,
+                        onMarkAsStatus = onMarkAsStatus,
                         appPreferences = appPreferences,
                         onAppPreferencesChange = onAppPreferencesChange,
                         browseLibraryName = selectedLibraryName,
@@ -13389,11 +13400,14 @@ internal fun LibraryBrowseScreen(
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: ((String) -> Unit)?,
     onDownload: ((BookSummary) -> Unit)? = null,
+    onDownloadSelected: ((List<BookSummary>) -> Unit)? = null,
     onCancelDownload: ((BookSummary) -> Unit)? = null,
     onClearFailedDownload: ((BookSummary) -> Unit)? = null,
     onDeleteLocalCopy: (BookSummary) -> Unit,
+    onDeleteLocalCopies: ((List<BookSummary>) -> Unit)? = null,
     onMarkAsRead: (BookSummary) -> Unit,
     onMarkAsUnread: (BookSummary) -> Unit,
+    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     appPreferences: AppPreferences,
     onAppPreferencesChange: (AppPreferences) -> Unit,
     browseLibraryName: String,
@@ -13451,11 +13465,14 @@ internal fun LibraryBrowseScreen(
         onSeriesSelected = onSeriesSelected,
         titleOverride = state.catalogFeedTitle?.takeIf(String::isNotBlank),
         onDownload = onDownload,
+        onDownloadSelected = onDownloadSelected,
         onCancelDownload = onCancelDownload,
         onClearFailedDownload = onClearFailedDownload,
         onDeleteLocalCopy = onDeleteLocalCopy,
+        onDeleteLocalCopies = onDeleteLocalCopies,
         onMarkAsRead = onMarkAsRead,
         onMarkAsUnread = onMarkAsUnread,
+        onMarkAsStatus = onMarkAsStatus,
         totalBooks = total,
         loadingItemCount = state.booksTotal.takeUnless { filter.isActive },
         totalSeries = seriesTotal,
@@ -13660,6 +13677,7 @@ private fun LibraryBooks(
     onMarkAsUnread: ((BookSummary) -> Unit)? = null,
     onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onDownload: ((BookSummary) -> Unit)? = null,
+    onDownloadSelected: ((List<BookSummary>) -> Unit)? = null,
     onCancelDownload: ((BookSummary) -> Unit)? = null,
     onClearFailedDownload: ((BookSummary) -> Unit)? = null,
     onDeleteLocalCopy: ((BookSummary) -> Unit)? = null,
@@ -13775,8 +13793,11 @@ private fun LibraryBooks(
         if (showToolbar) {
             LibraryBooksToolbar(
                 selectedBooks = selectedBooks,
+                onSelectAll = { selectedBookIds = state.books.mapTo(linkedSetOf()) { it.id } },
                 onMarkAsRead = onMarkAsRead,
                 onMarkAsUnread = onMarkAsUnread,
+                onMarkAsStatus = onMarkAsStatus,
+                onDownloadSelected = onDownloadSelected,
                 onDeleteLocalCopies = onDeleteLocalCopies?.let { deleteCopies ->
                     { books ->
                         if (confirmDeleteLocalCopy) {
@@ -14003,40 +14024,72 @@ private fun LibraryBooks(
 @Composable
 private fun BookSelectionToolbar(
     selectedBooks: List<BookSummary>,
+    onSelectAll: () -> Unit,
+    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)?,
     onMarkAsRead: ((BookSummary) -> Unit)?,
     onMarkAsUnread: ((BookSummary) -> Unit)?,
+    onDownloadSelected: ((List<BookSummary>) -> Unit)?,
     onDeleteLocalCopies: ((List<BookSummary>) -> Unit)?,
     onClearSelection: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (selectedBooks.isEmpty()) return
+    var showStatusMenu by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             stringResource(R.string.browse_selected_count, selectedBooks.size),
             style = MaterialTheme.typography.titleMedium
         )
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
         ) {
-            TextButton(
-                onClick = {
-                    selectedBooks.forEach { onMarkAsRead?.invoke(it) }
-                    onClearSelection()
+            IconButton(
+                onClick = onSelectAll,
+                modifier = Modifier.testTag("selection-select-all")
+            ) { Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.browse_select_all)) }
+            if (onMarkAsStatus != null) {
+                Box {
+                    IconButton(
+                        onClick = { showStatusMenu = true },
+                        modifier = Modifier.testTag("selection-mark-as")
+                    ) { Icon(Icons.Default.DoneAll, contentDescription = stringResource(R.string.browse_mark_as)) }
+                    BookDetailReadingStatusMenu(
+                        expanded = showStatusMenu,
+                        currentStatus = null,
+                        onDismissRequest = { showStatusMenu = false },
+                        onStatusSelected = { status ->
+                            selectedBooks.forEach { onMarkAsStatus(it, status) }
+                            showStatusMenu = false
+                            onClearSelection()
+                        }
+                    )
                 }
-            ) { Text(stringResource(R.string.browse_mark_read)) }
-            TextButton(
-                onClick = {
-                    selectedBooks.forEach { onMarkAsUnread?.invoke(it) }
-                    onClearSelection()
+            } else {
+                onMarkAsRead?.let { mark ->
+                    IconButton(onClick = { selectedBooks.forEach(mark); onClearSelection() }, modifier = Modifier.testTag("selection-mark-read")) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = stringResource(R.string.browse_mark_read))
+                    }
                 }
-            ) { Text(stringResource(R.string.browse_mark_unread)) }
-            if (onDeleteLocalCopies != null) {
-                TextButton(onClick = { onDeleteLocalCopies(selectedBooks) }) {
-                    Text(stringResource(R.string.browse_delete_local))
+                onMarkAsUnread?.let { mark ->
+                    IconButton(onClick = { selectedBooks.forEach(mark); onClearSelection() }, modifier = Modifier.testTag("selection-mark-unread")) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.browse_mark_unread))
+                    }
                 }
             }
-            TextButton(onClick = onClearSelection) { Text(stringResource(R.string.browse_clear_selection)) }
+            onDownloadSelected?.let { download ->
+                IconButton(onClick = { download(selectedBooks) }, modifier = Modifier.testTag("selection-download-local")) {
+                    Icon(Icons.Default.DownloadForOffline, contentDescription = stringResource(R.string.browse_download_local))
+                }
+            }
+            onDeleteLocalCopies?.let { delete ->
+                IconButton(onClick = { delete(selectedBooks) }, modifier = Modifier.testTag("selection-delete-local")) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.browse_delete_local))
+                }
+            }
+            IconButton(onClick = onClearSelection, modifier = Modifier.testTag("selection-clear")) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.browse_clear_selection))
+            }
         }
     }
 }
@@ -14044,8 +14097,11 @@ private fun BookSelectionToolbar(
 @Composable
 internal fun LibraryBooksToolbar(
     selectedBooks: List<BookSummary>,
+    onSelectAll: () -> Unit = {},
     onMarkAsRead: ((BookSummary) -> Unit)?,
     onMarkAsUnread: ((BookSummary) -> Unit)?,
+    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
+    onDownloadSelected: ((List<BookSummary>) -> Unit)? = null,
     onDeleteLocalCopies: ((List<BookSummary>) -> Unit)?,
     onClearSelection: () -> Unit,
     bookCount: Int,
@@ -14076,8 +14132,11 @@ internal fun LibraryBooksToolbar(
         if (selectedBooks.isNotEmpty()) {
             BookSelectionToolbar(
                 selectedBooks = selectedBooks,
+                onSelectAll = onSelectAll,
+                onMarkAsStatus = onMarkAsStatus,
                 onMarkAsRead = onMarkAsRead,
                 onMarkAsUnread = onMarkAsUnread,
+                onDownloadSelected = onDownloadSelected,
                 onDeleteLocalCopies = onDeleteLocalCopies,
                 onClearSelection = onClearSelection
             )
@@ -14824,6 +14883,7 @@ private fun LocalBooksScreen(
     onDeleteLocalCopies: (List<BookSummary>) -> Unit,
     onMarkAsRead: (BookSummary) -> Unit,
     onMarkAsUnread: (BookSummary) -> Unit,
+    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)?,
     appPreferences: AppPreferences,
     onAppPreferencesChange: (AppPreferences) -> Unit
 ) {
@@ -14934,6 +14994,7 @@ private fun LocalBooksScreen(
                 filter = filter,
                 onMarkAsRead = onMarkAsRead,
                 onMarkAsUnread = onMarkAsUnread,
+                onMarkAsStatus = onMarkAsStatus,
                 onDeleteLocalCopy = onDeleteLocalCopy,
                 confirmDeleteLocalCopy = confirmDeleteLocalCopy,
                 onDeleteLocalCopies = onDeleteLocalCopies,
@@ -18209,6 +18270,7 @@ private fun SeriesDetails(
     onClearFailedDownload: ((BookSummary) -> Unit)? = null,
     onMarkAsRead: (BookSummary) -> Unit,
     onMarkAsUnread: (BookSummary) -> Unit,
+    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onGenreSelected: (String) -> Unit
 ) {
     val seriesDownloadScopeLabel = stringResource(R.string.browse_this_series)
@@ -18539,6 +18601,8 @@ private fun SeriesDetails(
                 if (selectedBooks.isNotEmpty()) {
                     BookSelectionToolbar(
                         selectedBooks = selectedBooks,
+                        onSelectAll = { selectedBookIds = displayedDetail.books.mapTo(linkedSetOf()) { it.id } },
+                        onMarkAsStatus = onMarkAsStatus,
                         onMarkAsRead = { book ->
                             onMarkAsRead(book)
                             selectedBookIds = selectedBookIds - book.id
@@ -18549,6 +18613,12 @@ private fun SeriesDetails(
                         },
                         onDeleteLocalCopies = { booksToDelete ->
                             pendingSeriesLocalDeletes = booksToDelete
+                        },
+                        onDownloadSelected = onBulkDownload?.let {
+                            { booksToDownload ->
+                                seriesSelectedFileIds = booksToDownload.mapNotNull { it.fileId }.toSet()
+                                showSeriesFileSelection = true
+                            }
                         },
                         onClearSelection = { selectedBookIds = emptySet() },
                         modifier = Modifier.testTag("series_selection_toolbar")
@@ -18607,6 +18677,9 @@ private fun SeriesDetails(
                         showSeriesIndex = true,
                         onMarkAsRead = { onMarkAsRead(book) },
                         onMarkAsUnread = { onMarkAsUnread(book) },
+                        onMarkAsStatus = onMarkAsStatus?.let { mark ->
+                            { statusBook, status -> mark(statusBook, status) }
+                        },
                         isSelected = book.id in selectedBookIds,
                         onToggleSelection = {
                             selectedBookIds = if (book.id in selectedBookIds) {
