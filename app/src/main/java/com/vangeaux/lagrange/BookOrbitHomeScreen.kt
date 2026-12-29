@@ -13728,7 +13728,13 @@ private fun LibraryBooks(
                 } else null,
                 useBookAspectRatioForSlot = true,
                 onClick = {
-                    if (seriesKey != null && onSeriesSelected != null) {
+                    if (selectedBookIds.isNotEmpty() && seriesKey == null) {
+                        selectedBookIds = if (book.id in selectedBookIds) {
+                            selectedBookIds - book.id
+                        } else {
+                            selectedBookIds + book.id
+                        }
+                    } else if (seriesKey != null && onSeriesSelected != null) {
                         onSeriesSelected(seriesKey)
                     } else {
                         onBookSelected(book)
@@ -13808,6 +13814,47 @@ private fun LibraryBooks(
 }
 
 @Composable
+private fun BookSelectionToolbar(
+    selectedBooks: List<BookSummary>,
+    onMarkAsRead: ((BookSummary) -> Unit)?,
+    onMarkAsUnread: ((BookSummary) -> Unit)?,
+    onDeleteLocalCopies: ((List<BookSummary>) -> Unit)?,
+    onClearSelection: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (selectedBooks.isEmpty()) return
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.browse_selected_count, selectedBooks.size),
+            style = MaterialTheme.typography.titleMedium
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            TextButton(
+                onClick = {
+                    selectedBooks.forEach { onMarkAsRead?.invoke(it) }
+                    onClearSelection()
+                }
+            ) { Text(stringResource(R.string.browse_mark_read)) }
+            TextButton(
+                onClick = {
+                    selectedBooks.forEach { onMarkAsUnread?.invoke(it) }
+                    onClearSelection()
+                }
+            ) { Text(stringResource(R.string.browse_mark_unread)) }
+            if (onDeleteLocalCopies != null) {
+                TextButton(onClick = { onDeleteLocalCopies(selectedBooks) }) {
+                    Text(stringResource(R.string.browse_delete_local))
+                }
+            }
+            TextButton(onClick = onClearSelection) { Text(stringResource(R.string.browse_clear_selection)) }
+        }
+    }
+}
+
+@Composable
 internal fun LibraryBooksToolbar(
     selectedBooks: List<BookSummary>,
     onMarkAsRead: ((BookSummary) -> Unit)?,
@@ -13840,35 +13887,13 @@ internal fun LibraryBooksToolbar(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (selectedBooks.isNotEmpty()) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    stringResource(R.string.browse_selected_count, selectedBooks.size),
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    TextButton(
-                        onClick = {
-                            selectedBooks.forEach { onMarkAsRead?.invoke(it) }
-                            onClearSelection()
-                        }
-                    ) { Text(stringResource(R.string.browse_mark_read)) }
-                    TextButton(
-                        onClick = {
-                            selectedBooks.forEach { onMarkAsUnread?.invoke(it) }
-                            onClearSelection()
-                        }
-                    ) { Text(stringResource(R.string.browse_mark_unread)) }
-                    if (onDeleteLocalCopies != null) {
-                        TextButton(onClick = { onDeleteLocalCopies(selectedBooks) }) {
-                            Text(stringResource(R.string.browse_delete_local))
-                        }
-                    }
-                    TextButton(onClick = onClearSelection) { Text(stringResource(R.string.browse_clear_selection)) }
-                }
-            }
+            BookSelectionToolbar(
+                selectedBooks = selectedBooks,
+                onMarkAsRead = onMarkAsRead,
+                onMarkAsUnread = onMarkAsUnread,
+                onDeleteLocalCopies = onDeleteLocalCopies,
+                onClearSelection = onClearSelection
+            )
         } else if (browseLibraryName != null) {
             LibraryBrowseHeadingRow(
                 libraryName = browseLibraryName,
@@ -17946,7 +17971,7 @@ private fun SeriesGroupingControls(
 }
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 private fun SeriesDetails(
     seriesKey: String,
     seriesNameHint: String? = null,
@@ -18006,6 +18031,15 @@ private fun SeriesDetails(
             }
         }
     )
+    var selectedBookIds by remember(seriesKey) { mutableStateOf<Set<String>>(emptySet()) }
+    val selectedBooks = remember(displayedDetail.books, selectedBookIds) {
+        displayedDetail.books.filter { it.id in selectedBookIds }
+    }
+    LaunchedEffect(displayedDetail.books, selectedBookIds.isEmpty()) {
+        if (selectedBookIds.isNotEmpty()) {
+            selectedBookIds = selectedBookIds.intersect(displayedDetail.books.mapTo(mutableSetOf()) { it.id })
+        }
+    }
     val genericSeriesName = stringResource(R.string.browse_series)
     val resolvedSeriesName = displayedDetail.name.takeUnless {
         it.isBlank() || it == seriesKey || it == genericSeriesName
@@ -18134,6 +18168,7 @@ private fun SeriesDetails(
                     onClick = {
                         pendingSeriesLocalDeletes = null
                         onDeleteLocalCopies(booksToDelete)
+                        selectedBookIds = emptySet()
                     },
                     modifier = Modifier.testTag("confirm-delete-series-local-copies")
                 ) { Text(stringResource(R.string.browse_delete_local)) }
@@ -18274,8 +18309,37 @@ private fun SeriesDetails(
                 }
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Text(stringResource(R.string.browse_books), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 6.dp))
+        stickyHeader(key = "series-books-header", contentType = "series-books-header") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(top = 6.dp, bottom = 8.dp)
+            ) {
+                Text(
+                    stringResource(R.string.browse_books),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.testTag("series-books-header-label")
+                )
+                if (selectedBooks.isNotEmpty()) {
+                    BookSelectionToolbar(
+                        selectedBooks = selectedBooks,
+                        onMarkAsRead = { book ->
+                            onMarkAsRead(book)
+                            selectedBookIds = selectedBookIds - book.id
+                        },
+                        onMarkAsUnread = { book ->
+                            onMarkAsUnread(book)
+                            selectedBookIds = selectedBookIds - book.id
+                        },
+                        onDeleteLocalCopies = { booksToDelete ->
+                            pendingSeriesLocalDeletes = booksToDelete
+                        },
+                        onClearSelection = { selectedBookIds = emptySet() },
+                        modifier = Modifier.testTag("series_selection_toolbar")
+                    )
+                }
+            }
         }
         bookSections.forEach { section ->
             section.title?.let { title ->
@@ -18309,7 +18373,17 @@ private fun SeriesDetails(
                     BookPosterCard(
                         book = book,
                         coverLoader = coverLoader,
-                        onClick = { onBookSelected(book) },
+                        onClick = {
+                            if (selectedBookIds.isNotEmpty()) {
+                                selectedBookIds = if (book.id in selectedBookIds) {
+                                    selectedBookIds - book.id
+                                } else {
+                                    selectedBookIds + book.id
+                                }
+                            } else {
+                                onBookSelected(book)
+                            }
+                        },
                         downloadState = downloadState.cardDownloadState(book),
                         onDownload = onDownload?.let { download -> { download(book) } },
                         onCancelDownload = onCancelDownload?.let { cancel -> { cancel(book) } },
@@ -18318,6 +18392,14 @@ private fun SeriesDetails(
                         showSeriesIndex = true,
                         onMarkAsRead = { onMarkAsRead(book) },
                         onMarkAsUnread = { onMarkAsUnread(book) },
+                        isSelected = book.id in selectedBookIds,
+                        onToggleSelection = {
+                            selectedBookIds = if (book.id in selectedBookIds) {
+                                selectedBookIds - book.id
+                            } else {
+                                selectedBookIds + book.id
+                            }
+                        },
                         useBookAspectRatioForSlot = true
                     )
                 }
