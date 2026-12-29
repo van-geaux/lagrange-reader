@@ -3622,6 +3622,7 @@ internal fun NativeLibraryBrowserScreen(
                             loading = state.isLoadingLibraries,
                             onExpandedChange = { showLibraryPicker = it },
                             onLibrarySelected = openSpecificLibrary,
+                            canRemoveLibrary = canRemoveLibraryDefinition(activeServerProfile),
                             onRemoveLibrary = { libraryId ->
                                 showLibraryPicker = false
                                 pendingLibraryRemovalId = libraryId
@@ -3846,6 +3847,7 @@ private fun LibraryTitlePicker(
     loading: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onLibrarySelected: (String) -> Unit,
+    canRemoveLibrary: Boolean,
     onRemoveLibrary: (String) -> Unit
 ) {
     val openLibrarySelectorDescription = stringResource(R.string.cd_open_library_selector)
@@ -3921,7 +3923,7 @@ private fun LibraryTitlePicker(
                             modifier = Modifier.testTag("library-picker-item-${library.id}")
                         )
                     }
-                    if (selectedLibraryId != null && libraries.any { it.id == selectedLibraryId }) {
+                    if (canRemoveLibrary && selectedLibraryId != null && libraries.any { it.id == selectedLibraryId }) {
                         HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.library_source_remove_library)) },

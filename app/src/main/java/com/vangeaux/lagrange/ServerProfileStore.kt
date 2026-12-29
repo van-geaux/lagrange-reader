@@ -71,6 +71,9 @@ fun providerServerLabel(providerId: String): String = "${serverProviderDisplayNa
 internal fun canRemoveConfiguredLibraryProfile(profile: ServerProfile, isCurrent: Boolean): Boolean =
     !isCurrent && (profile.providerId == PROVIDER_LIBRARY_SOURCE || profile.providerId == PROVIDER_WEBDAV)
 
+internal fun canRemoveLibraryDefinition(profile: ServerProfile?): Boolean =
+    profile?.providerId == PROVIDER_LIBRARY_SOURCE || profile?.providerId == PROVIDER_WEBDAV
+
 class ServerProfileStore(context: Context) {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)

@@ -31,6 +31,14 @@ class ServerProfileTest {
     }
 
     @Test
+    fun onlyLocalAndWebDavProvidersCanRemoveLibraryDefinitions() {
+        assertTrue(canRemoveLibraryDefinition(ServerProfile("local", "library-source://local", PROVIDER_LIBRARY_SOURCE)))
+        assertTrue(canRemoveLibraryDefinition(ServerProfile("webdav", "https://dav.example/books", PROVIDER_WEBDAV)))
+        assertFalse(canRemoveLibraryDefinition(ServerProfile("bookorbit", "https://books.example", PROVIDER_BOOKORBIT)))
+        assertFalse(canRemoveLibraryDefinition(null))
+    }
+
+    @Test
     fun profileIdentityNormalizesEquivalentServerUrls() {
         assertEquals(
             serverProfileId("https://books.example/"),
