@@ -1271,12 +1271,12 @@ private fun SeriesFileSelectionDialog(
     confirmLabel: Int = R.string.common_continue
 ) {
     var expandedCandidates by remember(candidates) { mutableStateOf(candidates) }
-    var resolvedFileSizes by remember(candidates, fileSizes) { mutableStateOf(fileSizes) }
-    var detailLoading by remember(candidates) { mutableStateOf(false) }
+    var resolvedFileSizes by remember(candidates) { mutableStateOf(emptyMap<String, Long>()) }
+    var detailLoading by remember(candidates) { mutableStateOf(candidates.isNotEmpty()) }
     LaunchedEffect(candidates) {
         detailLoading = candidates.isNotEmpty()
         val expanded = candidates.toMutableList()
-        val sizes = fileSizes.toMutableMap()
+        val sizes = mutableMapOf<String, Long>()
         candidates
             .distinctBy { it.id }
             .forEach { candidate ->
@@ -1289,12 +1289,15 @@ private fun SeriesFileSelectionDialog(
                         option.sizeBytes?.let { sizes[optionBook.fileId] = it }
                     }
                 }
+                val currentCandidates = expanded.distinctBy { it.fileId }
+                expandedCandidates = currentCandidates
+                resolvedFileSizes = sizes.toMap()
+                onSelectedFileIdsChange(
+                    selectedFileIds + currentCandidates
+                        .filter(::seriesFileIsSelectable)
+                        .mapNotNull { it.fileId }
+                )
             }
-        expandedCandidates = expanded.distinctBy { it.fileId }
-        resolvedFileSizes = sizes
-        onSelectedFileIdsChange(
-            selectedFileIds + expanded.filter(::seriesFileIsSelectable).mapNotNull { it.fileId }
-        )
         detailLoading = false
     }
     val groups = remember(expandedCandidates) { bulkDownloadBooks(expandedCandidates) }
@@ -1381,11 +1384,22 @@ private fun SeriesFileSelectionDialog(
                         }
                         ListItem(
                             headlineContent = {
-                                Text(
-                                    "${formatOption.label} · " +
-                                        (size?.let(::formatByteSize)
-                                            ?: stringResource(R.string.browse_file_size_unavailable))
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("${formatOption.label} ·")
+                                    if (size != null) {
+                                        Text(formatByteSize(size))
+                                    } else if (detailLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Text(stringResource(R.string.browse_file_size_unavailable))
+                                    }
+                                }
                             },
                             supportingContent = filenames.takeIf { it.isNotEmpty() }?.let { names ->
                                 {
