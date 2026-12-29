@@ -1,0 +1,51 @@
+name: Crowdin API audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query Crowdin project configuration
+        env:
+          CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
+          CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request
+          project_id = os.environ['CROWDIN_PROJECT_ID']
+          token = os.environ['CROWDIN_PERSONAL_TOKEN']
+          base = f'https://api.crowdin.com/api/v2/projects/{project_id}'
+          def get(path, **params):
+              query = urllib.parse.urlencode(params)
+              url = base + path + (f'?{query}' if query else '')
+              request = urllib.request.Request(url, headers={'Accept':'application/json','Authorization':f'Bearer {token}'})
+              with urllib.request.urlopen(request) as response:
+                  return json.load(response)
+          project = get('')
+          files, offset = [], 0
+          while True:
+              page = get('/files', limit=100, offset=offset, recursion='true')
+              batch = page.get('data', [])
+              files.extend(batch)
+              if len(batch) < 100: break
+              offset += len(batch)
+          details = []
+          for item in files:
+              data = get(f"/files/{item['data']['id']}").get('data', {})
+              details.append({k:data.get(k) for k in ('id','name','path','title','branchId','directoryId','type','exportOptions','importOptions')})
+          pdata = project.get('data', {})
+          report = {'project': {k:pdata.get(k) for k in ('id','name','identifier','sourceLanguage','targetLanguages')}, 'files':details}
+          with open('crowdin-api-audit.json','w',encoding='utf-8') as f: json.dump(report,f,indent=2,ensure_ascii=False)
+          print(json.dumps({'project_id':pdata.get('id'),'project_name':pdata.get('name'),'target_languages':[x.get('id') for x in pdata.get('targetLanguages',[])],'file_count':len(details),'files':[{'id':x.get('id'),'path':x.get('path'),'export_pattern':(x.get('exportOptions') or {}).get('exportPattern')} for x in details]},indent=2,ensure_ascii=False))
+          PY
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: crowdin-api-audit
+          path: crowdin-api-audit.json
+          if-no-files-found: error
