@@ -23,8 +23,8 @@ jobs:
           def get(path, **params):
               query = urllib.parse.urlencode(params)
               url = base + path + (f'?{query}' if query else '')
-              request = urllib.request.Request(url, headers={'Accept':'application/json','Authorization':f'Bearer {token}'})
-              with urllib.request.urlopen(request) as response:
+              req = urllib.request.Request(url, headers={'Accept':'application/json','Authorization':f'Bearer {token}'})
+              with urllib.request.urlopen(req) as response:
                   return json.load(response)
           project = get('')
           files, offset = [], 0
@@ -38,10 +38,25 @@ jobs:
           for item in files:
               data = get(f"/files/{item['data']['id']}").get('data', {})
               details.append({k:data.get(k) for k in ('id','name','path','title','branchId','directoryId','type','exportOptions','importOptions')})
+          comparisons = []
+          for file_id in (50, 52):
+              source_strings, offset = [], 0
+              while True:
+                  page = get('/strings', fileId=file_id, limit=100, offset=offset)
+                  batch = page.get('data', [])
+                  source_strings.extend(batch)
+                  if len(batch) < 100: break
+                  offset += len(batch)
+              language_counts = {}
+              for language in ('ru', 'zh-CN'):
+                  page = get(f'/languages/{language}/translations', fileId=file_id, limit=100, offset=0)
+                  language_counts[language] = len(page.get('data', []))
+              comparisons.append({'file_id': file_id, 'source_string_count': len(source_strings), 'translation_counts': language_counts, 'sample_keys': [x.get('data', {}).get('identifier') for x in source_strings[:10]]})
           pdata = project.get('data', {})
-          report = {'project': {k:pdata.get(k) for k in ('id','name','identifier','sourceLanguage','targetLanguages')}, 'files':details}
-          with open('crowdin-api-audit.json','w',encoding='utf-8') as f: json.dump(report,f,indent=2,ensure_ascii=False)
-          print(json.dumps({'project_id':pdata.get('id'),'project_name':pdata.get('name'),'target_languages':[x.get('id') for x in pdata.get('targetLanguages',[])],'file_count':len(details),'files':[{'id':x.get('id'),'path':x.get('path'),'export_pattern':(x.get('exportOptions') or {}).get('exportPattern')} for x in details]},indent=2,ensure_ascii=False))
+          report = {'project': {k:pdata.get(k) for k in ('id','name','identifier','sourceLanguage','targetLanguages')}, 'files':details, 'duplicate_comparison':comparisons}
+          with open('crowdin-api-audit.json','w',encoding='utf-8') as f:
+              json.dump(report,f,indent=2,ensure_ascii=False)
+          print(json.dumps({'project_id':pdata.get('id'),'project_name':pdata.get('name'),'target_languages':[x.get('id') for x in pdata.get('targetLanguages',[])],'file_count':len(details),'duplicate_comparison':comparisons,'files':[{'id':x.get('id'),'path':x.get('path'),'export_pattern':(x.get('exportOptions') or {}).get('exportPattern')} for x in details]},indent=2,ensure_ascii=False))
           PY
       - name: Upload audit report
         uses: actions/upload-artifact@v4
