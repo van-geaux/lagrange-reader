@@ -5152,32 +5152,54 @@ private fun BookFilterSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text(stringResource(R.string.browse_reading_status), style = MaterialTheme.typography.titleMedium)
-            CheckboxChoiceColumn(
-                options = BookReadFilter.entries,
-                selected = draft.effectiveReadStatuses,
-                label = { readStatusLabels.getValue(it) },
-                onSelected = { option ->
-                    val next = toggleExclusiveFilterSelection(draft.effectiveReadStatuses, option, BookReadFilter.ALL)
-                    draft = draft.copy(
-                        readStatus = next.singleOrNull() ?: BookReadFilter.ALL,
-                        readStatuses = next
-                    )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val wideEnoughForColumns = maxWidth >= 520.dp
+                val readingStatusGroup: @Composable () -> Unit = {
+                    Column {
+                        Text(stringResource(R.string.browse_reading_status), style = MaterialTheme.typography.titleMedium)
+                        CheckboxChoiceColumn(
+                            options = BookReadFilter.entries,
+                            selected = draft.effectiveReadStatuses,
+                            label = { readStatusLabels.getValue(it) },
+                            onSelected = { option ->
+                                val next = toggleExclusiveFilterSelection(draft.effectiveReadStatuses, option, BookReadFilter.ALL)
+                                draft = draft.copy(
+                                    readStatus = next.singleOrNull() ?: BookReadFilter.ALL,
+                                    readStatuses = next
+                                )
+                            }
+                        )
+                    }
                 }
-            )
-            Text(stringResource(R.string.browse_format), style = MaterialTheme.typography.titleMedium)
-            CheckboxChoiceColumn(
-                options = BookFormatFilter.entries,
-                selected = draft.effectiveFormats,
-                label = { formatLabels.getValue(it) },
-                onSelected = { option ->
-                    val next = toggleExclusiveFilterSelection(draft.effectiveFormats, option, BookFormatFilter.ALL)
-                    draft = draft.copy(
-                        format = next.singleOrNull() ?: BookFormatFilter.ALL,
-                        formats = next
-                    )
+                val formatGroup: @Composable () -> Unit = {
+                    Column {
+                        Text(stringResource(R.string.browse_format), style = MaterialTheme.typography.titleMedium)
+                        CheckboxChoiceColumn(
+                            options = BookFormatFilter.entries,
+                            selected = draft.effectiveFormats,
+                            label = { formatLabels.getValue(it) },
+                            onSelected = { option ->
+                                val next = toggleExclusiveFilterSelection(draft.effectiveFormats, option, BookFormatFilter.ALL)
+                                draft = draft.copy(
+                                    format = next.singleOrNull() ?: BookFormatFilter.ALL,
+                                    formats = next
+                                )
+                            }
+                        )
+                    }
                 }
-            )
+                if (wideEnoughForColumns) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(modifier = Modifier.weight(1f)) { readingStatusGroup() }
+                        Column(modifier = Modifier.weight(1f)) { formatGroup() }
+                    }
+                } else {
+                    Column {
+                        readingStatusGroup()
+                        formatGroup()
+                    }
+                }
+            }
             }
             if (mode == BookFilterSheetMode.SORT) {
                 Text(stringResource(R.string.browse_sort), style = MaterialTheme.typography.titleMedium)
