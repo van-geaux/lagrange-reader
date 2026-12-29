@@ -34,7 +34,8 @@ jobs:
               else:
                   headers['Content-Type'] = 'application/json'
                   data = json.dumps(body).encode() if body is not None else None
-              req = urllib.request.Request(api_base + path, data=data, headers=headers, method=method)
+              url = ('https://api.crowdin.com/api/v2' + path) if path == '/storages' else (api_base + path)
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
               with urllib.request.urlopen(req) as response:
                   payload = response.read()
                   return json.loads(payload) if payload else {}
