@@ -4441,15 +4441,18 @@ private fun MyPageSectionTiles(
                             Surface(
                                 modifier = Modifier
                                     .width(tileWidth)
-                                    .heightIn(min = 112.dp)
+                                    .heightIn(min = 88.dp)
                                     .testTag(entry.testTag)
                                     .clickable(role = Role.Button, onClick = entry.onClick),
                                 shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surface
+                                color = Color.Transparent
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
                                         imageVector = entry.icon,
@@ -4457,14 +4460,16 @@ private fun MyPageSectionTiles(
                                         modifier = Modifier.size(26.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Column {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
                                             text = entry.label,
+                                            textAlign = TextAlign.Center,
                                             style = MaterialTheme.typography.bodyLarge
                                         )
                                         entry.supportingText?.let { text ->
                                             Text(
                                                 text = text,
+                                                textAlign = TextAlign.Center,
                                                 color = if (entry.supportingTextIsError) {
                                                     MaterialTheme.colorScheme.error
                                                 } else {
