@@ -1933,6 +1933,12 @@ class BookOrbitAppInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot
         val ratingBounds = composeRule.onNodeWithTag("book-detail-user-rating")
             .fetchSemanticsNode().boundsInRoot
+        (1..5).forEach { rating ->
+            val starBounds = composeRule.onNodeWithTag("book-detail-user-rating-$rating")
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue("Rating star $rating must fit inside the rating row", starBounds.left >= ratingBounds.left)
+            assertTrue("Rating star $rating must fit inside the rating row", starBounds.right <= ratingBounds.right)
+        }
         assertTrue(coverBounds.bottom <= progressBounds.top)
         assertTrue(progressBounds.bottom <= ratingBounds.top)
         val actionBounds = composeRule.onNodeWithTag("book-detail-actions")

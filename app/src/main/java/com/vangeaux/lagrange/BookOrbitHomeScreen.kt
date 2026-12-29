@@ -16671,7 +16671,7 @@ private fun BookUserRatingStars(
                 onClick = { onRatingSelected(star) },
                 enabled = enabled,
                 modifier = Modifier
-                    .size(23.dp)
+                    .size(18.dp)
                     .testTag("book-detail-user-rating-$star")
                     .semantics {
                         contentDescription = if (isCurrentRating) {
@@ -16689,7 +16689,7 @@ private fun BookUserRatingStars(
                         Icons.Outlined.StarBorder
                     },
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = if (star <= (rating ?: 0)) {
                         MaterialTheme.colorScheme.primary
                     } else {
