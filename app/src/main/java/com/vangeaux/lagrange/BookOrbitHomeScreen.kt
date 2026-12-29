@@ -1185,7 +1185,7 @@ internal data class BulkDownloadBook(
 
 internal fun bulkDownloadBooks(candidates: List<BookSummary>): List<BulkDownloadBook> =
     candidates
-        .groupBy { it.id }
+        .groupBy { it.title.trim().lowercase() }
         .map { (key, books) ->
             BulkDownloadBook(
                 key = key,
@@ -1256,18 +1256,46 @@ internal fun bulkDownloadGroupKeys(
 @Composable
 private fun SeriesFileSelectionDialog(
     candidates: List<BookSummary>,
+    bookDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
     selectedFileIds: Set<String>,
     fileSizes: Map<String, Long?> = emptyMap(),
     fileSizesLoading: Boolean = false,
     onSelectedFileIdsChange: (Set<String>) -> Unit,
     onDismissRequest: () -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: (List<BookSummary>) -> Unit,
     title: String? = null,
     confirmLabel: Int = R.string.common_continue
 ) {
-    val groups = remember(candidates) { bulkDownloadBooks(candidates) }
-    val selectableIds = remember(candidates) {
-        candidates.filter(::seriesFileIsSelectable).mapNotNull { it.fileId }.toSet()
+    var expandedCandidates by remember(candidates) { mutableStateOf(candidates) }
+    var resolvedFileSizes by remember(candidates, fileSizes) { mutableStateOf(fileSizes) }
+    var detailLoading by remember(candidates) { mutableStateOf(false) }
+    LaunchedEffect(candidates) {
+        detailLoading = candidates.isNotEmpty()
+        val expanded = candidates.toMutableList()
+        val sizes = fileSizes.toMutableMap()
+        candidates
+            .distinctBy { it.id }
+            .forEach { candidate ->
+                bookDetailLoader(candidate)?.availableFiles.orEmpty().forEach { option ->
+                    val optionBook = option.book.copy(
+                        filename = option.filename ?: option.book.filename
+                    )
+                    if (optionBook.fileId != null) {
+                        expanded += optionBook
+                        option.sizeBytes?.let { sizes[optionBook.fileId] = it }
+                    }
+                }
+            }
+        expandedCandidates = expanded.distinctBy { it.fileId }
+        resolvedFileSizes = sizes
+        onSelectedFileIdsChange(
+            selectedFileIds + expanded.filter(::seriesFileIsSelectable).mapNotNull { it.fileId }
+        )
+        detailLoading = false
+    }
+    val groups = remember(expandedCandidates) { bulkDownloadBooks(expandedCandidates) }
+    val selectableIds = remember(expandedCandidates) {
+        expandedCandidates.filter(::seriesFileIsSelectable).mapNotNull { it.fileId }.toSet()
     }
     val selectedCount = selectedFileIds.intersect(selectableIds).size
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1296,15 +1324,15 @@ private fun SeriesFileSelectionDialog(
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            val selectedBooks = candidates.filter {
+            val selectedBooks = expandedCandidates.filter {
                 seriesFileIsSelectable(it) && selectedFileIds.contains(it.fileId)
             }
             val knownSizes = selectedBooks.mapNotNull { book ->
-                book.fileId?.let(fileSizes::get)
+                book.fileId?.let(resolvedFileSizes::get)
             }
             Text(
                 when {
-                    fileSizesLoading -> stringResource(R.string.browse_expected_download_size_calculating)
+                    fileSizesLoading || detailLoading -> stringResource(R.string.browse_expected_download_size_calculating)
                     knownSizes.size == selectedBooks.size ->
                         stringResource(
                             R.string.browse_expected_download_size,
@@ -1341,9 +1369,10 @@ private fun SeriesFileSelectionDialog(
                         val selectable = formatOption.files.any(::seriesFileIsSelectable)
                         val checked = !selectable || fileIds.all(selectedFileIds::contains)
                         val knownSizes = formatOption.files.mapNotNull { book ->
-                            book.fileId?.let(fileSizes::get)
+                            book.fileId?.let(resolvedFileSizes::get)
                         }
                         val size = knownSizes.takeIf { it.size == formatOption.files.size }?.sumOf { it }
+                        val filenames = formatOption.files.mapNotNull { it.filename?.takeIf(String::isNotBlank) }
                         ListItem(
                             headlineContent = {
                                 Text(
@@ -1353,6 +1382,11 @@ private fun SeriesFileSelectionDialog(
                                         formatOption.label
                                     }
                                 )
+                            },
+                            supportingContent = filenames.takeIf { it.isNotEmpty() }?.let { names ->
+                                {
+                                    Text(names.joinToString("\n"))
+                                }
                             },
                             leadingContent = {
                                 Checkbox(
@@ -1374,7 +1408,13 @@ private fun SeriesFileSelectionDialog(
                 }
             }
             Button(
-                onClick = onConfirm,
+                onClick = {
+                    onConfirm(
+                        seriesDownloadDispatchOrder(
+                            selectedSeriesFiles(expandedCandidates, selectedFileIds)
+                        )
+                    )
+                },
                 enabled = selectedCount > 0,
                 modifier = Modifier.fillMaxWidth().testTag("bulk-download-continue")
             ) { Text(stringResource(confirmLabel)) }
@@ -2907,6 +2947,7 @@ internal fun NativeLibraryBrowserScreen(
                             catalogImageLoader = catalogImageLoader,
                             localBooksLoader = localBooksLoader,
                             coverLoader = coverLoader,
+                            bookDetailLoader = bookDetailLoader,
                             onBookSelected = { book -> openBook(book) },
                             onSeriesSelected = if (seriesDetailAvailable) {
                                 { seriesKey, seriesName ->
@@ -12234,6 +12275,7 @@ private fun LibraryContentScreen(
     catalogImageLoader: suspend (String) -> ByteArray?,
     localBooksLoader: suspend () -> List<BookSummary>?,
     coverLoader: suspend (BookSummary) -> ByteArray?,
+    bookDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
     onBookSelected: (BookSummary) -> Unit,
     onSeriesSelected: ((String, String?) -> Unit)?,
     onRemoveFromCurrentlyReading: (BookSummary) -> Unit,
@@ -12327,17 +12369,15 @@ private fun LibraryContentScreen(
             title = stringResource(R.string.browse_select_library_downloads),
             confirmLabel = R.string.browse_download_library,
             candidates = activeLibraryFileSelectionCandidates,
+            bookDetailLoader = bookDetailLoader,
             selectedFileIds = librarySelectedFileIds,
             onSelectedFileIdsChange = { librarySelectedFileIds = it },
             onDismissRequest = {
                 showLibraryFileSelection = false
                 libraryFileSelectionCandidates = null
             },
-            onConfirm = {
-                libraryFrozenSelection = selectedSeriesFiles(
-                    activeLibraryFileSelectionCandidates,
-                    librarySelectedFileIds
-                )
+            onConfirm = { selection ->
+                libraryFrozenSelection = selection
                 showLibraryFileSelection = false
                 libraryFileSelectionCandidates = null
                 if (libraryFrozenSelection.isNotEmpty()) libraryDownloadConfirmStep = 1
@@ -18406,16 +18446,15 @@ private fun SeriesDetails(
     if (showSeriesFileSelection) {
         SeriesFileSelectionDialog(
             candidates = seriesDownloadCandidates,
+            bookDetailLoader = bookDetailLoader,
             selectedFileIds = seriesSelectedFileIds,
             fileSizes = seriesFileSizes,
             fileSizesLoading = seriesFileSizesLoading,
             confirmLabel = R.string.browse_download_series,
             onSelectedFileIdsChange = { seriesSelectedFileIds = it },
             onDismissRequest = { showSeriesFileSelection = false },
-            onConfirm = {
-                seriesFrozenSelection = seriesDownloadDispatchOrder(
-                    selectedSeriesFiles(seriesDownloadCandidates, seriesSelectedFileIds)
-                )
+            onConfirm = { selection ->
+                seriesFrozenSelection = selection
                 showSeriesFileSelection = false
                 if (seriesFrozenSelection.isNotEmpty()) showSeriesDownloadConfirm = true
             }

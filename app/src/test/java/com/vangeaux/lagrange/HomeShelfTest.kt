@@ -1417,14 +1417,23 @@ class HomeShelfTest {
 
     @Test
     fun `bulk selection lists books with their available formats`() {
-        val epub = seriesBook("book", index = 1.0).copy(format = "epub")
-        val pdf = epub.copy(fileId = "file-pdf", format = "pdf")
+        val epub = seriesBook("book", index = 1.0).copy(format = "epub", filename = "book.epub")
+        val pdf = epub.copy(
+            id = "other-book",
+            fileId = "file-pdf",
+            format = "pdf",
+            filename = "book.pdf"
+        )
 
         val books = bulkDownloadBooks(listOf(pdf, epub))
 
-        assertEquals(listOf("book"), books.map { it.key })
+        assertEquals(1, books.size)
+        assertEquals(epub.title, books.single().title)
         assertEquals(listOf("epub", "pdf"), books.single().formats.map { it.label })
-        assertEquals(listOf("file-book", "file-pdf"), books.single().formats.flatMap { it.files }.mapNotNull { it.fileId })
+        assertEquals(
+            listOf("book.epub", "book.pdf"),
+            books.single().formats.flatMap { it.files }.mapNotNull { it.filename }
+        )
     }
 
     @Test
