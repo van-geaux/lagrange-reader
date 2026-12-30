@@ -836,6 +836,7 @@ internal fun ReaderConfigurationFormat.tapZoneTutorialPreferenceTitleRes(): Int 
 }
 
 private val CATALOG_GRID_PADDING = 16.dp
+private val SERIES_CATALOG_CARD_BOTTOM_PADDING = 4.dp
 private val CATALOG_JUMP_RAIL_END_PADDING = 32.dp
 private const val AUTO_LARGE_LIBRARY_CARD_MIN_WIDTH_DP = 600
 
@@ -5287,7 +5288,7 @@ private fun SeriesCatalogScreen(
                 bottom = CATALOG_GRID_PADDING
             ),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
         if (showInitialSkeleton) {
             items(exactSkeletonCount ?: 0, key = { "catalog-series-skeleton-$it" }) { index ->
@@ -5335,6 +5336,7 @@ private fun SeriesCatalogScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(bottom = SERIES_CATALOG_CARD_BOTTOM_PADDING)
                     .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small) else Modifier)
                     .testTag("series_card_$seriesKey")
                     .then(selectModifier),
