@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12087,7 +12088,8 @@ private fun BookCover(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     targetSize: IntSize? = null,
-    progressPercentOverride: Float? = book.progressPercent
+    progressPercentOverride: Float? = book.progressPercent,
+    useIntrinsicAspectRatio: Boolean = false
 ) {
     val targetWidth = targetSize?.width ?: DEFAULT_COVER_DECODE_WIDTH
     val targetHeight = targetSize?.height ?: DEFAULT_COVER_DECODE_HEIGHT
@@ -12095,7 +12097,9 @@ private fun BookCover(
     // and then a second one on every return to a screen, and each is a full refresh on e-ink.
     val cachedBitmap = remember(
         book.id,
+        book.mediaKind,
         book.coverUrl,
+        book.audiobookCoverUrl,
         book.updatedAtMillis,
         targetWidth,
         targetHeight
@@ -12105,7 +12109,9 @@ private fun BookCover(
     val bitmap by produceState<Bitmap?>(
         initialValue = cachedBitmap,
         book.id,
+        book.mediaKind,
         book.coverUrl,
+        book.audiobookCoverUrl,
         book.updatedAtMillis,
         targetWidth,
         targetHeight
@@ -12113,6 +12119,11 @@ private fun BookCover(
         value = loadScaledCover(book, coverLoader, targetWidth, targetHeight)
     }
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    val displayAspectRatio = if (useIntrinsicAspectRatio && imageBitmap != null) {
+        intrinsicCoverAspectRatio(imageBitmap.width, imageBitmap.height)
+    } else {
+        book.coverAspectRatio.widthToHeight
+    }
     val colors = listOf(
         MaterialTheme.colorScheme.primaryContainer,
         MaterialTheme.colorScheme.tertiaryContainer
@@ -12121,7 +12132,13 @@ private fun BookCover(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(book.coverAspectRatio.widthToHeight)
+            .then(
+                if (useIntrinsicAspectRatio && imageBitmap != null) {
+                    Modifier.wrapContentHeight()
+                } else {
+                    Modifier.aspectRatio(displayAspectRatio)
+                }
+            )
             .testTag("book-cover-${book.id}")
             .clip(MaterialTheme.shapes.small)
             .background(Brush.linearGradient(colors))
@@ -12132,8 +12149,12 @@ private fun BookCover(
             Image(
                 bitmap = imageBitmap,
                 contentDescription = coverDescription,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                modifier = if (useIntrinsicAspectRatio) {
+                    Modifier.fillMaxWidth().wrapContentHeight()
+                } else {
+                    Modifier.fillMaxSize()
+                },
+                contentScale = if (useIntrinsicAspectRatio) ContentScale.Fit else ContentScale.Crop
             )
         } else {
         Text(
@@ -12172,6 +12193,11 @@ private fun BookCover(
             }
         }
     }
+}
+
+internal fun intrinsicCoverAspectRatio(width: Int, height: Int): Float {
+    if (width <= 0 || height <= 0) return CoverAspectRatio.PORTRAIT.widthToHeight
+    return (width.toFloat() / height.toFloat()).coerceIn(1f / 3f, 3f)
 }
 
 private suspend fun loadScaledCover(
@@ -12221,10 +12247,19 @@ internal fun coverBitmapCacheKey(
     targetWidth: Int = DEFAULT_COVER_DECODE_WIDTH,
     targetHeight: Int = DEFAULT_COVER_DECODE_HEIGHT
 ): String = buildString {
-    append(book.coverUrl ?: "book:${book.id}")
+    append(coverBitmapSourceIdentity(book))
     book.localPath?.let { append("#local=").append(it) }
     book.updatedAtMillis?.let { append("#updated=").append(it) }
     append("#target=").append(targetWidth).append('x').append(targetHeight)
+}
+
+internal fun coverBitmapSourceIdentity(book: BookSummary): String {
+    val sourceUrl = if (book.mediaKind == MediaKind.AUDIO) {
+        book.audiobookCoverUrl ?: book.coverUrl
+    } else {
+        book.coverUrl ?: book.audiobookCoverUrl
+    }
+    return "${book.mediaKind}:${sourceUrl ?: "book:${book.id}"}"
 }
 
 internal fun decodeCoverBitmap(bytes: ByteArray, targetWidth: Int, targetHeight: Int): Bitmap? {
@@ -15757,6 +15792,10 @@ internal fun BookDetails(
     if (showCoverViewer) {
         FullScreenCoverViewer(
             book = displayBook,
+            coverOptions = bookCoverViewerOptions(
+                displayBook,
+                availableFilesForPresentation.map { it.book }
+            ),
             coverLoader = coverLoader,
             onDismiss = { showCoverViewer = false }
         )
@@ -15804,7 +15843,8 @@ internal fun BookDetails(
                                 currentBook,
                                 displayBook,
                                 progressSourceBook
-                            )
+                            ),
+                            useIntrinsicAspectRatio = true
                         )
                     }
                     readingProgressLabel?.let { label ->
@@ -17907,21 +17947,65 @@ private fun physicalDisplayHeightPx(context: Context): Int {
     }
 }
 
+internal fun bookCoverViewerOptions(
+    currentBook: BookSummary,
+    candidates: List<BookSummary>
+): List<BookSummary> {
+    return (listOf(currentBook) + candidates)
+        .filter { book ->
+            val coverUrl = if (book.mediaKind == MediaKind.AUDIO) {
+                book.audiobookCoverUrl ?: book.coverUrl
+            } else {
+                book.coverUrl ?: book.audiobookCoverUrl
+            }
+            !coverUrl.isNullOrBlank()
+        }
+        .distinctBy { book ->
+            val coverUrl = if (book.mediaKind == MediaKind.AUDIO) {
+                book.audiobookCoverUrl ?: book.coverUrl
+            } else {
+                book.coverUrl ?: book.audiobookCoverUrl
+            }
+            // The API can omit the medium-specific URL and return the generic cover URL
+            // for both files. Keep book and audiobook entries selectable because the
+            // cover loader still resolves their medium-specific fallback independently.
+            if (coverUrl.isNullOrBlank()) {
+                "${book.id}:${book.fileId}:${book.mediaKind}"
+            } else {
+                "$coverUrl:${book.mediaKind}"
+            }
+        }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FullScreenCoverViewer(
     book: BookSummary,
+    coverOptions: List<BookSummary> = listOf(book),
     coverLoader: suspend (BookSummary) -> ByteArray?,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var coverBytes by remember(book.id, book.coverUrl, book.updatedAtMillis) { mutableStateOf<ByteArray?>(null) }
+    val resolvedCoverOptions = remember(book, coverOptions) { bookCoverViewerOptions(book, coverOptions) }
+    var selectedBook by remember(book.id, book.fileId) { mutableStateOf(book) }
+    LaunchedEffect(book.id, book.fileId, resolvedCoverOptions) {
+        if (resolvedCoverOptions.none { it.id == selectedBook.id && it.fileId == selectedBook.fileId }) {
+            selectedBook = resolvedCoverOptions.firstOrNull() ?: book
+        }
+    }
+    var coverBytes by remember(
+        selectedBook.id,
+        selectedBook.fileId,
+        selectedBook.coverUrl,
+        selectedBook.audiobookCoverUrl,
+        selectedBook.updatedAtMillis
+    ) { mutableStateOf<ByteArray?>(null) }
     var pendingDownloadBytes by remember { mutableStateOf<ByteArray?>(null) }
     fun showExportResult(result: CoverExportResult) {
         Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
     }
     fun export(bytes: ByteArray) {
-        showExportResult(exportCoverImage(context, book.title, bytes))
+        showExportResult(exportCoverImage(context, selectedBook.title, bytes))
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -17961,9 +18045,16 @@ internal fun FullScreenCoverViewer(
             export(bytes)
         }
     }
-    val bitmap by produceState<Bitmap?>(initialValue = null, book.id, book.coverUrl, book.updatedAtMillis) {
+    val bitmap by produceState<Bitmap?>(
+        initialValue = null,
+        selectedBook.id,
+        selectedBook.fileId,
+        selectedBook.coverUrl,
+        selectedBook.audiobookCoverUrl,
+        selectedBook.updatedAtMillis
+    ) {
         val bytes = try {
-            coverLoader(book)
+            coverLoader(selectedBook)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Throwable) {
@@ -17995,7 +18086,7 @@ internal fun FullScreenCoverViewer(
     val presetZoomScale = 2.5f
     val fullscreenCoverDescription = stringResource(
         R.string.browse_fullscreen_cover_description,
-        book.title
+        selectedBook.title
     )
 
     fun boundedPan(candidate: Offset, currentScale: Float): Offset {
@@ -18095,45 +18186,128 @@ internal fun FullScreenCoverViewer(
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val ratio = book.coverAspectRatio.widthToHeight.coerceAtLeast(0.01f)
-                val coverWidth = minOf(maxWidth, maxHeight * ratio)
-                val coverHeight = minOf(maxHeight, maxWidth / ratio)
-                Box(
-                    modifier = Modifier
-                        .width(coverWidth)
-                        .height(coverHeight)
-                        .onGloballyPositioned { coverLayoutPosition = it.positionInRoot() }
-                        .onSizeChanged { coverLayoutSize = it }
-                        .graphicsLayer(
-                            scaleX = scale,
-                            scaleY = scale,
-                            translationX = panOffset.x,
-                            translationY = panOffset.y
-                        )
-                        .clip(MaterialTheme.shapes.small)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primaryContainer,
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
+                val ratio = bitmap?.let { loadedBitmap ->
+                    intrinsicCoverAspectRatio(loadedBitmap.width, loadedBitmap.height)
+                } ?: selectedBook.coverAspectRatio.widthToHeight.coerceAtLeast(0.01f)
+                val hasCoverChoices = resolvedCoverOptions.size > 1
+                val coverChoiceSpace = if (hasCoverChoices) 108.dp else 0.dp
+                val availableCoverHeight = (maxHeight - coverChoiceSpace).coerceAtLeast(1.dp)
+                val coverWidth = minOf(maxWidth, availableCoverHeight * ratio)
+                val coverHeight = minOf(availableCoverHeight, maxWidth / ratio)
+                val coverViewerMaxWidth = maxWidth
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap!!.asImageBitmap(),
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
-                        )
-                    } else {
-                        Text(
-                            text = book.title.take(1).uppercase(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            style = MaterialTheme.typography.displaySmall
-                        )
+                    Box(
+                        modifier = Modifier
+                            .width(coverWidth)
+                            .height(coverHeight)
+                            .onGloballyPositioned { coverLayoutPosition = it.positionInRoot() }
+                            .onSizeChanged { coverLayoutSize = it }
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = panOffset.x,
+                                translationY = panOffset.y
+                            )
+                            .clip(MaterialTheme.shapes.small)
+                            .then(
+                                if (bitmap == null) {
+                                    Modifier.background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.primaryContainer,
+                                                MaterialTheme.colorScheme.tertiaryContainer
+                                            )
+                                        )
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap!!.asImageBitmap(),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else {
+                            Text(
+                                text = selectedBook.title.take(1).uppercase(),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                style = MaterialTheme.typography.displaySmall
+                            )
+                        }
+                    }
+                    if (hasCoverChoices) {
+                        LazyRow(
+                            modifier = Modifier
+                                .testTag("book-cover-viewer-options")
+                                .widthIn(max = coverViewerMaxWidth),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            contentPadding = PaddingValues(horizontal = 4.dp)
+                        ) {
+                            itemsIndexed(
+                                items = resolvedCoverOptions,
+                                key = { _, option -> "${option.id}:${option.fileId}:${option.coverUrl}:${option.audiobookCoverUrl}" }
+                            ) { index, option ->
+                                val selected = option.id == selectedBook.id && option.fileId == selectedBook.fileId
+                                val label = stringResource(
+                                    if (option.mediaKind == MediaKind.AUDIO) {
+                                        R.string.browse_cover_option_audiobook
+                                    } else {
+                                        R.string.browse_cover_option_book
+                                    }
+                                )
+                                val optionDescription = stringResource(
+                                    R.string.browse_cover_option_description,
+                                    label,
+                                    option.title
+                                )
+                                val selectedDescription = stringResource(
+                                    R.string.browse_cover_option_selected
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(64.dp)
+                                        .wrapContentHeight()
+                                        .clip(MaterialTheme.shapes.small)
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clickable {
+                                            selectedBook = option
+                                            resetTransform()
+                                        }
+                                        .semantics {
+                                            contentDescription = optionDescription
+                                            stateDescription = if (selected) {
+                                                selectedDescription
+                                            } else {
+                                                ""
+                                            }
+                                        }
+                                        .testTag("book-cover-viewer-option-$index"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    BookCover(
+                                        option,
+                                        coverLoader,
+                                        targetSize = IntSize(128, 168),
+                                        useIntrinsicAspectRatio = true
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

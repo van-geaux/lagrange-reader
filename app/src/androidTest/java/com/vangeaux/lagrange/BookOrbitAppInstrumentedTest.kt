@@ -5322,6 +5322,46 @@ class BookOrbitAppInstrumentedTest {
         }
     }
 
+    @Test
+    fun fullscreenBookCoverViewerShowsAndSelectsAlternateAudiobookCover() {
+        val book = BookSummary(
+            libraryId = "library",
+            id = "book-1",
+            fileId = "file-book",
+            title = "Cover Test",
+            format = "epub",
+            mediaKind = MediaKind.EPUB,
+            coverUrl = "https://books.example.test/book-cover"
+        )
+        val audiobook = book.copy(
+            fileId = "file-audio",
+            format = "m4b",
+            mediaKind = MediaKind.AUDIO,
+            audiobookCoverUrl = "https://books.example.test/audio-cover",
+            coverAspectRatio = CoverAspectRatio.SQUARE
+        )
+
+        composeRule.setContent {
+            BookOrbitTheme {
+                FullScreenCoverViewer(
+                    book = book,
+                    coverOptions = listOf(book, audiobook),
+                    coverLoader = { ByteArray(0) },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("book-cover-viewer-options").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-cover-viewer-option-0")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected cover"))
+        composeRule.onNodeWithTag("book-cover-viewer-option-1").performClick()
+        composeRule.onNodeWithTag("book-cover-viewer-option-1")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected cover"))
+        composeRule.onNodeWithTag("book-cover-viewer-option-0")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, ""))
+    }
+
 }
 
 internal class InstrumentedFakeDataSource : BookOrbitDataSource {
