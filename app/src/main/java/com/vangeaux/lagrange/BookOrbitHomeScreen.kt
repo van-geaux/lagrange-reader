@@ -5333,15 +5333,20 @@ private fun SeriesCatalogScreen(
                     selectedSeriesIds = toggledSeriesSelection(selectedSeriesIds, series.id)
                 }
             )
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 2.dp, end = 2.dp, bottom = SERIES_CATALOG_CARD_BOTTOM_PADDING)
+                    .padding(bottom = SERIES_CATALOG_CARD_BOTTOM_PADDING)
                     .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small) else Modifier)
                     .testTag("series_card_$seriesKey")
-                    .then(selectModifier),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                    .then(selectModifier)
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (selected) 4.dp else 0.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
                 BookCardCoverSlot(
                     BookSummary(
                         libraryId = "",
@@ -5367,6 +5372,7 @@ private fun SeriesCatalogScreen(
                     )
                 }
             }
+        }
         }
         }
         if (hasJumpRail) {
