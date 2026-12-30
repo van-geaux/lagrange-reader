@@ -3401,6 +3401,10 @@ internal fun NativeLibraryBrowserScreen(
                         modifier = Modifier.padding(contentPadding),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
+                        seriesDetailLoader = seriesDetailLibraryLoader,
+                        onBulkDownload = requestBulkDownload,
+                        onDeleteLocalCopies = onDeleteLocalCopies,
+                        onMarkAsStatus = onMarkAsStatus,
                         onSeriesSelected = if (seriesDetailAvailable) {
                             { series -> openSeries(series.id, series.name, series.libraryId) }
                         } else null
@@ -3420,6 +3424,10 @@ internal fun NativeLibraryBrowserScreen(
                         modifier = Modifier.padding(contentPadding),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
+                        seriesDetailLoader = seriesDetailLibraryLoader,
+                        onBulkDownload = requestBulkDownload,
+                        onDeleteLocalCopies = onDeleteLocalCopies,
+                        onMarkAsStatus = onMarkAsStatus,
                         onSeriesSelected = if (seriesDetailAvailable) {
                             { series -> openSeries(series.id, series.name, series.libraryId) }
                         } else null
@@ -3564,6 +3572,10 @@ internal fun NativeLibraryBrowserScreen(
                                     modifier = Modifier.padding(contentPadding),
                                     loader = seriesCatalogLoader,
                                     imageLoader = catalogImageLoader,
+                                    seriesDetailLoader = seriesDetailLibraryLoader,
+                                    onBulkDownload = requestBulkDownload,
+                                    onDeleteLocalCopies = onDeleteLocalCopies,
+                                    onMarkAsStatus = onMarkAsStatus,
                                     onSeriesSelected = if (seriesDetailAvailable) {
                                         { series -> openSeries(series.id, series.name, series.libraryId) }
                                     } else null
@@ -4801,6 +4813,10 @@ private fun SeriesCatalogScreen(
     modifier: Modifier,
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
+    seriesDetailLoader: (suspend (String, String?) -> SeriesDetailInfo?)? = null,
+    onBulkDownload: ((String, List<BookSummary>) -> Unit)? = null,
+    onDeleteLocalCopies: ((List<BookSummary>) -> Unit)? = null,
+    onMarkAsStatus: ((BookSummary, BookReadStatus) -> Unit)? = null,
     onSeriesSelected: ((SeriesSummary) -> Unit)?
 ): Unit = key(catalogScope, sessionGeneration, persistenceKey) {
     val lockedFilter = appPreferences.lockedSeriesFilters[persistenceKey]
@@ -4866,6 +4882,16 @@ private fun SeriesCatalogScreen(
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val navigationMotionDisabled = LocalNavigationMotionDisabled.current
+    suspend fun resolveSelectedSeriesBooks(): List<BookSummary> = selectedSeries
+        .flatMap { series ->
+            seriesDetailLoader?.invoke(series.id, series.libraryId)?.books
+                ?.takeIf { it.isNotEmpty() }
+                ?: books.filter { book ->
+                    book.seriesId == series.id || book.seriesName.equals(series.name, ignoreCase = true)
+                }
+        }
+        .distinctBy { it.id }
+
     suspend fun loadCatalogFromLoader(activeFilter: SeriesCatalogFilter): SeriesCatalogPage =
         UiCacheForegroundLoads.run {
             withContext(Dispatchers.IO) {
@@ -5074,6 +5100,7 @@ private fun SeriesCatalogScreen(
         }
     }
     val sourceItems = items
+    val seriesDownloadScopeLabel = stringResource(R.string.browse_this_series)
     val hasLocalBooks = books.isNotEmpty()
     var projection by remember(query, initialFilter, filter) { mutableStateOf<SeriesCatalogProjection?>(null) }
     LaunchedEffect(query, initialFilter, filter, sourceItems, books) {
@@ -5121,6 +5148,33 @@ private fun SeriesCatalogScreen(
                     selectedCount = selectedSeries.size,
                     totalCount = sourceItems.size,
                     onSelectAll = { selectedSeriesIds = sourceItems.mapTo(linkedSetOf(), ::seriesCatalogItemKey) },
+                    onMarkAsStatus = onMarkAsStatus?.let { mark ->
+                        { status ->
+                            scope.launch {
+                                resolveSelectedSeriesBooks().forEach { book -> mark(book, status) }
+                                selectedSeriesIds = emptySet()
+                            }
+                        }
+                    },
+                    onDownloadSelected = onBulkDownload?.let { download ->
+                        {
+                            scope.launch {
+                                download(
+                                    seriesDownloadScopeLabel,
+                                    resolveSelectedSeriesBooks()
+                                )
+                                selectedSeriesIds = emptySet()
+                            }
+                        }
+                    },
+                    onDeleteLocalCopies = onDeleteLocalCopies?.let { delete ->
+                        {
+                            scope.launch {
+                                delete(resolveSelectedSeriesBooks())
+                                selectedSeriesIds = emptySet()
+                            }
+                        }
+                    },
                     onClearSelection = { selectedSeriesIds = emptySet() }
                 )
             } else {
@@ -5317,8 +5371,12 @@ private fun SeriesSelectionToolbar(
     selectedCount: Int,
     totalCount: Int,
     onSelectAll: () -> Unit,
+    onMarkAsStatus: ((BookReadStatus) -> Unit)?,
+    onDownloadSelected: (() -> Unit)?,
+    onDeleteLocalCopies: (() -> Unit)?,
     onClearSelection: () -> Unit
 ) {
+    var showStatusMenu by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth().testTag("series_selection_toolbar")) {
         Text(stringResource(R.string.browse_selected_count, selectedCount), style = MaterialTheme.typography.titleMedium)
         Row(
@@ -5332,7 +5390,51 @@ private fun SeriesSelectionToolbar(
             ) {
                 Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.browse_select_all))
             }
-            IconButton(onClick = onClearSelection, modifier = Modifier.testTag("series_clear_selection")) {
+            onMarkAsStatus?.let { mark ->
+                Box {
+                    IconButton(
+                        onClick = { showStatusMenu = true },
+                        modifier = Modifier.testTag("series_selection_mark_as")
+                    ) {
+                        Icon(Icons.Default.DoneAll, contentDescription = stringResource(R.string.browse_mark_as))
+                    }
+                    BookDetailReadingStatusMenu(
+                        expanded = showStatusMenu,
+                        currentStatus = null,
+                        onDismissRequest = { showStatusMenu = false },
+                        onStatusSelected = { status ->
+                            mark(status)
+                            showStatusMenu = false
+                        }
+                    )
+                }
+            }
+            onDownloadSelected?.let { download ->
+                IconButton(
+                    onClick = download,
+                    modifier = Modifier.testTag("series_selection_download_local")
+                ) {
+                    Icon(
+                        Icons.Default.DownloadForOffline,
+                        contentDescription = stringResource(R.string.browse_download_local)
+                    )
+                }
+            }
+            onDeleteLocalCopies?.let { delete ->
+                IconButton(
+                    onClick = delete,
+                    modifier = Modifier.testTag("series_selection_delete_local")
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.browse_delete_local)
+                    )
+                }
+            }
+            IconButton(
+                onClick = onClearSelection,
+                modifier = Modifier.testTag("series_clear_selection")
+            ) {
                 Icon(Icons.Default.Close, contentDescription = stringResource(R.string.browse_clear_selection))
             }
         }
