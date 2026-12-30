@@ -18157,7 +18157,9 @@ internal fun FullScreenCoverViewer(
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val ratio = selectedBook.coverAspectRatio.widthToHeight.coerceAtLeast(0.01f)
+                val ratio = bitmap?.let { loadedBitmap ->
+                    intrinsicCoverAspectRatio(loadedBitmap.width, loadedBitmap.height)
+                } ?: selectedBook.coverAspectRatio.widthToHeight.coerceAtLeast(0.01f)
                 val hasCoverChoices = resolvedCoverOptions.size > 1
                 val coverChoiceSpace = if (hasCoverChoices) 108.dp else 0.dp
                 val availableCoverHeight = (maxHeight - coverChoiceSpace).coerceAtLeast(1.dp)
@@ -18181,13 +18183,19 @@ internal fun FullScreenCoverViewer(
                                 translationY = panOffset.y
                             )
                             .clip(MaterialTheme.shapes.small)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.primaryContainer,
-                                        MaterialTheme.colorScheme.tertiaryContainer
+                            .then(
+                                if (bitmap == null) {
+                                    Modifier.background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.primaryContainer,
+                                                MaterialTheme.colorScheme.tertiaryContainer
+                                            )
+                                        )
                                     )
-                                )
+                                } else {
+                                    Modifier
+                                }
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -18212,6 +18220,7 @@ internal fun FullScreenCoverViewer(
                                 .testTag("book-cover-viewer-options")
                                 .widthIn(max = coverViewerMaxWidth),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Bottom,
                             contentPadding = PaddingValues(horizontal = 4.dp)
                         ) {
                             itemsIndexed(
