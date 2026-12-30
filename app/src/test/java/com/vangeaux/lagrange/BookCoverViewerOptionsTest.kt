@@ -93,4 +93,18 @@ class BookCoverViewerOptionsTest {
         assertTrue(coverBitmapSourceIdentity(book) != coverBitmapSourceIdentity(genericAudio))
         assertTrue(coverBitmapCacheKey(book) != coverBitmapCacheKey(genericAudio))
     }
+
+    @Test
+    fun `intrinsic cover aspect ratio preserves normal dimensions and clamps extremes`() {
+        assertEquals(1f, intrinsicCoverAspectRatio(1000, 1000))
+        assertEquals(2f / 3f, intrinsicCoverAspectRatio(1000, 1500), 0.0001f)
+        assertEquals(3f, intrinsicCoverAspectRatio(3000, 1000))
+        assertEquals(1f / 3f, intrinsicCoverAspectRatio(1000, 3000))
+    }
+
+    @Test
+    fun `intrinsic cover aspect ratio falls back for invalid dimensions`() {
+        assertEquals(CoverAspectRatio.PORTRAIT.widthToHeight, intrinsicCoverAspectRatio(0, 1000))
+        assertEquals(CoverAspectRatio.PORTRAIT.widthToHeight, intrinsicCoverAspectRatio(1000, 0))
+    }
 }

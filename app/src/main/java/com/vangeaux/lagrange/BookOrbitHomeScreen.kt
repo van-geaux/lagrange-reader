@@ -12058,7 +12058,8 @@ private fun BookCover(
     book: BookSummary,
     coverLoader: suspend (BookSummary) -> ByteArray?,
     targetSize: IntSize? = null,
-    progressPercentOverride: Float? = book.progressPercent
+    progressPercentOverride: Float? = book.progressPercent,
+    useIntrinsicAspectRatio: Boolean = false
 ) {
     val targetWidth = targetSize?.width ?: DEFAULT_COVER_DECODE_WIDTH
     val targetHeight = targetSize?.height ?: DEFAULT_COVER_DECODE_HEIGHT
@@ -12088,6 +12089,11 @@ private fun BookCover(
         value = loadScaledCover(book, coverLoader, targetWidth, targetHeight)
     }
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+    val displayAspectRatio = if (useIntrinsicAspectRatio && imageBitmap != null) {
+        intrinsicCoverAspectRatio(imageBitmap.width, imageBitmap.height)
+    } else {
+        book.coverAspectRatio.widthToHeight
+    }
     val colors = listOf(
         MaterialTheme.colorScheme.primaryContainer,
         MaterialTheme.colorScheme.tertiaryContainer
@@ -12096,7 +12102,7 @@ private fun BookCover(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(book.coverAspectRatio.widthToHeight)
+            .aspectRatio(displayAspectRatio)
             .testTag("book-cover-${book.id}")
             .clip(MaterialTheme.shapes.small)
             .background(Brush.linearGradient(colors))
@@ -12108,7 +12114,7 @@ private fun BookCover(
                 bitmap = imageBitmap,
                 contentDescription = coverDescription,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = if (useIntrinsicAspectRatio) ContentScale.Fit else ContentScale.Crop
             )
         } else {
         Text(
@@ -12147,6 +12153,11 @@ private fun BookCover(
             }
         }
     }
+}
+
+internal fun intrinsicCoverAspectRatio(width: Int, height: Int): Float {
+    if (width <= 0 || height <= 0) return CoverAspectRatio.PORTRAIT.widthToHeight
+    return (width.toFloat() / height.toFloat()).coerceIn(1f / 3f, 3f)
 }
 
 private suspend fun loadScaledCover(
@@ -15792,7 +15803,8 @@ internal fun BookDetails(
                                 currentBook,
                                 displayBook,
                                 progressSourceBook
-                            )
+                            ),
+                            useIntrinsicAspectRatio = true
                         )
                     }
                     readingProgressLabel?.let { label ->
