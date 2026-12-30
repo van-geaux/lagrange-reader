@@ -5336,7 +5336,7 @@ private fun SeriesCatalogScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = SERIES_CATALOG_CARD_BOTTOM_PADDING)
+                    .padding(start = 2.dp, end = 2.dp, bottom = SERIES_CATALOG_CARD_BOTTOM_PADDING)
                     .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small) else Modifier)
                     .testTag("series_card_$seriesKey")
                     .then(selectModifier),
