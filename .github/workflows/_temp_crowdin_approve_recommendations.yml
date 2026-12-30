@@ -31,16 +31,17 @@ jobs:
               except urllib.error.HTTPError as e: raise RuntimeError(f'{method} {url} HTTP {e.code}: {e.read().decode("utf-8","replace")}')
           candidates=[]
           for lang in languages:
-            for fid in file_ids:
+            for fid in [None]:
               offset=0
               while True:
-                page=req('GET',f'{base}/translations?languageId={lang}&fileId={fid}&limit=500&offset={offset}')
+                suffix='' if fid is None else f'&fileId={fid}'
+                page=req('GET',f'{base}/translations?languageId={lang}&limit=500&offset={offset}{suffix}')
                 rows=page.get('data',[])
                 for row in rows:
                   t=row.get('data',row)
                   created=t.get('createdAt') or ''
                   if created >= cutoff and not t.get('approvals'):
-                    candidates.append({'id':t['id'],'language':lang,'fileId':fid,'createdAt':created})
+                    candidates.append({'id':t['id'],'language':lang,'fileId':t.get('fileId', fid),'createdAt':created})
                 pg=page.get('pagination',{})
                 if len(rows)<500 or not pg.get('hasNext'): break
                 offset += len(rows)
