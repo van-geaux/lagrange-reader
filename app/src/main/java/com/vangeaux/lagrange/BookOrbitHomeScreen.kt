@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12102,7 +12103,13 @@ private fun BookCover(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(displayAspectRatio)
+            .then(
+                if (useIntrinsicAspectRatio && imageBitmap != null) {
+                    Modifier.wrapContentHeight()
+                } else {
+                    Modifier.aspectRatio(displayAspectRatio)
+                }
+            )
             .testTag("book-cover-${book.id}")
             .clip(MaterialTheme.shapes.small)
             .background(Brush.linearGradient(colors))
@@ -12113,7 +12120,11 @@ private fun BookCover(
             Image(
                 bitmap = imageBitmap,
                 contentDescription = coverDescription,
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (useIntrinsicAspectRatio) {
+                    Modifier.fillMaxWidth().wrapContentHeight()
+                } else {
+                    Modifier.fillMaxSize()
+                },
                 contentScale = if (useIntrinsicAspectRatio) ContentScale.Fit else ContentScale.Crop
             )
         } else {
