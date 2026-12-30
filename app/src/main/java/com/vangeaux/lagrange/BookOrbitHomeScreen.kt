@@ -3401,6 +3401,7 @@ internal fun NativeLibraryBrowserScreen(
                         modifier = Modifier.padding(contentPadding),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
+                        bookDetailLoader = bookDetailLoader,
                         seriesDetailLoader = seriesDetailLibraryLoader,
                         onBulkDownload = requestBulkDownload,
                         onDeleteLocalCopies = onDeleteLocalCopies,
@@ -3424,6 +3425,7 @@ internal fun NativeLibraryBrowserScreen(
                         modifier = Modifier.padding(contentPadding),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
+                        bookDetailLoader = bookDetailLoader,
                         seriesDetailLoader = seriesDetailLibraryLoader,
                         onBulkDownload = requestBulkDownload,
                         onDeleteLocalCopies = onDeleteLocalCopies,
@@ -3572,6 +3574,7 @@ internal fun NativeLibraryBrowserScreen(
                                     modifier = Modifier.padding(contentPadding),
                                     loader = seriesCatalogLoader,
                                     imageLoader = catalogImageLoader,
+                                    bookDetailLoader = bookDetailLoader,
                                     seriesDetailLoader = seriesDetailLibraryLoader,
                                     onBulkDownload = requestBulkDownload,
                                     onDeleteLocalCopies = onDeleteLocalCopies,
@@ -4813,6 +4816,7 @@ private fun SeriesCatalogScreen(
     modifier: Modifier,
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
+    bookDetailLoader: suspend (BookSummary) -> BookDetailInfo? = { null },
     seriesDetailLoader: (suspend (String, String?) -> SeriesDetailInfo?)? = null,
     onBulkDownload: ((String, List<BookSummary>) -> Unit)? = null,
     onDeleteLocalCopies: ((List<BookSummary>) -> Unit)? = null,
@@ -4891,6 +4895,15 @@ private fun SeriesCatalogScreen(
                 }
         }
         .distinctBy { it.id }
+    var showSeriesFileSelection by remember(query, initialFilter) { mutableStateOf(false) }
+    var seriesFileSelectionCandidates by remember(query, initialFilter) {
+        mutableStateOf<List<BookSummary>?>(null)
+    }
+    var seriesSelectedFileIds by remember(query, initialFilter) { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingSeriesLocalDeletes by remember(query, initialFilter) {
+        mutableStateOf<List<BookSummary>?>(null)
+    }
+    val activeSeriesFileSelectionCandidates = seriesFileSelectionCandidates.orEmpty()
 
     suspend fun loadCatalogFromLoader(activeFilter: SeriesCatalogFilter): SeriesCatalogPage =
         UiCacheForegroundLoads.run {
@@ -5123,6 +5136,58 @@ private fun SeriesCatalogScreen(
     val showUnknownLoading = rememberDelayedSkeletonVisible(
         isLoading = isLoading && sourceItems.isEmpty() && seriesCountHint == null
     )
+    if (showSeriesFileSelection) {
+        SeriesFileSelectionDialog(
+            candidates = activeSeriesFileSelectionCandidates,
+            bookDetailLoader = bookDetailLoader,
+            selectedFileIds = seriesSelectedFileIds,
+            onSelectedFileIdsChange = { seriesSelectedFileIds = it },
+            onDismissRequest = {
+                showSeriesFileSelection = false
+                seriesFileSelectionCandidates = null
+            },
+            onConfirm = { selection ->
+                showSeriesFileSelection = false
+                seriesFileSelectionCandidates = null
+                if (selection.isNotEmpty()) {
+                    onBulkDownload?.invoke(seriesDownloadScopeLabel, selection)
+                    selectedSeriesIds = emptySet()
+                }
+            },
+            title = stringResource(R.string.browse_select_downloads),
+            confirmLabel = R.string.common_continue
+        )
+    }
+    pendingSeriesLocalDeletes?.let { booksToDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingSeriesLocalDeletes = null },
+            title = {
+                Text(
+                    if (booksToDelete.size == 1) {
+                        stringResource(R.string.browse_delete_local_copy_title)
+                    } else {
+                        stringResource(R.string.browse_delete_local_copies_title, booksToDelete.size)
+                    }
+                )
+            },
+            text = { Text(stringResource(R.string.browse_delete_files_full_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingSeriesLocalDeletes = null
+                        onDeleteLocalCopies?.invoke(booksToDelete)
+                        selectedSeriesIds = emptySet()
+                    },
+                    modifier = Modifier.testTag("confirm-delete-series-catalog-local-copies")
+                ) { Text(stringResource(R.string.browse_delete_local)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSeriesLocalDeletes = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
     PullToRefreshLayout(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -5156,22 +5221,29 @@ private fun SeriesCatalogScreen(
                             }
                         }
                     },
-                    onDownloadSelected = onBulkDownload?.let { download ->
+                    onDownloadSelected = onBulkDownload?.let {
                         {
                             scope.launch {
-                                download(
-                                    seriesDownloadScopeLabel,
-                                    resolveSelectedSeriesBooks()
-                                )
-                                selectedSeriesIds = emptySet()
+                                val candidates = seriesSelectableFiles(resolveSelectedSeriesBooks())
+                                if (candidates.isNotEmpty()) {
+                                    seriesFileSelectionCandidates = candidates
+                                    seriesSelectedFileIds = defaultSeriesFileSelection(candidates)
+                                    showSeriesFileSelection = true
+                                }
                             }
                         }
                     },
                     onDeleteLocalCopies = onDeleteLocalCopies?.let { delete ->
                         {
                             scope.launch {
-                                delete(resolveSelectedSeriesBooks())
-                                selectedSeriesIds = emptySet()
+                                val localBooks = resolveSelectedSeriesBooks().filter {
+                                    it.isDownloaded || !it.localPath.isNullOrBlank()
+                                }
+                                if (localBooks.isNotEmpty()) {
+                                    pendingSeriesLocalDeletes = seriesSelectableFiles(localBooks)
+                                } else {
+                                    selectedSeriesIds = emptySet()
+                                }
                             }
                         }
                     },
