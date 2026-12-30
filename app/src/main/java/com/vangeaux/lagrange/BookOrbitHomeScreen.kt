@@ -18237,7 +18237,7 @@ internal fun FullScreenCoverViewer(
                                 Box(
                                     modifier = Modifier
                                         .width(64.dp)
-                                        .height(84.dp)
+                                        .wrapContentHeight()
                                         .clip(MaterialTheme.shapes.small)
                                         .then(
                                             if (selected) {
@@ -18261,7 +18261,12 @@ internal fun FullScreenCoverViewer(
                                         .testTag("book-cover-viewer-option-$index"),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    BookCover(option, coverLoader, targetSize = IntSize(128, 168))
+                                    BookCover(
+                                        option,
+                                        coverLoader,
+                                        targetSize = IntSize(128, 168),
+                                        useIntrinsicAspectRatio = true
+                                    )
                                 }
                             }
                         }
