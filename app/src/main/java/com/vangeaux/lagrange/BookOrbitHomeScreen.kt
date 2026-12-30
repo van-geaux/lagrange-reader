@@ -2973,6 +2973,7 @@ internal fun NativeLibraryBrowserScreen(
                             libraryBookCatalogAvailable = libraryBookCatalogAvailable,
                             libraryCatalogNavigationAvailable = libraryCatalogNavigationAvailable,
                             seriesCatalogLoader = seriesCatalogLoader,
+                            seriesDetailLoader = seriesDetailLibraryLoader,
                             catalogImageLoader = catalogImageLoader,
                             localBooksLoader = localBooksLoader,
                             coverLoader = coverLoader,
@@ -12730,6 +12731,7 @@ private fun LibraryContentScreen(
     libraryBookCatalogAvailable: Boolean,
     libraryCatalogNavigationAvailable: Boolean,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
+    seriesDetailLoader: (suspend (String, String?) -> SeriesDetailInfo?)? = null,
     catalogImageLoader: suspend (String) -> ByteArray?,
     localBooksLoader: suspend () -> List<BookSummary>?,
     coverLoader: suspend (BookSummary) -> ByteArray?,
@@ -12956,6 +12958,11 @@ private fun LibraryContentScreen(
                         modifier = Modifier.fillMaxSize(),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
+                        bookDetailLoader = bookDetailLoader,
+                        seriesDetailLoader = seriesDetailLoader,
+                        onBulkDownload = onBulkDownload,
+                        onDeleteLocalCopies = onDeleteLocalCopies,
+                        onMarkAsStatus = onMarkAsStatus,
                         onSeriesSelected = onSeriesSelected?.let { select ->
                             { series -> select(series.id, series.name) }
                         }
