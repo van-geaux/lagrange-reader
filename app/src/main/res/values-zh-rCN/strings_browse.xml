@@ -285,6 +285,7 @@
     <string name="browse_more_options_for">%1$s 的更多操作</string>
     <string name="browse_cover_for">%1$s 的封面</string>
     <string name="browse_book_number">第 %1$s 本</string>
+    <string name="browse_series_index_label">#%1$s ·</string>
     <string name="browse_narrated_by">演播：%1$s</string>
     <string name="browse_file_unknown_format">未知</string>
     <string name="browse_file_unnamed">未命名文件</string>

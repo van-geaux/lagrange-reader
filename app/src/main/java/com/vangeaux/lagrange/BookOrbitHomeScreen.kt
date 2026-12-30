@@ -5971,7 +5971,8 @@ private fun CombinedBookPosterText(
     book: BookSummary,
     displayTitle: String,
     seriesMetadata: String,
-    statusText: String?
+    statusText: String?,
+    separateSeriesIndex: Boolean = false
 ) {
     val formats = remember(book.availableFormats, book.format, book.mediaKind) {
         bookAvailableFormatsForDisplay(book)
@@ -6028,14 +6029,40 @@ private fun CombinedBookPosterText(
             style = MaterialTheme.typography.titleMedium
         )
         if (seriesMetadata.isNotBlank()) {
-            Text(
-                text = seriesMetadata,
-                modifier = Modifier.fillMaxWidth(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
-            )
+            if (separateSeriesIndex && book.seriesIndex != null && !book.seriesName.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.browse_series_index_label,
+                            formatSeriesIndex(book.seriesIndex)
+                        ),
+                        modifier = Modifier.padding(end = 4.dp),
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = book.seriesName,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            } else {
+                Text(
+                    text = seriesMetadata,
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
         statusText?.let { value ->
             Text(
@@ -6247,6 +6274,7 @@ internal fun BookPosterCard(
     ) {
         Box(modifier = Modifier.clip(CardDefaults.shape)) {
             Column(
+                modifier = Modifier.padding(bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Box {
@@ -6262,7 +6290,8 @@ internal fun BookPosterCard(
                     book = book,
                     displayTitle = displayTitle,
                     seriesMetadata = secondaryMetadata,
-                    statusText = statusText
+                    statusText = statusText,
+                    separateSeriesIndex = isBookCard
                 )
             }
         }
@@ -13973,7 +14002,7 @@ private fun LibraryBooks(
                 bottom = CATALOG_GRID_PADDING
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
         val showLoading = state.isLoadingBooks && state.books.isEmpty() && loadingItemCount != 0
         if (showLoading) {
