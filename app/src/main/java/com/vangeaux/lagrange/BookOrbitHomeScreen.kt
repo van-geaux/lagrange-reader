@@ -6034,7 +6034,10 @@ private fun CombinedBookPosterText(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "#${formatSeriesIndex(book.seriesIndex)} ·",
+                        text = stringResource(
+                            R.string.browse_series_index_label,
+                            formatSeriesIndex(book.seriesIndex)
+                        ),
                         modifier = Modifier.padding(end = 4.dp),
                         maxLines = 1,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
