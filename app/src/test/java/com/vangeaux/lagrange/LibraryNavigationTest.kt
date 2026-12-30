@@ -103,6 +103,13 @@ class LibraryNavigationTest {
     }
 
     @Test
+    fun `active jump rail prefers the label from the actually visible item`() {
+        val targets = listOf('A' to 12, 'T' to 0)
+
+        assertEquals('A', activeCatalogJumpLabel(0, targets, visibleLabel = 'A'))
+    }
+
+    @Test
     fun `active jump rail label defaults to the first represented target before its index`() {
         assertEquals('A', activeCatalogJumpLabel(-1, listOf('A' to 3, 'M' to 40)))
         assertEquals(null, activeCatalogJumpLabel(-1, emptyList()))

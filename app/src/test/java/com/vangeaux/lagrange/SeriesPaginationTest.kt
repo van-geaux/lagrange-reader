@@ -36,19 +36,40 @@ class SeriesPaginationTest {
     }
 
     @Test
-    fun `series catalog pagination stops when a page adds no distinct series`() = runTest {
+    fun `series catalog pagination continues after duplicate page to reach later series`() = runTest {
+        val requests = mutableListOf<Int>()
+
+        val catalog = loadCompleteSeriesCatalog { requestedPage ->
+            requests += requestedPage
+            when (requestedPage) {
+                0 -> catalogPage(0, total = 4, size = 2, items = listOf(series("alpha", "Alpha"), series("middle", "Middle")))
+                1 -> catalogPage(1, total = 4, size = 2, items = listOf(series("middle", "Duplicate Middle")))
+                2 -> catalogPage(2, total = 4, size = 2, items = listOf(series("zulu", "Zulu")))
+                else -> error("pagination should stop at the response total")
+            }
+        }
+
+        assertEquals(listOf(0, 1, 2), requests)
+        assertEquals(listOf("alpha", "middle", "zulu"), catalog.items.map { it.id })
+        assertEquals(4, catalog.total)
+    }
+
+    @Test
+    fun `series catalog pagination continues after duplicate page until terminal page`() = runTest {
         val requests = mutableListOf<Int>()
 
         val catalog = loadCompleteSeriesCatalog { requestedPage ->
             requests += requestedPage
             if (requestedPage == 0) {
                 catalogPage(0, total = 4, size = 2, items = listOf(series("alpha", "Alpha"), series("middle", "Middle")))
-            } else {
+            } else if (requestedPage == 1) {
                 catalogPage(1, total = 4, size = 2, items = listOf(series("middle", "Duplicate Middle")))
+            } else {
+                catalogPage(2, total = 4, size = 2, items = emptyList())
             }
         }
 
-        assertEquals(listOf(0, 1), requests)
+        assertEquals(listOf(0, 1, 2), requests)
         assertEquals(listOf("alpha", "middle"), catalog.items.map { it.id })
     }
 

@@ -53,7 +53,7 @@ internal class KavitaSeriesCatalogModuleImpl(
                         if (result.items.isEmpty()) snapshotStore.read(serverUrl, libraryId, page) ?: result else result
                     }
             }
-            val jumpRequest = if (page == 0 && filter.includeCounts) {
+            val jumpRequest = if (page == 0) {
                 async {
                     runCatching { catalog.loadSeriesSummaryPage(libraryId, -1) }
                         .onSuccess { snapshotStore.write(serverUrl, libraryId, -1, it) }

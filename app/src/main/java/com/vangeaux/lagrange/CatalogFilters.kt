@@ -113,14 +113,22 @@ data class SeriesCatalogFilter(
     val genre: String? = null,
     val libraryId: String? = null,
     val completion: SeriesCompletionFilter = SeriesCompletionFilter.ALL,
+    val libraryIds: Set<String> = emptySet(),
+    val completions: Set<SeriesCompletionFilter> = emptySet(),
     val sort: SeriesSortOption = SeriesSortOption.NAME,
     val direction: SortDirection = SortDirection.ASCENDING,
     val includeCounts: Boolean = true,
     val homeSection: HomeSection? = null
 ) {
+    val effectiveLibraryIds: Set<String>
+        get() = if (libraryIds.isEmpty()) libraryId?.let(::setOf).orEmpty() else libraryIds
+
+    val effectiveCompletions: Set<SeriesCompletionFilter>
+        get() = if (completions.isEmpty()) setOf(completion) else completions
+
     val isActive: Boolean
-        get() = !author.isNullOrBlank() || !genre.isNullOrBlank() || !libraryId.isNullOrBlank() ||
-            completion != SeriesCompletionFilter.ALL ||
+        get() = !query.isNullOrBlank() || !author.isNullOrBlank() || !genre.isNullOrBlank() ||
+            effectiveLibraryIds.isNotEmpty() || effectiveCompletions.any { it != SeriesCompletionFilter.ALL } ||
             sort != SeriesSortOption.NAME || direction != SortDirection.ASCENDING
 }
 
@@ -130,9 +138,43 @@ internal fun SeriesCatalogFilter.toStorageValue(): String = JSONObject()
     .put("genre", genre)
     .put("libraryId", libraryId)
     .put("completion", completion.name)
+    .put("libraryIds", JSONArray(libraryIds.toList().sorted()))
+    .put("completions", JSONArray(completions.map { it.name }.sorted()))
     .put("sort", sort.name)
     .put("direction", direction.name)
     .toString()
+
+internal fun SeriesCatalogFilter.toSeriesQueryParameters(): List<Pair<String, String>> = buildList {
+    author?.trim()?.takeIf { it.isNotBlank() }?.let { add("author" to it) }
+    genre?.trim()?.takeIf { it.isNotBlank() }?.let { add("genre" to it) }
+    effectiveLibraryIds
+        .map(String::trim)
+        .filter(String::isNotBlank)
+        .distinct()
+        .forEach { add("libraryId" to it) }
+    effectiveCompletions
+        .mapNotNull { it.serverValue }
+        .distinct()
+        .forEach { add("completionStatus" to it) }
+}
+
+internal fun mergeSeriesCatalogPages(pages: List<SeriesCatalogPage>): SeriesCatalogPage {
+    val items = LinkedHashMap<String, SeriesSummary>()
+    pages.flatMap { it.items }.forEach { items.putIfAbsent(seriesCatalogItemKey(it), it) }
+    val jumpIndex = pages.flatMap { it.jumpIndex.orEmpty() }
+        .distinctBy { it.id }
+        .takeIf { it.isNotEmpty() }
+    return SeriesCatalogPage(
+        items = items.values.toList(),
+        total = pages.sumOf { it.total ?: it.items.size },
+        page = pages.firstOrNull()?.page,
+        size = pages.sumOf { it.size ?: it.items.size }.takeIf { it > 0 },
+        jumpIndex = jumpIndex
+    )
+}
+
+internal fun seriesCatalogItemKey(series: SeriesSummary): String =
+    series.libraryId?.let { "$it\u0000${series.id}" } ?: series.id
 
 internal fun seriesCatalogFilterFromStorage(value: String?): SeriesCatalogFilter? = runCatching {
     val json = JSONObject(value ?: return null)
@@ -142,6 +184,12 @@ internal fun seriesCatalogFilterFromStorage(value: String?): SeriesCatalogFilter
         genre = json.optString("genre").takeIf { it.isNotBlank() },
         libraryId = json.optString("libraryId").takeIf { it.isNotBlank() },
         completion = SeriesCompletionFilter.valueOf(json.optString("completion")),
+        libraryIds = json.optJSONArray("libraryIds")?.let { values ->
+            buildSet { repeat(values.length()) { add(values.getString(it)) } }
+        }.orEmpty(),
+        completions = json.optJSONArray("completions")?.let { values ->
+            buildSet { repeat(values.length()) { add(SeriesCompletionFilter.valueOf(values.getString(it))) } }
+        }.orEmpty(),
         sort = SeriesSortOption.valueOf(json.optString("sort")),
         direction = SortDirection.valueOf(json.optString("direction"))
     )
@@ -401,14 +449,23 @@ internal fun filterAndSortSeriesCatalog(
         val genreMatches = filter.genre.isNullOrBlank() || series.genres.any {
             it.contains(filter.genre.trim(), ignoreCase = true)
         }
-        val completionMatches = when (filter.completion) {
-            SeriesCompletionFilter.ALL -> true
-            SeriesCompletionFilter.NOT_STARTED -> series.readCount == 0
-            SeriesCompletionFilter.IN_PROGRESS -> series.readCount in 1 until series.bookCount
-            SeriesCompletionFilter.COMPLETE -> series.bookCount > 0 && series.readCount >= series.bookCount
+        val completionMatches = filter.effectiveCompletions.any { completion ->
+            when (completion) {
+                SeriesCompletionFilter.ALL -> true
+                SeriesCompletionFilter.NOT_STARTED -> series.readCount == 0
+                SeriesCompletionFilter.IN_PROGRESS -> series.readCount in 1 until series.bookCount
+                SeriesCompletionFilter.COMPLETE -> series.bookCount > 0 && series.readCount >= series.bookCount
+            }
         }
         queryMatches && authorMatches && genreMatches && completionMatches
     }
+    return sortSeriesCatalogItems(filtered, filter)
+}
+
+internal fun sortSeriesCatalogItems(
+    items: List<SeriesSummary>,
+    filter: SeriesCatalogFilter
+): List<SeriesSummary> {
     val comparator = when (filter.sort) {
         SeriesSortOption.NAME -> compareBy<SeriesSummary> { it.name.lowercase() }
         SeriesSortOption.BOOK_COUNT -> compareBy { it.bookCount }
@@ -417,8 +474,8 @@ internal fun filterAndSortSeriesCatalog(
             if (it.bookCount == 0) 0f else it.readCount.toFloat() / it.bookCount
         }
     }
-    return if (filter.direction == SortDirection.ASCENDING) filtered.sortedWith(comparator)
-    else filtered.sortedWith(comparator.reversed())
+    return if (filter.direction == SortDirection.ASCENDING) items.sortedWith(comparator)
+    else items.sortedWith(comparator.reversed())
 }
 
 internal fun mergeSmartScopeBookPages(pages: List<List<BookSummary>>): List<BookSummary> =

@@ -1828,23 +1828,48 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
     ): SeriesCatalogPage = withContext(Dispatchers.IO) {
         val serverUrl = getServerUrl().orEmpty()
         val serverBase = serverBase()
-        val path = catalogPath(
-            path = "/api/v1/series",
-            query = filter.query,
-            page = page,
-            sort = filter.sort.serverField,
-            order = filter.direction.serverValue,
-            extra = buildList {
-                filter.author?.trim()?.takeIf { it.isNotBlank() }?.let { add("author" to it) }
-                filter.genre?.trim()?.takeIf { it.isNotBlank() }?.let { add("genre" to it) }
-                filter.libraryId?.trim()?.takeIf { it.isNotBlank() }?.let { add("libraryId" to it) }
-                filter.completion.serverValue?.let { add("completionStatus" to it) }
+        val librarySelections = filter.effectiveLibraryIds.ifEmpty { setOf("") }
+        val completionSelections = filter.effectiveCompletions
+            .filterNot { it == SeriesCompletionFilter.ALL }
+            .ifEmpty { setOf(SeriesCompletionFilter.ALL) }
+        val requestFilters = if (librarySelections.size == 1 && completionSelections.size == 1) {
+            listOf(filter)
+        } else {
+            librarySelections.flatMap { libraryId ->
+                completionSelections.map { completion ->
+                    filter.copy(
+                        libraryId = libraryId.takeIf(String::isNotBlank),
+                        libraryIds = libraryId.takeIf(String::isNotBlank)?.let(::setOf).orEmpty(),
+                        completion = completion,
+                        completions = setOf(completion)
+                    )
+                }
             }
-        )
+        }
         try {
-            val payload = request(path, "GET", null)
-            catalogSnapshotStore.saveSeries(serverUrl, filter.query, filter.toString(), page, payload)
-            BookOrbitPayloadParser.parseSeriesCatalogPage(payload, serverBase)
+            val pages = requestFilters.map { requestFilter ->
+                val path = catalogPath(
+                    path = "/api/v1/series",
+                    query = requestFilter.query,
+                    page = page,
+                    sort = requestFilter.sort.serverField,
+                    order = requestFilter.direction.serverValue,
+                    extra = requestFilter.toSeriesQueryParameters()
+                )
+                val payload = request(path, "GET", null)
+                catalogSnapshotStore.saveSeries(
+                    serverUrl,
+                    requestFilter.query,
+                    requestFilter.toString(),
+                    page,
+                    payload
+                )
+                val parsed = BookOrbitPayloadParser.parseSeriesCatalogPage(payload, serverBase)
+                requestFilter.effectiveLibraryIds.singleOrNull()?.let { libraryId ->
+                    parsed.copy(items = parsed.items.map { it.copy(libraryId = libraryId) })
+                } ?: parsed
+            }
+            mergeSeriesCatalogPages(pages)
         } catch (error: Throwable) {
             if (error is AuthenticationRequiredException) throw error
             if (!filter.isActive) catalogSnapshotStore.readSeries(serverUrl, filter.query, filter.toString(), page)?.let { cached ->
@@ -6250,19 +6275,19 @@ internal suspend fun loadCompleteSeriesCatalog(
     val accumulated = linkedMapOf<String, SeriesSummary>()
     var targetTotal: Int? = null
     var firstPageSize: Int? = null
+    var loadedItemCount = 0
     var pageNumber = 0
 
     while (true) {
         val page = loadPage(pageNumber)
         targetTotal = listOfNotNull(targetTotal, page.total?.takeIf { it >= 0 }).maxOrNull()
         firstPageSize = firstPageSize ?: page.size?.takeIf { it > 0 }
+        loadedItemCount += page.items.size
 
-        val countBeforePage = accumulated.size
-        page.items.forEach { series -> accumulated.putIfAbsent(series.id, series) }
-        val addedItems = accumulated.size - countBeforePage
+        page.items.forEach { series -> accumulated.putIfAbsent(seriesCatalogItemKey(series), series) }
 
-        if (page.items.isEmpty() || addedItems == 0) break
-        if (targetTotal != null && accumulated.size >= targetTotal) break
+        if (page.items.isEmpty()) break
+        if (targetTotal != null && loadedItemCount >= targetTotal) break
         if (targetTotal == null && firstPageSize != null && page.items.size < firstPageSize) break
         pageNumber += 1
     }

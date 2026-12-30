@@ -75,14 +75,28 @@ class CatalogFiltersTest {
         assertEquals(bookFilter, bookBrowseFilterFromStorage(bookFilter.toStorageValue()))
 
         val seriesFilter = SeriesCatalogFilter(
+            query = "Dune",
             author = "Terry Pratchett",
             genre = "Fantasy",
             libraryId = "library-1",
             completion = SeriesCompletionFilter.IN_PROGRESS,
+            libraryIds = setOf("library-1", "library-2"),
+            completions = setOf(SeriesCompletionFilter.NOT_STARTED, SeriesCompletionFilter.COMPLETE),
             sort = SeriesSortOption.READ_PROGRESS,
             direction = SortDirection.DESCENDING
         )
         assertEquals(seriesFilter, seriesCatalogFilterFromStorage(seriesFilter.toStorageValue()))
+        assertEquals(
+            listOf(
+                "author" to "Terry Pratchett",
+                "genre" to "Fantasy",
+                "libraryId" to "library-1",
+                "libraryId" to "library-2",
+                "completionStatus" to "not_started",
+                "completionStatus" to "complete"
+            ),
+            seriesFilter.toSeriesQueryParameters()
+        )
         assertEquals(null, bookBrowseFilterFromStorage("not-json"))
         assertEquals(null, seriesCatalogFilterFromStorage("not-json"))
     }
@@ -280,6 +294,84 @@ class CatalogFiltersTest {
                 series,
                 SeriesCatalogFilter(genre = "fant", completion = SeriesCompletionFilter.COMPLETE)
             ).map { it.id }
+        )
+    }
+
+    @Test
+    fun `series filter matches any selected completion state`() {
+        val series = listOf(
+            SeriesSummary("none", "None", bookCount = 2, readCount = 0),
+            SeriesSummary("partial", "Partial", bookCount = 2, readCount = 1),
+            SeriesSummary("complete", "Complete", bookCount = 2, readCount = 2)
+        )
+
+        assertEquals(
+            listOf("complete", "none"),
+            filterAndSortSeriesCatalog(
+                series,
+                SeriesCatalogFilter(
+                    completions = setOf(SeriesCompletionFilter.NOT_STARTED, SeriesCompletionFilter.COMPLETE)
+                )
+            ).map { it.id }
+        )
+    }
+
+    @Test
+    fun `series catalog pages keep same series ids distinct across selected libraries`() {
+        val merged = mergeSeriesCatalogPages(
+            listOf(
+                SeriesCatalogPage(
+                    items = listOf(SeriesSummary("series-0", "Manga O", libraryId = "manga")),
+                    total = 1,
+                    page = 0,
+                    size = 1
+                ),
+                SeriesCatalogPage(
+                    items = listOf(SeriesSummary("series-0", "Comic O", libraryId = "comic")),
+                    total = 1,
+                    page = 0,
+                    size = 1
+                )
+            )
+        )
+
+        assertEquals(listOf("Manga O", "Comic O"), merged.items.map { it.name })
+    }
+
+    @Test
+    fun `series catalog pages merge separate OR requests without duplicates`() {
+        val merged = mergeSeriesCatalogPages(
+            listOf(
+                SeriesCatalogPage(
+                    items = listOf(SeriesSummary("shared", "Shared"), SeriesSummary("one", "One")),
+                    total = 2,
+                    page = 0,
+                    size = 2
+                ),
+                SeriesCatalogPage(
+                    items = listOf(SeriesSummary("shared", "Shared"), SeriesSummary("two", "Two")),
+                    total = 2,
+                    page = 0,
+                    size = 2
+                )
+            )
+        )
+
+        assertEquals(listOf("shared", "one", "two"), merged.items.map { it.id })
+        assertEquals(4, merged.total)
+    }
+
+    @Test
+    fun `series display sort is global across the loaded catalog`() {
+        val items = listOf(
+            SeriesSummary("library-b-2", "Yu-Gi-Oh! Zexal"),
+            SeriesSummary("library-a-1", "100 Bullets"),
+            SeriesSummary("library-b-1", "30 Days of Night")
+        )
+
+        assertEquals(
+            listOf("100 Bullets", "30 Days of Night", "Yu-Gi-Oh! Zexal"),
+            sortSeriesCatalogItems(items, SeriesCatalogFilter(sort = SeriesSortOption.NAME)).map { it.name }
         )
     }
 }

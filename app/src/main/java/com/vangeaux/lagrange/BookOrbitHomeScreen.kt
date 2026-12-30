@@ -982,6 +982,14 @@ internal fun buildSeriesJumpTargets(
     direction = direction
 )
 
+internal fun toggledSeriesSelection(selectedIds: Set<String>, seriesId: String): Set<String> =
+    if (seriesId in selectedIds) selectedIds - seriesId else selectedIds + seriesId
+
+internal fun selectSeriesItems(
+    items: List<SeriesSummary>,
+    selectedIds: Set<String>
+): List<SeriesSummary> = items.filter { seriesCatalogItemKey(it) in selectedIds }
+
 internal fun buildAuthorJumpTargets(
     authors: List<AuthorSummary>
 ): List<Pair<Char, Int>> = buildAlphabetJumpTargets(
@@ -1016,10 +1024,10 @@ internal fun catalogJumpRailLabels(direction: SortDirection): List<Char> =
 
 internal fun activeCatalogJumpLabel(
     firstVisibleItemIndex: Int,
-    targets: List<Pair<Char, Int>>
+    targets: List<Pair<Char, Int>>,
+    visibleLabel: Char? = null
 ): Char? = targets
-    .lastOrNull { (_, index) -> index <= firstVisibleItemIndex }
-    ?.first
+    .let { visibleLabel ?: it.lastOrNull { (_, index) -> index <= firstVisibleItemIndex }?.first }
     ?: targets.firstOrNull()?.first
 
 internal fun buildServerLibraryJumpTargets(
@@ -3388,13 +3396,13 @@ internal fun NativeLibraryBrowserScreen(
                         onAppPreferencesChange = onAppPreferencesChange,
                         libraryOptions = state.libraries,
                         books = state.homeBooks,
-                        loadAllPages = false,
+                        loadAllPages = true,
                         cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
                         modifier = Modifier.padding(contentPadding),
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
                         onSeriesSelected = if (seriesDetailAvailable) {
-                            { series -> openSeries(series.id, series.name) }
+                            { series -> openSeries(series.id, series.name, series.libraryId) }
                         } else null
                     )
 
@@ -3413,7 +3421,7 @@ internal fun NativeLibraryBrowserScreen(
                         loader = seriesCatalogLoader,
                         imageLoader = catalogImageLoader,
                         onSeriesSelected = if (seriesDetailAvailable) {
-                            { series -> openSeries(series.id, series.name) }
+                            { series -> openSeries(series.id, series.name, series.libraryId) }
                         } else null
                     )
 
@@ -3557,7 +3565,7 @@ internal fun NativeLibraryBrowserScreen(
                                     loader = seriesCatalogLoader,
                                     imageLoader = catalogImageLoader,
                                     onSeriesSelected = if (seriesDetailAvailable) {
-                                        { series -> openSeries(series.id, series.name) }
+                                        { series -> openSeries(series.id, series.name, series.libraryId) }
                                     } else null
                                 )
                             } else {
@@ -3575,7 +3583,7 @@ internal fun NativeLibraryBrowserScreen(
                                     modifier = Modifier.padding(contentPadding),
                                     imageLoader = catalogImageLoader,
                                     onSeriesSelected = if (seriesDetailAvailable) {
-                                        { series -> openSeries(series.id, series.name) }
+                                        { series -> openSeries(series.id, series.name, series.libraryId) }
                                     } else null
                                 )
                             }
@@ -4788,6 +4796,8 @@ private fun SeriesCatalogScreen(
     enablePagination: Boolean = true,
     cacheRevision: Long = 0L,
     seriesCountHint: Int? = null,
+    initialLoadIncludeCounts: Boolean = true,
+    showSeriesCounts: Boolean = true,
     modifier: Modifier,
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
@@ -4845,6 +4855,14 @@ private fun SeriesCatalogScreen(
         )
     }
     var showFilter by rememberSaveable(query, initialFilter) { mutableStateOf(false) }
+    var showSort by rememberSaveable(query, initialFilter) { mutableStateOf(false) }
+    var selectedSeriesIds by remember(query, initialFilter, cacheRevision) { mutableStateOf<Set<String>>(emptySet()) }
+    val selectedSeries = remember(items, selectedSeriesIds) { selectSeriesItems(items, selectedSeriesIds) }
+    LaunchedEffect(items, selectedSeriesIds) {
+        val validIds = items.mapTo(mutableSetOf(), ::seriesCatalogItemKey)
+        val retained = selectedSeriesIds.intersect(validIds)
+        if (retained != selectedSeriesIds) selectedSeriesIds = retained
+    }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val navigationMotionDisabled = LocalNavigationMotionDisabled.current
@@ -4852,12 +4870,22 @@ private fun SeriesCatalogScreen(
         UiCacheForegroundLoads.run {
             withContext(Dispatchers.IO) {
                 if (loadAllPages) {
-                    loadCompleteSeriesCatalog { page -> loader(activeFilter, page) }
+                    loadCompleteSeriesCatalog { page ->
+                        loader(activeFilter.copy(includeCounts = activeFilter.includeCounts && initialLoadIncludeCounts), page)
+                    }
                 } else {
-                    loader(activeFilter, 0)
+                    loader(activeFilter.copy(includeCounts = activeFilter.includeCounts && initialLoadIncludeCounts), 0)
                 }
             }
         }
+
+            fun normalizeCatalogForDisplay(
+            catalog: SeriesCatalogPage,
+            activeFilter: SeriesCatalogFilter
+            ): SeriesCatalogPage = catalog.copy(
+            items = sortSeriesCatalogItems(catalog.items, activeFilter),
+            jumpIndex = null
+            )
 
     LaunchedEffect(query, filter, initialCacheKey) {
         loadError = false
@@ -4894,21 +4922,22 @@ private fun SeriesCatalogScreen(
         }
         gridState.scrollToItem(0)
         val catalog = try {
-            loadCatalogFromLoader(activeFilter)
+            loadCatalogFromLoader(activeFilter.copy(includeCounts = initialLoadIncludeCounts))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
             null
         }
         if (catalog != null) {
-            items = catalog.items
-            jumpIndexItems = catalog.jumpIndex ?: catalog.items
-            hasProviderJumpIndex = catalog.jumpIndex != null
-            total = catalog.total ?: total.takeIf { it > 0 } ?: catalog.items.size
+            val displayCatalog = normalizeCatalogForDisplay(catalog, activeFilter)
+            items = displayCatalog.items
+            jumpIndexItems = displayCatalog.items
+            hasProviderJumpIndex = false
+            total = displayCatalog.total ?: total.takeIf { it > 0 } ?: displayCatalog.items.size
             nextPage = 1
-            seriesPageSize = catalog.size ?: seriesPageSize
-            hasMorePages = enablePagination && !loadAllPages && catalog.items.size >= (catalog.size ?: 0) && catalog.items.isNotEmpty()
-            seriesCatalogUiCache.put(cacheKey, catalog)
+            seriesPageSize = displayCatalog.size ?: seriesPageSize
+            hasMorePages = enablePagination && !loadAllPages && displayCatalog.items.size >= (displayCatalog.size ?: 0) && displayCatalog.items.isNotEmpty()
+            seriesCatalogUiCache.put(cacheKey, displayCatalog)
         } else {
             loadError = items.isEmpty()
         }
@@ -4919,14 +4948,15 @@ private fun SeriesCatalogScreen(
         try {
             val activeFilter = filter.copy(query = query.takeIf { it.isNotBlank() })
             val catalog = loadCatalogFromLoader(activeFilter)
+            val displayCatalog = normalizeCatalogForDisplay(catalog, activeFilter)
             if (catalog.items.isNotEmpty() || items.isEmpty()) {
-                items = catalog.items
-                jumpIndexItems = catalog.jumpIndex ?: jumpIndexItems
-                hasProviderJumpIndex = catalog.jumpIndex != null || hasProviderJumpIndex
-                total = catalog.total ?: total.takeIf { it > 0 } ?: catalog.items.size
+                items = displayCatalog.items
+                jumpIndexItems = displayCatalog.items
+                hasProviderJumpIndex = false
+                total = displayCatalog.total ?: total.takeIf { it > 0 } ?: displayCatalog.items.size
                 nextPage = 1
-                seriesPageSize = catalog.size ?: seriesPageSize
-                hasMorePages = enablePagination && !loadAllPages && catalog.items.size >= (catalog.size ?: 0) && catalog.items.isNotEmpty()
+                seriesPageSize = displayCatalog.size ?: seriesPageSize
+                hasMorePages = enablePagination && !loadAllPages && displayCatalog.items.size >= (displayCatalog.size ?: 0) && displayCatalog.items.isNotEmpty()
             }
             seriesCatalogUiCache.put(
                 SeriesCatalogUiCacheKey(
@@ -4938,7 +4968,7 @@ private fun SeriesCatalogScreen(
                     loadAllPages = loadAllPages,
                     cacheRevision = cacheRevision
                 ),
-                catalog
+                displayCatalog
             )
         } finally {
             isRefreshing = false
@@ -5086,22 +5116,33 @@ private fun SeriesCatalogScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                if (total > 0) {
-                    stringResource(R.string.browse_series_count, total)
-                } else {
-                    stringResource(R.string.browse_browse_every_series)
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            OutlinedButton(onClick = { showFilter = true }) {
-                Text(
-                    if (filter.isActive) {
-                        stringResource(R.string.browse_filter_active)
-                    } else {
-                        stringResource(R.string.browse_filter)
-                    }
+            if (selectedSeries.isNotEmpty()) {
+                SeriesSelectionToolbar(
+                    selectedCount = selectedSeries.size,
+                    totalCount = sourceItems.size,
+                    onSelectAll = { selectedSeriesIds = sourceItems.mapTo(linkedSetOf(), ::seriesCatalogItemKey) },
+                    onClearSelection = { selectedSeriesIds = emptySet() }
                 )
+            } else {
+                Text(
+                    if (total > 0) {
+                        stringResource(R.string.browse_series_count, total)
+                    } else {
+                        stringResource(R.string.browse_browse_every_series)
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LibraryBooksFilterAndCollapse(
+                        filterActive = filter.isActive,
+                        onFilterClick = { showFilter = true },
+                        sortActive = filter.sort != SeriesSortOption.NAME || filter.direction != SortDirection.ASCENDING,
+                        onSortClick = { showSort = true },
+                        showSeriesCollapse = false,
+                        seriesCollapsed = false,
+                        onToggleSeriesCollapse = {}
+                    )
+                }
             }
         }
         Box(
@@ -5148,16 +5189,28 @@ private fun SeriesCatalogScreen(
                 )
             }
         }
-        items(sourceItems.size, key = { "catalog-series-${sourceItems[it].id}" }) { index ->
+        items(sourceItems.size, key = { "catalog-series-${seriesCatalogItemKey(sourceItems[it])}" }) { index ->
             val source = sourceItems[index]
             val series = if (hasLocalBooks) projection?.displayItem(index, source) ?: source else source
-            val selectModifier = onSeriesSelected?.let { select ->
-                Modifier.clickable { select(series) }
-            } ?: Modifier
+            val seriesKey = seriesCatalogItemKey(series)
+            val selected = seriesKey in selectedSeriesIds
+            val selectModifier = Modifier.combinedClickable(
+                onClick = {
+                    if (selectedSeriesIds.isNotEmpty()) {
+                        selectedSeriesIds = toggledSeriesSelection(selectedSeriesIds, seriesKey)
+                    } else {
+                        onSeriesSelected?.invoke(series)
+                    }
+                },
+                onLongClick = {
+                    selectedSeriesIds = toggledSeriesSelection(selectedSeriesIds, series.id)
+                }
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("series_card_${series.id}")
+                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small) else Modifier)
+                    .testTag("series_card_$seriesKey")
                     .then(selectModifier),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
@@ -5173,16 +5226,18 @@ private fun SeriesCatalogScreen(
                     coverLoader = { imageLoader(series.coverUrl.orEmpty()) },
                     useBookAspectRatioForSlot = true
                 )
-                AvailableFormatsLabel(series.availableFormats, "series-format-label-${series.id}")
+                AvailableFormatsLabel(series.availableFormats, "series-format-label-$seriesKey")
                 Text(series.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (series.authors.isNotEmpty()) {
                     Text(series.authors.joinToString(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(
-                    stringResource(R.string.browse_series_books_read, series.bookCount, series.readCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (showSeriesCounts) {
+                    Text(
+                        stringResource(R.string.browse_series_books_read, series.bookCount, series.readCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         }
@@ -5190,7 +5245,11 @@ private fun SeriesCatalogScreen(
         LibraryJumpRail(
             targets = jumpTargets,
             direction = filter.direction,
-            activeLabel = activeCatalogJumpLabel(gridState.firstVisibleItemIndex, jumpTargets),
+            activeLabel = activeCatalogJumpLabel(
+                gridState.firstVisibleItemIndex,
+                jumpTargets,
+                sourceItems.getOrNull(gridState.firstVisibleItemIndex)?.let { libraryJumpLabel(it.name) }
+            ),
             enabledLabels = if (!loadAllPages && !hasProviderJumpIndex) {
                 catalogJumpRailLabels(filter.direction).toSet()
             } else {
@@ -5216,6 +5275,7 @@ private fun SeriesCatalogScreen(
     if (showFilter) {
         SeriesFilterSheet(
             initial = filter,
+            mode = SeriesFilterSheetMode.FILTER,
             initialLocked = appPreferences.lockedSeriesFilters.containsKey(persistenceKey),
             libraries = libraryOptions,
             onDismiss = { showFilter = false },
@@ -5229,9 +5289,55 @@ private fun SeriesCatalogScreen(
             }
         )
     }
+    if (showSort) {
+        SeriesFilterSheet(
+            initial = filter,
+            mode = SeriesFilterSheetMode.SORT,
+            initialLocked = appPreferences.lockedSeriesFilters.containsKey(persistenceKey),
+            libraries = libraryOptions,
+            onDismiss = { showSort = false },
+            onApply = { nextFilter, locked ->
+                val nextFilters = appPreferences.lockedSeriesFilters.toMutableMap().apply {
+                    if (locked) put(persistenceKey, nextFilter.toStorageValue()) else remove(persistenceKey)
+                }
+                onAppPreferencesChange(appPreferences.copy(lockedSeriesFilters = nextFilters))
+                filter = nextFilter
+                showSort = false
+            }
+        )
+    }
 }
 
 private enum class BookFilterSheetMode { FILTER, SORT }
+
+private enum class SeriesFilterSheetMode { FILTER, SORT }
+
+@Composable
+private fun SeriesSelectionToolbar(
+    selectedCount: Int,
+    totalCount: Int,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth().testTag("series_selection_toolbar")) {
+        Text(stringResource(R.string.browse_selected_count, selectedCount), style = MaterialTheme.typography.titleMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
+        ) {
+            IconButton(
+                onClick = onSelectAll,
+                enabled = selectedCount < totalCount,
+                modifier = Modifier.testTag("series_select_all")
+            ) {
+                Icon(Icons.Default.SelectAll, contentDescription = stringResource(R.string.browse_select_all))
+            }
+            IconButton(onClick = onClearSelection, modifier = Modifier.testTag("series_clear_selection")) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.browse_clear_selection))
+            }
+        }
+    }
+}
 
 internal fun bookFilterCriteriaActive(filter: BookBrowseFilter): Boolean =
     filter.title?.isNotBlank() == true ||
@@ -5424,6 +5530,7 @@ private fun BookFilterSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 private fun SeriesFilterSheet(
     initial: SeriesCatalogFilter,
+    mode: SeriesFilterSheetMode,
     initialLocked: Boolean,
     libraries: List<LibrarySummary>,
     onDismiss: () -> Unit,
@@ -5453,12 +5560,26 @@ private fun SeriesFilterSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(stringResource(R.string.browse_filter_series), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.browse_filter_series_summary), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(if (mode == SeriesFilterSheetMode.SORT) R.string.browse_sort_series else R.string.browse_filter_series),
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                stringResource(if (mode == SeriesFilterSheetMode.SORT) R.string.browse_sort_series_summary else R.string.browse_filter_series_summary),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (mode == SeriesFilterSheetMode.FILTER) {
+            OutlinedTextField(
+                value = draft.query.orEmpty(),
+                onValueChange = { draft = draft.copy(query = it) },
+                label = { Text(stringResource(R.string.browse_title_contains)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
             OutlinedTextField(
                 value = draft.author.orEmpty(),
                 onValueChange = { draft = draft.copy(author = it) },
-                label = { Text(stringResource(R.string.browse_author)) },
+                label = { Text(stringResource(R.string.browse_author_contains)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -5470,36 +5591,75 @@ private fun SeriesFilterSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             if (libraries.isNotEmpty()) {
-                Text(stringResource(R.string.browse_library), style = MaterialTheme.typography.titleMedium)
-                val libraryIds = listOf<String?>(null) + libraries.map { it.id }
-                FilterChoiceRow(
-                    options = libraryIds,
-                    selected = draft.libraryId,
-                    label = { id -> libraries.firstOrNull { it.id == id }?.name ?: allLibrariesLabel },
-                    onSelected = { draft = draft.copy(libraryId = it) }
+                val libraryOptions = listOf<String?>(null) + libraries.map { it.id }
+                val selectedLibraries: Set<String?> = if (draft.effectiveLibraryIds.isEmpty()) {
+                    setOf(null)
+                } else {
+                    draft.effectiveLibraryIds
+                }
+                val libraryGroup: @Composable () -> Unit = {
+                    Column {
+                        Text(stringResource(R.string.browse_library), style = MaterialTheme.typography.titleMedium)
+                        CheckboxChoiceColumn(
+                            options = libraryOptions,
+                            selected = selectedLibraries,
+                            label = { id -> libraries.firstOrNull { it.id == id }?.name ?: allLibrariesLabel },
+                            onSelected = { option ->
+                                val next = toggleExclusiveFilterSelection(selectedLibraries, option, null)
+                                val ids = next.filterNotNull().toSet()
+                                draft = draft.copy(
+                                    libraryId = ids.singleOrNull(),
+                                    libraryIds = ids
+                                )
+                            }
+                        )
+                    }
+                }
+                libraryGroup()
+            }
+            val selectedCompletions = if (draft.effectiveCompletions.any { it == SeriesCompletionFilter.ALL }) {
+                setOf(SeriesCompletionFilter.ALL)
+            } else {
+                draft.effectiveCompletions
+            }
+            Column {
+                Text(stringResource(R.string.browse_completion), style = MaterialTheme.typography.titleMedium)
+                CheckboxChoiceColumn(
+                    options = SeriesCompletionFilter.entries,
+                    selected = selectedCompletions,
+                    label = { completionLabels.getValue(it) },
+                    onSelected = { option ->
+                        val next = toggleExclusiveFilterSelection(
+                            selectedCompletions,
+                            option,
+                            SeriesCompletionFilter.ALL
+                        )
+                        draft = draft.copy(
+                            completion = next.singleOrNull() ?: SeriesCompletionFilter.ALL,
+                            completions = next
+                        )
+                    }
                 )
             }
-            Text(stringResource(R.string.browse_completion), style = MaterialTheme.typography.titleMedium)
-            FilterChoiceRow(
-                options = SeriesCompletionFilter.entries,
-                selected = draft.completion,
-                label = { completionLabels.getValue(it) },
-                onSelected = { draft = draft.copy(completion = it) }
-            )
-            Text(stringResource(R.string.browse_sort), style = MaterialTheme.typography.titleMedium)
-            FilterChoiceRow(
-                options = SeriesSortOption.entries,
-                selected = draft.sort,
-                label = { seriesSortLabels.getValue(it) },
-                onSelected = { draft = draft.copy(sort = it) }
-            )
-            FilterChoiceRow(
-                options = SortDirection.entries,
-                selected = draft.direction,
-                label = { directionLabels.getValue(it) },
-                onSelected = { draft = draft.copy(direction = it) }
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            }
+            if (mode == SeriesFilterSheetMode.SORT) {
+                Text(stringResource(R.string.browse_sort), style = MaterialTheme.typography.titleMedium)
+                SortDropdown(
+                    testTag = "browse-series-sort-dropdown",
+                    options = SeriesSortOption.entries,
+                    selected = draft.sort,
+                    label = { seriesSortLabels.getValue(it) },
+                    onSelected = { draft = draft.copy(sort = it) }
+                )
+                SortDropdown(
+                    testTag = "browse-series-direction-dropdown",
+                    options = SortDirection.entries,
+                    selected = draft.direction,
+                    label = { directionLabels.getValue(it) },
+                    onSelected = { draft = draft.copy(direction = it) }
+                )
+            }
+            if (mode == SeriesFilterSheetMode.FILTER) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.browse_lock_filter), style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -5510,7 +5670,13 @@ private fun SeriesFilterSheet(
                 Switch(checked = locked, onCheckedChange = { locked = it })
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { draft = SeriesCatalogFilter(query = draft.query) }) { Text(stringResource(R.string.browse_reset)) }
+                OutlinedButton(onClick = {
+                    draft = if (mode == SeriesFilterSheetMode.SORT) {
+                        draft.copy(sort = SeriesSortOption.NAME, direction = SortDirection.ASCENDING)
+                    } else {
+                        SeriesCatalogFilter(query = draft.query)
+                    }
+                }) { Text(stringResource(R.string.browse_reset)) }
                 Button(onClick = { onApply(draft, locked) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.browse_apply)) }
             }
         }
@@ -5789,7 +5955,11 @@ private fun AuthorsCatalogScreen(
         LibraryJumpRail(
             targets = jumpTargets,
             direction = SortDirection.ASCENDING,
-            activeLabel = activeCatalogJumpLabel(gridState.firstVisibleItemIndex, jumpTargets),
+            activeLabel = activeCatalogJumpLabel(
+                gridState.firstVisibleItemIndex,
+                jumpTargets,
+                items.getOrNull(gridState.firstVisibleItemIndex)?.let { libraryJumpLabel(it.name) }
+            ),
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, bottom = 12.dp),
@@ -12560,6 +12730,8 @@ private fun LibraryContentScreen(
                         libraryOptions = state.libraries,
                         books = state.books,
                         loadAllPages = false,
+                        initialLoadIncludeCounts = false,
+                        showSeriesCounts = false,
                         cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
                         seriesCountHint = libraryTabSeriesCount,
                         modifier = Modifier.fillMaxSize(),
@@ -14093,7 +14265,19 @@ private fun LibraryBooks(
             LibraryJumpRail(
                 targets = jumpTargets,
                 direction = filter?.direction ?: SortDirection.ASCENDING,
-                activeLabel = activeCatalogJumpLabel(gridState.firstVisibleItemIndex, jumpTargets),
+                activeLabel = activeCatalogJumpLabel(
+                    gridState.firstVisibleItemIndex,
+                    jumpTargets,
+                    displayedBooks.getOrNull(gridState.firstVisibleItemIndex)?.let { (book, seriesKey) ->
+                        libraryJumpLabel(
+                            when {
+                                seriesKey != null -> book.seriesName
+                                jumpSort == BookSortOption.AUTHOR -> book.author
+                                else -> book.title
+                            }
+                        )
+                    }
+                ),
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 4.dp, bottom = 12.dp),

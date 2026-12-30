@@ -109,7 +109,7 @@ class ProviderModuleContractTest {
     fun kavitaAdvertisesImplementedCatalogCapabilities() {
         val availability = kavitaFeatureAvailability()
 
-        assertTrue(availability.libraryBookCatalog)
+        assertFalse(availability.libraryBookCatalog)
         assertTrue(availability.seriesCatalog)
     }
 

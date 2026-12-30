@@ -617,7 +617,8 @@ data class SeriesSummary(
     val downloadedFormats: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
     val coverBookId: String? = null,
-    val coverAspectRatio: CoverAspectRatio = CoverAspectRatio.PORTRAIT
+    val coverAspectRatio: CoverAspectRatio = CoverAspectRatio.PORTRAIT,
+    val libraryId: String? = null
 )
 
 data class AuthorSummary(
