@@ -100,6 +100,32 @@ class CoverAspectLayoutTest {
     }
 
     @Test
+    fun libraryBookCardKeepsSeriesIndexVisibleWhenSeriesNameIsLong() {
+        val book = BookSummary(
+            "books",
+            "indexed-long-series",
+            "file-indexed-long-series",
+            "Volume",
+            seriesName = "A very long series name that must be truncated",
+            seriesIndex = 12.0
+        )
+        composeRule.setContent {
+            BookOrbitTheme {
+                Box(Modifier.width(80.dp)) {
+                    BookPosterCard(book, { null }, onClick = {})
+                }
+            }
+        }
+
+        val tile = composeRule.onNodeWithContentDescription("Volume", useUnmergedTree = true)
+        val number = composeRule.onNodeWithText("#12 ·", useUnmergedTree = true)
+        val tileBounds = tile.getUnclippedBoundsInRoot()
+        val numberBounds = number.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Series index must remain inside the card", numberBounds.left >= tileBounds.left)
+        assertTrue("Series index must remain inside the card", numberBounds.right <= tileBounds.right)
+    }
+
+    @Test
     fun mixedBookAndSeriesCoversHaveCorrectShapesAndAlignedBottoms() {
         val portrait = BookSummary("books", "portrait", null, "Portrait")
         val square = BookSummary("audio", "square", null, "Square", coverAspectRatio = CoverAspectRatio.SQUARE)
