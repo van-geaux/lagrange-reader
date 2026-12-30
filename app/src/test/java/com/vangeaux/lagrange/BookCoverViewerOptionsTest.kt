@@ -82,4 +82,15 @@ class BookCoverViewerOptionsTest {
 
         assertTrue(options.single().audiobookCoverUrl == audioCover)
     }
+
+    @Test
+    fun `book and audiobook cache identities stay separate when generic cover urls match`() {
+        val genericAudio = audiobook.copy(
+            coverUrl = bookCover,
+            audiobookCoverUrl = audioCover
+        )
+
+        assertTrue(coverBitmapSourceIdentity(book) != coverBitmapSourceIdentity(genericAudio))
+        assertTrue(coverBitmapCacheKey(book) != coverBitmapCacheKey(genericAudio))
+    }
 }

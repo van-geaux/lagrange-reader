@@ -12066,7 +12066,9 @@ private fun BookCover(
     // and then a second one on every return to a screen, and each is a full refresh on e-ink.
     val cachedBitmap = remember(
         book.id,
+        book.mediaKind,
         book.coverUrl,
+        book.audiobookCoverUrl,
         book.updatedAtMillis,
         targetWidth,
         targetHeight
@@ -12076,7 +12078,9 @@ private fun BookCover(
     val bitmap by produceState<Bitmap?>(
         initialValue = cachedBitmap,
         book.id,
+        book.mediaKind,
         book.coverUrl,
+        book.audiobookCoverUrl,
         book.updatedAtMillis,
         targetWidth,
         targetHeight
@@ -12192,10 +12196,19 @@ internal fun coverBitmapCacheKey(
     targetWidth: Int = DEFAULT_COVER_DECODE_WIDTH,
     targetHeight: Int = DEFAULT_COVER_DECODE_HEIGHT
 ): String = buildString {
-    append(book.coverUrl ?: "book:${book.id}")
+    append(coverBitmapSourceIdentity(book))
     book.localPath?.let { append("#local=").append(it) }
     book.updatedAtMillis?.let { append("#updated=").append(it) }
     append("#target=").append(targetWidth).append('x').append(targetHeight)
+}
+
+internal fun coverBitmapSourceIdentity(book: BookSummary): String {
+    val sourceUrl = if (book.mediaKind == MediaKind.AUDIO) {
+        book.audiobookCoverUrl ?: book.coverUrl
+    } else {
+        book.coverUrl ?: book.audiobookCoverUrl
+    }
+    return "${book.mediaKind}:${sourceUrl ?: "book:${book.id}"}"
 }
 
 internal fun decodeCoverBitmap(bytes: ByteArray, targetWidth: Int, targetHeight: Int): Bitmap? {
