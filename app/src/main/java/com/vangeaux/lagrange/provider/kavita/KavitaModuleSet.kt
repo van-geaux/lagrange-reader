@@ -221,7 +221,7 @@ internal class KavitaModuleSet(private val repository: KavitaRepository) {
 
 internal fun kavitaFeatureAvailability() = ProviderFeatureAvailability(
     serverHostedSignIn = true,
-    libraryBookCatalog = true,
+    libraryBookCatalog = false,
     seriesCatalog = true,
     annotations = false,
     achievements = false,

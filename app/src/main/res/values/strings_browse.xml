@@ -101,6 +101,8 @@
     <string name="browse_apply">Apply</string>
     <string name="browse_filter_series">Filter series</string>
     <string name="browse_filter_series_summary">These controls map to BookOrbit\'s completionStatus, author, and series sort fields.</string>
+    <string name="browse_sort_series">Sort series</string>
+    <string name="browse_sort_series_summary">Choose how series are ordered in this catalog.</string>
     <string name="browse_genre">Genre</string>
     <string name="browse_all_libraries">All libraries</string>
     <string name="browse_completion">Completion</string>
