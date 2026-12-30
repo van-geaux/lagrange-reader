@@ -200,7 +200,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -5321,6 +5323,7 @@ private fun SeriesCatalogScreen(
             val series = if (hasLocalBooks) projection?.displayItem(index, source) ?: source else source
             val seriesKey = seriesCatalogItemKey(series)
             val selected = seriesKey in selectedSeriesIds
+            val selectionColor = MaterialTheme.colorScheme.primary
             val selectModifier = Modifier.combinedClickable(
                 onClick = {
                     if (selectedSeriesIds.isNotEmpty()) {
@@ -5337,16 +5340,35 @@ private fun SeriesCatalogScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = SERIES_CATALOG_CARD_BOTTOM_PADDING)
-                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small) else Modifier)
-                    .testTag("series_card_$seriesKey")
-                    .then(selectModifier)
             ) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = if (selected) 4.dp else 0.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                        .then(
+                            if (selected) {
+                                Modifier.drawWithContent {
+                                    drawContent()
+                                    val expansion = 4.dp.toPx()
+                                    val stroke = 2.dp.toPx()
+                                    drawRoundRect(
+                                        color = selectionColor,
+                                        topLeft = Offset(-expansion, 0f),
+                                        size = Size(size.width + expansion * 2f, size.height),
+                                        cornerRadius = CornerRadius(12.dp.toPx()),
+                                        style = Stroke(width = stroke)
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .testTag("series_card_$seriesKey")
+                        .then(selectModifier)
                 ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
                 BookCardCoverSlot(
                     BookSummary(
                         libraryId = "",
@@ -5372,11 +5394,12 @@ private fun SeriesCatalogScreen(
                     )
                 }
             }
-        }
-        }
-        }
-        if (hasJumpRail) {
-        LibraryJumpRail(
+            }
+            }
+            }
+            }
+            if (hasJumpRail) {
+            LibraryJumpRail(
             targets = jumpTargets,
             direction = filter.direction,
             activeLabel = activeCatalogJumpLabel(
