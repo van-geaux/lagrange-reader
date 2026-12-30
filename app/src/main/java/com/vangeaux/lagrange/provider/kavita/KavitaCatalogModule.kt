@@ -571,7 +571,10 @@ internal class KavitaBookCatalogModuleImpl(
             val headerTotal = listOf("X-Total-Count", "X-TotalItems", "Total-Count")
                 .firstNotNullOfOrNull { name -> response.headers[name]?.toIntOrNull() }
             val items = kavitaSeriesPageItems(payload)
-            val pageSize = root?.optInt("pageSize", -1)?.takeIf { it > 0 }
+            val pageSize = (if (page < 0) {
+                items.length().takeIf { it > 0 }
+            } else null)
+                ?: root?.optInt("pageSize", -1)?.takeIf { it > 0 }
                 ?: root?.optInt("size", -1)?.takeIf { it > 0 }
                 ?: headerPagination?.optInt("itemsPerPage", -1)?.takeIf { it > 0 }
                 ?: KAVITA_PAGE_SIZE

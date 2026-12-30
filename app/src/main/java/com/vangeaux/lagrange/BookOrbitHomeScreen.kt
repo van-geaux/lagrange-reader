@@ -4816,6 +4816,8 @@ private fun SeriesCatalogScreen(
     seriesCountHint: Int? = null,
     initialLoadIncludeCounts: Boolean = true,
     showSeriesCounts: Boolean = true,
+    showLibraryFilter: Boolean = true,
+    initialCatalogPage: Int = 0,
     modifier: Modifier,
     loader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
     imageLoader: suspend (String) -> ByteArray?,
@@ -4916,7 +4918,10 @@ private fun SeriesCatalogScreen(
                         loader(activeFilter.copy(includeCounts = activeFilter.includeCounts && initialLoadIncludeCounts), page)
                     }
                 } else {
-                    loader(activeFilter.copy(includeCounts = activeFilter.includeCounts && initialLoadIncludeCounts), 0)
+                    loader(
+                        activeFilter.copy(includeCounts = activeFilter.includeCounts && initialLoadIncludeCounts),
+                        initialCatalogPage
+                    )
                 }
             }
         }
@@ -5433,6 +5438,7 @@ private fun SeriesCatalogScreen(
         SeriesFilterSheet(
             initial = filter,
             mode = SeriesFilterSheetMode.FILTER,
+            showLibraryFilter = showLibraryFilter,
             initialLocked = appPreferences.lockedSeriesFilters.containsKey(persistenceKey),
             libraries = libraryOptions,
             onDismiss = { showFilter = false },
@@ -5450,6 +5456,7 @@ private fun SeriesCatalogScreen(
         SeriesFilterSheet(
             initial = filter,
             mode = SeriesFilterSheetMode.SORT,
+            showLibraryFilter = showLibraryFilter,
             initialLocked = appPreferences.lockedSeriesFilters.containsKey(persistenceKey),
             libraries = libraryOptions,
             onDismiss = { showSort = false },
@@ -5468,6 +5475,10 @@ private fun SeriesCatalogScreen(
 private enum class BookFilterSheetMode { FILTER, SORT }
 
 private enum class SeriesFilterSheetMode { FILTER, SORT }
+
+internal fun seriesCatalogShowsLibraryFilter(isLibraryScreen: Boolean): Boolean = !isLibraryScreen
+
+internal fun seriesCatalogInitialRequestPage(isKavitaLibrary: Boolean): Int = if (isKavitaLibrary) -1 else 0
 
 @Composable
 private fun SeriesSelectionToolbar(
@@ -5736,6 +5747,7 @@ private fun BookFilterSheet(
 private fun SeriesFilterSheet(
     initial: SeriesCatalogFilter,
     mode: SeriesFilterSheetMode,
+    showLibraryFilter: Boolean,
     initialLocked: Boolean,
     libraries: List<LibrarySummary>,
     onDismiss: () -> Unit,
@@ -5795,7 +5807,7 @@ private fun SeriesFilterSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            if (libraries.isNotEmpty()) {
+            if (showLibraryFilter && libraries.isNotEmpty()) {
                 val libraryOptions = listOf<String?>(null) + libraries.map { it.id }
                 val selectedLibraries: Set<String?> = if (draft.effectiveLibraryIds.isEmpty()) {
                     setOf(null)
@@ -12937,6 +12949,8 @@ private fun LibraryContentScreen(
                         loadAllPages = false,
                         initialLoadIncludeCounts = false,
                         showSeriesCounts = false,
+                        showLibraryFilter = seriesCatalogShowsLibraryFilter(isLibraryScreen = true),
+                        initialCatalogPage = seriesCatalogInitialRequestPage(isKavitaLibrary = true),
                         cacheRevision = state.catalogRefreshedAtMillis ?: 0L,
                         seriesCountHint = libraryTabSeriesCount,
                         modifier = Modifier.fillMaxSize(),
