@@ -117,6 +117,15 @@ class LibraryNavigationTest {
     }
 
     @Test
+    fun `jump rail auto scrolls only when the active label leaves its viewport`() {
+        assertEquals(true, jumpRailNeedsAutoScroll(21, 0, 20))
+        assertEquals(true, jumpRailNeedsAutoScroll(0, 1, 20))
+        assertEquals(false, jumpRailNeedsAutoScroll(10, 0, 20))
+        assertEquals(true, jumpRailNeedsAutoScroll(10, null, null))
+        assertEquals(false, jumpRailNeedsAutoScroll(-1, 0, 20))
+    }
+
+    @Test
     fun `server jump buckets keep only exact represented labels and absolute indexes`() {
         val rail = buildServerLibraryJumpTargets(
             buckets = listOf(

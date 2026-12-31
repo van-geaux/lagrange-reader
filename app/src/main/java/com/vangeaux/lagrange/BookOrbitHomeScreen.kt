@@ -1057,6 +1057,17 @@ internal fun activeCatalogJumpLabel(
     .let { visibleLabel ?: it.lastOrNull { (_, index) -> index <= firstVisibleItemIndex }?.first }
     ?: targets.firstOrNull()?.first
 
+internal fun jumpRailNeedsAutoScroll(
+    activeIndex: Int,
+    firstVisibleIndex: Int?,
+    lastVisibleIndex: Int?
+): Boolean = activeIndex >= 0 && (
+    firstVisibleIndex == null ||
+        lastVisibleIndex == null ||
+        activeIndex < firstVisibleIndex ||
+        activeIndex > lastVisibleIndex
+    )
+
 internal fun buildServerLibraryJumpTargets(
     buckets: List<LibraryJumpBucket>,
     itemCount: Int,
@@ -15188,18 +15199,29 @@ private fun LibraryJumpRail(
     onUnavailableJump: ((Char) -> Unit)? = null
 ) {
     val targetsByLabel = targets.toMap()
-    Column(
+    val railLabels = remember(direction) { catalogJumpRailLabels(direction) }
+    val railState = rememberLazyListState()
+    LaunchedEffect(activeLabel, direction) {
+        val activeIndex = railLabels.indexOf(activeLabel)
+        val visibleItems = railState.layoutInfo.visibleItemsInfo
+        val firstVisibleIndex = visibleItems.firstOrNull()?.index
+        val lastVisibleIndex = visibleItems.lastOrNull()?.index
+        if (jumpRailNeedsAutoScroll(activeIndex, firstVisibleIndex, lastVisibleIndex)) {
+            railState.animateScrollToItem(activeIndex)
+        }
+    }
+    LazyColumn(
         modifier = modifier
             .testTag("catalog_jump_rail")
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-            .heightIn(max = 560.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 4.dp),
+            .heightIn(max = 560.dp),
+        state = railState,
+        contentPadding = PaddingValues(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        catalogJumpRailLabels(direction).forEach { label ->
+        items(railLabels, key = { it }) { label ->
             val index = targetsByLabel[label]
             val canLoad = index == null && enabledLabels?.contains(label) == true && onUnavailableJump != null
             val isActive = label == activeLabel
