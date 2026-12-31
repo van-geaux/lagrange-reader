@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class BookDetailActionRowTest {
     @Test
@@ -86,6 +87,53 @@ class BookDetailActionRowTest {
         val option = BookFileOption(book = book, filename = "Chapter 04.mp3")
 
         assertEquals("Chapter 04.mp3", singleFileDownloadBook(option).filename)
+    }
+
+    @Test
+    fun localDeleteFileOptionsIncludesOnlyCompletedFilesWithStableIds() {
+        val downloaded = BookFileOption(
+            book = BookSummary(
+                libraryId = "library-1",
+                id = "book-1",
+                fileId = "file-downloaded",
+                title = "Downloaded",
+                localPath = "/downloads/book.epub"
+            ),
+            filename = "book.epub"
+        )
+        val remote = downloaded.copy(
+            book = downloaded.book.copy(fileId = "file-remote", localPath = null),
+            filename = "remote.epub"
+        )
+        val missingId = downloaded.copy(
+            book = downloaded.book.copy(fileId = null),
+            filename = "missing-id.epub"
+        )
+
+        assertEquals(listOf("file-downloaded"), localDeleteFileOptions(listOf(downloaded, remote, missingId)).map { it.fileId })
+    }
+
+    @Test
+    fun localDeleteFileOptionsExpandEachSelectedBookAndKeepOnlyCompletedFiles() = runBlocking {
+        val first = BookSummary(
+            libraryId = "library-1",
+            id = "book-1",
+            fileId = "file-1",
+            title = "Book one",
+            localPath = "/downloads/book.epub"
+        )
+        val second = first.copy(id = "book-2", fileId = "file-2", localPath = "/downloads/book.m4b")
+        val expanded = first.copy(fileId = "file-3", filename = "book.m4b", localPath = "/downloads/book.m4b")
+        val result = loadLocalDeleteFileOptions(listOf(first, second)) { book ->
+            if (book.id == first.id) {
+                BookDetailInfo(book = first, availableFiles = listOf(BookFileOption(expanded)))
+            } else {
+                BookDetailInfo(book = second, availableFiles = listOf(BookFileOption(book = second.copy(localPath = null))))
+            }
+        }
+
+        assertEquals(listOf("file-3", "file-1", "file-2"), result.map { it.fileId })
+        assertTrue(result.all { !it.book.localPath.isNullOrBlank() })
     }
 
     @Test

@@ -185,6 +185,53 @@ class BookDetailAvailableFilePickerInstrumentedTest {
         composeRule.onNodeWithText("Available offline").assertDoesNotExist()
     }
 
+    @Test
+    fun localFileDeletePickerStartsFullySelectedAndConfirmsOnlyRemainingFile() {
+        val confirmedBooks = mutableStateOf<List<BookSummary>>(emptyList())
+        val options = listOf(
+            fileOption(
+                fileId = "file-1",
+                format = "application/epub+zip",
+                filename = "book.epub",
+                sizeBytes = 12L * 1024L * 1024L,
+                role = "primary",
+                localPath = "/local/book.epub"
+            ),
+            fileOption(
+                fileId = "file-2",
+                format = "audio/m4b",
+                filename = "book.m4b",
+                sizeBytes = 684L * 1024L * 1024L,
+                role = "alternate",
+                localPath = "/local/book.m4b"
+            )
+        )
+
+        composeRule.setContent {
+            var visible by remember { mutableStateOf(true) }
+            if (visible) {
+                BookDetailLocalFileSelectionDialog(
+                    options = options,
+                    onDismissRequest = { visible = false },
+                    onConfirm = {
+                        confirmedBooks.value = it
+                        visible = false
+                    }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("book-detail-delete-file-picker")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("2 of 2 files selected").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-delete-file-file-1").performClick()
+        composeRule.onNodeWithText("1 of 2 files selected").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-delete-file-picker-confirm").performClick()
+
+        assertEquals(listOf("file-2"), confirmedBooks.value.map { it.fileId })
+        composeRule.onNodeWithTag("book-detail-delete-file-picker").assertDoesNotExist()
+    }
+
     private fun fileOption(
         fileId: String,
         format: String,

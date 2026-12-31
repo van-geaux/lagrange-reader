@@ -2997,7 +2997,12 @@ class BookOrbitAppInstrumentedTest {
         )
         val dataSource = InstrumentedFakeDataSource().apply {
             loadBooksResult = listOf(book)
-            bookDetailResult = BookDetailInfo(book)
+            bookDetailResult = BookDetailInfo(
+                book = book,
+                availableFiles = listOf(
+                    BookFileOption(book = book, filename = "downloaded.epub")
+                )
+            )
         }
 
         composeRule.setContent {
@@ -3025,6 +3030,8 @@ class BookOrbitAppInstrumentedTest {
             .fetchSemanticsNode().boundsInRoot
         assertEquals(actionBounds.right, deleteBounds.right, 1f)
         composeRule.onNodeWithContentDescription("Delete local").performClick()
+        composeRule.onNodeWithTag("book-detail-delete-file-picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-delete-file-picker-confirm").performClick()
         composeRule.onNodeWithText("Delete local copy?").assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").performClick()
     }
