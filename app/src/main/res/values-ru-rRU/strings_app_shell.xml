@@ -13,6 +13,7 @@
     <string name="release_download_signer_unknown">Lagrange не смог проверить сертификат подписи этой копии, поэтому обновление через приложение заблокировано. Сохраните важные данные и откройте официальную страницу выпуска. Если Android откажет в установке, может потребоваться удалить эту копию. При удалении локальные данные будут потеряны.</string>
     <string name="release_download_apk_verification_failed">Lagrange удалил скачанный APK: его пакет, версия или сертификат подписи не совпадали с ожидаемыми. Файл не был передан Android для установки. Откройте официальную страницу выпуска и проверьте доступный файл.</string>
     <string name="release_download_open_release">Открыть официальную страницу выпуска</string>
+    <string name="release_read_more">Читать дальше</string>
     <string name="release_download_browser_unavailable">Нет браузера, чтобы открыть страницу выпуска на GitHub.</string>
     <string name="shell_update_ignore">Пропустить</string>
     <!-- App shell: startup and loading -->
