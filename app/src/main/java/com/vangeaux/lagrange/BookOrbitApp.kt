@@ -206,6 +206,25 @@ fun BookOrbitApp(
     val releaseUpdate by coordinator.releaseUpdate.collectAsState()
     val fullAudioPlayerBook by coordinator.fullAudioPlayerBook.collectAsState()
     val fullPlayerRequest = audioPlaybackController?.fullPlayerRequest?.collectAsState()?.value
+    val context = LocalContext.current
+    var pendingDownloadAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun requestDownload(action: () -> Unit) {
+        val notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        if (shouldShowDownloadNotificationPermissionNotice(
+                sdkInt = Build.VERSION.SDK_INT,
+                notificationPermissionGranted = notificationPermissionGranted,
+                noticeEnabled = appPreferences.showDownloadNotificationPermissionNotice
+            )
+        ) {
+            pendingDownloadAction = action
+        } else {
+            action()
+        }
+    }
     LaunchedEffect(fullPlayerRequest?.sequence) {
         fullPlayerRequest?.let { request ->
             coordinator.openAudioPlayer(request.book)
@@ -221,8 +240,64 @@ fun BookOrbitApp(
             onAppPreferencesChange = onAppPreferencesChange,
             releaseCheckStatus = coordinator.releaseCheckStatus.collectAsState().value,
             onCheckForUpdates = { coordinator.checkForAppUpdate(forceShow = true) },
-            showCompactAudioPlayer = screen is AppScreen.Browser && fullAudioPlayerBook == null
+            showCompactAudioPlayer = screen is AppScreen.Browser && fullAudioPlayerBook == null,
+            onDownload = { book -> requestDownload { coordinator.downloadBook(book) } },
+            onDownloadSingleFile = { book -> requestDownload { coordinator.downloadSingleFile(book) } },
+            onDownloadForEpubImageLibrary = { book, onDownloaded ->
+                requestDownload {
+                    coordinator.downloadBookForEpubImageLibrary(book, onDownloaded)
+                }
+            }
         )
+        if (pendingDownloadAction != null) {
+            AlertDialog(
+                modifier = Modifier.testTag("download-notification-permission-dialog"),
+                onDismissRequest = { pendingDownloadAction = null },
+                title = {
+                    Text(stringResource(R.string.download_notification_permission_title))
+                },
+                text = {
+                    Text(stringResource(R.string.download_notification_permission_message))
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val action = pendingDownloadAction
+                            pendingDownloadAction = null
+                            onAppPreferencesChange(
+                                appPreferences.copy(showDownloadNotificationPermissionNotice = false)
+                            )
+                            (context as? Activity)?.let { activity ->
+                                ActivityCompat.requestPermissions(
+                                    activity,
+                                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                    DOWNLOAD_NOTIFICATION_PERMISSION_REQUEST
+                                )
+                            }
+                            action?.invoke()
+                        },
+                        modifier = Modifier.testTag("download-notification-permission-allow")
+                    ) {
+                        Text(stringResource(R.string.download_notification_permission_allow))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            val action = pendingDownloadAction
+                            pendingDownloadAction = null
+                            onAppPreferencesChange(
+                                appPreferences.copy(showDownloadNotificationPermissionNotice = false)
+                            )
+                            action?.invoke()
+                        },
+                        modifier = Modifier.testTag("download-notification-permission-ignore")
+                    ) {
+                        Text(stringResource(R.string.download_notification_permission_ignore))
+                    }
+                }
+            )
+        }
         if (
             screen !is AppScreen.Browser &&
                 screen !is AppScreen.Login &&
@@ -391,7 +466,10 @@ private fun BookOrbitDestination(
     onAppPreferencesChange: (AppPreferences) -> Unit,
     releaseCheckStatus: ReleaseCheckStatus,
     onCheckForUpdates: () -> Unit,
-    showCompactAudioPlayer: Boolean
+    showCompactAudioPlayer: Boolean,
+    onDownload: (BookSummary) -> Unit,
+    onDownloadSingleFile: (BookSummary) -> Unit,
+    onDownloadForEpubImageLibrary: (BookSummary, (BookSummary) -> Unit) -> Unit
 ) {
     // Keep the originating browser route while a reader replaces its composition.
     // Discard the holder at setup/sign-in so the next session starts fresh.
@@ -568,9 +646,9 @@ private fun BookOrbitDestination(
                 coordinator.continueBook(book, appPreferences.openFullAudioPlayerOnStart)
             },
             onPreview = coordinator::previewBook,
-            onDownload = coordinator::downloadBook,
-            onDownloadSingleFile = coordinator::downloadSingleFile,
-            onDownloadForEpubImageLibrary = coordinator::downloadBookForEpubImageLibrary,
+            onDownload = onDownload,
+            onDownloadSingleFile = onDownloadSingleFile,
+            onDownloadForEpubImageLibrary = onDownloadForEpubImageLibrary,
             onCancelDownload = coordinator::cancelDownload,
             onClearFailedDownload = coordinator::clearFailedDownload,
             onClearAllFailedDownloads = coordinator::clearAllFailedDownloads,
@@ -4033,6 +4111,7 @@ internal const val EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP = 30
 private val EPUB_READER_PROGRESS_FOOTER_HEIGHT = EPUB_READER_PROGRESS_FOOTER_HEIGHT_DP.dp
 
 private const val AUDIO_NOTIFICATION_PERMISSION_REQUEST = 4102
+private const val DOWNLOAD_NOTIFICATION_PERMISSION_REQUEST = 4103
 private const val AUDIO_PREPARATION_TIMEOUT_MILLIS = 30_000L
 private const val AUDIO_CLOSE_TIMEOUT_MILLIS = 5_000L
 private val COMIC_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif")

@@ -13,6 +13,19 @@ class AppPreferencesStoreTest {
     }
 
     @Test
+    fun `download notification permission notice is enabled by default`() {
+        assertEquals(true, AppPreferences().showDownloadNotificationPermissionNotice)
+    }
+
+    @Test
+    fun `download notification permission notice only applies to Android 13 when permission is missing`() {
+        assertEquals(true, shouldShowDownloadNotificationPermissionNotice(33, false, true))
+        assertEquals(false, shouldShowDownloadNotificationPermissionNotice(32, false, true))
+        assertEquals(false, shouldShowDownloadNotificationPermissionNotice(33, true, true))
+        assertEquals(false, shouldShowDownloadNotificationPermissionNotice(33, false, false))
+    }
+
+    @Test
     fun `full audiobook player opens by default`() {
         assertEquals(true, AppPreferences().openFullAudioPlayerOnStart)
     }
