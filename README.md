@@ -9,7 +9,7 @@
 An offline-first Android reader for BookOrbit, Komga, Kavita, Grimmory, Audiobookshelf, generic OPDS 1 catalogs, and local-folder/WebDAV libraries.
 
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)](LICENSE)
-[![Version 2.3.1](https://img.shields.io/badge/version-2.3.1-blue)](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.3.1)
+[![Version 2.4.0](https://img.shields.io/badge/version-2.4.0-blue)](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.4.0)
 [![Build](https://img.shields.io/github/actions/workflow/status/van-geaux/lagrange-reader/android-debug.yml?branch=main&label=build)](https://github.com/van-geaux/lagrange-reader/actions/workflows/android-debug.yml)
 [![Downloads](https://img.shields.io/github/downloads/van-geaux/lagrange-reader/total?label=Downloads&logo=github)](https://github.com/van-geaux/lagrange-reader/releases)
 
@@ -20,6 +20,17 @@ Lagrange Reader is an independent Android app for reading and listening to books
 It is now for anyone who wants a native Android experience for a library available from one of these servers, an OPDS 1 catalog, a local folder, or a WebDAV root, whether they operate the server themselves or access it through an account or catalog URL.
 
 Your configured library source remains the source of truth for its catalog. Lagrange is the Android client: it lets you browse, download, read, listen where supported, and keep working when your connection is unavailable. Progress synchronization is provider-specific; local-folder and WebDAV sources do not sync reading state.
+
+## Integration status
+
+- **BookOrbit** — Functional, actively supported
+- **Komga** — Functional, seeking stress testers
+- **Kavita** — Functional, seeking stress testers
+- **Grimmory** — Functional, broader validation welcome
+- **Audiobookshelf** — New integration, seeking testers
+- **OPDS catalogs** — Supported, seeking testers
+- **WebDAV libraries** — New library source, seeking testers
+- **Local folders** — New library source, seeking testers
 
 Development was AI-assisted, with the implementation, testing, and product decisions reviewed by the project owner.
 
@@ -54,7 +65,7 @@ Use Lagrange if you have:
 - an Android phone or tablet running Android 8.0 (API 26) or newer;
 - books, comics, PDFs, or audiobooks that you want available away from the server.
 
-Lagrange is not a standalone ebook reader and does not host a library server or catalog. You need access to one of the supported sources listed below.
+Lagrange is not a standalone ebook reader and does not host a library server or catalog. You need access to one of the supported sources listed in the integration status above.
 
 ## Get started
 
@@ -62,8 +73,6 @@ Lagrange is not a standalone ebook reader and does not host a library server or 
 2. Open the app, choose a supported library source, and enter its server or catalog URL. Prefer HTTPS, especially outside your home network.
 3. Sign in if the selected source requires authentication.
 4. Browse your libraries, open a book, or download content from Book Detail for offline use.
-
-Authentication options vary by source. See the supported servers and catalogs section below for each integration's available sign-in methods. Grimmory and BookOrbit expose server-hosted OIDC through the existing embedded sign-in flow. Audiobookshelf offers optional OIDC sign-in through the in-app SSO flow when enabled by the server administrator and when Lagrange's mobile redirect URI is allow-listed. Native AppAuth/Custom Tabs is not implemented.
 
 ## How the client works
 
@@ -82,20 +91,6 @@ The important boundary is simple: the configured provider stays authoritative, w
 - **Library discovery:** Home, libraries, authors, series, search, achievements, local books, filters, and sorting. Home's **Currently Reading** shelf includes unfinished books with progress even when a provider omits reading status.
 - **Reliable offline downloads:** Track progress, cancel or retry downloads, validate and safely replace cached files; in-app updates use Android's installer.
 - **Personalized controls:** App and reader themes, orientation, motion, cellular download, cache, and background-network settings.
-
-## Supported servers and catalogs
-
-Supported sources include native server integrations for BookOrbit, Komga, Kavita, Grimmory, and Audiobookshelf, generic OPDS 1 catalog feeds, local folders, and WebDAV. OPDS is a catalog/feed, not a server product; capabilities and authentication vary by source.
-
-- [BookOrbit](docs/providers/bookorbit/)
-- [Komga](docs/providers/komga/)
-- [Kavita](docs/providers/kavita/)
-- [Grimmory](docs/providers/grimmory/) — native `/api/v1` integration; refresh-token rotation and authenticated status/progress read-after-write remain unverified. See the [integration status](docs/providers/grimmory/integration.md).
-- [Audiobookshelf](docs/providers/audiobookshelf/integration.md) — username/password sign-in and optional server-configured OIDC/SSO; live OIDC and device validation remain pending.
-- [OPDS 1 catalogs](docs/providers/opds/integration.md) — generic Atom-feed browsing, acquisition downloads, paging, and optional Basic Auth. Bearer/cookie auth and server-specific extensions are unsupported; existing Calibre-Web Automated profiles remain compatible, but new CWA setup is not offered.
-- [Local folders and WebDAV](docs/providers/folder-libraries.md) — add multiple independent folder sources and browse nested paths from the Library with the fixed book-folder layout. Server-side reading-state sync is unavailable for these sources.
-
-See the linked integration guides for authentication details. Provider-specific validation is tracked in the [provider function matrix](docs/provider-checklists/module-function-matrix.md).
 
 ## Supported formats
 
@@ -159,16 +154,6 @@ Lagrange requests only the permissions needed for networking, media playback, pl
 | `WRITE_EXTERNAL_STORAGE` (API 26–28) | Save exported cover images on older Android versions when the user explicitly starts a direct file export. It is not used as the permission mechanism for a selected download folder. |
 
 The app does not request location, contacts, camera, microphone, phone, SMS, `MANAGE_EXTERNAL_STORAGE`, all-files access, or advertising-ID permissions.
-
-## Roadmap
-
-Remaining follow-up work includes but is not limited to:
-
-- Support for additional book formats; MOBI, AZW, AZW3, and FB2 remain unsupported.
-- BookOrbit, Grimmory, and Audiobookshelf have provider-specific in-app OIDC flows; live provider/identity-provider and device validation remains required. Native AppAuth/Custom Tabs is separate follow-up work.
-- Broader bulk actions for Local books beyond the implemented multi-select `Delete local` flow.
-
-More details are in the [Roadmap](docs/roadmap.md)
 
 ## Building manually
 
