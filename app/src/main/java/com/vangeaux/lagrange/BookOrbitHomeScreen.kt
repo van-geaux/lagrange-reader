@@ -957,8 +957,13 @@ private val TITLE_ARTICLES_BY_LANGUAGE = mapOf(
 private val ENGLISH_TITLE_ARTICLES = TITLE_ARTICLES_BY_LANGUAGE.getValue("en")
 
 internal fun libraryJumpLabel(value: String?, language: String? = null): Char {
+    val first = libraryJumpSortKey(value, language).firstOrNull()?.uppercaseChar() ?: return '#'
+    return if (first in 'A'..'Z') first else '#'
+}
+
+internal fun libraryJumpSortKey(value: String?, language: String? = null): String {
     var title = value?.trim().orEmpty()
-    if (title.isEmpty()) return '#'
+    if (title.isEmpty()) return ""
     val languageCode = language?.trim()?.lowercase(Locale.ROOT)
         ?.substringBefore('-')?.substringBefore('_')
     val articles = TITLE_ARTICLES_BY_LANGUAGE[languageCode] ?: ENGLISH_TITLE_ARTICLES
@@ -970,8 +975,7 @@ internal fun libraryJumpLabel(value: String?, language: String? = null): Char {
     if (article != null && lowerTitle.length > article.length) {
         title = title.drop(article.length).trimStart(' ', '\'', '’', '-', '–', ':')
     }
-    val first = title.firstOrNull()?.uppercaseChar() ?: return '#'
-    return if (first in 'A'..'Z') first else '#'
+    return title
 }
 
 internal fun buildLibraryJumpTargets(
@@ -980,14 +984,7 @@ internal fun buildLibraryJumpTargets(
     direction: SortDirection = SortDirection.ASCENDING
 ): List<Pair<Char, Int>> {
     val labels = displayedBooks.map { (book, seriesKey) ->
-        libraryJumpLabel(
-            when {
-                seriesKey != null -> book.seriesName
-                sort == BookSortOption.AUTHOR -> book.author
-                else -> book.title
-            },
-            book.language
-        )
+        libraryJumpLabel(libraryJumpValue(book, seriesKey, sort), book.language)
     }
     val railDirection = if (
         direction == SortDirection.DESCENDING &&
@@ -999,6 +996,16 @@ internal fun buildLibraryJumpTargets(
         SortDirection.ASCENDING
     }
     return buildAlphabetJumpTargets(labels, railDirection)
+}
+
+internal fun libraryJumpValue(
+    book: BookSummary,
+    seriesKey: String?,
+    sort: BookSortOption = BookSortOption.SERVER_DEFAULT
+): String? = when {
+    seriesKey != null -> book.seriesName ?: book.title
+    sort == BookSortOption.AUTHOR -> book.author
+    else -> book.title
 }
 
 internal fun buildSeriesJumpTargets(
@@ -1077,7 +1084,7 @@ internal fun buildServerLibraryJumpTargets(
     if (displayedBooks.size == itemCount) {
         val normalizedLabels = displayedBooks.map { (book, seriesKey) ->
             libraryJumpLabel(
-                if (seriesKey != null) book.seriesName ?: seriesKey else book.title,
+                libraryJumpValue(book, seriesKey),
                 book.language
             )
         }
@@ -1123,9 +1130,8 @@ internal fun collapsedLibraryBooks(
     }.sortedWith(
         compareBy<Pair<BookSummary, String?>> {
             val (book, seriesKey) = it
-            (if (seriesKey != null) book.seriesName ?: seriesKey else book.title)
-                .trim()
-                .lowercase()
+            libraryJumpSortKey(libraryJumpValue(book, seriesKey), book.language)
+                .lowercase(Locale.ROOT)
         }
     )
 }
@@ -14634,11 +14640,7 @@ private fun LibraryBooks(
                     jumpTargets,
                     displayedBooks.getOrNull(gridState.firstVisibleItemIndex)?.let { (book, seriesKey) ->
                         libraryJumpLabel(
-                            when {
-                                seriesKey != null -> book.seriesName
-                                jumpSort == BookSortOption.AUTHOR -> book.author
-                                else -> book.title
-                            },
+                            libraryJumpValue(book, seriesKey, jumpSort),
                             book.language
                         )
                     }

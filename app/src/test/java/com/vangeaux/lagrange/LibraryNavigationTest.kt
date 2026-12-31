@@ -126,6 +126,33 @@ class LibraryNavigationTest {
     }
 
     @Test
+    fun `collapsed series jump targets normalize the displayed series title`() {
+        val collapsed = listOf(
+            BookSummary(
+                "library",
+                "the-series",
+                null,
+                "The Case Files, Volume 1",
+                seriesName = "The Case Files",
+                language = "en"
+            ) to "series-id",
+            BookSummary(
+                "library",
+                "missing-series-name",
+                null,
+                "A Royal Rebound, Volume 1",
+                language = "en"
+            ) to "missing-series-id"
+        )
+
+        val rail = buildLibraryJumpTargets(collapsed).toMap()
+
+        assertEquals(0, rail['C'])
+        assertEquals(1, rail['R'])
+        assertEquals(null, rail['T'])
+    }
+
+    @Test
     fun `server jump buckets keep only exact represented labels and absolute indexes`() {
         val rail = buildServerLibraryJumpTargets(
             buckets = listOf(
