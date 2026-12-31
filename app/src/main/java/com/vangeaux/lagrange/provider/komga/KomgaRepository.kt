@@ -7,6 +7,11 @@ import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -28,6 +33,12 @@ internal fun komgaLocalReaderBook(book: BookSummary, record: DownloadRecord?): B
     komgaDownloadedLocalFile(record, book.localPath)?.let { file ->
         book.copy(localPath = file.absolutePath)
     }
+
+internal fun komgaCatalogPageNumbers(total: Int?, pageSize: Int, firstPage: Int = 0): IntRange {
+    if (total == null || total <= 0 || pageSize <= 0) return IntRange.EMPTY
+    val pageCount = (total + pageSize - 1) / pageSize
+    return if (pageCount <= firstPage + 1) IntRange.EMPTY else (firstPage + 1)..(pageCount - 1)
+}
 
 internal fun komgaReaderPageIndex(book: BookSummary): Int =
     if (book.mediaKind == MediaKind.EPUB) 0 else book.progressPageIndex ?: 0
@@ -292,7 +303,7 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
     override suspend fun loadBooksPage(libraryId: String, page: Int): LibraryBooksPage {
         val serverUrl = getServerUrl().orEmpty()
         return komgaRunCatching {
-            val result = catalogModule.loadBooks(serverUrl, libraryId, page)
+            val result = loadBooksPageFromNetwork(serverUrl, libraryId, page)
             val books = withDownloadPaths(serverUrl, result.items)
             val cachedBooks = browserSnapshotStore.read(serverUrl)?.booksByLibraryId?.get(libraryId).orEmpty()
             browserSnapshotStore.saveBooks(
@@ -307,6 +318,12 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
         }
     }
 
+    private suspend fun loadBooksPageFromNetwork(
+        serverUrl: String,
+        libraryId: String,
+        page: Int
+    ): LibraryBooksPage = catalogModule.loadBooks(serverUrl, libraryId, page)
+
     override suspend fun loadCachedLibraryCatalog(libraryId: String): LibraryBooksPage? =
         cachedLibraryPage(getServerUrl().orEmpty(), libraryId)
 
@@ -315,16 +332,36 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
         firstPage: LibraryBooksPage?
     ): LibraryBooksPage = komgaRunCatching {
         val first = firstPage ?: loadBooksPage(libraryId, 0)
-        var page = first.page ?: 0
-        val books = first.items.toMutableList()
-        var complete = first.isComplete
-        while (!complete && page < 999) {
-            page++
-            val next = loadBooksPage(libraryId, page)
-            books += next.items
-            complete = next.isComplete || next.items.isEmpty()
+        val firstPageNumber = first.page ?: 0
+        val remainingPages = komgaCatalogPageNumbers(first.total, first.size ?: 100, firstPageNumber)
+        val remaining = if (!remainingPages.isEmpty()) {
+            val pageConcurrency = Semaphore(4)
+            coroutineScope {
+                remainingPages.map { page ->
+                    async(Dispatchers.IO) {
+                        pageConcurrency.withPermit {
+                            loadBooksPageFromNetwork(getServerUrl().orEmpty(), libraryId, page)
+                        }
+                    }
+                }.awaitAll()
+            }
+        } else if (!first.isComplete && first.total == null) {
+            buildList {
+                var page = firstPageNumber + 1
+                while (page < 1000) {
+                    val next = loadBooksPageFromNetwork(getServerUrl().orEmpty(), libraryId, page)
+                    add(next)
+                    if (next.isComplete || next.items.isEmpty()) break
+                    page++
+                }
+            }
+        } else {
+            emptyList()
         }
-        val completeBooks = books.distinctBy { it.id }
+        val completeBooks = withDownloadPaths(
+            getServerUrl().orEmpty(),
+            (listOf(first) + remaining).flatMap { it.items }.distinctBy { it.id }
+        )
         browserSnapshotStore.saveBooks(
             serverUrl = getServerUrl().orEmpty(),
             selectedLibraryId = getSelectedLibraryId(),
