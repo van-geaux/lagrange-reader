@@ -283,6 +283,9 @@ class KomgaRepository(context: Context) : BookOrbitDataSource, ProfileSessionAwa
     override suspend fun loadBooks(libraryId: String): List<BookSummary> =
         loadBooksPage(libraryId, 0).items
 
+    suspend fun loadCompleteLibraryBooks(libraryId: String): List<BookSummary> =
+        refreshLibraryCatalog(libraryId).items
+
     override suspend fun searchBooks(query: String): List<BookSummary> =
         withDownloadPaths(getServerUrl().orEmpty(), catalogModule.searchBooks(getServerUrl().orEmpty(), query))
 

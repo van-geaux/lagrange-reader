@@ -40,7 +40,10 @@ internal class KomgaModuleSet(private val repository: KomgaRepository) {
     }
 
     val bookCatalog: BookCatalogModule = object : BookCatalogModule {
+        override val loadsCompleteLibraryOnBrowseOpen: Boolean = true
         override suspend fun loadBooks(libraryId: String) = repository.loadBooks(libraryId)
+        override suspend fun loadCompleteLibraryBooks(libraryId: String): List<BookSummary> =
+            repository.loadCompleteLibraryBooks(libraryId)
         override suspend fun loadBooksPage(libraryId: String, page: Int, filter: BookBrowseFilter) = repository.loadBooksPage(libraryId, page, filter)
         override suspend fun loadRecentBooksPage(libraryId: String, section: HomeSection, page: Int) = repository.loadRecentBooksPage(libraryId, section, page)
         override suspend fun loadCachedLibraryCatalog(libraryId: String) = repository.loadCachedLibraryCatalog(libraryId)
