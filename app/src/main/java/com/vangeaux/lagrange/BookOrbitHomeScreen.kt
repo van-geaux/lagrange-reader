@@ -12308,7 +12308,7 @@ private fun ShelfBookCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.width(if (readingHero) 96.dp else if (leadProgress) 56.dp else 40.dp)) {
-                BookCover(book, coverLoader)
+                BookCover(book, coverLoader, useIntrinsicThumbnailAspectRatio = true)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 val textColor = if (leadProgress) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
@@ -12449,25 +12449,19 @@ internal fun BookCardCoverSlot(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(
-                bookCardCoverSlotAspectRatio(
-                    coverAspectRatio = book.coverAspectRatio,
-                    useBookAspectRatio = useBookAspectRatioForSlot
-                )
-            ),
+            .aspectRatio(BOOK_CARD_COVER_SLOT_ASPECT_RATIO),
         contentAlignment = BOOK_CARD_COVER_ALIGNMENT
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(book.coverAspectRatio.widthToHeight)
-        ) {
-            BookCover(
-                book = book,
-                coverLoader = coverLoader,
-                targetSize = targetSize
-            )
-        }
+        BookCover(
+            book = book,
+            coverLoader = coverLoader,
+            targetSize = targetSize,
+            fallbackAspectRatio = bookCardCoverSlotAspectRatio(
+                coverAspectRatio = book.coverAspectRatio,
+                useBookAspectRatio = useBookAspectRatioForSlot
+            ),
+            useIntrinsicThumbnailAspectRatio = true
+        )
     }
 }
 
@@ -12477,7 +12471,9 @@ private fun BookCover(
     coverLoader: suspend (BookSummary) -> ByteArray?,
     targetSize: IntSize? = null,
     progressPercentOverride: Float? = book.progressPercent,
-    useIntrinsicAspectRatio: Boolean = false
+    useIntrinsicAspectRatio: Boolean = false,
+    fallbackAspectRatio: Float = book.coverAspectRatio.widthToHeight,
+    useIntrinsicThumbnailAspectRatio: Boolean = false
 ) {
     val targetWidth = targetSize?.width ?: DEFAULT_COVER_DECODE_WIDTH
     val targetHeight = targetSize?.height ?: DEFAULT_COVER_DECODE_HEIGHT
@@ -12507,11 +12503,20 @@ private fun BookCover(
         value = loadScaledCover(book, coverLoader, targetWidth, targetHeight)
     }
     val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
-    val displayAspectRatio = if (useIntrinsicAspectRatio && imageBitmap != null) {
-        intrinsicCoverAspectRatio(imageBitmap.width, imageBitmap.height)
-    } else {
-        book.coverAspectRatio.widthToHeight
+    val thumbnailAspectRatio = imageBitmap?.let {
+        thumbnailIntrinsicCoverAspectRatio(it.width, it.height)
     }
+    val useIntrinsicThumbnail = useIntrinsicThumbnailAspectRatio && thumbnailAspectRatio != null
+    val resolvedThumbnailAspectRatio = thumbnailAspectRatio ?: CoverAspectRatio.PORTRAIT.widthToHeight
+    val displayAspectRatio = when {
+        useIntrinsicThumbnail -> resolvedThumbnailAspectRatio
+        useIntrinsicThumbnailAspectRatio && imageBitmap != null ->
+            CoverAspectRatio.PORTRAIT.widthToHeight
+        useIntrinsicAspectRatio && imageBitmap != null ->
+            intrinsicCoverAspectRatio(imageBitmap.width, imageBitmap.height)
+        else -> fallbackAspectRatio
+    }
+    val useFittedImage = imageBitmap != null && (useIntrinsicAspectRatio || useIntrinsicThumbnail)
     val colors = listOf(
         MaterialTheme.colorScheme.primaryContainer,
         MaterialTheme.colorScheme.tertiaryContainer
@@ -12521,7 +12526,7 @@ private fun BookCover(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (useIntrinsicAspectRatio && imageBitmap != null) {
+                if (useFittedImage) {
                     Modifier.wrapContentHeight()
                 } else {
                     Modifier.aspectRatio(displayAspectRatio)
@@ -12537,12 +12542,12 @@ private fun BookCover(
             Image(
                 bitmap = imageBitmap,
                 contentDescription = coverDescription,
-                modifier = if (useIntrinsicAspectRatio) {
+                modifier = if (useFittedImage) {
                     Modifier.fillMaxWidth().wrapContentHeight()
                 } else {
                     Modifier.fillMaxSize()
                 },
-                contentScale = if (useIntrinsicAspectRatio) ContentScale.Fit else ContentScale.Crop
+                contentScale = if (useFittedImage) ContentScale.Fit else ContentScale.Crop
             )
         } else {
         Text(
@@ -12586,6 +12591,12 @@ private fun BookCover(
 internal fun intrinsicCoverAspectRatio(width: Int, height: Int): Float {
     if (width <= 0 || height <= 0) return CoverAspectRatio.PORTRAIT.widthToHeight
     return (width.toFloat() / height.toFloat()).coerceIn(1f / 3f, 3f)
+}
+
+internal fun thumbnailIntrinsicCoverAspectRatio(width: Int, height: Int): Float? {
+    if (width <= 0 || height <= 0) return null
+    val ratio = width.toFloat() / height.toFloat()
+    return ratio.takeIf { it in (1f / 3f)..3f }
 }
 
 private suspend fun loadScaledCover(
@@ -15682,7 +15693,9 @@ private fun LibraryBookCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(modifier = Modifier.width(48.dp)) { BookCover(book, coverLoader) }
+            Box(modifier = Modifier.width(48.dp)) {
+                BookCover(book, coverLoader, useIntrinsicThumbnailAspectRatio = true)
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -16254,7 +16267,7 @@ internal fun BookDetails(
                                 displayBook,
                                 progressSourceBook
                             ),
-                            useIntrinsicAspectRatio = true
+                            useIntrinsicThumbnailAspectRatio = true
                         )
                     }
                     readingProgressLabel?.let { label ->
@@ -18713,7 +18726,7 @@ internal fun FullScreenCoverViewer(
                                         option,
                                         coverLoader,
                                         targetSize = IntSize(128, 168),
-                                        useIntrinsicAspectRatio = true
+                                        useIntrinsicThumbnailAspectRatio = true
                                     )
                                 }
                             }
