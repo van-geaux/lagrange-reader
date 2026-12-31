@@ -24,13 +24,32 @@ import java.io.IOException
 
 internal class ReleaseApkInstaller(
     private val context: Context,
-    private val client: OkHttpClient = OkHttpClient()
+    private val client: OkHttpClient = OkHttpClient(),
+    private val canRequestPackageInstalls: () -> Boolean = {
+        context.packageManager.canRequestPackageInstalls()
+    }
 ) {
     suspend fun downloadAndInstall(
         update: ReleaseUpdate,
         onProgress: (Int?) -> Unit,
         onInstallPermissionRequired: () -> Unit
     ) = withContext(Dispatchers.IO) {
+        val installPermissionAvailable = withContext(Dispatchers.Main) {
+            currentCoroutineContext().ensureActive()
+            if (canRequestPackageInstalls()) {
+                true
+            } else {
+                onInstallPermissionRequired()
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                        .setData(Uri.parse("package:${context.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                false
+            }
+        }
+        if (!installPermissionAvailable) return@withContext
+
         val url = update.apkDownloadUrl?.takeIf { candidate ->
             runCatching { candidate.toHttpUrlOrNull() }.getOrNull()?.let { parsed ->
                 parsed.isHttps && parsed.host == "github.com" &&
@@ -113,20 +132,11 @@ internal class ReleaseApkInstaller(
         )
         withContext(Dispatchers.Main) {
             currentCoroutineContext().ensureActive()
-            if (!context.packageManager.canRequestPackageInstalls()) {
-                onInstallPermissionRequired()
-                context.startActivity(
-                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
-                        .setData(Uri.parse("package:${context.packageName}"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } else {
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(apkUri, "application/vnd.android.package-archive")
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(apkUri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
     }
 
