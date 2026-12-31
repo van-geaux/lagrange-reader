@@ -214,11 +214,11 @@ class CoverAspectLayoutTest {
 
         assertEquals(squareA.top.value, squareB.top.value, 0.5f)
         assertEquals(squareA.bottom.value, squareB.bottom.value, 0.5f)
-        assertTrue("Square-only rows should be shorter than portrait rows", squareHeight < portraitAHeight)
+        assertEquals(squareHeight, portraitAHeight, 0.5f)
         assertEquals(squareA.bottom.value + 12f, mixedPortrait.top.value, 0.5f)
 
         assertEquals(mixedPortrait.top.value, mixedSquare.top.value, 0.5f)
-        assertTrue("Mixed rows should be sized by their portrait cover", mixedPortraitHeight > mixedSquareHeight)
+        assertEquals(mixedPortraitHeight, mixedSquareHeight, 0.5f)
         assertEquals(mixedPortrait.bottom.value + 12f, portraitA.top.value, 0.5f)
         assertEquals(portraitA.top.value, portraitB.top.value, 0.5f)
         assertEquals(portraitAHeight, portraitBHeight, 0.5f)
