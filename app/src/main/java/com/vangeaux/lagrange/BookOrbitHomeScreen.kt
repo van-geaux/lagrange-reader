@@ -1267,6 +1267,62 @@ internal fun bulkDownloadGroupKeys(
         .sorted()
 }
 
+private fun localDeleteFallbackOption(book: BookSummary): BookFileOption? =
+    book.fileId?.takeIf { !book.localPath.isNullOrBlank() }?.let {
+        BookFileOption(book = book, filename = book.filename)
+    }
+
+internal suspend fun loadLocalDeleteFileOptions(
+    candidates: List<BookSummary>,
+    bookDetailLoader: suspend (BookSummary) -> BookDetailInfo?
+): List<BookFileOption> {
+    val loaded = mutableListOf<BookFileOption>()
+    candidates.groupBy { it.id }.values.forEach { bookCandidates ->
+        val candidate = bookCandidates.first()
+        val detailOptions = bookDetailLoader(candidate)?.availableFiles.orEmpty()
+        detailOptions.forEach { option ->
+            val matchingCandidate = bookCandidates.firstOrNull { it.fileId == option.fileId }
+            val localPath = option.book.localPath ?: matchingCandidate?.localPath
+            if (!localPath.isNullOrBlank() && option.fileId != null) {
+                loaded += option.copy(
+                    book = option.book.copy(
+                        localPath = localPath,
+                        filename = option.filename ?: option.book.filename ?: matchingCandidate?.filename
+                    )
+                )
+            }
+        }
+        bookCandidates.forEach { fallback ->
+            if (loaded.none { it.fileId == fallback.fileId }) {
+                localDeleteFallbackOption(fallback)?.let(loaded::add)
+            }
+        }
+    }
+    return loaded.distinctBy { it.fileId }
+}
+
+@Composable
+private fun LocalFileSelectionDialog(
+    candidates: List<BookSummary>,
+    bookDetailLoader: suspend (BookSummary) -> BookDetailInfo?,
+    onDismissRequest: () -> Unit,
+    onConfirm: (List<BookSummary>) -> Unit
+) {
+    var options by remember(candidates) { mutableStateOf(emptyList<BookFileOption>()) }
+    var loading by remember(candidates) { mutableStateOf(candidates.isNotEmpty()) }
+    LaunchedEffect(candidates) {
+        loading = candidates.isNotEmpty()
+        options = loadLocalDeleteFileOptions(candidates, bookDetailLoader)
+        loading = false
+    }
+    BookDetailLocalFileSelectionDialog(
+        options = options,
+        loading = loading,
+        onDismissRequest = onDismissRequest,
+        onConfirm = onConfirm
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeriesFileSelectionDialog(
@@ -2057,6 +2113,8 @@ internal fun NativeLibraryBrowserScreen(
     var showCellularDownloadBlocked by remember { mutableStateOf(false) }
     var pendingLocalDelete by remember { mutableStateOf<BookSummary?>(null) }
     var pendingSingleLocalDelete by remember { mutableStateOf(false) }
+    var localDeletePickerCandidates by remember { mutableStateOf<List<BookSummary>?>(null) }
+    var pendingLocalFileDeletes by remember { mutableStateOf<List<BookSummary>?>(null) }
     var showChangeServerEditor by rememberSaveable { mutableStateOf(false) }
     var showLibrarySourceAdd by rememberSaveable { mutableStateOf(false) }
     var showLibraryDefinitionAdd by rememberSaveable { mutableStateOf(false) }
@@ -2266,21 +2324,14 @@ internal fun NativeLibraryBrowserScreen(
             }
         }
     }
+    val requestLocalDeleteCopies: (List<BookSummary>) -> Unit = { books ->
+        if (books.isNotEmpty()) localDeletePickerCandidates = books
+    }
     val requestLocalDelete: (BookSummary) -> Unit = { book ->
-        if (appPreferences.confirmDeleteLocalCopy) {
-            pendingSingleLocalDelete = false
-            pendingLocalDelete = book
-        } else {
-            onDeleteLocalCopy(book)
-        }
+        requestLocalDeleteCopies(listOf(book))
     }
     val requestSingleLocalDelete: (BookSummary) -> Unit = { book ->
-        if (appPreferences.confirmDeleteLocalCopy) {
-            pendingSingleLocalDelete = true
-            pendingLocalDelete = book
-        } else {
-            onDeleteSingleLocalCopy(book)
-        }
+        requestLocalDeleteCopies(listOf(book))
     }
     val sessionActionLabel = if (state.isOfflineSnapshot) {
         stringResource(R.string.common_sign_in)
@@ -2511,29 +2562,56 @@ internal fun NativeLibraryBrowserScreen(
             }
         )
     }
-    pendingLocalDelete?.let { book ->
+    localDeletePickerCandidates?.let { candidates ->
+        LocalFileSelectionDialog(
+            candidates = candidates,
+            bookDetailLoader = bookDetailLoader,
+            onDismissRequest = { localDeletePickerCandidates = null },
+            onConfirm = { selectedBooks ->
+                localDeletePickerCandidates = null
+                if (selectedBooks.isEmpty()) return@LocalFileSelectionDialog
+                if (appPreferences.confirmDeleteLocalCopy) {
+                    pendingLocalFileDeletes = selectedBooks
+                } else {
+                    onDeleteLocalCopies(selectedBooks)
+                }
+            }
+        )
+    }
+    pendingLocalFileDeletes?.let { books ->
         AlertDialog(
-            onDismissRequest = { pendingLocalDelete = null },
-            title = { Text(stringResource(R.string.browse_delete_local_copy_title)) },
+            onDismissRequest = { pendingLocalFileDeletes = null },
+            title = {
+                Text(
+                    if (books.size == 1) {
+                        stringResource(R.string.browse_delete_local_copy_title)
+                    } else {
+                        stringResource(R.string.browse_delete_local_copies_title, books.size)
+                    }
+                )
+            },
             text = {
-                Text(stringResource(R.string.browse_remove_book_message, book.title))
+                Text(
+                    stringResource(
+                        if (books.size == 1) {
+                            R.string.browse_delete_file_full_message
+                        } else {
+                            R.string.browse_delete_files_full_message
+                        }
+                    )
+                )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        pendingLocalDelete = null
-                        if (pendingSingleLocalDelete) {
-                            onDeleteSingleLocalCopy(book)
-                        } else {
-                            onDeleteLocalCopy(book)
-                        }
-                        pendingSingleLocalDelete = false
+                        pendingLocalFileDeletes = null
+                        onDeleteLocalCopies(books)
                     },
                     modifier = Modifier.testTag("confirm-delete-local-copy")
                 ) { Text(stringResource(R.string.browse_delete_local)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingLocalDelete = null }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { pendingLocalFileDeletes = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -2994,7 +3072,7 @@ internal fun NativeLibraryBrowserScreen(
                             onCancelDownload = onCancelDownload,
                             onClearFailedDownload = onClearFailedDownload,
                             onDeleteLocalCopy = requestLocalDelete,
-                            onDeleteLocalCopies = onDeleteLocalCopies,
+                            onDeleteLocalCopies = requestLocalDeleteCopies,
                             onMarkAsRead = onMarkAsRead,
                             onMarkAsUnread = onMarkAsUnread,
                             onMarkAsStatus = onMarkAsStatus,
@@ -3103,7 +3181,7 @@ internal fun NativeLibraryBrowserScreen(
                         onClearFailedDownload = onClearFailedDownload,
                         onClearAllFailedDownloads = onClearAllFailedDownloads,
                         confirmDeleteLocalCopy = appPreferences.confirmDeleteLocalCopy,
-                        onDeleteLocalCopies = onDeleteLocalCopies,
+                        onDeleteLocalCopies = requestLocalDeleteCopies,
                         onMarkAsRead = onMarkAsRead,
                         onMarkAsUnread = onMarkAsUnread,
                         onMarkAsStatus = onMarkAsStatus,
@@ -3327,7 +3405,7 @@ internal fun NativeLibraryBrowserScreen(
                             bookDetailLoader = bookDetailLoader,
                             onBookSelected = { book -> openBook(book) },
                             onDeleteLocalCopy = requestLocalDelete,
-                            onDeleteLocalCopies = onDeleteLocalCopies,
+                            onDeleteLocalCopies = requestLocalDeleteCopies,
                             downloadState = state,
                             onDownload = requestDownload,
                             onBulkDownload = requestBulkDownload,
@@ -3408,7 +3486,7 @@ internal fun NativeLibraryBrowserScreen(
                         bookDetailLoader = bookDetailLoader,
                         seriesDetailLoader = seriesDetailLibraryLoader,
                         onBulkDownload = requestBulkDownload,
-                        onDeleteLocalCopies = onDeleteLocalCopies,
+                        onDeleteLocalCopies = requestLocalDeleteCopies,
                         onMarkAsStatus = onMarkAsStatus,
                         onSeriesSelected = if (seriesDetailAvailable) {
                             { series -> openSeries(series.id, series.name, series.libraryId) }
@@ -3432,7 +3510,7 @@ internal fun NativeLibraryBrowserScreen(
                         bookDetailLoader = bookDetailLoader,
                         seriesDetailLoader = seriesDetailLibraryLoader,
                         onBulkDownload = requestBulkDownload,
-                        onDeleteLocalCopies = onDeleteLocalCopies,
+                        onDeleteLocalCopies = requestLocalDeleteCopies,
                         onMarkAsStatus = onMarkAsStatus,
                         onSeriesSelected = if (seriesDetailAvailable) {
                             { series -> openSeries(series.id, series.name, series.libraryId) }
@@ -3581,7 +3659,7 @@ internal fun NativeLibraryBrowserScreen(
                                     bookDetailLoader = bookDetailLoader,
                                     seriesDetailLoader = seriesDetailLibraryLoader,
                                     onBulkDownload = requestBulkDownload,
-                                    onDeleteLocalCopies = onDeleteLocalCopies,
+                                    onDeleteLocalCopies = requestLocalDeleteCopies,
                                     onMarkAsStatus = onMarkAsStatus,
                                     onSeriesSelected = if (seriesDetailAvailable) {
                                         { series -> openSeries(series.id, series.name, series.libraryId) }
@@ -5249,7 +5327,7 @@ private fun SeriesCatalogScreen(
                                     it.isDownloaded || !it.localPath.isNullOrBlank()
                                 }
                                 if (localBooks.isNotEmpty()) {
-                                    pendingSeriesLocalDeletes = seriesSelectableFiles(localBooks)
+                                    delete(seriesSelectableFiles(localBooks))
                                 } else {
                                     selectedSeriesIds = emptySet()
                                 }
@@ -13026,7 +13104,7 @@ private fun LibraryContentScreen(
                             hasSelectableBulkDownloads(libraryDownloadCandidates) &&
                             libraryActiveFileIds.isEmpty(),
                         onDeleteLibraryLocalCopies = if (libraryLocalCopies.isNotEmpty()) {
-                            { pendingLibraryLocalDeletes = libraryLocalCopies }
+                            { onDeleteLocalCopies(libraryLocalCopies) }
                         } else {
                             null
                         },
@@ -14348,12 +14426,8 @@ private fun LibraryBooks(
                 onDownloadSelected = onDownloadSelected,
                 onDeleteLocalCopies = onDeleteLocalCopies?.let { deleteCopies ->
                     { books ->
-                        if (confirmDeleteLocalCopy) {
-                            pendingLocalDeletes = books
-                        } else {
-                            deleteCopies(books)
-                            selectedBookIds = emptySet()
-                        }
+                        deleteCopies(books)
+                        selectedBookIds = emptySet()
                     }
                 },
                 onClearSelection = { selectedBookIds = emptySet() },
@@ -15932,6 +16006,8 @@ internal fun BookDetails(
     var hasAppliedInitialFileSelection by remember(book.id, currentBook.fileId) { mutableStateOf(false) }
     var showAvailableFileSheet by rememberSaveable(book.id, currentBook.fileId) { mutableStateOf(false) }
     var fileDetailsGroupKey by rememberSaveable(book.id, currentBook.fileId) { mutableStateOf<String?>(null) }
+    var showLocalDeleteFilePicker by rememberSaveable(book.id, currentBook.fileId) { mutableStateOf(false) }
+    var pendingLocalDeleteFiles by remember { mutableStateOf<List<BookSummary>?>(null) }
     LaunchedEffect(book.id, currentBook.fileId, isInitialDetailLoadComplete, detail.availableFiles) {
         if (!hasAppliedInitialFileSelection && isInitialDetailLoadComplete) {
             hasAppliedInitialFileSelection = true
@@ -15946,6 +16022,12 @@ internal fun BookDetails(
         option.fileId?.takeIf { it in state.localFilePathOverrides }?.let { fileId ->
             option.copy(book = option.book.copy(localPath = state.localFilePathOverrides[fileId]))
         } ?: option
+    }
+    val localDeleteOptions = localDeleteFileOptions(availableFilesForPresentation)
+    fun requestLocalFileDeletion() {
+        if (localDeleteOptions.isNotEmpty()) {
+            showLocalDeleteFilePicker = true
+        }
     }
     val selectedFile = availableFilesForPresentation.firstOrNull { it.fileId == selectedFileId }
     val selectedGroup = availableFileGroups(availableFilesForPresentation).firstOrNull { group ->
@@ -16501,7 +16583,7 @@ internal fun BookDetails(
                     if (actionState.hasFixedOverflow) {
                         if (actionState.showDeleteLocalDirectly) {
                             IconButton(
-                                onClick = { onDeleteLocalCopy(displayBook) },
+                                onClick = { requestLocalFileDeletion() },
                                 modifier = Modifier.testTag("book-detail-delete-local")
                             ) {
                                 Icon(
@@ -16523,7 +16605,7 @@ internal fun BookDetails(
                                 if (actionState.showDeleteLocal) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.browse_delete_local)) }, onClick = {
                                         showActionMenu = false
-                                        onDeleteLocalCopy(displayBook)
+                                        requestLocalFileDeletion()
                                     })
                                 }
                             }
@@ -16698,6 +16780,60 @@ internal fun BookDetails(
             },
             onGroupLongPressed = { fileDetailsGroupKey = it.key },
             onDismissRequest = { showAvailableFileSheet = false }
+        )
+    }
+    if (showLocalDeleteFilePicker) {
+        BookDetailLocalFileSelectionDialog(
+            options = localDeleteOptions,
+            onDismissRequest = { showLocalDeleteFilePicker = false },
+            onConfirm = { selectedBooks ->
+                showLocalDeleteFilePicker = false
+                if (selectedBooks.isEmpty()) return@BookDetailLocalFileSelectionDialog
+                if (appPreferences.confirmDeleteLocalCopy) {
+                    pendingLocalDeleteFiles = selectedBooks
+                } else {
+                    selectedBooks.forEach(onDeleteSingleLocalCopy)
+                }
+            }
+        )
+    }
+    pendingLocalDeleteFiles?.let { books ->
+        AlertDialog(
+            onDismissRequest = { pendingLocalDeleteFiles = null },
+            title = {
+                Text(
+                    if (books.size == 1) {
+                        stringResource(R.string.browse_delete_local_copy_title)
+                    } else {
+                        stringResource(R.string.browse_delete_local_copies_title, books.size)
+                    }
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        if (books.size == 1) {
+                            R.string.browse_delete_file_full_message
+                        } else {
+                            R.string.browse_delete_files_full_message
+                        }
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingLocalDeleteFiles = null
+                        books.forEach(onDeleteSingleLocalCopy)
+                    },
+                    modifier = Modifier.testTag("confirm-delete-book-detail-local-files")
+                ) { Text(stringResource(R.string.browse_delete_local)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLocalDeleteFiles = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
         )
     }
     fileDetailsGroupKey?.let { key ->
@@ -17612,6 +17748,108 @@ internal fun groupedFileAction(
         GroupedFileAction.DOWNLOADING
     !option.localPath.isNullOrBlank() -> GroupedFileAction.DELETE
     else -> GroupedFileAction.DOWNLOAD
+}
+
+internal fun localDeleteFileOptions(options: List<BookFileOption>): List<BookFileOption> =
+    options.filter { option ->
+        option.fileId != null && !option.book.localPath.isNullOrBlank()
+    }
+
+@Composable
+internal fun BookDetailLocalFileSelectionDialog(
+    options: List<BookFileOption>,
+    loading: Boolean = false,
+    onDismissRequest: () -> Unit,
+    onConfirm: (List<BookSummary>) -> Unit
+) {
+    var selectedFileIds by remember(options) {
+        mutableStateOf(options.mapNotNull { it.fileId }.toSet())
+    }
+    val selectedOptions = options.filter { it.fileId in selectedFileIds }
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(stringResource(R.string.browse_available_files)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(
+                        R.string.browse_files_selected,
+                        selectedOptions.size,
+                        options.size
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.testTag("book-detail-delete-file-picker-loading")
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    items(options, key = { it.fileId ?: it.book.id }) { option ->
+                        val fileId = option.fileId
+                        val checked = fileId != null && fileId in selectedFileIds
+                        val fileLabel = option.filename
+                            ?: fileId
+                            ?: stringResource(R.string.browse_unknown_file)
+                        ListItem(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = fileId != null) {
+                                    fileId?.let { id ->
+                                        selectedFileIds = if (id in selectedFileIds) {
+                                            selectedFileIds - id
+                                        } else {
+                                            selectedFileIds + id
+                                        }
+                                    }
+                                }
+                                .testTag("book-detail-delete-file-${fileId ?: option.book.id}"),
+                            headlineContent = {
+                                Text(fileLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            },
+                            supportingContent = {
+                                Text(
+                                    listOfNotNull(
+                                        option.format?.uppercase(),
+                                        option.sizeBytes?.let(::formatFileSize)
+                                    ).joinToString(" · ")
+                                )
+                            },
+                            leadingContent = {
+                                Checkbox(
+                                    checked = checked,
+                                    enabled = fileId != null,
+                                    onCheckedChange = { value ->
+                                        if (fileId != null) {
+                                            selectedFileIds = if (value) {
+                                                selectedFileIds + fileId
+                                            } else {
+                                                selectedFileIds - fileId
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(selectedOptions.map { it.book }) },
+                enabled = !loading && selectedOptions.isNotEmpty(),
+                modifier = Modifier.testTag("book-detail-delete-file-picker-confirm")
+            ) { Text(stringResource(R.string.browse_delete_local)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        },
+        modifier = Modifier.testTag("book-detail-delete-file-picker")
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -19223,7 +19461,7 @@ private fun SeriesDetails(
                         }
                         if (seriesLocalCopies.isNotEmpty()) {
                             OutlinedButton(
-                                onClick = { pendingSeriesLocalDeletes = seriesLocalCopies },
+                                onClick = { onDeleteLocalCopies(seriesLocalCopies) },
                                 enabled = seriesActiveFileIds.isEmpty(),
                                 modifier = Modifier.testTag("delete-series-local-copies")
                             ) { Text(stringResource(R.string.browse_delete_local_books)) }
@@ -19318,7 +19556,7 @@ private fun SeriesDetails(
                             selectedBookIds = selectedBookIds - book.id
                         },
                         onDeleteLocalCopies = { booksToDelete ->
-                            pendingSeriesLocalDeletes = booksToDelete
+                            onDeleteLocalCopies(booksToDelete)
                         },
                         onDownloadSelected = onBulkDownload?.let {
                             { booksToDownload ->
