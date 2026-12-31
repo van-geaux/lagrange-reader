@@ -945,9 +945,32 @@ internal fun moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx: Int): Int =
     hostNavigationBarInsetPx.coerceAtLeast(0)
 
 private val LIBRARY_JUMP_LABELS = listOf('#') + ('A'..'Z').toList()
+private val TITLE_ARTICLES_BY_LANGUAGE = mapOf(
+    "en" to setOf("a", "an", "the"),
+    "de" to setOf("der", "die", "das", "ein", "eine"),
+    "es" to setOf("el", "la", "los", "las", "un", "una", "unos", "unas"),
+    "fr" to setOf("un", "une", "le", "la", "les", "des", "l'", "d'"),
+    "it" to setOf("il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "l'", "d'"),
+    "nl" to setOf("de", "het", "een"),
+    "pt" to setOf("o", "a", "os", "as", "um", "uma", "uns", "umas")
+)
+private val ENGLISH_TITLE_ARTICLES = TITLE_ARTICLES_BY_LANGUAGE.getValue("en")
 
-internal fun libraryJumpLabel(value: String?): Char {
-    val first = value?.trim()?.firstOrNull()?.uppercaseChar() ?: return '#'
+internal fun libraryJumpLabel(value: String?, language: String? = null): Char {
+    var title = value?.trim().orEmpty()
+    if (title.isEmpty()) return '#'
+    val languageCode = language?.trim()?.lowercase(Locale.ROOT)
+        ?.substringBefore('-')?.substringBefore('_')
+    val articles = TITLE_ARTICLES_BY_LANGUAGE[languageCode] ?: ENGLISH_TITLE_ARTICLES
+    val lowerTitle = title.lowercase(Locale.ROOT)
+    val article = articles.sortedByDescending { it.length }.firstOrNull {
+        lowerTitle == it || lowerTitle.startsWith("$it ") ||
+            lowerTitle.startsWith(it + "'") || lowerTitle.startsWith(it + "’")
+    }
+    if (article != null && lowerTitle.length > article.length) {
+        title = title.drop(article.length).trimStart(' ', '\'', '’', '-', '–', ':')
+    }
+    val first = title.firstOrNull()?.uppercaseChar() ?: return '#'
     return if (first in 'A'..'Z') first else '#'
 }
 
@@ -962,7 +985,8 @@ internal fun buildLibraryJumpTargets(
                 seriesKey != null -> book.seriesName
                 sort == BookSortOption.AUTHOR -> book.author
                 else -> book.title
-            }
+            },
+            book.language
         )
     }
     val railDirection = if (
@@ -1035,9 +1059,23 @@ internal fun activeCatalogJumpLabel(
 
 internal fun buildServerLibraryJumpTargets(
     buckets: List<LibraryJumpBucket>,
-    itemCount: Int
+    itemCount: Int,
+    displayedBooks: List<Pair<BookSummary, String?>> = emptyList()
 ): List<Pair<Char, Int>> {
     if (buckets.isEmpty() || itemCount <= 0) return emptyList()
+    if (displayedBooks.size == itemCount) {
+        val normalizedLabels = displayedBooks.map { (book, seriesKey) ->
+            libraryJumpLabel(
+                if (seriesKey != null) book.seriesName ?: seriesKey else book.title,
+                book.language
+            )
+        }
+        return LIBRARY_JUMP_LABELS.mapNotNull { target ->
+            normalizedLabels.indexOfFirst { it == target }
+                .takeIf { it >= 0 }
+                ?.let { target to it }
+        }
+    }
     val indexedBuckets = buckets.mapNotNull { bucket ->
         val label = bucket.label.trim().firstOrNull()?.uppercaseChar()
             ?.takeIf { it in 'A'..'Z' }
@@ -14385,7 +14423,11 @@ private fun LibraryBooks(
         ) {
             emptyList()
         } else if (!seriesCollapsed && filter == BookBrowseFilter() && serverJumpBuckets.isNotEmpty()) {
-            buildServerLibraryJumpTargets(serverJumpBuckets, displayedBooks.size)
+            buildServerLibraryJumpTargets(
+                buckets = serverJumpBuckets,
+                itemCount = displayedBooks.size,
+                displayedBooks = displayedBooks
+            )
         } else {
             buildLibraryJumpTargets(
                 displayedBooks = displayedBooks,
@@ -14585,7 +14627,8 @@ private fun LibraryBooks(
                                 seriesKey != null -> book.seriesName
                                 jumpSort == BookSortOption.AUTHOR -> book.author
                                 else -> book.title
-                            }
+                            },
+                            book.language
                         )
                     }
                 ),

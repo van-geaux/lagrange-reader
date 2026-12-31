@@ -58,6 +58,7 @@ internal fun audiobookshelfBookSummary(
         title = title,
         filename = selectedFile?.objOrNull("metadata")?.stringOrNull("filename"),
         author = metadata.stringOrNull("authorName") ?: metadata.arrayOrNull("authors")?.joinObjects("name"),
+        language = metadata.stringOrNull("language"),
         format = format,
         mediaKind = kind,
         streamUrl = trackId?.let { audiobookshelfRootEndpoint(baseUrl, "/api/items/$mediaId/file/$it") },

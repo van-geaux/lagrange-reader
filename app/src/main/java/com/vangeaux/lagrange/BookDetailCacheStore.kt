@@ -191,6 +191,7 @@ private fun BookSummary.toJson(): JSONObject = JSONObject().apply {
     putNullable("fileId", fileId)
     put("title", title)
     putNullable("author", author)
+    putNullable("language", language)
     putNullable("format", format)
     put("mediaKind", mediaKind.name)
     putNullable("streamUrl", streamUrl)
@@ -257,6 +258,7 @@ private fun JSONObject.toBookSummary(): BookSummary = BookSummary(
     fileId = optionalString("fileId"),
     title = optString("title"),
     author = optionalString("author"),
+    language = optionalString("language"),
     format = optionalString("format"),
     mediaKind = runCatching { MediaKind.valueOf(optString("mediaKind")) }.getOrDefault(MediaKind.UNKNOWN),
     streamUrl = optionalString("streamUrl"),

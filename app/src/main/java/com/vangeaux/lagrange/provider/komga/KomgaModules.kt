@@ -707,6 +707,7 @@ internal fun komgaBookSummary(item: JSONObject, base: String, libraryIdOverride:
         fileId = id,
         title = metadata.optString("title", item.optString("name", id)),
         author = metadata.optJSONArray("authors")?.optJSONObject(0)?.optString("name"),
+        language = metadata.optString("language").takeIf { it.isNotBlank() },
         filename = projection.filename,
         format = projection.format,
         mediaKind = projection.mediaKind,

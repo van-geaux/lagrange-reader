@@ -5085,6 +5085,7 @@ internal object BookOrbitPayloadParser {
                         fileId = fileId,
                         title = obj.stringValue("title", "name", "displayName") ?: "Untitled",
                         author = obj.authorDisplayName(),
+                        language = obj.stringValue("language", "lang", "languageCode"),
                         format = format,
                         availableFormats = availableFormats,
                         mediaKind = mediaKind,

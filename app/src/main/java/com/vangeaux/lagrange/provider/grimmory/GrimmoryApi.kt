@@ -356,6 +356,7 @@ internal fun parseGrimmoryAppBookSummary(item: JSONObject, base: String): BookSu
         title = item.optString("title").takeIf(String::isNotBlank) ?: fileName ?: id,
         filename = fileName,
         author = author,
+        language = item.optString("language").takeIf(String::isNotBlank),
         format = format,
         mediaKind = mediaKind,
         streamUrl = grimmoryApiUrl(base, "/api/v1/books/$id/content"),
