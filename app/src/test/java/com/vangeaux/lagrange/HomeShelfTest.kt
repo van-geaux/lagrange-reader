@@ -21,6 +21,7 @@ import com.vangeaux.lagrange.provider.komga.komgaSeriesSearchPath
 import com.vangeaux.lagrange.provider.komga.komgaHttpClientFollowsRedirects
 import androidx.compose.ui.unit.dp
 import com.vangeaux.lagrange.provider.komga.komgaHomeSeriesPath
+import com.vangeaux.lagrange.provider.komga.komgaCatalogPageNumbers
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -30,6 +31,13 @@ import org.junit.Test
 import org.json.JSONObject
 
 class HomeShelfTest {
+    @Test
+    fun `komga catalog page plan reuses first page and covers the complete total`() {
+        assertEquals(1..53, komgaCatalogPageNumbers(total = 5_400, pageSize = 100))
+        assertEquals(IntRange.EMPTY, komgaCatalogPageNumbers(total = 100, pageSize = 100))
+        assertEquals(IntRange.EMPTY, komgaCatalogPageNumbers(total = null, pageSize = 100))
+    }
+
     @Test
     fun `provider On Deck suppresses stale active and completed books`() {
         val unread = seriesBook("unread", 1.0, status = BookReadStatus.UNREAD)
