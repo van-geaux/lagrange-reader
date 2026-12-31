@@ -34,9 +34,9 @@ If a rename is required again in the future:
 - use minor bumps for additive feature releases
 - use a major bump when the app reaches an intentionally stable public release line
 
-### Current release target
+### Latest published version
 
-- release target: `versionName 2.4.0`, `versionCode 42` (`v2.4.0`)
+- latest published release: `versionName 2.4.0`, `versionCode 42` (`v2.4.0`)
 - update both values at the marked `versionCode`/`versionName` lines in [`app/build.gradle.kts`](../app/build.gradle.kts) when preparing a distributed build
 - the About screen reads `BuildConfig.VERSION_NAME`; do not hardcode a second version there
 - use the `2.x` release line for the provider-module release and increment `versionCode` for every distributed build

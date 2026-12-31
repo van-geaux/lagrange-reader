@@ -4,8 +4,8 @@ This is the active completion and validation checklist. Historical work orders a
 
 ## Current release
 
-- [ ] Lagrange 2.4.0 is prepared as [`v2.4.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.4.0), with combined and ABI-specific APK assets pending the tag-triggered release workflow.
-- [ ] The tag-triggered release workflow for `v2.4.0` has not run yet.
+- [x] Lagrange 2.4.0 is published as [`v2.4.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.4.0), with combined and ABI-specific APK assets.
+- [x] Release workflow [run 52962035727](https://github.com/van-geaux/lagrange-reader/actions/runs/52962035727) succeeded and published the signed combined and ABI-specific APK assets.
 
 ## Current implementation status
 
