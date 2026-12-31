@@ -4,7 +4,7 @@ This document contains current project direction only. Historical work orders an
 
 ## Current status
 
-- Release target: Lagrange 2.4.0 is prepared as [`v2.4.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.4.0). See [`release-notes/v2.4.0.md`](release-notes/v2.4.0.md).
+- Release: Lagrange 2.4.0 was published as [`v2.4.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.4.0). See [`release-notes/v2.4.0.md`](release-notes/v2.4.0.md).
 - Product direction: maintain Lagrange while expanding provider support beyond BookOrbit. BookOrbit, Komga, Kavita, Grimmory, and Audiobookshelf are the integration surfaces. Grimmory and Audiobookshelf live authentication/device behavior and successful live token refresh remain unverified; additional providers require a focused contract and validation plan.
 - Current release capabilities include EPUB 3 read-along narration, BookOrbit OIDC WebView sign-in, immersive reader controls, audiobook speed/progress controls, grouped physical-file downloads, and client-side offline CBR/CB7 extraction.
 - Grimmory now has a provider-owned OIDC module wired into the existing embedded sign-in flow; password login is unchanged. Live server/identity-provider and device validation remain pending.
