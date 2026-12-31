@@ -6,6 +6,10 @@ on:
       - main
       - 'feat/**'
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'AGENTS.md'
+      - 'CONTRIBUTING.md'
 
 permissions:
   contents: read
