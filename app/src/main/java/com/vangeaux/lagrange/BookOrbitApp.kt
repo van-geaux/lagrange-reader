@@ -324,6 +324,12 @@ internal fun ReleaseUpdateDialog(
                 }
                 if (update.notes.isNotBlank()) {
                     Markdown(update.notes)
+                    TextButton(
+                        onClick = onOpenReleasePage,
+                        modifier = Modifier.testTag("release-update-read-more")
+                    ) {
+                        Text(stringResource(R.string.release_read_more))
+                    }
                 }
                 if (downloadState.downloading) {
                     Text(

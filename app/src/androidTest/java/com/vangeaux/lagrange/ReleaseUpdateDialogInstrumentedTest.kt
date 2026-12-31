@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
@@ -15,6 +16,33 @@ import org.junit.Test
 class ReleaseUpdateDialogInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun readMoreOpensReleasePageWithoutStartingDownload() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val downloadCount = AtomicInteger()
+        val releasePageCount = AtomicInteger()
+        composeRule.setContent {
+            BookOrbitTheme {
+                ReleaseUpdateDialog(
+                    update = releaseUpdate(),
+                    downloadState = ReleaseDownloadState(),
+                    onDownload = { downloadCount.incrementAndGet() },
+                    onOpenReleasePage = { releasePageCount.incrementAndGet() },
+                    onIgnore = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.release_read_more))
+            .performScrollTo()
+        composeRule.onNodeWithText(context.getString(R.string.release_read_more))
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(0, downloadCount.get())
+        assertEquals(1, releasePageCount.get())
+    }
 
     @Test
     fun signerMismatchShowsDataLossWarningAndOpensReleasePageWithoutDownloading() {
