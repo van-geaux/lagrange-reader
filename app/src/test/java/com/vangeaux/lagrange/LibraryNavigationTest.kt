@@ -126,6 +126,13 @@ class LibraryNavigationTest {
     }
 
     @Test
+    fun `jump rail auto scrolls when the active item is partially clipped`() {
+        assertEquals(false, jumpRailItemNeedsAutoScroll(100, 20, 0, 200))
+        assertEquals(true, jumpRailItemNeedsAutoScroll(-4, 20, 0, 200))
+        assertEquals(true, jumpRailItemNeedsAutoScroll(190, 20, 0, 200))
+    }
+
+    @Test
     fun `collapsed series jump targets normalize the displayed series title`() {
         val collapsed = listOf(
             BookSummary(

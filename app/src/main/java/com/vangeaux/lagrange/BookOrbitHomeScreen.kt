@@ -1075,6 +1075,14 @@ internal fun jumpRailNeedsAutoScroll(
         activeIndex > lastVisibleIndex
     )
 
+internal fun jumpRailItemNeedsAutoScroll(
+    itemOffset: Int,
+    itemSize: Int,
+    viewportStartOffset: Int,
+    viewportEndOffset: Int
+): Boolean =
+    itemOffset < viewportStartOffset || itemOffset + itemSize > viewportEndOffset
+
 internal fun buildServerLibraryJumpTargets(
     buckets: List<LibraryJumpBucket>,
     itemCount: Int,
@@ -15208,7 +15216,18 @@ private fun LibraryJumpRail(
         val visibleItems = railState.layoutInfo.visibleItemsInfo
         val firstVisibleIndex = visibleItems.firstOrNull()?.index
         val lastVisibleIndex = visibleItems.lastOrNull()?.index
-        if (jumpRailNeedsAutoScroll(activeIndex, firstVisibleIndex, lastVisibleIndex)) {
+        val activeItem = visibleItems.firstOrNull { it.index == activeIndex }
+        val needsAutoScroll = if (activeItem != null) {
+            jumpRailItemNeedsAutoScroll(
+                itemOffset = activeItem.offset,
+                itemSize = activeItem.size,
+                viewportStartOffset = railState.layoutInfo.viewportStartOffset,
+                viewportEndOffset = railState.layoutInfo.viewportEndOffset
+            )
+        } else {
+            jumpRailNeedsAutoScroll(activeIndex, firstVisibleIndex, lastVisibleIndex)
+        }
+        if (needsAutoScroll) {
             railState.animateScrollToItem(activeIndex)
         }
     }
