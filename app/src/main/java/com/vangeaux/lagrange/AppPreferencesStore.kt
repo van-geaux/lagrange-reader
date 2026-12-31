@@ -118,7 +118,8 @@ data class AppPreferences(
     val libraryReaderPreferences: Map<String, LibraryReaderPreferences> = emptyMap(),
     val lockedBookFilters: Map<String, String> = emptyMap(),
     val lockedSeriesFilters: Map<String, String> = emptyMap(),
-    val recentSearches: List<String> = emptyList()
+    val recentSearches: List<String> = emptyList(),
+    val showDownloadNotificationPermissionNotice: Boolean = true
 )
 
 internal class AppPreferencesStore(context: Context) {
@@ -218,7 +219,11 @@ internal class AppPreferencesStore(context: Context) {
         ),
         lockedBookFilters = stringMapFromStorage(preferences.getString(LOCKED_BOOK_FILTERS_KEY, null)),
         lockedSeriesFilters = stringMapFromStorage(preferences.getString(LOCKED_SERIES_FILTERS_KEY, null)),
-        recentSearches = recentSearchesFromStorage(preferences.getString(RECENT_SEARCHES_KEY, null))
+        recentSearches = recentSearchesFromStorage(preferences.getString(RECENT_SEARCHES_KEY, null)),
+        showDownloadNotificationPermissionNotice = preferences.getBoolean(
+            SHOW_DOWNLOAD_NOTIFICATION_PERMISSION_NOTICE_KEY,
+            true
+        )
         ).let(::migrateConfiguredReaderPreferences)
     }
 
@@ -349,6 +354,10 @@ internal class AppPreferencesStore(context: Context) {
             .putString(LOCKED_BOOK_FILTERS_KEY, stringMapStorageValue(value.lockedBookFilters))
             .putString(LOCKED_SERIES_FILTERS_KEY, stringMapStorageValue(value.lockedSeriesFilters))
             .putString(RECENT_SEARCHES_KEY, recentSearchesStorageValue(value.recentSearches))
+            .putBoolean(
+                SHOW_DOWNLOAD_NOTIFICATION_PERMISSION_NOTICE_KEY,
+                value.showDownloadNotificationPermissionNotice
+            )
             .apply()
     }
 
@@ -546,6 +555,8 @@ internal class AppPreferencesStore(context: Context) {
         const val LOCKED_BOOK_FILTERS_KEY = "locked_book_filters"
         const val LOCKED_SERIES_FILTERS_KEY = "locked_series_filters"
         const val RECENT_SEARCHES_KEY = "recent_searches"
+        const val SHOW_DOWNLOAD_NOTIFICATION_PERMISSION_NOTICE_KEY =
+            "show_download_notification_permission_notice"
         const val AUDIO_PLAYBACK_SPEED_KEY = "audio_playback_speed"
         const val EPUB_TTS_PLAYBACK_SPEED_KEY = "epub_tts_playback_speed"
         const val EPUB_TTS_PITCH_KEY = "epub_tts_pitch"

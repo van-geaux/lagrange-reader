@@ -2,8 +2,10 @@ package com.vangeaux.lagrange
 
 import android.content.ContextWrapper
 import android.content.Intent
+import android.provider.Settings
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -14,6 +16,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +25,65 @@ import org.junit.rules.TestName
 class ReleaseApkInstallerVerificationInstrumentedTest {
     @get:Rule
     val testName = TestName()
+
+    @Test
+    fun missingInstallPermissionOpensSettingsBeforeStartingDownload() = runBlocking {
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val testCacheDir = File(targetContext.cacheDir, "${testName.methodName}-${System.nanoTime()}")
+        val permissionCallbackCount = AtomicInteger()
+        var settingsIntent: Intent? = null
+        val context = object : ContextWrapper(targetContext) {
+            override fun getCacheDir(): File = testCacheDir
+
+            override fun startActivity(intent: Intent) {
+                settingsIntent = intent
+            }
+        }
+        val server = MockWebServer()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                chain.proceed(
+                    request.newBuilder()
+                        .url(server.url(request.url.encodedPath))
+                        .build()
+                )
+            }
+            .build()
+
+        server.start()
+        try {
+            ReleaseApkInstaller(
+                context = context,
+                client = client,
+                canRequestPackageInstalls = { false }
+            ).downloadAndInstall(
+                update = releaseUpdate(),
+                onProgress = {},
+                onInstallPermissionRequired = { permissionCallbackCount.incrementAndGet() }
+            )
+
+            assertEquals(1, permissionCallbackCount.get())
+            assertEquals(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                settingsIntent?.action
+            )
+            assertEquals(
+                "package:${targetContext.packageName}",
+                settingsIntent?.dataString
+            )
+            assertNull(
+                "Install permission must be checked before any network request.",
+                server.takeRequest(500, TimeUnit.MILLISECONDS)
+            )
+            assertFalse(File(testCacheDir, "update-apks").exists())
+        } finally {
+            server.shutdown()
+            client.dispatcher.executorService.shutdownNow()
+            client.connectionPool.evictAll()
+            testCacheDir.deleteRecursively()
+        }
+    }
 
     @Test
     fun invalidDownloadedApkIsDiscardedWithoutReplacingCacheOrOpeningInstaller() = runBlocking {
