@@ -4,8 +4,8 @@ This is the active completion and validation checklist. Historical work orders a
 
 ## Current release
 
-- [x] Lagrange 2.2.0 is published as [`v2.2.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.2.0), with combined and ABI-specific APK assets.
-- [x] Release workflow [run 45755847866](https://github.com/van-geaux/lagrange-reader/actions/runs/45755847866) succeeded and published the signed combined and ABI-specific APK assets.
+- [ ] Lagrange 2.4.0 is prepared as [`v2.4.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.4.0), with combined and ABI-specific APK assets pending the tag-triggered release workflow.
+- [ ] The tag-triggered release workflow for `v2.4.0` has not run yet.
 
 ## Current implementation status
 
@@ -13,7 +13,7 @@ This is the active completion and validation checklist. Historical work orders a
 - [x] Grimmory OIDC sign-in is integrated through the provider-owned server-hosted OIDC module and the existing embedded flow; username/password sign-in remains available. Live Grimmory/identity-provider and device validation remain pending.
 - [x] Audiobookshelf OIDC/SSO sign-in is integrated behind the server-reported `openid` capability, using a mobile redirect, PKCE S256, encrypted profile-scoped tokens, and `/api/me` verification. Username/password login remains available; live server/identity-provider and device validation remain pending.
 - [x] Provider module separation is implemented for BookOrbit, Komga, Kavita, Grimmory, and Audiobookshelf; provider-specific behavior remains behind provider-owned modules and focused contracts. Kavita, Grimmory, and Audiobookshelf manual validation remains incomplete.
-- [x] Grimmory is included in the 2.2.0 release as a distinct native `/api/v1` provider with profile/repository routing, authentication, stable account identity, catalog, and download modules; device behavior and successful refresh remain pending.
+- [x] Grimmory is included in the 2.4.0 release target as a distinct native `/api/v1` provider with profile/repository routing, authentication, stable account identity, catalog, and download modules; device behavior and successful refresh remain pending.
 - [x] Grimmory's initial-library, remaining-library, and selected-library catalog refreshes route through the resolved `BookCatalogModule`; coordinator regressions verify the compatibility repository refresh is not invoked when that module is present.
 - [ ] Finish auditing incomplete/alternate resolver composition and local compatibility-cache projections; authenticated device validation and successful live token refresh remain pending.
 - [x] Issue [#554](https://github.com/van-geaux/lagrange-reader/issues/554) adds independent local-folder/WebDAV libraries with fixed book-folder browsing and nested Library navigation; focused automated verification is complete, while live/device validation remains pending.
@@ -39,7 +39,7 @@ This is the active completion and validation checklist. Historical work orders a
 
 ## Active product follow-up
 
-- [ ] Continue investigating issue [#378](https://github.com/van-geaux/lagrange-reader/issues/378), BookOrbit PDF progress from the web reader not always appearing on reopen; it remains unresolved in 2.2.0.
+- [ ] Continue investigating issue [#378](https://github.com/van-geaux/lagrange-reader/issues/378), BookOrbit PDF progress from the web reader not always appearing on reopen; it remains unresolved.
 - [ ] Investigate issue [#211](https://github.com/van-geaux/lagrange-reader/issues/211), an intermittent crash reported when starting a single-file BookOrbit download; collect a reproducible case or logcat before fixing.
 - [ ] Select the next user-directed roadmap or issue item before implementation; no new implementation scope is approved by this checklist.
 - [ ] Keep MOBI, AZW, AZW3, and FB2 unsupported unless a conversion/support plan is explicitly approved.

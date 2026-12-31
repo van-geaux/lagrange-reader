@@ -4,7 +4,7 @@ This document contains current project direction only. Historical work orders an
 
 ## Current status
 
-- Release: Lagrange 2.2.0 was published as [`v2.2.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.2.0). See [`release-notes/v2.2.0.md`](release-notes/v2.2.0.md).
+- Release target: Lagrange 2.4.0 is prepared as [`v2.4.0`](https://github.com/van-geaux/lagrange-reader/releases/tag/v2.4.0). See [`release-notes/v2.4.0.md`](release-notes/v2.4.0.md).
 - Product direction: maintain Lagrange while expanding provider support beyond BookOrbit. BookOrbit, Komga, Kavita, Grimmory, and Audiobookshelf are the integration surfaces. Grimmory and Audiobookshelf live authentication/device behavior and successful live token refresh remain unverified; additional providers require a focused contract and validation plan.
 - Current release capabilities include EPUB 3 read-along narration, BookOrbit OIDC WebView sign-in, immersive reader controls, audiobook speed/progress controls, grouped physical-file downloads, and client-side offline CBR/CB7 extraction.
 - Grimmory now has a provider-owned OIDC module wired into the existing embedded sign-in flow; password login is unchanged. Live server/identity-provider and device validation remain pending.
@@ -27,7 +27,7 @@ This document contains current project direction only. Historical work orders an
 4. [ ] Decide the next user-directed implementation item before opening new feature work.
 5. [ ] Consider Android e-ink validation for [#25](https://github.com/van-geaux/lagrange-reader/issues/25) only when a suitable device is available; no minSdk change is currently recommended.
 6. [ ] Treat broader offline archive extraction and optional device matrices as separately scoped follow-up.
-7. [ ] Continue investigating issue [#378](https://github.com/van-geaux/lagrange-reader/issues/378), BookOrbit PDF progress from the web reader not always appearing on reopen; it remains unresolved in 2.2.0.
+7. [ ] Continue investigating issue [#378](https://github.com/van-geaux/lagrange-reader/issues/378), BookOrbit PDF progress from the web reader not always appearing on reopen; it remains unresolved.
 8. [ ] Investigate issue [#211](https://github.com/van-geaux/lagrange-reader/issues/211), an intermittent crash reported when starting a single-file BookOrbit download; obtain a reproducible case or logcat before fixing.
 9. [x] Issue [#465](https://github.com/van-geaux/lagrange-reader/issues/465) is complete through [PR #475](https://github.com/van-geaux/lagrange-reader/pull/475). Tap-zone/swipe boundary navigation was user-confirmed on Samsung SM-S931B (Android 17/API 37); the enabled hardware volume-button boundary path was also user-confirmed working after the handoff, but device/build identifiers were not supplied. See [`CHECKLIST.md`](../CHECKLIST.md).
 
