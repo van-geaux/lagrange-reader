@@ -235,7 +235,9 @@ data class BookSummary(
     /** Progress percentage from the identified physical file, when supplied by the provider. */
     val progressSourcePercent: Float? = null,
     /** Transient file-to-format index from a provider payload, used while resolving activity. */
-    val availableFileFormatsById: Map<String, String> = emptyMap()
+    val availableFileFormatsById: Map<String, String> = emptyMap(),
+    /** BCP-47 or provider language code used for language-aware catalog sorting. */
+    val language: String? = null
 ) {
     val isDownloaded: Boolean get() = !localPath.isNullOrBlank()
     val isLocalOnly: Boolean get() = isLocalOnlyOverride ?: libraryId.isBlank()

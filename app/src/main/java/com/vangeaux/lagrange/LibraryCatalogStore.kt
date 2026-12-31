@@ -58,7 +58,8 @@ internal data class LibraryCatalogBookEntity(
     @ColumnInfo(defaultValue = "'2/3'")
     val coverAspectRatio: String = CoverAspectRatio.PORTRAIT.wireValue,
     @ColumnInfo(defaultValue = "0")
-    val isServerMissing: Boolean = false
+    val isServerMissing: Boolean = false,
+    val language: String? = null
 )
 
 @Entity(
@@ -244,7 +245,7 @@ internal interface LibraryCatalogDao {
         LibraryCatalogMetadataEntity::class,
         LibraryCatalogJumpBucketEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 internal abstract class LibraryCatalogDatabase : RoomDatabase() {
@@ -377,7 +378,8 @@ internal class LibraryCatalogStore(context: Context) {
                 MIGRATION_2_3,
                 MIGRATION_3_4,
                 MIGRATION_4_5,
-                MIGRATION_5_6
+                MIGRATION_5_6,
+                MIGRATION_6_7
             ).build().also { instance = it }
         }
 
@@ -413,6 +415,12 @@ internal class LibraryCatalogStore(context: Context) {
                 db.execSQL("ALTER TABLE library_catalog_books ADD COLUMN progressSourceFileId TEXT")
                 db.execSQL("ALTER TABLE library_catalog_books ADD COLUMN progressSourceFormat TEXT")
                 db.execSQL("ALTER TABLE library_catalog_books ADD COLUMN progressSourcePercent REAL")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE library_catalog_books ADD COLUMN language TEXT")
             }
         }
     }
@@ -455,7 +463,8 @@ private fun BookSummary.toCatalogEntity(
     readerPageIndex = readerPageIndex,
     readerPageCount = readerPageCount,
     coverAspectRatio = coverAspectRatio.wireValue,
-    isServerMissing = isServerMissing
+    isServerMissing = isServerMissing,
+    language = language
 )
 
 private fun LibraryCatalogBookEntity.toBookSummary(): BookSummary = BookSummary(
@@ -490,7 +499,8 @@ private fun LibraryCatalogBookEntity.toBookSummary(): BookSummary = BookSummary(
     readerPageIndex = readerPageIndex,
     readerPageCount = readerPageCount,
     coverAspectRatio = CoverAspectRatio.fromWireValue(coverAspectRatio),
-    isServerMissing = isServerMissing
+    isServerMissing = isServerMissing,
+    language = language
 )
 
 private fun JSONArray.toStringList(): List<String> = buildList {

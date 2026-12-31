@@ -2,6 +2,7 @@ package com.vangeaux.lagrange
 
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class LibraryNavigationTest {
@@ -116,6 +117,49 @@ class LibraryNavigationTest {
     }
 
     @Test
+    fun `jump rail auto scrolls only when the active label leaves its viewport`() {
+        assertEquals(true, jumpRailNeedsAutoScroll(21, 0, 20))
+        assertEquals(true, jumpRailNeedsAutoScroll(0, 1, 20))
+        assertEquals(false, jumpRailNeedsAutoScroll(10, 0, 20))
+        assertEquals(true, jumpRailNeedsAutoScroll(10, null, null))
+        assertEquals(false, jumpRailNeedsAutoScroll(-1, 0, 20))
+    }
+
+    @Test
+    fun `jump rail auto scrolls when the active item is partially clipped`() {
+        assertEquals(false, jumpRailItemNeedsAutoScroll(100, 20, 0, 200))
+        assertEquals(true, jumpRailItemNeedsAutoScroll(-4, 20, 0, 200))
+        assertEquals(true, jumpRailItemNeedsAutoScroll(190, 20, 0, 200))
+    }
+
+    @Test
+    fun `collapsed series jump targets normalize the displayed series title`() {
+        val collapsed = listOf(
+            BookSummary(
+                "library",
+                "the-series",
+                null,
+                "The Case Files, Volume 1",
+                seriesName = "The Case Files",
+                language = "en"
+            ) to "series-id",
+            BookSummary(
+                "library",
+                "missing-series-name",
+                null,
+                "A Royal Rebound, Volume 1",
+                language = "en"
+            ) to "missing-series-id"
+        )
+
+        val rail = buildLibraryJumpTargets(collapsed).toMap()
+
+        assertEquals(0, rail['C'])
+        assertEquals(1, rail['R'])
+        assertEquals(null, rail['T'])
+    }
+
+    @Test
     fun `server jump buckets keep only exact represented labels and absolute indexes`() {
         val rail = buildServerLibraryJumpTargets(
             buckets = listOf(
@@ -131,6 +175,31 @@ class LibraryNavigationTest {
         assertEquals(3, rail['A'])
         assertEquals(40, rail['M'])
         assertEquals(99, rail['Z'])
+    }
+
+    @Test
+    fun `server jump targets normalize article titles before assigning indexes`() {
+        assertEquals('C', libraryJumpLabel("The Case Files", "en"))
+        assertEquals('R', libraryJumpLabel("Les Revenants", "fr"))
+        val books = listOf(
+            BookSummary("library", "the", null, "The Case Files", language = "en"),
+            BookSummary("library", "a", null, "A Certain Magical Index", language = "en"),
+            BookSummary("library", "les", null, "Les Revenants", language = "fr")
+        ).map { it to null }
+
+        val rail = buildServerLibraryJumpTargets(
+            buckets = listOf(
+                LibraryJumpBucket(key = "A", label = "A", index = 0),
+                LibraryJumpBucket(key = "L", label = "L", index = 2)
+            ),
+            itemCount = books.size,
+            displayedBooks = books
+        ).toMap()
+
+        assertEquals(mapOf('C' to 0, 'R' to 2), rail)
+        assertEquals(2, rail['R'])
+        assertFalse('A' in rail)
+        assertFalse('L' in rail)
     }
 
     @Test

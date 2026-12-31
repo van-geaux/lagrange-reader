@@ -945,10 +945,37 @@ internal fun moreMenuSheetBottomPaddingPx(hostNavigationBarInsetPx: Int): Int =
     hostNavigationBarInsetPx.coerceAtLeast(0)
 
 private val LIBRARY_JUMP_LABELS = listOf('#') + ('A'..'Z').toList()
+private val TITLE_ARTICLES_BY_LANGUAGE = mapOf(
+    "en" to setOf("a", "an", "the"),
+    "de" to setOf("der", "die", "das", "ein", "eine"),
+    "es" to setOf("el", "la", "los", "las", "un", "una", "unos", "unas"),
+    "fr" to setOf("un", "une", "le", "la", "les", "des", "l'", "d'"),
+    "it" to setOf("il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "l'", "d'"),
+    "nl" to setOf("de", "het", "een"),
+    "pt" to setOf("o", "a", "os", "as", "um", "uma", "uns", "umas")
+)
+private val ENGLISH_TITLE_ARTICLES = TITLE_ARTICLES_BY_LANGUAGE.getValue("en")
 
-internal fun libraryJumpLabel(value: String?): Char {
-    val first = value?.trim()?.firstOrNull()?.uppercaseChar() ?: return '#'
+internal fun libraryJumpLabel(value: String?, language: String? = null): Char {
+    val first = libraryJumpSortKey(value, language).firstOrNull()?.uppercaseChar() ?: return '#'
     return if (first in 'A'..'Z') first else '#'
+}
+
+internal fun libraryJumpSortKey(value: String?, language: String? = null): String {
+    var title = value?.trim().orEmpty()
+    if (title.isEmpty()) return ""
+    val languageCode = language?.trim()?.lowercase(Locale.ROOT)
+        ?.substringBefore('-')?.substringBefore('_')
+    val articles = TITLE_ARTICLES_BY_LANGUAGE[languageCode] ?: ENGLISH_TITLE_ARTICLES
+    val lowerTitle = title.lowercase(Locale.ROOT)
+    val article = articles.sortedByDescending { it.length }.firstOrNull {
+        lowerTitle == it || lowerTitle.startsWith("$it ") ||
+            lowerTitle.startsWith(it + "'") || lowerTitle.startsWith(it + "’")
+    }
+    if (article != null && lowerTitle.length > article.length) {
+        title = title.drop(article.length).trimStart(' ', '\'', '’', '-', '–', ':')
+    }
+    return title
 }
 
 internal fun buildLibraryJumpTargets(
@@ -957,13 +984,7 @@ internal fun buildLibraryJumpTargets(
     direction: SortDirection = SortDirection.ASCENDING
 ): List<Pair<Char, Int>> {
     val labels = displayedBooks.map { (book, seriesKey) ->
-        libraryJumpLabel(
-            when {
-                seriesKey != null -> book.seriesName
-                sort == BookSortOption.AUTHOR -> book.author
-                else -> book.title
-            }
-        )
+        libraryJumpLabel(libraryJumpValue(book, seriesKey, sort), book.language)
     }
     val railDirection = if (
         direction == SortDirection.DESCENDING &&
@@ -975,6 +996,16 @@ internal fun buildLibraryJumpTargets(
         SortDirection.ASCENDING
     }
     return buildAlphabetJumpTargets(labels, railDirection)
+}
+
+internal fun libraryJumpValue(
+    book: BookSummary,
+    seriesKey: String?,
+    sort: BookSortOption = BookSortOption.SERVER_DEFAULT
+): String? = when {
+    seriesKey != null -> book.seriesName ?: book.title
+    sort == BookSortOption.AUTHOR -> book.author
+    else -> book.title
 }
 
 internal fun buildSeriesJumpTargets(
@@ -1033,11 +1064,44 @@ internal fun activeCatalogJumpLabel(
     .let { visibleLabel ?: it.lastOrNull { (_, index) -> index <= firstVisibleItemIndex }?.first }
     ?: targets.firstOrNull()?.first
 
+internal fun jumpRailNeedsAutoScroll(
+    activeIndex: Int,
+    firstVisibleIndex: Int?,
+    lastVisibleIndex: Int?
+): Boolean = activeIndex >= 0 && (
+    firstVisibleIndex == null ||
+        lastVisibleIndex == null ||
+        activeIndex < firstVisibleIndex ||
+        activeIndex > lastVisibleIndex
+    )
+
+internal fun jumpRailItemNeedsAutoScroll(
+    itemOffset: Int,
+    itemSize: Int,
+    viewportStartOffset: Int,
+    viewportEndOffset: Int
+): Boolean =
+    itemOffset < viewportStartOffset || itemOffset + itemSize > viewportEndOffset
+
 internal fun buildServerLibraryJumpTargets(
     buckets: List<LibraryJumpBucket>,
-    itemCount: Int
+    itemCount: Int,
+    displayedBooks: List<Pair<BookSummary, String?>> = emptyList()
 ): List<Pair<Char, Int>> {
     if (buckets.isEmpty() || itemCount <= 0) return emptyList()
+    if (displayedBooks.size == itemCount) {
+        val normalizedLabels = displayedBooks.map { (book, seriesKey) ->
+            libraryJumpLabel(
+                libraryJumpValue(book, seriesKey),
+                book.language
+            )
+        }
+        return LIBRARY_JUMP_LABELS.mapNotNull { target ->
+            normalizedLabels.indexOfFirst { it == target }
+                .takeIf { it >= 0 }
+                ?.let { target to it }
+        }
+    }
     val indexedBuckets = buckets.mapNotNull { bucket ->
         val label = bucket.label.trim().firstOrNull()?.uppercaseChar()
             ?.takeIf { it in 'A'..'Z' }
@@ -1074,9 +1138,8 @@ internal fun collapsedLibraryBooks(
     }.sortedWith(
         compareBy<Pair<BookSummary, String?>> {
             val (book, seriesKey) = it
-            (if (seriesKey != null) book.seriesName ?: seriesKey else book.title)
-                .trim()
-                .lowercase()
+            libraryJumpSortKey(libraryJumpValue(book, seriesKey), book.language)
+                .lowercase(Locale.ROOT)
         }
     )
 }
@@ -14385,7 +14448,11 @@ private fun LibraryBooks(
         ) {
             emptyList()
         } else if (!seriesCollapsed && filter == BookBrowseFilter() && serverJumpBuckets.isNotEmpty()) {
-            buildServerLibraryJumpTargets(serverJumpBuckets, displayedBooks.size)
+            buildServerLibraryJumpTargets(
+                buckets = serverJumpBuckets,
+                itemCount = displayedBooks.size,
+                displayedBooks = displayedBooks
+            )
         } else {
             buildLibraryJumpTargets(
                 displayedBooks = displayedBooks,
@@ -14581,11 +14648,8 @@ private fun LibraryBooks(
                     jumpTargets,
                     displayedBooks.getOrNull(gridState.firstVisibleItemIndex)?.let { (book, seriesKey) ->
                         libraryJumpLabel(
-                            when {
-                                seriesKey != null -> book.seriesName
-                                jumpSort == BookSortOption.AUTHOR -> book.author
-                                else -> book.title
-                            }
+                            libraryJumpValue(book, seriesKey, jumpSort),
+                            book.language
                         )
                     }
                 ),
@@ -15145,18 +15209,40 @@ private fun LibraryJumpRail(
     onUnavailableJump: ((Char) -> Unit)? = null
 ) {
     val targetsByLabel = targets.toMap()
-    Column(
+    val railLabels = remember(direction) { catalogJumpRailLabels(direction) }
+    val railState = rememberLazyListState()
+    LaunchedEffect(activeLabel, direction) {
+        val activeIndex = railLabels.indexOf(activeLabel)
+        val visibleItems = railState.layoutInfo.visibleItemsInfo
+        val firstVisibleIndex = visibleItems.firstOrNull()?.index
+        val lastVisibleIndex = visibleItems.lastOrNull()?.index
+        val activeItem = visibleItems.firstOrNull { it.index == activeIndex }
+        val needsAutoScroll = if (activeItem != null) {
+            jumpRailItemNeedsAutoScroll(
+                itemOffset = activeItem.offset,
+                itemSize = activeItem.size,
+                viewportStartOffset = railState.layoutInfo.viewportStartOffset,
+                viewportEndOffset = railState.layoutInfo.viewportEndOffset
+            )
+        } else {
+            jumpRailNeedsAutoScroll(activeIndex, firstVisibleIndex, lastVisibleIndex)
+        }
+        if (needsAutoScroll) {
+            railState.animateScrollToItem(activeIndex)
+        }
+    }
+    LazyColumn(
         modifier = modifier
             .testTag("catalog_jump_rail")
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-            .heightIn(max = 560.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 4.dp),
+            .heightIn(max = 560.dp),
+        state = railState,
+        contentPadding = PaddingValues(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        catalogJumpRailLabels(direction).forEach { label ->
+        items(railLabels, key = { it }) { label ->
             val index = targetsByLabel[label]
             val canLoad = index == null && enabledLabels?.contains(label) == true && onUnavailableJump != null
             val isActive = label == activeLabel
