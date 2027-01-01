@@ -1,5 +1,6 @@
 package com.vangeaux.lagrange
 
+import com.vangeaux.lagrange.core.HomeShelfModule
 import com.vangeaux.lagrange.core.ActiveReaderSession
 import com.vangeaux.lagrange.core.BookCatalogModule
 import com.vangeaux.lagrange.core.SeriesCatalogModule
@@ -1546,6 +1547,49 @@ class AppCoordinatorTest {
         assertFalse((coordinator.screen.value as AppScreen.Browser).browserState.isRefreshing)
         refreshGate.complete(Unit)
         advanceUntilIdle()
+    }
+
+    @Test
+    fun `manual refresh with deferred catalog loading ends its spinner after shelves load`() = runTest {
+        val cachedPage = LibraryBooksPage(
+            items = listOf(book),
+            total = 1,
+            isComplete = true
+        )
+        val repository = FakeBookOrbitDataSource(
+            loadLibrariesResult = listOf(library),
+            cachedLibraryCatalog = cachedPage
+        )
+        val deferredHomeShelfModule = object : HomeShelfModule {
+            override val deferInitialCatalogLoad: Boolean = true
+            override suspend fun loadCachedHomeBooks(): List<BookSummary> = listOf(book)
+            override suspend fun loadHomeShelves() = HomeShelfData(
+                isServerProvided = true,
+                deferInitialCatalogLoad = true
+            )
+        }
+        val coordinator = AppCoordinator(
+            repository,
+            StandardTestDispatcher(testScheduler),
+            homeShelfModuleResolver = { deferredHomeShelfModule }
+        )
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(book),
+                homeBooks = listOf(book)
+            )
+        )
+
+        coordinator.refreshBrowser()
+        advanceUntilIdle()
+
+        val state = (coordinator.screen.value as AppScreen.Browser).browserState
+        assertFalse(state.isRefreshing)
+        assertFalse(state.isCatalogSyncing)
+        assertEquals(emptyList<String>(), repository.refreshedLibraryIds)
     }
 
     @Test

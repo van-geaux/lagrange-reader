@@ -28,6 +28,8 @@ User/maintainer validation record:
 
 On 2026-12-20, after the R8 debug APK handoff for issue [#559](https://github.com/van-geaux/lagrange-reader/issues/559), Van Geaux reported that the Browse change works. The exact installed artifact, device, server/library, and individually exercised count/search/filter/jump-rail cases were not supplied, so this records the user confirmation without changing checklist checkboxes or matrix validation status.
 
+On 2027-01-01, Van Geaux confirmed that issue [#629](https://github.com/van-geaux/lagrange-reader/issues/629)'s Kavita Home pull-to-refresh spinner fix works with `Lagrange-debug-202701011256.apk` (SHA-256 `3657d1f8d9f67f4fff44516d39f7ba0f2f03efae5a8a0f8fb60e5b72d671f8b7`). The device, server/library, and any additional exercised Home flows were not supplied. This confirms only that the deferred-catalog Home refresh spinner clears; it does not mark the broader Kavita Home shelves or provider checklist as fully validated.
+
 Use these result markers for every item:
 
 - `[x] Pass`
