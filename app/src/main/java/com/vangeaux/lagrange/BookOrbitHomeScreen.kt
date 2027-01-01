@@ -18950,6 +18950,7 @@ internal fun FullScreenCoverViewer(
                         modifier = Modifier
                             .width(coverWidth)
                             .height(coverHeight)
+                            .testTag("book-cover-viewer-main-cover")
                             .onGloballyPositioned { coverLayoutPosition = it.positionInRoot() }
                             .onSizeChanged { coverLayoutSize = it }
                             .graphicsLayer(
@@ -18958,7 +18959,6 @@ internal fun FullScreenCoverViewer(
                                 translationX = panOffset.x,
                                 translationY = panOffset.y
                             )
-                            .clip(MaterialTheme.shapes.small)
                             .then(
                                 if (bitmap == null) {
                                     Modifier.background(

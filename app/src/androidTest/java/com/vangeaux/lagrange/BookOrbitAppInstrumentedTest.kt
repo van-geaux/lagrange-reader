@@ -37,6 +37,8 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -5348,17 +5350,32 @@ class BookOrbitAppInstrumentedTest {
             coverAspectRatio = CoverAspectRatio.SQUARE
         )
 
+        val coverBitmap = Bitmap.createBitmap(48, 72, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.RED)
+        }
+        val coverOutput = java.io.ByteArrayOutputStream()
+        check(coverBitmap.compress(Bitmap.CompressFormat.PNG, 100, coverOutput))
+        val coverBytes = coverOutput.toByteArray()
+
         composeRule.setContent {
             BookOrbitTheme {
                 FullScreenCoverViewer(
                     book = book,
                     coverOptions = listOf(book, audiobook),
-                    coverLoader = { ByteArray(0) },
+                    coverLoader = { coverBytes },
                     onDismiss = {}
                 )
             }
         }
 
+        val mainCoverNode = composeRule.onNodeWithTag("book-cover-viewer-main-cover")
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            val image = mainCoverNode.captureToImage().asAndroidBitmap()
+            image.getPixel(image.width / 2, image.height / 2) == Color.RED
+        }
+        val mainCover = mainCoverNode.captureToImage().asAndroidBitmap()
+        assertEquals(Color.RED, mainCover.getPixel(0, 0))
+        assertEquals(Color.RED, mainCover.getPixel(mainCover.width / 2, mainCover.height / 2))
         composeRule.onNodeWithTag("book-cover-viewer-options").assertIsDisplayed()
         composeRule.onNodeWithTag("book-cover-viewer-option-0")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected cover"))
