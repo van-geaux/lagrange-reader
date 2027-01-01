@@ -12703,7 +12703,8 @@ private fun BookCover(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth(progress.coerceIn(0f, 100f) / 100f)
                     .height(5.dp)
-                    .background(MaterialTheme.colorScheme.secondary)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .testTag("book-cover-progress-overlay")
             )
         }
         if (book.isServerMissing) {

@@ -12,7 +12,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,6 +32,29 @@ import org.junit.Test
 class CoverAspectLayoutTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun bookCoverProgressOverlayUsesTheThemePrimaryAccent() {
+        val book = BookSummary(
+            libraryId = "books",
+            id = "progress-cover",
+            fileId = "progress-file",
+            title = "Progress cover",
+            progressPercent = 50f
+        )
+        var expectedAccent = Color.Unspecified
+        composeRule.setContent {
+            BookOrbitTheme {
+                expectedAccent = androidx.compose.material3.MaterialTheme.colorScheme.primary
+                Box(Modifier.width(120.dp)) { BookCardCoverSlot(book, { null }) }
+            }
+        }
+
+        val progress = composeRule.onNodeWithTag("book-cover-progress-overlay", useUnmergedTree = true)
+        progress.assertIsDisplayed()
+        val pixels = progress.captureToImage().toPixelMap()
+        assertEquals(expectedAccent, pixels[pixels.width / 2, pixels.height / 2])
+    }
 
     @Test
     fun bookCardCoverSlotOmitsUnreadMarkerWithoutChangingLayout() {
