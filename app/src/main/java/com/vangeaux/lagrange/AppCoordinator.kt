@@ -2410,7 +2410,7 @@ class AppCoordinator internal constructor(
                         homeBooks = homeBooks,
                         homeShelves = homeShelves,
                         pendingProgressCount = pendingProgressCount,
-                        isRefreshing = userInitiated,
+                        isRefreshing = userInitiated && !deferInitialCatalogLoad,
                         isCatalogSyncing = !deferInitialCatalogLoad
                     )
                 )
