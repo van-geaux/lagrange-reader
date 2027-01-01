@@ -10,7 +10,8 @@ sealed interface AppScreen {
         val serverName: String = "",
         val message: String? = null,
         val providerId: String = "",
-        val returnProfileId: String? = null
+        val returnProfileId: String? = null,
+        val editingProfileId: String? = null
     ) : AppScreen
     data class Login(
         val serverUrl: String,

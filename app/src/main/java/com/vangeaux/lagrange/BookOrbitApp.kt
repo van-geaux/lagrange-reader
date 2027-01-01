@@ -499,7 +499,9 @@ private fun BookOrbitDestination(
                 { coordinator.cancelServerSetup(profileId) }
             },
             onRemoveServer = coordinator::removeServerProfile,
-            returnProfileId = screen.returnProfileId
+            returnProfileId = screen.returnProfileId,
+            editingProfileId = screen.editingProfileId,
+            onEditServer = coordinator::editServerProfile
         )
         is AppScreen.Login -> if (screen.oidcSignIn != null) {
             OidcSignInDialog(
@@ -588,6 +590,7 @@ private fun BookOrbitDestination(
             serverProfilesLoader = coordinator::configuredServerProfiles,
             onSwitchServer = coordinator::switchToServerProfile,
             onRemoveServer = coordinator::removeServerProfile,
+            onEditServer = coordinator::editServerProfile,
             onLibrarySelected = coordinator::selectLibrary,
             onRemoveLibrary = coordinator::removeLibraryDefinition,
             searchBooks = coordinator::searchBooks,

@@ -19,15 +19,9 @@ class ServerProfileTest {
     }
 
     @Test
-    fun onlyLocalAndWebDavProfilesCanBeRemovedFromLibraryBrowser() {
-        val local = ServerProfile("local", "library-source://local", PROVIDER_LIBRARY_SOURCE)
-        val webDav = ServerProfile("webdav", "https://dav.example/books", PROVIDER_WEBDAV)
-        val bookOrbit = ServerProfile("bookorbit", "https://books.example", PROVIDER_BOOKORBIT)
-
-        assertTrue(canRemoveConfiguredLibraryProfile(local, isCurrent = false))
-        assertTrue(canRemoveConfiguredLibraryProfile(webDav, isCurrent = false))
-        assertFalse(canRemoveConfiguredLibraryProfile(bookOrbit, isCurrent = false))
-        assertFalse(canRemoveConfiguredLibraryProfile(local, isCurrent = true))
+    fun anyInactiveConfiguredServerCanBeRemovedButTheCurrentServerCannot() {
+        assertTrue(canRemoveConfiguredServerProfile(isCurrent = false))
+        assertFalse(canRemoveConfiguredServerProfile(isCurrent = true))
     }
 
     @Test

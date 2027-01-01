@@ -42,7 +42,6 @@
     <string name="setup_choose_connection_type">Выберите тип подключения</string>
     <string name="setup_local_only_progress">Прогресс хранится только локально</string>
     <string name="setup_configured_servers">Настроенные серверы</string>
-    <string name="setup_current">Сейчас открыто</string>
     <string name="setup_remove">Удалить</string>
     <string name="setup_invalid_server_url">Введите действительный URL сервера HTTP или HTTPS.</string>
     <string name="setup_connecting">Соединение с сетью %1$s…</string>

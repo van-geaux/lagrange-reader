@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -80,15 +81,17 @@ internal fun ServerSetupScreen(
     configuredServerProfiles: List<ServerProfile>,
     message: String?,
     onSwitchServer: (String) -> Unit,
-    onContinue: (String, String, String) -> Unit,
+    onContinue: (String, String, String, String?) -> Unit,
     onAddLibrarySource: (LibrarySource, String?, String?) -> Unit,
     onCancel: (() -> Unit)? = null,
     onRemoveServer: ((String) -> Unit)? = null,
-    returnProfileId: String? = null
+    returnProfileId: String? = null,
+    editingProfileId: String? = null,
+    onEditServer: ((String) -> Unit)? = null
 ) {
-    var server by remember(initialServerUrl) { mutableStateOf(initialServerUrl) }
-    var serverName by remember(initialServerUrl, initialServerName) { mutableStateOf(initialServerName) }
-    var providerId by remember(initialServerUrl, initialProviderId) { mutableStateOf(initialProviderId) }
+    var server by remember(initialServerUrl, editingProfileId) { mutableStateOf(initialServerUrl) }
+    var serverName by remember(initialServerUrl, initialServerName, editingProfileId) { mutableStateOf(initialServerName) }
+    var providerId by remember(initialServerUrl, initialProviderId, editingProfileId) { mutableStateOf(initialProviderId) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var profilePendingRemoval by remember { mutableStateOf<ServerProfile?>(null) }
@@ -138,7 +141,7 @@ internal fun ServerSetupScreen(
             if (normalized == null) {
                 errorRes = R.string.setup_invalid_server_url
             } else {
-                onContinue(normalized, serverName.trim(), providerId)
+                onContinue(normalized, serverName.trim(), providerId, editingProfileId)
             }
         }
     }
@@ -146,7 +149,11 @@ internal fun ServerSetupScreen(
 
     Scaffold(
         topBar = {
-            BookOrbitTopBar(title = stringResource(R.string.setup_title_connect)) {
+            BookOrbitTopBar(
+                title = stringResource(
+                    if (editingProfileId == null) R.string.setup_title_connect else R.string.setup_edit_server_title
+                )
+            ) {
                 activeCancel?.let { cancel ->
                     TextButton(onClick = cancel) {
                         Text(stringResource(R.string.common_cancel))
@@ -344,7 +351,11 @@ internal fun ServerSetupScreen(
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
                 ) {
-                    Text(stringResource(R.string.common_continue))
+                    Text(
+                        stringResource(
+                            if (editingProfileId == null) R.string.common_continue else R.string.setup_save_server_changes
+                        )
+                    )
                 }
                 if (server.isNotBlank() && !message.isNullOrBlank()) {
                     OutlinedButton(
@@ -366,7 +377,13 @@ internal fun ServerSetupScreen(
                             profile = profile,
                             isCurrent = isCurrent,
                             onClick = { onSwitchServer(profile.id) },
-                            onRemove = onRemoveServer?.let { { profilePendingRemoval = profile } }
+                            onRemove = onRemoveServer?.let { { profilePendingRemoval = profile } },
+                            onEdit = onEditServer
+                                ?.takeIf {
+                                    profile.providerId != PROVIDER_LIBRARY_SOURCE &&
+                                        profile.providerId != PROVIDER_WEBDAV
+                                }
+                                ?.let { edit -> { edit(profile.id) } }
                         )
                     }
                 }
@@ -405,10 +422,15 @@ internal fun ConfiguredServerCard(
     isCurrent: Boolean,
     enabled: Boolean = true,
     onClick: () -> Unit,
-    onRemove: (() -> Unit)? = null
+    onRemove: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null
 ) {
     val removeDescription = stringResource(
         R.string.setup_remove_server_content_description,
+        profile.displayName
+    )
+    val editDescription = stringResource(
+        R.string.setup_edit_server_content_description,
         profile.displayName
     )
     Row(
@@ -464,18 +486,19 @@ internal fun ConfiguredServerCard(
                 )
             }
         }
-        onRemove?.let { remove ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isCurrent) {
-                    Text(
-                        stringResource(R.string.setup_current),
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+        if (!isCurrent) {
+            onEdit?.let { edit ->
+                IconButton(
+                    onClick = edit,
+                    modifier = Modifier.semantics { contentDescription = editDescription }
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = null)
                 }
+            }
+            onRemove?.let { remove ->
                 IconButton(
                     onClick = remove,
+                    enabled = enabled && canRemoveConfiguredServerProfile(isCurrent),
                     modifier = Modifier.semantics {
                         contentDescription = removeDescription
                     }
