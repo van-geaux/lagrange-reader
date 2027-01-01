@@ -74,6 +74,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -920,7 +921,7 @@ class BookOrbitAppInstrumentedTest {
                     configuredServerProfiles = emptyList(),
                     message = null,
                     onSwitchServer = {},
-                    onContinue = { _, _, _ -> },
+                    onContinue = { _, _, _, _ -> },
                     onAddLibrarySource = { _, _, _ -> },
                     onCancel = { cancelled = true }
                 )
@@ -951,7 +952,7 @@ class BookOrbitAppInstrumentedTest {
                     ),
                     message = null,
                     onSwitchServer = {},
-                    onContinue = { _, _, _ -> },
+                    onContinue = { _, _, _, _ -> },
                     onAddLibrarySource = { _, _, _ -> },
                     onRemoveServer = { removedProfileId = it },
                     onCancel = { cancelled = true },
@@ -1118,8 +1119,13 @@ class BookOrbitAppInstrumentedTest {
                 displayName = "Scroll test server $index"
             )
         }
-        profiles.forEach { profileStore.upsert(it, makeActive = it.id == profiles.first().id) }
+        profiles.forEach { profile -> profileStore.upsert(profile, makeActive = profile.id == profiles.first().id) }
         val dataSource = InstrumentedFakeDataSource().apply { serverUrl = currentServer }
+        val coordinator = AppCoordinator(
+            dataSource,
+            Dispatchers.Main,
+            serverProfileStore = profileStore
+        )
 
         try {
             composeRule.setContent {
@@ -1134,11 +1140,7 @@ class BookOrbitAppInstrumentedTest {
                                 books = emptyList()
                             )
                         ),
-                        coordinator = AppCoordinator(
-                            dataSource,
-                            Dispatchers.Main,
-                            serverProfileStore = profileStore
-                        )
+                        coordinator = coordinator
                     )
                 }
             }
@@ -1150,13 +1152,106 @@ class BookOrbitAppInstrumentedTest {
             composeRule.onNodeWithText("Cancel").assertIsDisplayed()
             composeRule.onNodeWithText("Scroll test server 0").assertIsDisplayed()
             composeRule.onAllNodesWithText("Scroll test server 14").assertCountEquals(0)
+            composeRule.onAllNodesWithContentDescription("Edit Scroll test server 0")
+                .assertCountEquals(0)
+            composeRule.onAllNodesWithContentDescription("Remove Scroll test server 0")
+                .assertCountEquals(0)
+            composeRule.onAllNodesWithText("Current").assertCountEquals(0)
+            composeRule.onNodeWithContentDescription("Remove Scroll test server 1")
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.onNodeWithText("Remove server?").assertIsDisplayed()
+            composeRule.onNodeWithText("Remove").performClick()
+            assertFalse(profileStore.readAll().any { it.id == profiles[1].id })
 
             composeRule.onNodeWithTag("change-server-list").performTouchInput { swipeUp() }
             composeRule.onNodeWithText("Scroll test server 14").assertIsDisplayed()
             composeRule.onNodeWithText("New server").assertIsDisplayed()
             composeRule.onNodeWithText("Cancel").assertIsDisplayed()
+
+            composeRule.onNodeWithContentDescription("Edit Scroll test server 0")
+                .performScrollTo()
+                .performClick()
+            assertEquals(
+                AppScreen.ServerSetup(
+                    serverUrl = currentServer,
+                    serverName = "Scroll test server 0",
+                    providerId = PROVIDER_BOOKORBIT,
+                    returnProfileId = profiles.first().id,
+                    editingProfileId = profiles.first().id
+                ),
+                coordinator.screen.value
+            )
         } finally {
             profiles.forEach { profileStore.remove(it.id) }
+        }
+    }
+
+    @Test
+    fun configuredServerRowExposesEditAndKeepsDeleteConfirmation() {
+        val profile = ServerProfile(
+            id = "edit-test-profile",
+            serverUrl = "https://books.example.test",
+            displayName = "Editable server"
+        )
+        val profileStore = ServerProfileStore(ApplicationProvider.getApplicationContext())
+        profileStore.upsert(profile)
+        val coordinator = AppCoordinator(
+            InstrumentedFakeDataSource(),
+            Dispatchers.Main,
+            serverProfileStore = profileStore
+        )
+        try {
+            composeRule.setContent {
+                BookOrbitTheme {
+                    ServerSetupScreen(
+                        initialServerUrl = "",
+                        initialServerName = "",
+                        initialProviderId = PROVIDER_BOOKORBIT,
+                        configuredServerProfiles = listOf(profile),
+                        message = null,
+                        onSwitchServer = {},
+                        onContinue = { _, _, _, _ -> },
+                        onAddLibrarySource = { _, _, _ -> },
+                        onRemoveServer = coordinator::removeServerProfile,
+                        onEditServer = coordinator::editServerProfile
+                    )
+                }
+            }
+
+            composeRule.onNodeWithContentDescription("Edit Editable server").performClick()
+            assertEquals(
+                AppScreen.ServerSetup(
+                    serverUrl = profile.serverUrl,
+                    serverName = profile.displayName,
+                    providerId = profile.providerId,
+                    returnProfileId = profile.id,
+                    editingProfileId = profile.id
+                ),
+                coordinator.screen.value
+            )
+            coordinator.saveServer(
+                "https://books-renamed.example.test",
+                "Renamed server",
+                profile.providerId,
+                profile.id
+            )
+            composeRule.waitUntil {
+                profileStore.readAll().firstOrNull { it.id == profile.id }?.displayName == "Renamed server"
+            }
+            val profilesAfterEdit = profileStore.readAll()
+            val updatedProfile = profilesAfterEdit.first { it.id == profile.id }
+            assertEquals(1, profilesAfterEdit.count { it.id == profile.id })
+            assertEquals(profile.id, updatedProfile.id)
+            assertEquals("https://books-renamed.example.test", updatedProfile.serverUrl)
+
+            composeRule.onNodeWithContentDescription("Remove Editable server").performClick()
+            composeRule.onNodeWithText("Remove server?").assertIsDisplayed()
+            composeRule.onNodeWithText("Remove").performClick()
+            assertFalse(profileStore.readAll().any { it.id == profile.id })
+        } finally {
+            profileStore.remove(profile.id)
         }
     }
 

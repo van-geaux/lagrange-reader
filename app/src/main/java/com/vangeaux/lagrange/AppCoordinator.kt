@@ -1131,6 +1131,18 @@ class AppCoordinator internal constructor(
         }
     }
 
+    fun editServerProfile(profileId: String) {
+        val store = serverProfileStore ?: return
+        val profile = store.readAll().firstOrNull { it.id == profileId } ?: return
+        _screen.value = AppScreen.ServerSetup(
+            serverUrl = profile.serverUrl,
+            serverName = profile.displayName,
+            providerId = profile.providerId,
+            returnProfileId = store.activeId() ?: profile.id,
+            editingProfileId = profile.id
+        )
+    }
+
     fun switchToServerProfile(profileId: String) {
         val profile = serverProfileStore?.readAll()?.firstOrNull { it.id == profileId } ?: return
         changeServer(profile.serverUrl, profile.providerId, profile.displayName, profile.id)
@@ -1429,31 +1441,49 @@ class AppCoordinator internal constructor(
         }
     }
 
-    fun saveServer(serverUrl: String, serverName: String = "", providerId: String = PROVIDER_BOOKORBIT) {
+    fun saveServer(
+        serverUrl: String,
+        serverName: String = "",
+        providerId: String = PROVIDER_BOOKORBIT,
+        targetProfileId: String? = null
+    ) {
         scope.launch {
             val currentServerUrl = (serverSelectionModule()?.getServerUrl() ?: repository.getServerUrl()).orEmpty()
             if (currentServerUrl.isNotBlank()) {
                 // A server is still configured (e.g. a switch that failed its reachability check):
                 // go through the full switch so its session and state are cleared before another
                 // server is used, instead of carrying its credentials over.
-                changeServer(serverUrl, providerId, serverName)
+                changeServer(serverUrl, providerId, serverName, targetProfileId)
                 return@launch
             }
             val targetRepository = repositoryResolver?.invoke(serverUrl, providerId, repository) ?: repository
             serverSetupFailure(serverUrl, targetRepository.checkServer(serverUrl), providerId, serverName)?.let { failure ->
-                _screen.value = failure
+                _screen.value = failure.copy(
+                    returnProfileId = ( _screen.value as? AppScreen.ServerSetup)?.returnProfileId,
+                    editingProfileId = targetProfileId
+                )
                 return@launch
             }
             repository = targetRepository
             targetRepository.setServerUrl(serverUrl)
             audioPlaybackReconfigurer?.invoke(repository)
+            val existingProfile = targetProfileId?.let { id ->
+                serverProfileStore?.readAll()?.firstOrNull { it.id == id }
+            }
+            val profileScopeUnchanged = existingProfile != null &&
+                existingProfile.providerId == providerId &&
+                (if (providerId == PROVIDER_OPDS) existingProfile.serverUrl == serverUrl
+                else serverUrlsMatch(existingProfile.serverUrl, serverUrl))
             serverProfileStore?.upsert(
                 ServerProfile(
-                    id = newServerProfileId(),
+                    id = existingProfile?.id ?: targetProfileId ?: newServerProfileId(),
                     serverUrl = serverUrl,
                     providerId = providerId,
                     displayName = serverName.trim().ifBlank { serverUrl },
-                    lastUsedAtMillis = System.currentTimeMillis()
+                    selectedLibraryId = existingProfile?.selectedLibraryId.takeIf { profileScopeUnchanged },
+                    lastUsedAtMillis = System.currentTimeMillis(),
+                    localPersistenceScopeId = existingProfile?.localPersistenceScopeId.takeIf { profileScopeUnchanged },
+                    librarySourceId = existingProfile?.librarySourceId.takeIf { profileScopeUnchanged }
                 )
             )
             if (providerId == PROVIDER_OPDS) {
@@ -1487,6 +1517,17 @@ class AppCoordinator internal constructor(
                 oldProviderId == providerId &&
                 (targetProfileId == null || serverProfileStore?.activeId() == targetProfileId)
             ) {
+                if (targetProfileId != null) {
+                    serverProfileStore?.readAll()?.firstOrNull { it.id == targetProfileId }?.let { profile ->
+                        serverProfileStore.upsert(
+                            profile.copy(
+                                serverUrl = serverUrl,
+                                displayName = serverName.trim().ifBlank { serverUrl },
+                                lastUsedAtMillis = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                }
                 // Already on this server (e.g. tapping it on the login screen while offline):
                 // reconnect with the usual offline fallback. Switching would clear its session,
                 // caches and unsynced progress before the server is even reachable.
@@ -1515,7 +1556,10 @@ class AppCoordinator internal constructor(
                         it.providerId == providerId
                 } == true
             if (setupFailure != null && !restoreOffline) {
-                _screen.value = setupFailure
+                _screen.value = setupFailure.copy(
+                    returnProfileId = serverProfileStore?.activeId(),
+                    editingProfileId = targetProfileId
+                )
                 return@launch
             }
             acceptAudioProgress = false
@@ -1535,13 +1579,23 @@ class AppCoordinator internal constructor(
             repository = targetRepository
             targetRepository.setServerUrl(serverUrl)
             audioPlaybackReconfigurer?.invoke(repository)
+            val existingTargetProfile = targetProfileId?.let { id ->
+                serverProfileStore?.readAll()?.firstOrNull { it.id == id }
+            }
+            val profileScopeUnchanged = existingTargetProfile != null &&
+                existingTargetProfile.providerId == providerId &&
+                (if (providerId == PROVIDER_OPDS) existingTargetProfile.serverUrl == serverUrl
+                else serverUrlsMatch(existingTargetProfile.serverUrl, serverUrl))
             serverProfileStore?.upsert(
                 ServerProfile(
-                    id = targetProfileId ?: newServerProfileId(),
+                    id = existingTargetProfile?.id ?: targetProfileId ?: newServerProfileId(),
                     serverUrl = serverUrl,
                     providerId = providerId,
                     displayName = serverName.trim().ifBlank { serverUrl },
-                    lastUsedAtMillis = System.currentTimeMillis()
+                    selectedLibraryId = existingTargetProfile?.selectedLibraryId.takeIf { profileScopeUnchanged },
+                    lastUsedAtMillis = System.currentTimeMillis(),
+                    localPersistenceScopeId = existingTargetProfile?.localPersistenceScopeId.takeIf { profileScopeUnchanged },
+                    librarySourceId = existingTargetProfile?.librarySourceId.takeIf { profileScopeUnchanged }
                 )
             )
             if (restoreOffline) {

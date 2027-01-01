@@ -222,6 +222,8 @@ import com.vangeaux.lagrange.provider.librarysource.LIBRARY_SOURCES_ROOT_TARGET
 import com.vangeaux.lagrange.provider.librarysource.LibrarySourceAddMenu
 import com.vangeaux.lagrange.provider.librarysource.LibraryDefinition
 import com.vangeaux.lagrange.provider.librarysource.LibraryDefinitionAddMenu
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_LIBRARY_SOURCE
+import com.vangeaux.lagrange.provider.librarysource.PROVIDER_WEBDAV
 import com.vangeaux.lagrange.provider.librarysource.libraryDefinitionRootBinding
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -1943,6 +1945,7 @@ internal fun NativeLibraryBrowserScreen(
     serverProfilesLoader: () -> List<ServerProfile> = { emptyList() },
     onSwitchServer: (String) -> Unit = {},
     onRemoveServer: (String) -> Unit = {},
+    onEditServer: (String) -> Unit = {},
     onLibrarySelected: (String) -> Unit,
     onRemoveLibrary: (String) -> Unit = {},
     searchBooks: suspend (String) -> List<BookSummary>,
@@ -2715,11 +2718,16 @@ internal fun NativeLibraryBrowserScreen(
                                     showChangeServerEditor = false
                                     onSwitchServer(profile.id)
                                 },
-                                onRemove = if (canRemoveConfiguredLibraryProfile(profile, isCurrent)) {
-                                    { pendingServerRemoval = profile }
-                                } else {
-                                    null
-                                }
+                                onRemove = { pendingServerRemoval = profile },
+                                onEdit = if (
+                                    profile.providerId != PROVIDER_LIBRARY_SOURCE &&
+                                        profile.providerId != PROVIDER_WEBDAV
+                                ) {
+                                    {
+                                        showChangeServerEditor = false
+                                        onEditServer(profile.id)
+                                    }
+                                } else null
                             )
                         }
                     }

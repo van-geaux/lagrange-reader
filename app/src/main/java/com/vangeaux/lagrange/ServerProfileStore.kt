@@ -68,8 +68,7 @@ fun serverProviderDisplayName(providerId: String): String = when (providerId) {
 
 fun providerServerLabel(providerId: String): String = "${serverProviderDisplayName(providerId)} server"
 
-internal fun canRemoveConfiguredLibraryProfile(profile: ServerProfile, isCurrent: Boolean): Boolean =
-    !isCurrent && (profile.providerId == PROVIDER_LIBRARY_SOURCE || profile.providerId == PROVIDER_WEBDAV)
+internal fun canRemoveConfiguredServerProfile(isCurrent: Boolean): Boolean = !isCurrent
 
 internal fun canRemoveLibraryDefinition(profile: ServerProfile?): Boolean =
     profile?.providerId == PROVIDER_LIBRARY_SOURCE || profile?.providerId == PROVIDER_WEBDAV
