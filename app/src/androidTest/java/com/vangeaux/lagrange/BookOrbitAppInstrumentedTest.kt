@@ -2071,7 +2071,7 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("book-detail-cawpile-save").assertIsEnabled()
 
         composeRule.onNodeWithTag("book-detail-cawpile-select-3").performClick()
-        composeRule.onNodeWithTag("book-detail-cawpile-clear-score-3").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("book-detail-cawpile-option-3-0").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("book-detail-cawpile-select-3").assertTextEquals("0")
         composeRule.onNodeWithText("6 of 7 scored").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-cawpile-select-2").assertTextEquals("6")

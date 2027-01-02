@@ -17612,13 +17612,13 @@ private fun CawpileRatingEditor(
                         modifier = Modifier.heightIn(max = 480.dp)
                     ) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.browse_cawpile_clear_score)) },
+                            text = { Text(stringResource(R.string.browse_cawpile_score_zero)) },
                             onClick = {
                                 values = values.toMutableList().also { it[index] = null }
                                 expandedScoreCategory = null
                             },
                             enabled = enabled,
-                            modifier = Modifier.testTag("book-detail-cawpile-clear-score-$index")
+                            modifier = Modifier.testTag("book-detail-cawpile-option-$index-0")
                         )
                         (1..10).forEach { score ->
                             DropdownMenuItem(
