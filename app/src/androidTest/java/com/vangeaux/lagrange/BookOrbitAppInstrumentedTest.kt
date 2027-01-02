@@ -1941,6 +1941,25 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun cawpileRatingActionLabelShowsSavedScoreOnlyWhenAvailable() {
+        val savedRating = CawpileRating(
+            variant = CawpileVariant.FICTION,
+            scores = CawpileScores(c = 8, a = 8, w = 8, p = 8, i = 9, l = 9, e = 9)
+        )
+        composeRule.setContent {
+            BookOrbitTheme {
+                Column {
+                    CawpileRatingButtonLabel(rating = savedRating)
+                    CawpileRatingButtonLabel(rating = null)
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("CAWPILE · 8.4/10").assertIsDisplayed()
+        composeRule.onNodeWithText("CAWPILE", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
     fun cawpileClearButtonIsAvailableForSavedRatingsAndConfirmsDeletion() {
         composeRule.setContent {
             BookOrbitTheme {

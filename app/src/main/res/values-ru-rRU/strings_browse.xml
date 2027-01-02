@@ -353,6 +353,7 @@
     <string name="browse_rating_value">Оценка · %1$s / 5</string>
     <string name="browse_done">Готово</string>
     <string name="browse_cawpile_button">CAWPILE</string>
+    <string name="browse_cawpile_button_with_score">%1$s · %2$.1f/10</string>
     <string name="browse_cawpile_sheet_title">Оценка по CAWPILE</string>
     <string name="browse_cawpile_back_to_rating">Вернуться к оценке</string>
     <string name="browse_rating_mode_full_stars">Целые звёзды</string>

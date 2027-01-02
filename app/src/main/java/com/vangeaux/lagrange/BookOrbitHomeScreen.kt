@@ -16539,7 +16539,7 @@ internal fun BookDetails(
                                                 .fillMaxWidth()
                                                 .testTag("book-detail-cawpile-button")
                                         ) {
-                                            Text(stringResource(R.string.browse_cawpile_button), maxLines = 1)
+                                            CawpileRatingButtonLabel(rating = displayedCawpile)
                                         }
                                     }
                                 }
@@ -17543,6 +17543,15 @@ private fun formatReadingAttemptOutcome(outcome: ReadingAttemptOutcome?): String
 
 private fun formatSessionHistoryTimestamp(timestampMillis: Long): String =
     SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(timestampMillis))
+
+@Composable
+internal fun CawpileRatingButtonLabel(rating: CawpileRating?) {
+    val label = stringResource(R.string.browse_cawpile_button)
+    val text = rating?.let {
+        stringResource(R.string.browse_cawpile_button_with_score, label, it.score)
+    } ?: label
+    Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
 
 @Composable
 internal fun CawpileRatingEditor(
