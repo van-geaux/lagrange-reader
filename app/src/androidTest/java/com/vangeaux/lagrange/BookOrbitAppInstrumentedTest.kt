@@ -2069,6 +2069,18 @@ class BookOrbitAppInstrumentedTest {
         }
         composeRule.onNodeWithText("7 of 7 scored").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-cawpile-save").assertIsEnabled()
+
+        composeRule.onNodeWithTag("book-detail-cawpile-select-3").performClick()
+        composeRule.onNodeWithTag("book-detail-cawpile-clear-score-3").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("book-detail-cawpile-select-3").assertTextEquals("0")
+        composeRule.onNodeWithText("6 of 7 scored").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-cawpile-select-2").assertTextEquals("6")
+        composeRule.onNodeWithTag("book-detail-cawpile-save").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("book-detail-cawpile-select-3").performClick()
+        composeRule.onNodeWithTag("book-detail-cawpile-option-3-6").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("7 of 7 scored").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-cawpile-save").assertIsEnabled()
         composeRule.onNodeWithTag("book-detail-cawpile-save").performClick()
         composeRule.onNodeWithText("Reading \\u00B7 42.5%").assertIsDisplayed()
         val progressBounds = composeRule.onNodeWithTag("book-detail-reading-progress")

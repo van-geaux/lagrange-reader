@@ -17603,7 +17603,7 @@ private fun CawpileRatingEditor(
                                 stateDescription = scoreStateDescription
                             }
                     ) {
-                        Text(values[index]?.toString() ?: "—")
+                        Text(values[index]?.toString() ?: "0")
                         Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                     }
                     DropdownMenu(
@@ -17611,6 +17611,15 @@ private fun CawpileRatingEditor(
                         onDismissRequest = { expandedScoreCategory = null },
                         modifier = Modifier.heightIn(max = 480.dp)
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.browse_cawpile_clear_score)) },
+                            onClick = {
+                                values = values.toMutableList().also { it[index] = null }
+                                expandedScoreCategory = null
+                            },
+                            enabled = enabled,
+                            modifier = Modifier.testTag("book-detail-cawpile-clear-score-$index")
+                        )
                         (1..10).forEach { score ->
                             DropdownMenuItem(
                                 text = { Text(score.toString()) },
@@ -17618,6 +17627,7 @@ private fun CawpileRatingEditor(
                                     values = values.toMutableList().also { it[index] = score }
                                     expandedScoreCategory = null
                                 },
+                                enabled = enabled,
                                 modifier = Modifier.testTag("book-detail-cawpile-option-$index-$score")
                             )
                         }
