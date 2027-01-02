@@ -360,6 +360,9 @@
     <string name="browse_cawpile_clear">清除 CAWPILE</string>
     <string name="browse_cawpile_scored_count">已评分 %1$d / 7 项</string>
     <string name="browse_cawpile_score_all">请为全部七项评分后保存</string>
+    <string name="browse_cawpile_score_unscored">未评分</string>
+    <string name="browse_cawpile_score_value">评分 %1$d / 10</string>
+    <string name="browse_cawpile_select_score">选择%1$s评分</string>
     <string name="browse_cawpile_clear_confirm">清除这些 CAWPILE 评分？个人星级评分不会改变。</string>
     <string name="browse_cawpile_score_summary">CAWPILE 分数：%1$.1f / 10 · 换算评分：%2$.1f / 5</string>
     <string name="browse_cawpile_characters">角色</string>

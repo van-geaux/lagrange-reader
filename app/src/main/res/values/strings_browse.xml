@@ -382,6 +382,9 @@
     <string name="browse_cawpile_clear">Clear CAWPILE</string>
     <string name="browse_cawpile_scored_count">%1$d of 7 scored</string>
     <string name="browse_cawpile_score_all">Score all seven to save</string>
+    <string name="browse_cawpile_score_unscored">Not scored</string>
+    <string name="browse_cawpile_score_value">Score %1$d of 10</string>
+    <string name="browse_cawpile_select_score">Choose a score for %1$s</string>
     <string name="browse_cawpile_clear_confirm">Clear these CAWPILE scores? Your personal star rating will remain unchanged.</string>
     <string name="browse_cawpile_score_summary">CAWPILE score: %1$.1f / 10 · derived rating: %2$.1f / 5</string>
     <string name="browse_cawpile_characters">Characters</string>

@@ -17525,6 +17525,7 @@ private fun CawpileRatingEditor(
         )
     }
     var confirmClear by remember { mutableStateOf(false) }
+    var expandedScoreCategory by remember { mutableStateOf<Int?>(null) }
     val labels = if (variant == CawpileVariant.FICTION) {
         listOf(
             R.string.browse_cawpile_characters,
@@ -17550,7 +17551,10 @@ private fun CawpileRatingEditor(
         ?.let { CawpileScores(it[0], it[1], it[2], it[3], it[4], it[5], it[6]) }
     val rating = scores?.let { CawpileRating(variant, it) }
     Column(
-        modifier = Modifier.fillMaxWidth().testTag("book-detail-cawpile-editor"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .testTag("book-detail-cawpile-editor"),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -17570,31 +17574,52 @@ private fun CawpileRatingEditor(
             )
         }
         labels.forEachIndexed { index, label ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val chooseScoreDescription = stringResource(
+                R.string.browse_cawpile_select_score,
+                stringResource(label)
+            )
+            val scoreStateDescription = values[index]?.let { score ->
+                stringResource(R.string.browse_cawpile_score_value, score)
+            } ?: stringResource(R.string.browse_cawpile_score_unscored)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("book-detail-cawpile-row-$index"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    (1..10).forEach { score ->
-                        val selected = values[index] == score
-                        Button(
-                            onClick = { values = values.toMutableList().also { it[index] = score } },
-                            enabled = enabled,
-                            contentPadding = PaddingValues(0.dp),
-                            shape = MaterialTheme.shapes.small,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurface
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .testTag("book-detail-cawpile-score-$index-$score")
-                        ) {
-                            Text(score.toString(), style = MaterialTheme.typography.labelSmall)
+                Box {
+                    TextButton(
+                        onClick = {
+                            expandedScoreCategory = if (expandedScoreCategory == index) null else index
+                        },
+                        enabled = enabled,
+                        modifier = Modifier
+                            .testTag("book-detail-cawpile-select-$index")
+                            .semantics {
+                                contentDescription = chooseScoreDescription
+                                stateDescription = scoreStateDescription
+                            }
+                    ) {
+                        Text(values[index]?.toString() ?: "—")
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                    }
+                    DropdownMenu(
+                        expanded = expandedScoreCategory == index,
+                        onDismissRequest = { expandedScoreCategory = null },
+                        modifier = Modifier.heightIn(max = 480.dp)
+                    ) {
+                        (1..10).forEach { score ->
+                            DropdownMenuItem(
+                                text = { Text(score.toString()) },
+                                onClick = {
+                                    values = values.toMutableList().also { it[index] = score }
+                                    expandedScoreCategory = null
+                                },
+                                modifier = Modifier.testTag("book-detail-cawpile-option-$index-$score")
+                            )
                         }
                     }
                 }

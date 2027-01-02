@@ -363,6 +363,9 @@
     <string name="browse_cawpile_clear">Очистить CAWPILE</string>
     <string name="browse_cawpile_scored_count">Оценено: %1$d из 7</string>
     <string name="browse_cawpile_score_all">Оцените все семь пунктов для сохранения</string>
+    <string name="browse_cawpile_score_unscored">Не оценено</string>
+    <string name="browse_cawpile_score_value">Оценка %1$d из 10</string>
+    <string name="browse_cawpile_select_score">Выбрать оценку: %1$s</string>
     <string name="browse_cawpile_clear_confirm">Очистить оценки CAWPILE? Личная оценка в звёздах останется без изменений.</string>
     <string name="browse_cawpile_score_summary">Оценка CAWPILE: %1$.1f / 10 · в звёздах: %2$.1f / 5</string>
     <string name="browse_cawpile_characters">Персонажи</string>

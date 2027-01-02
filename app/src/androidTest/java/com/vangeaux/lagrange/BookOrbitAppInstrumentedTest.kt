@@ -51,6 +51,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -2049,6 +2050,10 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("book-detail-cawpile-button").performClick()
         composeRule.onNodeWithTag("book-detail-cawpile-sheet").assertIsDisplayed()
         composeRule.onAllNodesWithTag("book-detail-rating-dialog").assertCountEquals(0)
+        val sheetHeight = composeRule.onNodeWithTag("book-detail-cawpile-sheet")
+            .fetchSemanticsNode().boundsInRoot.height
+        val windowHeight = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.height
+        assertTrue("CAWPILE sheet should leave room around its compact content", sheetHeight < windowHeight * 0.9f)
         composeRule.onNodeWithTag("book-detail-cawpile-editor").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-cawpile-save").assertIsDisplayed()
         composeRule.onNodeWithText("0 of 7 scored").assertIsDisplayed()
@@ -2056,8 +2061,11 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("book-detail-cawpile-fiction").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-cawpile-nonfiction").performClick()
         (0..6).forEach { category ->
-            composeRule.onNodeWithTag("book-detail-cawpile-score-$category-6")
-                .performScrollTo().performClick()
+            val selectorTag = "book-detail-cawpile-select-$category"
+            composeRule.onNodeWithTag(selectorTag).performClick()
+            composeRule.onNodeWithTag("book-detail-cawpile-option-$category-6")
+                .assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag(selectorTag).assertTextEquals("6")
         }
         composeRule.onNodeWithText("7 of 7 scored").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-cawpile-save").assertIsEnabled()
