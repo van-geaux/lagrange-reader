@@ -16101,6 +16101,14 @@ internal fun BookDetails(
     var showRatingDialog by rememberSaveable(book.id) { mutableStateOf(false) }
     var ratingDraft by remember(book.id) { mutableStateOf<Double?>(null) }
     var showCawpileSheet by rememberSaveable(book.id) { mutableStateOf(false) }
+    var returnToRatingDialogAfterCawpile by rememberSaveable(book.id) { mutableStateOf(false) }
+    val dismissCawpileSheet = {
+        showCawpileSheet = false
+        if (returnToRatingDialogAfterCawpile && userRatingAvailable) {
+            showRatingDialog = true
+        }
+        returnToRatingDialogAfterCawpile = false
+    }
     var displayedCawpile by remember(book.id) { mutableStateOf(detail.cawpile) }
     var isUserRatingUpdating by remember(book.id) { mutableStateOf(false) }
     val userRatingScope = rememberCoroutineScope()
@@ -16490,7 +16498,10 @@ internal fun BookDetails(
                                 )
                             } else if (detail.cawpileRatingAvailable) {
                                 TextButton(
-                                    onClick = { showCawpileSheet = true },
+                                    onClick = {
+                                        returnToRatingDialogAfterCawpile = false
+                                        showCawpileSheet = true
+                                    },
                                     enabled = !state.isOfflineSnapshot && !isUserRatingUpdating,
                                     modifier = Modifier.testTag("book-detail-cawpile-button")
                                 ) {
@@ -16519,6 +16530,7 @@ internal fun BookDetails(
                                     if (detail.cawpileRatingAvailable) {
                                         TextButton(
                                             onClick = {
+                                                returnToRatingDialogAfterCawpile = true
                                                 showRatingDialog = false
                                                 showCawpileSheet = true
                                             },
@@ -16575,7 +16587,7 @@ internal fun BookDetails(
                         }
                         if (showCawpileSheet && detail.cawpileRatingAvailable) {
                             ModalBottomSheet(
-                                onDismissRequest = { showCawpileSheet = false },
+                                onDismissRequest = { dismissCawpileSheet() },
                                 modifier = Modifier.testTag("book-detail-cawpile-sheet")
                             ) {
                                 Column(
@@ -16585,12 +16597,35 @@ internal fun BookDetails(
                                         .verticalScroll(rememberScrollState())
                                         .padding(bottom = 24.dp)
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.browse_cawpile_sheet_title),
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        textAlign = TextAlign.Center
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IconButton(
+                                            onClick = { dismissCawpileSheet() },
+                                            modifier = Modifier.testTag("book-detail-cawpile-back")
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = stringResource(
+                                                    if (returnToRatingDialogAfterCawpile) {
+                                                        R.string.browse_cawpile_back_to_rating
+                                                    } else {
+                                                        R.string.browse_back
+                                                    }
+                                                )
+                                            )
+                                        }
+                                        Text(
+                                            text = stringResource(R.string.browse_cawpile_sheet_title),
+                                            modifier = Modifier.weight(1f),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(Modifier.size(48.dp))
+                                    }
                                     CawpileRatingEditor(
                                         current = displayedCawpile,
                                         supportsHalfStarConversion = detail.cawpileSupportsHalfStarConversion,
@@ -16603,6 +16638,7 @@ internal fun BookDetails(
                                                     if (result != null) {
                                                         displayedCawpile = result.cawpile
                                                         displayedUserRating = result.userRating
+                                                        returnToRatingDialogAfterCawpile = false
                                                         showCawpileSheet = false
                                                     }
                                                 } finally {
@@ -16618,6 +16654,7 @@ internal fun BookDetails(
                                                     if (result != null) {
                                                         displayedCawpile = null
                                                         displayedUserRating = result.userRating
+                                                        returnToRatingDialogAfterCawpile = false
                                                         showCawpileSheet = false
                                                     }
                                                 } finally {
@@ -17508,7 +17545,7 @@ private fun formatSessionHistoryTimestamp(timestampMillis: Long): String =
     SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(timestampMillis))
 
 @Composable
-private fun CawpileRatingEditor(
+internal fun CawpileRatingEditor(
     current: CawpileRating?,
     supportsHalfStarConversion: Boolean,
     enabled: Boolean,
@@ -17653,10 +17690,12 @@ private fun CawpileRatingEditor(
             Button(onClick = { rating?.let(onSave) }, enabled = enabled && rating != null, modifier = Modifier.testTag("book-detail-cawpile-save")) {
                 Text(stringResource(R.string.browse_cawpile_save))
             }
-            if (current != null) {
-                TextButton(onClick = { confirmClear = true }, enabled = enabled, modifier = Modifier.testTag("book-detail-cawpile-clear")) {
-                    Text(stringResource(R.string.browse_cawpile_clear))
-                }
+            TextButton(
+                onClick = { confirmClear = true },
+                enabled = enabled && current != null,
+                modifier = Modifier.testTag("book-detail-cawpile-clear")
+            ) {
+                Text(stringResource(R.string.browse_cawpile_clear))
             }
         }
     }

@@ -1941,6 +1941,27 @@ class BookOrbitAppInstrumentedTest {
     }
 
     @Test
+    fun cawpileClearButtonIsAvailableForSavedRatingsAndConfirmsDeletion() {
+        composeRule.setContent {
+            BookOrbitTheme {
+                CawpileRatingEditor(
+                    current = CawpileRating(
+                        variant = CawpileVariant.FICTION,
+                        scores = CawpileScores(c = 7, a = 7, w = 7, p = 7, i = 7, l = 7, e = 7)
+                    ),
+                    supportsHalfStarConversion = true,
+                    enabled = true,
+                    onSave = {},
+                    onClear = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("book-detail-cawpile-clear").assertIsDisplayed().assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("book-detail-cawpile-clear-confirm").assertIsDisplayed()
+    }
+
+    @Test
     fun bookDetailsExposeCompactActionsCoverViewerMetadataAndSeriesNavigation() {
         val book = BookSummary(
             libraryId = "lib-1",
@@ -2047,6 +2068,14 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithTag("book-detail-rating-stars").performClick()
         composeRule.onNodeWithTag("book-detail-rating-dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-cawpile-button").assertIsDisplayed().assertHasClickAction()
+        composeRule.onNodeWithTag("book-detail-cawpile-button").performClick()
+        composeRule.onNodeWithTag("book-detail-cawpile-sheet").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("book-detail-rating-dialog").assertCountEquals(0)
+        composeRule.onNodeWithTag("book-detail-cawpile-clear").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("book-detail-cawpile-back").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("book-detail-rating-dialog").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("book-detail-cawpile-sheet").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Clear 4-star rating").assertIsDisplayed()
         composeRule.onNodeWithTag("book-detail-cawpile-button").performClick()
         composeRule.onNodeWithTag("book-detail-cawpile-sheet").assertIsDisplayed()
         composeRule.onAllNodesWithTag("book-detail-rating-dialog").assertCountEquals(0)

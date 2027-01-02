@@ -354,6 +354,7 @@
     <string name="browse_done">Готово</string>
     <string name="browse_cawpile_button">CAWPILE</string>
     <string name="browse_cawpile_sheet_title">Оценка по CAWPILE</string>
+    <string name="browse_cawpile_back_to_rating">Вернуться к оценке</string>
     <string name="browse_rating_mode_full_stars">Целые звёзды</string>
     <string name="browse_rating_mode_half_stars">Половинные звёзды</string>
     <string name="browse_rating_mode_cawpile">CAWPILE</string>

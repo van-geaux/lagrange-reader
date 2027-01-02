@@ -373,6 +373,7 @@
     <string name="browse_done">Done</string>
     <string name="browse_cawpile_button">CAWPILE</string>
     <string name="browse_cawpile_sheet_title">Rate with CAWPILE</string>
+    <string name="browse_cawpile_back_to_rating">Back to rating</string>
     <string name="browse_rating_mode_full_stars">Full stars</string>
     <string name="browse_rating_mode_half_stars">Half stars</string>
     <string name="browse_rating_mode_cawpile">CAWPILE</string>

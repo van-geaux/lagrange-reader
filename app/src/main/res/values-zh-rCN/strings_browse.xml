@@ -351,6 +351,7 @@
     <string name="browse_done">完成</string>
     <string name="browse_cawpile_button">CAWPILE</string>
     <string name="browse_cawpile_sheet_title">使用 CAWPILE 评分</string>
+    <string name="browse_cawpile_back_to_rating">返回星级评分</string>
     <string name="browse_rating_mode_full_stars">整星</string>
     <string name="browse_rating_mode_half_stars">半星</string>
     <string name="browse_rating_mode_cawpile">CAWPILE</string>
