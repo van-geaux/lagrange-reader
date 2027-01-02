@@ -287,7 +287,7 @@ internal class LibrarySourceCatalogModule(
 
     override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = null
 
-    override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+    override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
         throw UnsupportedOperationException("Ratings are not available for local libraries.")
 
     private suspend fun findEntries(source: LibrarySource, book: BookSummary): List<LibraryStorageEntry> {

@@ -121,7 +121,7 @@ internal class KavitaBookDetailModuleImpl(private val auth: KavitaAuthModule) : 
 
     override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = null
 
-    override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+    override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
         throw UserFacingException(auth.localizedMessage(R.string.perror_kavita_ratings_unimplemented, "Kavita book ratings are not implemented yet."))
 }
 

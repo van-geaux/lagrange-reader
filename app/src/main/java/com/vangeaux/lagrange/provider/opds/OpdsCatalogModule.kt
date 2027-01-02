@@ -339,7 +339,7 @@ internal class OpdsCatalogModule(
         )
     }
 
-    override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+    override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
         throw UnsupportedOperationException("OPDS feeds do not define user-rating mutations.")
 
     private suspend fun loadPage(target: String, root: String, page: Int): LibraryBooksPage = mutex.withLock {

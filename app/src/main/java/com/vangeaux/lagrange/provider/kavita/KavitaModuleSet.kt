@@ -69,7 +69,7 @@ internal class KavitaModuleSet(private val repository: KavitaRepository) {
         bookDetail = object : BookDetailModule {
             override suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? = repository.loadBookDetail(book)
             override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = repository.loadCachedBookDetail(book)
-            override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+            override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
                 repository.setBookUserRating(book, rating)
         },
         covers = object : BookCoverModule {

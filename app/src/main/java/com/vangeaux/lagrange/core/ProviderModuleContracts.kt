@@ -106,7 +106,11 @@ interface AuthorModule {
 interface BookDetailModule {
     suspend fun loadBookDetail(book: BookSummary): BookDetailInfo?
     suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo?
-    suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo
+    suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo
+    suspend fun setBookCawpile(book: BookSummary, rating: CawpileRating): BookDetailInfo =
+        throw UserFacingException("The active provider does not support CAWPILE ratings.")
+    suspend fun clearBookCawpile(book: BookSummary): BookDetailInfo =
+        throw UserFacingException("The active provider does not support CAWPILE ratings.")
 }
 
 interface BookCoverModule {

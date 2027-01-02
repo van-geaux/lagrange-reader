@@ -566,20 +566,119 @@ class BookOrbitRepositoryIntegrationTest {
     }
 
     @Test
-    fun setBookUserRatingWritesNumericRatingAndUsesAuthoritativeDetail() = runBlocking {
+    fun setBookUserRatingWritesHalfStarRatingAndUsesAuthoritativeDetail() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(204))
-        server.enqueue(jsonResponse("""{"id":"123","title":"Rated Book","rating":4}"""))
-        val rated = repository.setBookUserRating(BookSummary(libraryId = "library-1", id = "123", fileId = null, title = "Rated Book"), 4)
-        assertEquals(4, rated.userRating)
+        server.enqueue(jsonResponse("""{"id":"123","title":"Rated Book","ratingExact":4.5,"rating":5}"""))
+        val rated = repository.setBookUserRating(BookSummary(libraryId = "library-1", id = "123", fileId = null, title = "Rated Book"), 4.5)
+        assertEquals(4.5, rated.userRating)
         val post = server.takeRequest(5, TimeUnit.SECONDS)!!
-        assertEquals("POST", post.method)
-        assertEquals("/api/v1/books/bulk-set-rating", post.path)
+        assertEquals("PATCH", post.method)
+        assertEquals("/api/v1/books/123/personal-rating", post.path)
         val body = JSONObject(post.body.readUtf8())
-        assertEquals(123, body.getJSONArray("bookIds").getInt(0))
-        assertEquals(4, body.getInt("rating"))
+        assertEquals(4.5, body.getDouble("rating"), 0.0)
         val get = server.takeRequest(5, TimeUnit.SECONDS)!!
         assertEquals("GET", get.method)
         assertEquals("/api/v1/books/123", get.path)
+    }
+
+    @Test
+    fun setBookUserRatingFallsBackOnlyForWholeStarOnLegacyEndpointNotFound() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(jsonResponse("""{"id":"123","title":"Rated Book","rating":4}"""))
+
+        val rated = repository.setBookUserRating(
+            BookSummary(libraryId = "library-1", id = "123", fileId = null, title = "Rated Book"),
+            4.0
+        )
+        assertEquals(4.0, rated.userRating)
+        val modern = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("PATCH", modern.method)
+        assertEquals("/api/v1/books/123/personal-rating", modern.path)
+        val legacy = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("POST", legacy.method)
+        assertEquals("/api/v1/books/bulk-set-rating", legacy.path)
+        assertEquals(4, JSONObject(legacy.body.readUtf8()).getInt("rating"))
+        assertEquals("GET", server.takeRequest(5, TimeUnit.SECONDS)!!.method)
+    }
+
+    @Test
+    fun setBookUserRatingDoesNotFallbackForHalfStarOnLegacyEndpoint() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertThrows(HttpRequestException::class.java) {
+            runBlocking {
+                repository.setBookUserRating(
+                    BookSummary(libraryId = "library-1", id = "123", fileId = null, title = "Rated Book"),
+                    4.5
+                )
+            }
+        }
+        val modern = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("PATCH", modern.method)
+        assertEquals("/api/v1/books/123/personal-rating", modern.path)
+        assertNull(server.takeRequest(100, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun setBookUserRatingRejectsAuthoritativeReadbackMismatch() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(jsonResponse("""{"id":"123","title":"Rated Book","ratingExact":4.0}"""))
+
+        val error = assertThrows(UserFacingException::class.java) {
+            runBlocking {
+                repository.setBookUserRating(
+                    BookSummary(libraryId = "library-1", id = "123", fileId = null, title = "Rated Book"),
+                    4.5
+                )
+            }
+        }
+        assertTrue(error.message.orEmpty().contains("metadata may be locked"))
+    }
+
+    @Test
+    fun setBookCawpileWritesVariantAndSevenScoresThenVerifiesDetail() = runBlocking {
+        val rating = CawpileRating(
+            variant = CawpileVariant.FICTION,
+            scores = CawpileScores(c = 10, a = 8, w = 7, p = 9, i = 6, l = 8, e = 9)
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(
+            jsonResponse(
+                """{"id":"123","title":"Rated Book","cawpile":{"variant":"fiction","scores":{"c":10,"a":8,"w":7,"p":9,"i":6,"l":8,"e":9}}}"""
+            )
+        )
+
+        assertEquals(
+            rating,
+            repository.setBookCawpile(
+                BookSummary(libraryId = "library-1", id = "123", fileId = null, title = "Rated Book"),
+                rating
+            ).cawpile
+        )
+        val request = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("PUT", request.method)
+        assertEquals("/api/v1/books/123/cawpile", request.path)
+        val body = JSONObject(request.body.readUtf8())
+        assertEquals("fiction", body.getString("variant"))
+        assertEquals(7, body.getJSONObject("scores").length())
+        assertEquals(10, body.getJSONObject("scores").getInt("c"))
+        assertEquals("GET", server.takeRequest(5, TimeUnit.SECONDS)!!.method)
+    }
+
+    @Test
+    fun clearBookCawpileDeletesOnlyCawpileAndVerifiesPersonalStarsRemain() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(jsonResponse("""{"id":"123","title":"Rated Book","ratingExact":4.5,"cawpile":null}"""))
+
+        val detail = repository.clearBookCawpile(
+            BookSummary(libraryId = "library-1", id = "123", fileId = null, title = "Rated Book")
+        )
+        assertNull(detail.cawpile)
+        assertEquals(4.5, detail.userRating)
+        val request = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("DELETE", request.method)
+        assertEquals("/api/v1/books/123/cawpile", request.path)
+        assertEquals("GET", server.takeRequest(5, TimeUnit.SECONDS)!!.method)
     }
 
     @Test
@@ -594,6 +693,8 @@ class BookOrbitRepositoryIntegrationTest {
 
         assertNull(rated.userRating)
         val post = server.takeRequest(5, TimeUnit.SECONDS)!!
+        assertEquals("PATCH", post.method)
+        assertEquals("/api/v1/books/123/personal-rating", post.path)
         val body = JSONObject(post.body.readUtf8())
         assertTrue(body.isNull("rating"))
         val get = server.takeRequest(5, TimeUnit.SECONDS)!!

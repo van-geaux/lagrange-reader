@@ -550,7 +550,7 @@ class LibrarySourceRepository internal constructor(
             }
         }
     }
-    override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+    override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
         throw UnsupportedOperationException("Ratings are not available for local libraries.")
     override suspend fun buildReaderState(book: BookSummary, localOnly: Boolean): ReaderState {
         if (localOnly && book.localPath.isNullOrBlank()) {

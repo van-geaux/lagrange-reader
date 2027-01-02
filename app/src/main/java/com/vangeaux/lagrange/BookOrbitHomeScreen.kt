@@ -124,12 +124,14 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.StarHalf
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -1971,7 +1973,9 @@ internal fun NativeLibraryBrowserScreen(
     serverReadingAttemptsLoader: suspend (String) -> ReadingAttemptsResult = {
         ReadingAttemptsResult(status = ServerReadingHistoryStatus.UNSUPPORTED)
     },
-    onBookUserRatingChange: suspend (BookSummary, Int?) -> BookDetailInfo?,
+    onBookUserRatingChange: suspend (BookSummary, Double?) -> BookDetailInfo?,
+    onBookCawpileChange: suspend (BookSummary, CawpileRating) -> BookDetailInfo? = { _, _ -> null },
+    onClearBookCawpile: suspend (BookSummary) -> BookDetailInfo? = { null },
     userRatingAvailable: Boolean = true,
     seriesDetailLoader: suspend (String) -> SeriesDetailInfo?,
     seriesCatalogLoader: suspend (SeriesCatalogFilter, Int) -> SeriesCatalogPage,
@@ -3380,6 +3384,8 @@ internal fun NativeLibraryBrowserScreen(
                                 serverReadingSessionsLoader = serverReadingSessionsLoader,
                                 serverReadingAttemptsLoader = serverReadingAttemptsLoader,
                                 onBookUserRatingChange = onBookUserRatingChange,
+                                onBookCawpileChange = onBookCawpileChange,
+                                onClearBookCawpile = onClearBookCawpile,
                                 userRatingAvailable = userRatingAvailable,
                                 seriesDetailLoader = { seriesId ->
                                     seriesDetailLibraryLoader(seriesId, resolvedBook.libraryId)
@@ -16000,7 +16006,9 @@ internal fun BookDetails(
     onClearSessionHistory: (BookSummary) -> Unit,
     serverReadingSessionsLoader: suspend (String) -> BookReadingSessionsResult,
     serverReadingAttemptsLoader: suspend (String) -> ReadingAttemptsResult,
-    onBookUserRatingChange: suspend (BookSummary, Int?) -> BookDetailInfo?,
+    onBookUserRatingChange: suspend (BookSummary, Double?) -> BookDetailInfo?,
+    onBookCawpileChange: suspend (BookSummary, CawpileRating) -> BookDetailInfo? = { _, _ -> null },
+    onClearBookCawpile: suspend (BookSummary) -> BookDetailInfo? = { null },
     userRatingAvailable: Boolean = true,
     seriesDetailLoader: suspend (String) -> SeriesDetailInfo?,
     seriesDetailAvailable: Boolean = true,
@@ -16089,13 +16097,20 @@ internal fun BookDetails(
         }
     }
     var showCoverViewer by rememberSaveable(book.id) { mutableStateOf(false) }
-    var displayedUserRating by remember(book.id) { mutableStateOf<Int?>(null) }
+    var displayedUserRating by remember(book.id) { mutableStateOf(detail.userRating) }
+    var showRatingDialog by rememberSaveable(book.id) { mutableStateOf(false) }
+    var ratingDraft by remember(book.id) { mutableStateOf<Double?>(null) }
+    var showCawpileSheet by rememberSaveable(book.id) { mutableStateOf(false) }
+    var displayedCawpile by remember(book.id) { mutableStateOf(detail.cawpile) }
     var isUserRatingUpdating by remember(book.id) { mutableStateOf(false) }
     val userRatingScope = rememberCoroutineScope()
     LaunchedEffect(book.id, detail.userRating) {
         if (!isUserRatingUpdating) {
             displayedUserRating = detail.userRating
         }
+    }
+    LaunchedEffect(book.id, detail.cawpile) {
+        if (!isUserRatingUpdating) displayedCawpile = detail.cawpile
     }
     var selectedFileId by remember(book.id, currentBook.fileId) { mutableStateOf(currentBook.fileId) }
     var hasAppliedInitialFileSelection by remember(book.id, currentBook.fileId) { mutableStateOf(false) }
@@ -16458,31 +16473,163 @@ internal fun BookDetails(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    if (userRatingAvailable) BookUserRatingStars(
-                                            rating = displayedUserRating,
-                        enabled = !state.isOfflineSnapshot && !isUserRatingUpdating,
-                        onRatingSelected = { selectedRating ->
-                            val previousRating = displayedUserRating
-                            val requestedRating = if (selectedRating == previousRating) null else selectedRating
-                            displayedUserRating = requestedRating
-                            isUserRatingUpdating = true
-                            userRatingScope.launch {
-                                try {
-                                    val authoritativeDetail = onBookUserRatingChange(displayBook, requestedRating)
-                                    displayedUserRating = if (authoritativeDetail == null) {
-                                        previousRating
-                                    } else {
-                                        authoritativeDetail.userRating
+                    if (userRatingAvailable || detail.cawpileRatingAvailable) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (userRatingAvailable) {
+                                BookRatingStarsSummary(
+                                    rating = displayedUserRating,
+                                    supportsHalfStars = detail.userRatingSupportsHalfStars,
+                                    enabled = !state.isOfflineSnapshot && !isUserRatingUpdating,
+                                    onClick = {
+                                        ratingDraft = displayedUserRating
+                                        showRatingDialog = true
                                     }
-                                } catch (error: CancellationException) {
-                                    displayedUserRating = previousRating
-                                    throw error
-                                } finally {
-                                    isUserRatingUpdating = false
+                                )
+                            } else if (detail.cawpileRatingAvailable) {
+                                TextButton(
+                                    onClick = { showCawpileSheet = true },
+                                    enabled = !state.isOfflineSnapshot && !isUserRatingUpdating,
+                                    modifier = Modifier.testTag("book-detail-cawpile-button")
+                                ) {
+                                    Text(stringResource(R.string.browse_cawpile_button), maxLines = 1)
                                 }
                             }
                         }
-                    )
+                        if (showRatingDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showRatingDialog = false },
+                            title = { Text(stringResource(R.string.browse_rating)) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    BookUserRatingStars(
+                                        rating = ratingDraft,
+                                        supportsHalfStars = detail.userRatingSupportsHalfStars,
+                                        enabled = !isUserRatingUpdating,
+                                        onRatingSelected = { star ->
+                                            ratingDraft = nextBookRatingForStar(
+                                                current = ratingDraft,
+                                                star = star,
+                                                supportsHalfStars = detail.userRatingSupportsHalfStars
+                                            )
+                                        }
+                                    )
+                                    if (detail.cawpileRatingAvailable) {
+                                        TextButton(
+                                            onClick = {
+                                                showRatingDialog = false
+                                                showCawpileSheet = true
+                                            },
+                                            enabled = !state.isOfflineSnapshot && !isUserRatingUpdating,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("book-detail-cawpile-button")
+                                        ) {
+                                            Text(stringResource(R.string.browse_cawpile_button), maxLines = 1)
+                                        }
+                                    }
+                                }
+                            },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            val requestedRating = ratingDraft
+                                            val previousRating = displayedUserRating
+                                            showRatingDialog = false
+                                            if (requestedRating != previousRating) {
+                                                displayedUserRating = requestedRating
+                                                isUserRatingUpdating = true
+                                                userRatingScope.launch {
+                                                    try {
+                                                        val authoritativeDetail = onBookUserRatingChange(
+                                                            displayBook,
+                                                            requestedRating
+                                                        )
+                                                        displayedUserRating = if (authoritativeDetail == null) {
+                                                            previousRating
+                                                        } else {
+                                                            authoritativeDetail.userRating
+                                                        }
+                                                        authoritativeDetail?.let {
+                                                            displayedCawpile = it.cawpile
+                                                        }
+                                                    } catch (error: CancellationException) {
+                                                        displayedUserRating = previousRating
+                                                        throw error
+                                                    } finally {
+                                                        isUserRatingUpdating = false
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        enabled = !isUserRatingUpdating,
+                                        modifier = Modifier.testTag("book-detail-rating-done")
+                                    ) {
+                                        Text(stringResource(R.string.browse_done))
+                                    }
+                                },
+                                modifier = Modifier.testTag("book-detail-rating-dialog")
+                            )
+                        }
+                        if (showCawpileSheet && detail.cawpileRatingAvailable) {
+                            ModalBottomSheet(
+                                onDismissRequest = { showCawpileSheet = false },
+                                modifier = Modifier.testTag("book-detail-cawpile-sheet")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 720.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(bottom = 24.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.browse_cawpile_sheet_title),
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    CawpileRatingEditor(
+                                        current = displayedCawpile,
+                                        supportsHalfStarConversion = detail.cawpileSupportsHalfStarConversion,
+                                        enabled = !state.isOfflineSnapshot && !isUserRatingUpdating,
+                                        onSave = { rating ->
+                                            isUserRatingUpdating = true
+                                            userRatingScope.launch {
+                                                try {
+                                                    val result = onBookCawpileChange(displayBook, rating)
+                                                    if (result != null) {
+                                                        displayedCawpile = result.cawpile
+                                                        displayedUserRating = result.userRating
+                                                        showCawpileSheet = false
+                                                    }
+                                                } finally {
+                                                    isUserRatingUpdating = false
+                                                }
+                                            }
+                                        },
+                                        onClear = {
+                                            isUserRatingUpdating = true
+                                            userRatingScope.launch {
+                                                try {
+                                                    val result = onClearBookCawpile(displayBook)
+                                                    if (result != null) {
+                                                        displayedCawpile = null
+                                                        displayedUserRating = result.userRating
+                                                        showCawpileSheet = false
+                                                    }
+                                                } finally {
+                                                    isUserRatingUpdating = false
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 Column(
                     modifier = Modifier.weight(1f),
@@ -17361,8 +17508,190 @@ private fun formatSessionHistoryTimestamp(timestampMillis: Long): String =
     SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(timestampMillis))
 
 @Composable
+private fun CawpileRatingEditor(
+    current: CawpileRating?,
+    supportsHalfStarConversion: Boolean,
+    enabled: Boolean,
+    onSave: (CawpileRating) -> Unit,
+    onClear: () -> Unit
+) {
+    var variant by remember(current?.variant) {
+        mutableStateOf(current?.variant ?: CawpileVariant.FICTION)
+    }
+    var values by remember(current) {
+        mutableStateOf(
+            current?.scores?.let { listOf<Int?>(it.c, it.a, it.w, it.p, it.i, it.l, it.e) }
+                ?: List(7) { null }
+        )
+    }
+    var confirmClear by remember { mutableStateOf(false) }
+    val labels = if (variant == CawpileVariant.FICTION) {
+        listOf(
+            R.string.browse_cawpile_characters,
+            R.string.browse_cawpile_atmosphere,
+            R.string.browse_cawpile_writing,
+            R.string.browse_cawpile_plot,
+            R.string.browse_cawpile_intrigue,
+            R.string.browse_cawpile_logic,
+            R.string.browse_cawpile_enjoyment
+        )
+    } else {
+        listOf(
+            R.string.browse_cawpile_credibility,
+            R.string.browse_cawpile_accuracy,
+            R.string.browse_cawpile_writing,
+            R.string.browse_cawpile_presentation,
+            R.string.browse_cawpile_interest,
+            R.string.browse_cawpile_logic,
+            R.string.browse_cawpile_enjoyment
+        )
+    }
+    val scores = values.takeIf { it.all { score -> score != null } }?.map { requireNotNull(it) }
+        ?.let { CawpileScores(it[0], it[1], it[2], it[3], it[4], it[5], it[6]) }
+    val rating = scores?.let { CawpileRating(variant, it) }
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("book-detail-cawpile-editor"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(
+                selected = variant == CawpileVariant.FICTION,
+                onClick = { variant = CawpileVariant.FICTION },
+                label = { Text(stringResource(R.string.browse_cawpile_variant_fiction)) },
+                enabled = enabled,
+                modifier = Modifier.testTag("book-detail-cawpile-fiction")
+            )
+            FilterChip(
+                selected = variant == CawpileVariant.NONFICTION,
+                onClick = { variant = CawpileVariant.NONFICTION },
+                label = { Text(stringResource(R.string.browse_cawpile_variant_nonfiction)) },
+                enabled = enabled,
+                modifier = Modifier.testTag("book-detail-cawpile-nonfiction")
+            )
+        }
+        labels.forEachIndexed { index, label ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    (1..10).forEach { score ->
+                        val selected = values[index] == score
+                        Button(
+                            onClick = { values = values.toMutableList().also { it[index] = score } },
+                            enabled = enabled,
+                            contentPadding = PaddingValues(0.dp),
+                            shape = MaterialTheme.shapes.small,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .testTag("book-detail-cawpile-score-$index-$score")
+                        ) {
+                            Text(score.toString(), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.browse_cawpile_scored_count, values.count { it != null }),
+            style = MaterialTheme.typography.titleSmall
+        )
+        Text(
+            text = if (rating == null) stringResource(R.string.browse_cawpile_score_all)
+            else stringResource(
+                R.string.browse_cawpile_score_summary,
+                rating.score,
+                rating.derivedStars(supportsHalfStarConversion)
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(onClick = { rating?.let(onSave) }, enabled = enabled && rating != null, modifier = Modifier.testTag("book-detail-cawpile-save")) {
+                Text(stringResource(R.string.browse_cawpile_save))
+            }
+            if (current != null) {
+                TextButton(onClick = { confirmClear = true }, enabled = enabled, modifier = Modifier.testTag("book-detail-cawpile-clear")) {
+                    Text(stringResource(R.string.browse_cawpile_clear))
+                }
+            }
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            text = { Text(stringResource(R.string.browse_cawpile_clear_confirm)) },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false; onClear() }) {
+                    Text(stringResource(R.string.browse_cawpile_clear))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+            modifier = Modifier.testTag("book-detail-cawpile-clear-confirm")
+        )
+    }
+}
+
+@Composable
+private fun BookRatingStarsSummary(
+    rating: Double?,
+    supportsHalfStars: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val description = rating?.let { value ->
+        stringResource(R.string.browse_rating_value, formatBookRatingValue(value))
+    } ?: stringResource(R.string.browse_rate)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .testTag("book-detail-rating-stars")
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        (1..5).forEach { star ->
+            val halfSelected = supportsHalfStars && rating == star - 0.5
+            val fullSelected = rating != null && rating >= star
+            Icon(
+                imageVector = when {
+                    halfSelected -> Icons.Filled.StarHalf
+                    fullSelected -> Icons.Filled.Star
+                    else -> Icons.Outlined.StarBorder
+                },
+                contentDescription = null,
+                modifier = Modifier
+                    .size(20.dp)
+                    .testTag("book-detail-rating-preview-star-$star"),
+                tint = if (halfSelected || fullSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+    }
+}
+
+private fun formatBookRatingValue(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
+
+@Composable
 private fun BookUserRatingStars(
-    rating: Int?,
+    rating: Double?,
+    supportsHalfStars: Boolean,
     enabled: Boolean,
     onRatingSelected: (Int) -> Unit
 ) {
@@ -17370,54 +17699,51 @@ private fun BookUserRatingStars(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("book-detail-user-rating"),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         (1..5).forEach { star ->
-            val isCurrentRating = rating == star
-            val currentRatingDescription = stringResource(
-                R.string.browse_clear_star_rating,
-                star
+            val halfSelected = supportsHalfStars && rating == star - 0.5
+            val fullSelected = rating != null && rating >= star
+            val nextRating = nextBookRatingForStar(
+                current = rating,
+                star = star,
+                supportsHalfStars = supportsHalfStars
             )
-            val setRatingDescription = stringResource(
-                R.string.browse_set_star_rating,
-                star
-            )
+            val description = if (nextRating == null) {
+                stringResource(R.string.browse_clear_star_rating, star.toString())
+            } else {
+                stringResource(R.string.browse_set_star_rating, formatBookRatingValue(nextRating))
+            }
             val ratingStateDescription = stringResource(
-                if (isCurrentRating) {
-                    R.string.browse_selected
-                } else {
-                    R.string.browse_not_selected
-                }
+                if (halfSelected) R.string.browse_half_selected
+                else if (fullSelected) R.string.browse_selected
+                else R.string.browse_not_selected
             )
             IconButton(
                 onClick = { onRatingSelected(star) },
                 enabled = enabled,
                 modifier = Modifier
-                    .size(18.dp)
-                    .testTag("book-detail-user-rating-$star")
+                    .size(48.dp)
+                    .testTag("book-detail-rating-star-$star")
                     .semantics {
-                        contentDescription = if (isCurrentRating) {
-                            currentRatingDescription
-                        } else {
-                            setRatingDescription
-                        }
+                        contentDescription = description
                         stateDescription = ratingStateDescription
                     }
             ) {
                 Icon(
-                    imageVector = if (star <= (rating ?: 0)) {
-                        Icons.Filled.Star
-                    } else {
-                        Icons.Outlined.StarBorder
+                    imageVector = when {
+                        halfSelected -> Icons.Filled.StarHalf
+                        fullSelected -> Icons.Filled.Star
+                        else -> Icons.Outlined.StarBorder
                     },
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = if (star <= (rating ?: 0)) {
+                    modifier = Modifier.size(32.dp),
+                    tint = if (halfSelected || fullSelected) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    }
                 )
             }
         }

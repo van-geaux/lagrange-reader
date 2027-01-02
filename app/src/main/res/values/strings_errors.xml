@@ -2,6 +2,7 @@
 <resources>
     <!-- Coordinator: user-facing session and browser messages -->
     <string name="error_unable_update_rating">Unable to update the rating for %1$s.</string>
+    <string name="error_unable_update_rating_http">Unable to update the rating for %1$s (HTTP %2$d).</string>
     <string name="error_session_saved_expired">Your saved session is no longer authenticated. Sign in to continue.</string>
     <string name="error_cached_snapshot_server_unavailable">Showing the last cached library snapshot while the server is unavailable.</string>
     <string name="error_server_unavailable_retry_login">The server is unavailable. Keep the login page open or retry when the connection recovers.</string>

@@ -88,7 +88,7 @@ internal class KomgaModuleSet(private val repository: KomgaRepository) {
     val bookDetail: BookDetailModule = object : BookDetailModule {
         override suspend fun loadBookDetail(book: BookSummary) = repository.loadBookDetail(book)
         override suspend fun loadCachedBookDetail(book: BookSummary) = repository.loadCachedBookDetail(book)
-        override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+        override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
             throw UserFacingException(
                 repository.localizedMessage(
                     R.string.perror_komga_ratings_unavailable,

@@ -1548,13 +1548,89 @@ class BookOrbitPayloadParserTest {
     }
 
     @Test
-    fun `parseBookDetail accepts only integer ratings from one through five`() {
+    fun `CAWPILE availability requires server feature and account setting`() {
+        val enabled = BookOrbitPayloadParser.parseCawpileRatingAvailability(
+            """{"features":["cawpile-ratings","cawpile-half-stars"]}""",
+            """{"settings":{"cawpileRatings":true}}"""
+        )
+        assertEquals(CawpileRatingAvailability(enabled = true, supportsHalfStarConversion = true), enabled)
+
+        val disabledByAccount = BookOrbitPayloadParser.parseCawpileRatingAvailability(
+            """{"features":["cawpile-ratings","cawpile-half-stars"]}""",
+            """{"user":{"settings":{"cawpileRatings":false}}}"""
+        )
+        assertEquals(CawpileRatingAvailability(), disabledByAccount)
+
+        val serverWithoutHalfStarConversion = BookOrbitPayloadParser.parseCawpileRatingAvailability(
+            """{"features":["cawpile-ratings"]}""",
+            """{"settings":{"cawpileRatings":true}}"""
+        )
+        assertEquals(CawpileRatingAvailability(enabled = true, supportsHalfStarConversion = false), serverWithoutHalfStarConversion)
+    }
+
+
+    @Test
+    fun `parseBookDetail preserves exact supported half star ratings`() {
         val fallback = BookSummary(libraryId = "lib", id = "book", fileId = null, title = "Book")
-        listOf("4" to 4, "0" to null, "6" to null, "3.5" to null, "null" to null).forEach { (rating, expected) ->
-            val detail = BookOrbitPayloadParser.parseBookDetail(fallback, "{\"rating\":$rating}", emptyMap(), "https://example.test")
-            assertEquals(expected, detail.userRating)
+        (1..10).forEach { halfStep ->
+            val rating = halfStep / 2.0
+            val detail = BookOrbitPayloadParser.parseBookDetail(
+                fallback,
+                """{"ratingExact":$rating}""",
+                emptyMap(),
+                "https://example.test"
+            )
+            assertEquals(rating, detail.userRating)
+        }
+        val preferredExactRating = BookOrbitPayloadParser.parseBookDetail(
+            fallback,
+            """{"ratingExact":4.5,"rating":5}""",
+            emptyMap(),
+            "https://example.test"
+        )
+        assertEquals(4.5, preferredExactRating.userRating)
+        val nullExactRating = BookOrbitPayloadParser.parseBookDetail(
+            fallback,
+            """{"ratingExact":null,"rating":4}""",
+            emptyMap(),
+            "https://example.test"
+        )
+        assertEquals(4.0, nullExactRating.userRating)
+        listOf("0", "5.25", "6", "null").forEach { rating ->
+            val detail = BookOrbitPayloadParser.parseBookDetail(fallback, """{"ratingExact":$rating}""", emptyMap(), "https://example.test")
+            assertNull(detail.userRating)
         }
     }
+
+    @Test
+    fun `parseBookDetail preserves a complete CAWPILE rating and rejects incomplete scores`() {
+        val fallback = BookSummary(libraryId = "lib", id = "book", fileId = null, title = "Book")
+        val detail = BookOrbitPayloadParser.parseBookDetail(
+            fallback,
+            """{"cawpile":{"variant":"fiction","scores":{"c":10,"a":8,"w":7,"p":9,"i":6,"l":8,"e":9},"score":8.1}}""",
+            emptyMap(),
+            "https://example.test"
+        )
+
+        assertEquals(
+            CawpileRating(
+                variant = CawpileVariant.FICTION,
+                scores = CawpileScores(c = 10, a = 8, w = 7, p = 9, i = 6, l = 8, e = 9)
+            ),
+            detail.cawpile
+        )
+        assertEquals(8.1, detail.cawpile?.score)
+        assertEquals(4.0, detail.cawpile?.derivedStars)
+
+        val incomplete = BookOrbitPayloadParser.parseBookDetail(
+            fallback,
+            """{"cawpile":{"variant":"fiction","scores":{"c":10,"a":8}}}""",
+            emptyMap(),
+            "https://example.test"
+        )
+        assertNull(incomplete.cawpile)
+    }
+
 
     @Test
     fun `parseSeriesDetail maps server summary and orders all books`() {

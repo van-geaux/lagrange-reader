@@ -51,9 +51,33 @@ class BookOrbitModuleSet(private val source: BookOrbitDataSource) {
             override suspend fun loadAuthorBooks(authorId: String, page: Int) = source.loadAuthorBooks(authorId, page)
         },
         bookDetail = object : BookDetailModule {
-            override suspend fun loadBookDetail(book: BookSummary) = source.loadBookDetail(book)
-            override suspend fun loadCachedBookDetail(book: BookSummary) = source.loadCachedBookDetail(book)
-            override suspend fun setBookUserRating(book: BookSummary, rating: Int?) = source.setBookUserRating(book, rating)
+            private val cawpileSupport = source as? BookOrbitCawpileSupport
+
+            private suspend fun decorateCawpileAvailability(detail: BookDetailInfo): BookDetailInfo {
+                val availability = cawpileSupport?.getCawpileRatingAvailability() ?: CawpileRatingAvailability()
+                return detail.copy(
+                    userRatingSupportsHalfStars = true,
+                    cawpileRatingAvailable = availability.enabled,
+                    cawpileSupportsHalfStarConversion = availability.supportsHalfStarConversion
+                )
+            }
+
+            override suspend fun loadBookDetail(book: BookSummary) =
+                source.loadBookDetail(book)?.let { decorateCawpileAvailability(it) }
+
+            override suspend fun loadCachedBookDetail(book: BookSummary) =
+                source.loadCachedBookDetail(book)?.let { decorateCawpileAvailability(it) }
+            override suspend fun setBookUserRating(book: BookSummary, rating: Double?) = source.setBookUserRating(book, rating)
+            override suspend fun setBookCawpile(book: BookSummary, rating: CawpileRating): BookDetailInfo {
+                val updated = cawpileSupport?.setBookCawpile(book, rating)
+                    ?: throw UserFacingException("BookOrbit CAWPILE ratings are unavailable.")
+                return decorateCawpileAvailability(updated)
+            }
+            override suspend fun clearBookCawpile(book: BookSummary): BookDetailInfo {
+                val updated = cawpileSupport?.clearBookCawpile(book)
+                    ?: throw UserFacingException("BookOrbit CAWPILE ratings are unavailable.")
+                return decorateCawpileAvailability(updated)
+            }
         },
         covers = object : BookCoverModule {
             override suspend fun loadHomeBannerCover(book: BookSummary) =

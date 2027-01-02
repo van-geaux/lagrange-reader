@@ -42,7 +42,7 @@ internal class AudiobookshelfModuleSet(private val repository: AudiobookshelfRep
     val detail = object : BookDetailModule {
         override suspend fun loadBookDetail(book: BookSummary) = repository.loadBookDetail(book)
         override suspend fun loadCachedBookDetail(book: BookSummary) = repository.loadCachedBookDetail(book)
-        override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+        override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
             throw UnsupportedOperationException("Audiobookshelf rating mutation is not exposed by this integration.")
     }
     val covers = object : BookCoverModule {

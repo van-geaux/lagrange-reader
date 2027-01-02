@@ -130,7 +130,7 @@ internal class GrimmoryModuleSet(private val repository: GrimmoryRepository) {
             }
 
         override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = null
-        override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+        override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
             unavailable("User ratings")
     }
 

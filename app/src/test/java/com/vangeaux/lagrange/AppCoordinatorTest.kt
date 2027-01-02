@@ -5150,14 +5150,14 @@ class AppCoordinatorTest {
 
     @Test
     fun `setting a personal rating returns authoritative detail and records request`() = runTest {
-        val authoritativeDetail = BookDetailInfo(book = book, userRating = 4)
+        val authoritativeDetail = BookDetailInfo(book = book, userRating = 4.0)
         val repository = FakeBookOrbitDataSource(userRatingResult = authoritativeDetail)
         val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
 
-        val result = coordinator.setBookUserRating(book, 5)
+        val result = coordinator.setBookUserRating(book, 5.0)
 
         assertEquals(authoritativeDetail, result)
-        assertEquals(listOf(book to 5), repository.userRatingUpdates)
+        assertEquals(listOf(book to 5.0), repository.userRatingUpdates)
     }
 
     @Test
@@ -5175,16 +5175,59 @@ class AppCoordinatorTest {
             )
         )
 
-        val result = coordinator.setBookUserRating(book, 2)
+        val result = coordinator.setBookUserRating(book, 2.0)
 
         assertNull(result)
-        assertEquals(listOf(book to 2), repository.userRatingUpdates)
+        assertEquals(listOf(book to 2.0), repository.userRatingUpdates)
         val browser = coordinator.screen.value as AppScreen.Browser
         assertTrue(
             browser.browserState.message.orEmpty()
                 .contains("Unable to update the rating for Sample Book.")
         )
     }
+
+    @Test
+    fun `personal rating HTTP failure exposes the response status`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            setBookUserRatingError = HttpRequestException(403, "update personal rating")
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(book)
+            )
+        )
+
+        val result = coordinator.setBookUserRating(book, 2.0)
+
+        assertNull(result)
+        val browser = coordinator.screen.value as AppScreen.Browser
+        assertTrue(browser.browserState.message.orEmpty().contains("HTTP 403"))
+    }
+
+    @Test
+    fun `personal rating user facing failure preserves safe provider explanation`() = runTest {
+        val repository = FakeBookOrbitDataSource(
+            setBookUserRatingError = UserFacingException("Rating is locked by this book's metadata.")
+        )
+        val coordinator = AppCoordinator(repository, StandardTestDispatcher(testScheduler))
+        coordinator.bootstrapIntoBrowser(
+            BrowserState(
+                serverUrl = serverUrl,
+                libraries = listOf(library),
+                selectedLibraryId = library.id,
+                books = listOf(book)
+            )
+        )
+
+        assertNull(coordinator.setBookUserRating(book, 2.0))
+        val browser = coordinator.screen.value as AppScreen.Browser
+        assertEquals("Rating is locked by this book's metadata.", browser.browserState.message)
+    }
+
 
     @Test
     fun `personal rating cancellation is rethrown`() = runTest {
@@ -7211,7 +7254,7 @@ private class FakeBookOrbitDataSource(
     val markedReadBooks = mutableListOf<BookSummary>()
     val resetReadingStateBooks = mutableListOf<BookSummary>()
     val readingStatusUpdates = mutableListOf<Pair<BookSummary, BookReadStatus>>()
-    val userRatingUpdates = mutableListOf<Pair<BookSummary, Int?>>()
+    val userRatingUpdates = mutableListOf<Pair<BookSummary, Double?>>()
     val deletedLocalBooks = mutableListOf<BookSummary>()
     val updateAnnotationCalls = mutableListOf<UpdateAnnotationCall>()
     val deleteAnnotationCalls = mutableListOf<Pair<String, String>>()
@@ -7349,7 +7392,7 @@ private class FakeBookOrbitDataSource(
         return readerProgressResult ?: book
     }
 
-    override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo {
+    override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo {
         userRatingUpdates += book to rating
         setBookUserRatingError?.let { throw it }
         return userRatingResult ?: BookDetailInfo(book = book, userRating = rating)

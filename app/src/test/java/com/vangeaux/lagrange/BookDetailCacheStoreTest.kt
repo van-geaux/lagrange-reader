@@ -53,7 +53,8 @@ class BookDetailCacheStoreTest {
                     )
                 ),
                 pageCount = 320,
-                userRating = 4,
+                userRating = 4.5,
+                userRatingSupportsHalfStars = true,
                 audioChapters = listOf(AudiobookChapter("Opening", 0L)),
                 providerIds = listOf(
                     BookProviderId("google", "abc123"),
@@ -69,7 +70,8 @@ class BookDetailCacheStoreTest {
             assertTrue(restored != null)
             assertEquals(detail.book.title, restored?.book?.title)
             assertEquals(detail.synopsis, restored?.synopsis)
-            assertEquals(4, restored?.userRating)
+            assertEquals(4.5, restored?.userRating)
+            assertTrue(restored?.userRatingSupportsHalfStars == true)
             assertEquals(detail.genres, restored?.genres)
             assertEquals(detail.pageCount, restored?.pageCount)
             assertEquals(detail.audioChapters, restored?.audioChapters)
@@ -89,7 +91,7 @@ class BookDetailCacheStoreTest {
             serializedDetail.remove("userRating")
             serializedDetail.put("rating", 4)
             cacheFile.writeText(root.toString())
-            assertEquals(4, BookDetailCacheStore(filesDir).read("https://example.test", "book-1", "file-1")?.userRating)
+            assertEquals(4.0, BookDetailCacheStore(filesDir).read("https://example.test", "book-1", "file-1")?.userRating)
             serializedDetail.put("rating", 4.25)
             cacheFile.writeText(root.toString())
             assertNull(BookDetailCacheStore(filesDir).read("https://example.test", "book-1", "file-1")?.userRating)
@@ -137,7 +139,7 @@ class BookDetailCacheStoreTest {
                     updatedAtMillis = 100L
                 ),
                 synopsis = "Cached synopsis",
-                userRating = 4
+                userRating = 4.0
             )
             val store = BookDetailCacheStore(filesDir)
             store.save("https://example.test", "book-1", "file-1", detail, 100L)

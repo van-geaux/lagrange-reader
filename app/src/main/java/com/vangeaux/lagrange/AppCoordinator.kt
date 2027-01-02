@@ -655,7 +655,7 @@ class AppCoordinator internal constructor(
         }
     }
 
-    suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo? {
+    suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo? {
         return try {
             bookDetailModule()?.setBookUserRating(book, rating) ?: repository.setBookUserRating(book, rating)
         } catch (error: CancellationException) {
@@ -663,14 +663,50 @@ class AppCoordinator internal constructor(
         } catch (_: AuthenticationRequiredException) {
             recoverExpiredSession()
             null
-        } catch (_: Throwable) {
-            showBrowserMessage(
-                uiText(
+        } catch (error: Throwable) {
+            val message = when (error) {
+                is HttpRequestException -> uiText(
+                    R.string.error_unable_update_rating_http,
+                    "Unable to update the rating for ${book.title} (HTTP ${error.code}).",
+                    book.title,
+                    error.code
+                )
+                is UserFacingException -> error.message ?: uiText(
                     R.string.error_unable_update_rating,
                     "Unable to update the rating for ${book.title}.",
                     book.title
                 )
-            )
+                else -> uiText(
+                    R.string.error_unable_update_rating,
+                    "Unable to update the rating for ${book.title}.",
+                    book.title
+                )
+            }
+            showBrowserMessage(message)
+            null
+        }
+    }
+
+    suspend fun setBookCawpile(book: BookSummary, rating: CawpileRating): BookDetailInfo? {
+        return try {
+            bookDetailModule()?.setBookCawpile(book, rating)
+                ?: throw UserFacingException("The active provider does not support CAWPILE ratings.")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            showBrowserMessage(error.message ?: "Unable to update CAWPILE rating for ${book.title}.")
+            null
+        }
+    }
+
+    suspend fun clearBookCawpile(book: BookSummary): BookDetailInfo? {
+        return try {
+            bookDetailModule()?.clearBookCawpile(book)
+                ?: throw UserFacingException("The active provider does not support CAWPILE ratings.")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            showBrowserMessage(error.message ?: "Unable to clear CAWPILE rating for ${book.title}.")
             null
         }
     }

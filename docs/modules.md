@@ -82,7 +82,7 @@ Smart Scopes are provider-resolved through `SmartScopeModule`. BookOrbit owns th
 
 Authors are provider-resolved through `AuthorModule`. BookOrbit owns author catalog and author-book loading, while Komga, Kavita, and Grimmory return an explicit unavailable result. Shared navigation hides Authors and redirects stale author navigation when the selected provider does not expose this module.
 
-Book Details are routed through `BookDetailModule` for detail loading, cached detail loading, and user-rating mutations. Komga, Kavita, and Grimmory support detail loading but report user-rating mutations as unavailable; the shared detail UI hides rating controls for unsupported providers.
+Book Details are routed through `BookDetailModule` for detail loading, cached detail loading, and user-rating mutations. The shared rating value preserves exact half-star increments from 0.5 to 5. BookOrbit's Book Detail presents provider-aware personal ratings: the star dialog cycles half-star, full-star, and clear for BookOrbit, while unsupported providers remain whole-star-only; CAWPILE is a separate capability-gated sheet. CAWPILE save/clear remains provider-owned and the shared UI keeps the score record distinct from personal star entry. Komga, Kavita, Grimmory, Audiobookshelf, OPDS, and local sources report user-rating mutations as unavailable, so the shared UI hides rating controls for those providers.
 
 Book covers and catalog images are routed through `BookCoverModule`. Each provider retains its own authenticated/image-loading behavior, while shared UI, audio playback, EPUB image-library, and comic-page callers use the coordinator capability path.
 

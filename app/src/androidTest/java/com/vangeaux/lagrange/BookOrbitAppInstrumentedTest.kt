@@ -1967,7 +1967,10 @@ class BookOrbitAppInstrumentedTest {
                 isbn13 = "9781234567890",
                 genres = listOf("Science fiction"),
                 tags = listOf("Space opera"),
-                userRating = 3,
+                userRating = 4.0,
+                userRatingSupportsHalfStars = true,
+                cawpileRatingAvailable = true,
+                cawpileSupportsHalfStarConversion = true
             )
             seriesDetailResult = SeriesDetailInfo(
                 id = "series-orbit",
@@ -2010,32 +2013,62 @@ class BookOrbitAppInstrumentedTest {
         composeRule.onNodeWithText("Home").assertIsDisplayed()
         composeRule.onNodeWithText("Libraries").assertIsDisplayed()
         composeRule.onNodeWithTag("browser_navigation_my").assertIsDisplayed()
-        composeRule.onNodeWithTag("book-detail-user-rating").assertIsDisplayed()
-        (1..5).forEach { rating ->
-            composeRule.onNodeWithTag("book-detail-user-rating-$rating").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-rating-stars").assertIsDisplayed().assertHasClickAction()
+        (1..5).forEach { star ->
+            composeRule.onNodeWithTag("book-detail-rating-preview-star-$star", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .assertHasNoClickAction()
         }
-        composeRule.onNodeWithContentDescription("Clear 3-star rating").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("book-detail-cawpile-button").assertCountEquals(0)
 
-        composeRule.onNodeWithTag("book-detail-user-rating-5").performClick()
-        composeRule.waitUntil { dataSource.userRatingUpdates == listOf(5) }
-        composeRule.onNodeWithContentDescription("Clear 5-star rating").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-rating-stars").performClick()
+        composeRule.onNodeWithTag("book-detail-rating-dialog").assertIsDisplayed()
+        (1..5).forEach { rating ->
+            composeRule.onNodeWithTag("book-detail-rating-star-$rating").assertIsDisplayed()
+        }
+        composeRule.onNodeWithTag("book-detail-rating-star-4").performClick()
+        composeRule.onNodeWithContentDescription("Set rating to 3.5 stars").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-rating-done").performClick()
+        composeRule.waitUntil { dataSource.userRatingUpdates == listOf(null) }
 
-        composeRule.onNodeWithTag("book-detail-user-rating-5").performClick()
-        composeRule.waitUntil { dataSource.userRatingUpdates == listOf(5, null) }
-        composeRule.onNodeWithContentDescription("Set rating to 5 stars").assertIsDisplayed()
-        composeRule.onNodeWithText("Reading \u00B7 42.5%").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-rating-stars").performClick()
+        composeRule.onNodeWithTag("book-detail-rating-star-4").performClick()
+        composeRule.onNodeWithContentDescription("Set rating to 4 stars").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-rating-done").performClick()
+        composeRule.waitUntil { dataSource.userRatingUpdates == listOf(null, 3.5) }
+
+        composeRule.onNodeWithTag("book-detail-rating-stars").performClick()
+        composeRule.onNodeWithTag("book-detail-rating-star-4").performClick()
+        composeRule.onNodeWithContentDescription("Clear 4-star rating").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-rating-done").performClick()
+        composeRule.waitUntil { dataSource.userRatingUpdates == listOf(null, 3.5, 4.0) }
+
+        composeRule.onNodeWithTag("book-detail-rating-stars").performClick()
+        composeRule.onNodeWithTag("book-detail-rating-dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-cawpile-button").assertIsDisplayed().assertHasClickAction()
+        composeRule.onNodeWithTag("book-detail-cawpile-button").performClick()
+        composeRule.onNodeWithTag("book-detail-cawpile-sheet").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("book-detail-rating-dialog").assertCountEquals(0)
+        composeRule.onNodeWithTag("book-detail-cawpile-editor").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-cawpile-save").assertIsDisplayed()
+        composeRule.onNodeWithText("0 of 7 scored").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-cawpile-save").assertIsNotEnabled()
+        composeRule.onNodeWithTag("book-detail-cawpile-fiction").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-cawpile-nonfiction").performClick()
+        (0..6).forEach { category ->
+            composeRule.onNodeWithTag("book-detail-cawpile-score-$category-6")
+                .performScrollTo().performClick()
+        }
+        composeRule.onNodeWithText("7 of 7 scored").assertIsDisplayed()
+        composeRule.onNodeWithTag("book-detail-cawpile-save").assertIsEnabled()
+        composeRule.onNodeWithTag("book-detail-cawpile-save").performClick()
+        composeRule.onNodeWithText("Reading \\u00B7 42.5%").assertIsDisplayed()
         val progressBounds = composeRule.onNodeWithTag("book-detail-reading-progress")
             .fetchSemanticsNode().boundsInRoot
         val coverBounds = composeRule.onNodeWithContentDescription("Open full-screen cover for Orbit Rising")
             .fetchSemanticsNode().boundsInRoot
-        val ratingBounds = composeRule.onNodeWithTag("book-detail-user-rating")
+        val ratingBounds = composeRule.onNodeWithTag("book-detail-rating-stars")
             .fetchSemanticsNode().boundsInRoot
-        (1..5).forEach { rating ->
-            val starBounds = composeRule.onNodeWithTag("book-detail-user-rating-$rating")
-                .fetchSemanticsNode().boundsInRoot
-            assertTrue("Rating star $rating must fit inside the rating row", starBounds.left >= ratingBounds.left)
-            assertTrue("Rating star $rating must fit inside the rating row", starBounds.right <= ratingBounds.right)
-        }
         assertTrue(coverBounds.bottom <= progressBounds.top)
         assertTrue(progressBounds.bottom <= ratingBounds.top)
         val actionBounds = composeRule.onNodeWithTag("book-detail-actions")
@@ -5498,7 +5531,7 @@ internal class InstrumentedFakeDataSource : BookOrbitDataSource {
     val resetReadingStateBooks = mutableListOf<BookSummary>()
     val deletedLocalBooks = mutableListOf<BookSummary>()
     val downloadedBooks = mutableListOf<BookSummary>()
-    val userRatingUpdates = mutableListOf<Int?>()
+    val userRatingUpdates = mutableListOf<Double?>()
     var loadBooksResult: List<BookSummary> = emptyList()
     var collectionsResult: List<BookCollection> = emptyList()
     var smartScopesResult: List<SmartScope> = emptyList()
@@ -5563,7 +5596,7 @@ internal class InstrumentedFakeDataSource : BookOrbitDataSource {
     override suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? =
         bookDetailResultsByBookId[book.id] ?: bookDetailResult
 
-    override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo {
+    override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo {
         userRatingUpdates += rating
         val updated = (
             bookDetailResultsByBookId[book.id]

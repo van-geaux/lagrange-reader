@@ -16,6 +16,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import com.vangeaux.lagrange.core.ActiveReaderSession
 import com.vangeaux.lagrange.core.ComicReaderSourcePreferenceModule
 import com.vangeaux.lagrange.provider.bookorbit.BookOrbitAuthenticatedJsonRequestExecutor
+import com.vangeaux.lagrange.provider.bookorbit.BookOrbitCawpileSupport
 import com.vangeaux.lagrange.provider.bookorbit.BookOrbitStatisticsModule
 import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
@@ -602,7 +603,7 @@ interface BookOrbitDataSource {
     suspend fun setBookReadingStatus(book: BookSummary, status: BookReadStatus) = Unit
     suspend fun setBookUserRating(
         book: BookSummary,
-        rating: Int?
+        rating: Double?
     ): BookDetailInfo = BookDetailInfo(book, userRating = rating)
     suspend fun loadSeriesDetail(seriesId: String): SeriesDetailInfo? = null
     suspend fun loadCachedBrowserState(libraryId: String? = null): BrowserState?
@@ -726,7 +727,7 @@ internal fun bookOrbitAuthenticatedPrincipal(payload: String): AuthenticatedAcco
         )
     )
 
-class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, ProfileSessionAware, BookOrbitAuthenticatedJsonRequestExecutor, ComicReaderSourcePreferenceModule {
+class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, ProfileSessionAware, BookOrbitAuthenticatedJsonRequestExecutor, ComicReaderSourcePreferenceModule, BookOrbitCawpileSupport {
     override val supportsLocalReadingActivity: Boolean = true
     /**
      * Feature modules are composed around the existing BookOrbit implementation.
@@ -2658,20 +2659,63 @@ class BookOrbitRepository(private val context: Context) : BookOrbitDataSource, P
         )
     }
 
-    override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo = withContext(Dispatchers.IO) {
-        require(rating == null || rating in 1..5) { "Rating must be null or an integer from 1 to 5." }
+    override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo = withContext(Dispatchers.IO) {
+        require(rating == null || rating.isFinite() && rating in 0.5..5.0 && rating * 2.0 % 1.0 == 0.0) {
+            "Rating must be null or a half-star value from 0.5 through 5."
+        }
         val id = book.id.toLongOrNull() ?: book.id
-        val body = JSONObject()
-            .put("bookIds", JSONArray().put(id))
-            .put("rating", rating ?: JSONObject.NULL)
-            .toString()
-            .toRequestBody(JSON)
-        request("/api/v1/books/bulk-set-rating", "POST", body)
+        val personalRatingBody = JSONObject().put("rating", rating ?: JSONObject.NULL).toString().toRequestBody(JSON)
+        try {
+            request("/api/v1/books/$id/personal-rating", "PATCH", personalRatingBody)
+        } catch (error: HttpRequestException) {
+            if (error.code != 404 || (rating != null && rating % 1.0 != 0.0)) throw error
+            val legacyBody = JSONObject()
+                .put("bookIds", JSONArray().put(id))
+                .put("rating", rating ?: JSONObject.NULL)
+                .toString()
+                .toRequestBody(JSON)
+            request("/api/v1/books/bulk-set-rating", "POST", legacyBody)
+        }
         val detail = fetchAuthoritativeBookDetail(book)
         if (detail.userRating != rating) {
             throw UserFacingException(
                 providerErrorMessage(context, R.string.perror_bookorbit_rating_rejected, "BookOrbit did not accept the rating; rating metadata may be locked.")
             )
+        }
+        detail
+    }
+
+    override suspend fun getCawpileRatingAvailability(): CawpileRatingAvailability = withContext(Dispatchers.IO) {
+        try {
+            val appInfo = request("/api/v1/app-info", "GET", null)
+            val authMe = request("/api/v1/auth/me", "GET", null)
+            BookOrbitPayloadParser.parseCawpileRatingAvailability(appInfo, authMe)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            CawpileRatingAvailability()
+        }
+    }
+
+    override suspend fun setBookCawpile(book: BookSummary, rating: CawpileRating): BookDetailInfo = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("variant", rating.variant.wireValue)
+            .put("scores", JSONObject(rating.scores.asWireMap()))
+            .toString()
+            .toRequestBody(JSON)
+        request("/api/v1/books/${book.id}/cawpile", "PUT", body)
+        val detail = fetchAuthoritativeBookDetail(book)
+        if (detail.cawpile != rating) {
+            throw UserFacingException("BookOrbit did not confirm the saved CAWPILE scores.")
+        }
+        detail
+    }
+
+    override suspend fun clearBookCawpile(book: BookSummary): BookDetailInfo = withContext(Dispatchers.IO) {
+        request("/api/v1/books/${book.id}/cawpile", "DELETE", null)
+        val detail = fetchAuthoritativeBookDetail(book)
+        if (detail.cawpile != null) {
+            throw UserFacingException("BookOrbit did not confirm that the CAWPILE scores were cleared.")
         }
         detail
     }
@@ -5341,6 +5385,44 @@ internal object BookOrbitPayloadParser {
         )
     }
 
+    fun parseCawpileRatingAvailability(
+        appInfoPayload: String,
+        authMePayload: String
+    ): CawpileRatingAvailability {
+        fun objectOrNested(payload: String, vararg keys: String): JSONObject {
+            val root = runCatching { JSONObject(payload) }.getOrNull() ?: return JSONObject()
+            var current = root
+            for (key in keys) {
+                val nested = current.optJSONObject(key) ?: continue
+                current = nested
+            }
+            return current
+        }
+
+        val appInfo = objectOrNested(appInfoPayload, "data")
+        val features = appInfo.optJSONArray("features") ?: JSONArray()
+        val featureNames = buildSet {
+            for (index in 0 until features.length()) {
+                val value = features.opt(index)
+                when (value) {
+                    is String -> add(value)
+                    is JSONObject -> value.stringValue("name", "id", "key")?.let(::add)
+                }
+            }
+        }
+        val authRoot = runCatching { JSONObject(authMePayload) }.getOrNull() ?: return CawpileRatingAvailability()
+        val user = authRoot.optJSONObject("user")
+            ?: authRoot.optJSONObject("data")?.optJSONObject("user")
+            ?: authRoot.optJSONObject("data")
+            ?: authRoot
+        val settingEnabled = user.optJSONObject("settings")?.optBoolean("cawpileRatings", false) == true
+        val enabled = "cawpile-ratings" in featureNames && settingEnabled
+        return CawpileRatingAvailability(
+            enabled = enabled,
+            supportsHalfStarConversion = enabled && "cawpile-half-stars" in featureNames
+        )
+    }
+
     fun parseBookDetail(
         fallback: BookSummary,
         payload: String,
@@ -5471,10 +5553,11 @@ internal object BookOrbitPayloadParser {
             isbn13 = obj.stringValue("isbn13", "isbn"),
             genres = obj.stringList("genres"),
             tags = obj.stringList("tags"),
-            userRating = obj.numberValue("userRating", "rating")
-                ?.takeIf { it.isFinite() && it % 1.0 == 0.0 }
-                ?.toInt()
-                ?.takeIf { it in 1..5 },
+            userRating = (
+                obj.numberValue("ratingExact")
+                    ?: obj.numberValue("userRating", "rating")
+                )?.takeIf { it.isFinite() && it in 0.5..5.0 && it * 2.0 % 1.0 == 0.0 },
+            cawpile = obj.optJSONObject("cawpile").toCawpileRating(),
             narrators = obj.stringList("narrators"),
             fileCount = files?.length() ?: 0,
             availableFiles = availableFiles,
@@ -5489,6 +5572,28 @@ internal object BookOrbitPayloadParser {
             audioChapters = audioChapters,
             providerIds = obj.optJSONObject("providerIds").toProviderIds()
         )
+    }
+
+    private fun JSONObject?.toCawpileRating(): CawpileRating? {
+        val root = this ?: return null
+        val variant = CawpileVariant.fromWireValue(root.opt("variant") as? String) ?: return null
+        val scores = root.optJSONObject("scores") ?: return null
+        fun score(slot: String): Int? {
+            val raw = scores.opt(slot) as? Number ?: return null
+            val value = raw.toDouble()
+            if (!value.isFinite() || value % 1.0 != 0.0 || value !in 1.0..10.0) return null
+            return value.toInt()
+        }
+        val values = listOf("c", "a", "w", "p", "i", "l", "e").map { score(it) ?: return null }
+        return runCatching {
+            CawpileRating(
+                variant = variant,
+                scores = CawpileScores(
+                    c = values[0], a = values[1], w = values[2], p = values[3],
+                    i = values[4], l = values[5], e = values[6]
+                )
+            )
+        }.getOrNull()
     }
 
     private fun JSONObject?.toProviderIds(): List<BookProviderId> {

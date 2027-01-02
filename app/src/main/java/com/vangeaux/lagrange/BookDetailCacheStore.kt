@@ -166,6 +166,7 @@ private fun BookDetailInfo.toJson(): JSONObject = JSONObject().apply {
     put("genres", JSONArray(genres))
     put("tags", JSONArray(tags))
     putNullable("userRating", userRating)
+    put("userRatingSupportsHalfStars", userRatingSupportsHalfStars)
     put("narrators", JSONArray(narrators))
     put("fileCount", fileCount)
     put("availableFiles", JSONArray(availableFiles.map { it.toJson() }))
@@ -242,6 +243,7 @@ private fun JSONObject.toBookDetail(): BookDetailInfo? {
         genres = stringList("genres"),
         tags = stringList("tags"),
         userRating = optionalUserRating(),
+        userRatingSupportsHalfStars = optBoolean("userRatingSupportsHalfStars", false),
         narrators = stringList("narrators"),
         fileCount = optInt("fileCount"),
         availableFiles = optJSONArray("availableFiles").toBookFileOptions(),
@@ -399,15 +401,16 @@ private fun JSONObject.optionalDouble(key: String): Double? {
     return optDouble(key)
 }
 
-private fun JSONObject.optionalUserRating(): Int? {
+private fun JSONObject.optionalUserRating(): Double? {
     val key = when {
+        has("ratingExact") -> "ratingExact"
         has("userRating") -> "userRating"
         has("rating") -> "rating"
         else -> return null
     }
     if (isNull(key)) return null
     val value = optDouble(key)
-    return value.takeIf { it.isFinite() && it % 1.0 == 0.0 }?.toInt()?.takeIf { it in 1..5 }
+    return value.takeIf { it.isFinite() && it in 0.5..5.0 && it * 2.0 % 1.0 == 0.0 }
 }
 
 private fun JSONObject.stringList(key: String): List<String> {

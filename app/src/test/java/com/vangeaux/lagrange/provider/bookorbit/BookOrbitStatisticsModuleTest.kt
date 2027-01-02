@@ -4,6 +4,7 @@ import com.vangeaux.lagrange.HttpRequestException
 import com.vangeaux.lagrange.ReadingDayDetailStatus
 import com.vangeaux.lagrange.UserStatisticsStatus
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -154,7 +155,7 @@ class BookOrbitStatisticsModuleTest {
     private class RecordingStatisticsTransport(
         private val response: (String) -> String
     ) : BookOrbitAuthenticatedJsonRequestExecutor {
-        val paths = mutableListOf<String>()
+        val paths = CopyOnWriteArrayList<String>()
 
         override suspend fun executeAuthenticatedJsonRequest(path: String, method: String, jsonBody: String?): String {
             assertEquals("GET", method)

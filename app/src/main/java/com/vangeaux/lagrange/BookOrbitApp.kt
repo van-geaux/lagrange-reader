@@ -611,6 +611,8 @@ private fun BookOrbitDestination(
             serverReadingSessionsLoader = coordinator::loadBookReadingSessions,
             serverReadingAttemptsLoader = coordinator::loadBookReadingAttempts,
             onBookUserRatingChange = coordinator::setBookUserRating,
+            onBookCawpileChange = coordinator::setBookCawpile,
+            onClearBookCawpile = coordinator::clearBookCawpile,
             userRatingAvailable = coordinator.userRatingAvailable(),
             seriesDetailLoader = { seriesId -> coordinator.loadSeriesDetail(seriesId) },
             seriesCatalogLoader = coordinator::loadSeriesCatalog,

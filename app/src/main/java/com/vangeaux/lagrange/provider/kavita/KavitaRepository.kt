@@ -366,7 +366,7 @@ internal class KavitaRepository(context: Context) : BookOrbitDataSource, Profile
         val resolved = withDownloadPaths(serverUrl, listOf(cached)).single()
         return kavitaCachedBookDetail(resolved)
     }
-    override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+    override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
         detailModule.setBookUserRating(book, rating)
     override suspend fun loadBookCover(book: BookSummary): ByteArray? = coverModule.loadBookCover(book)
     override suspend fun loadCatalogImage(url: String): ByteArray? = coverModule.loadCatalogImage(url)

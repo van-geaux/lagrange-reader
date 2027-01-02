@@ -276,7 +276,7 @@ internal class OpdsRepository private constructor(
     override suspend fun loadCatalogImage(url: String): ByteArray? = catalogModule.loadCatalogImage(url)
     override suspend fun loadBookDetail(book: BookSummary): BookDetailInfo? = catalogModule.loadBookDetail(book)
     override suspend fun loadCachedBookDetail(book: BookSummary): BookDetailInfo? = catalogModule.loadCachedBookDetail(book)
-    override suspend fun setBookUserRating(book: BookSummary, rating: Int?): BookDetailInfo =
+    override suspend fun setBookUserRating(book: BookSummary, rating: Double?): BookDetailInfo =
         catalogModule.setBookUserRating(book, rating)
     override suspend fun loadReaderProgress(book: BookSummary, availableFiles: List<BookFileOption>): BookSummary {
         val progress = readLocalProgress(book) ?: return book

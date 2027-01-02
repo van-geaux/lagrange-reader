@@ -2,6 +2,7 @@
 <resources>
     <!-- Coordinator: user-facing session and browser messages -->
     <string name="error_unable_update_rating">Не удалось обновить оценку: %1$s.</string>
+    <string name="error_unable_update_rating_http">Не удалось обновить оценку: %1$s (HTTP %2$d).</string>
     <string name="error_session_saved_expired">Срок действия сохранённого сеанса истёк. Войдите снова, чтобы продолжить.</string>
     <string name="error_cached_snapshot_server_unavailable">Сервер недоступен. Показана последняя сохранённая копия каталога.</string>
     <string name="error_server_unavailable_retry_login">Сервер недоступен. Оставьте страницу входа открытой или повторите попытку, когда связь восстановится.</string>

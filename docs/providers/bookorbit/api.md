@@ -306,7 +306,9 @@ Endpoint:
 GET /api/v1/books/{id}
 ```
 
-The native detail screen maps the returned title, subtitle, authors, narrators, description, publisher, publication date/year, language, page count, ISBN-10, ISBN-13, genres, tags, library name, series identity/order, file metadata, and authenticated user's `rating`. This rating is a whole value from 1 through 5 or null; it is not decimal or aggregate metadata. Detail loading is network-first when available, with a version-matching detail-cache fallback so reader and offline actions remain usable. The cache stores `userRating` and accepts a legacy `rating` only when it is an exact whole value from 1 through 5.
+The native detail screen maps the returned title, subtitle, authors, narrators, description, publisher, publication date/year, language, page count, ISBN-10, ISBN-13, genres, tags, library name, series identity/order, file metadata, and the authenticated user's personal rating. Personal ratings are kept separate from public/provider metadata ratings. The parser prefers a non-null BookOrbit `ratingExact` value, then falls back to `userRating` or the legacy integer `rating` field when it is missing or null. It accepts values from 0.5 through 5 in half-star increments. Invalid or unsupported values are ignored. The detail cache stores the exact value and still reads existing whole-star cache entries.
+
+The Android editor shows one horizontal, tappable five-star set. Tapping the star set opens a dialog; taps there cycle the provider-supported values for the selected star. BookOrbit cycles half-star, full-star, then clear, and the request is sent when the user confirms Done. When personal ratings are available, the dialog includes a flat CAWPILE text action, not a pill button; it opens a separate seven-score editor. When only CAWPILE is available, the client keeps a flat entry point. CAWPILE is shown only when the server advertises it and the authenticated account enables `settings.cawpileRatings`. CAWPILE is not another star scale. The editor retains CAWPILE when a personal star rating is changed; only its explicit clear action deletes those scores. Public/community metadata ratings are never treated as the signed-in user's rating.
 
 The Metadata sources row renders one link per `providerIds` entry. The Android client now links all 14 of BookOrbit's provider keys (`google`, `goodreads`, `amazon`, `hardcover`, `openLibrary`, `itunes`, `audible`, `librofm`, `kobo`, `lubimyczytac`, `ranobedb`, opening `https://ranobedb.org/book/{bookId}`; `audnexus`, opening `https://api.audnex.us/books/{bookId}`; `comicvine`, opening `https://comicvine.gamespot.com/issue/{bookId}/`; and `aladin`, opening `https://www.aladin.co.kr/shop/wproduct.aspx?ItemId={bookId}`). Audnexus opens a provider API endpoint rather than a human-facing page.
 
@@ -315,28 +317,27 @@ The Metadata sources row renders one link per `providerIds` entry. The Android c
 Authenticated endpoint:
 
 ```text
-POST /api/v1/books/bulk-set-rating
+PATCH /api/v1/books/{id}/personal-rating
 ```
 
-Set or clear the signed-in user's rating:
+Set a personal rating with a numeric `rating` from 0.5 through 5 in half-star increments, or send null to clear it:
 
 ```json
-{
-  "bookIds": [123],
-  "rating": 5
-}
+{"rating": 4.5}
 ```
-
-Use JSON null to clear:
 
 ```json
-{
-  "bookIds": [123],
-  "rating": null
-}
+{"rating": null}
 ```
 
-After a successful write, the client re-fetches `GET /api/v1/books/{id}` and uses that response as authoritative. If the returned rating differs from the requested integer or null, the client treats the write as rejected, including the server's metadata-locked behavior, and rolls back the optimistic UI state.
+After a successful write, the client re-fetches `GET /api/v1/books/{id}` and uses that response as authoritative. If the returned exact rating differs from the requested value or null, the client treats the write as rejected, including the server's metadata-locked behavior, and rolls back the optimistic UI state. If the personal-rating route returns HTTP 404, whole-star writes and clears fall back to the legacy bulk-set route; half-star values never fall back or round. Other failures are not retried against a second mutation route. HTTP failures surfaced by the rating editor include the response status so a server-side denial can be distinguished from a missing route.
+
+### CAWPILE
+
+Availability requires both `cawpile-ratings` in `GET /api/v1/app-info`'s `features` array and `settings.cawpileRatings: true` from `GET /api/v1/auth/me`. `cawpile-half-stars` controls whether the server's derived star rating is rounded to half-star steps; without it, the client displays the server's legacy banded conversion.
+
+Save with `PUT /api/v1/books/{id}/cawpile` and a `variant` of `fiction` or `nonfiction`, plus all seven whole-number score fields (`c`, `a`, `w`, `p`, `i`, `l`, `e`) in the inclusive range 1–10. The client re-fetches book detail and requires the returned complete CAWPILE record to match. Clear with `DELETE /api/v1/books/{id}/cawpile`; the client verifies that scores are absent and retains the personal star value.
+
 
 ### Series detail
 

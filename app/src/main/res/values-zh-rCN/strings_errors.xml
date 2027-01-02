@@ -2,6 +2,7 @@
 <resources>
     <!-- Coordinator: user-facing session and browser messages -->
     <string name="error_unable_update_rating">无法更新《%1$s》的评分。</string>
+    <string name="error_unable_update_rating_http">无法更新《%1$s》的评分（HTTP %2$d）。</string>
     <string name="error_session_saved_expired">保存的登录状态已失效，请重新登录以继续。</string>
     <string name="error_cached_snapshot_server_unavailable">服务器不可用，正在显示上次缓存的媒体库快照。</string>
     <string name="error_server_unavailable_retry_login">服务器不可用。请保持登录页打开，或在连接恢复后重试。</string>
